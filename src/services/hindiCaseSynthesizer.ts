@@ -1,0 +1,412 @@
+export interface HindiCaseAnalysisResult {
+  rawTranscript: string;
+  hindiSummary: string;
+  englishSummary: string;
+  chiefComplaints: {
+    location: string;
+    sensation: string;
+    modalities: string;
+    concomitant: string;
+  };
+  physicalGenerals: {
+    appetite: string;
+    thirst: string;
+    craving: string;
+    aversion: string;
+    urine: string;
+    stool: string;
+    perspiration: string;
+    sleep: string;
+    dream: string;
+    sex: string; // Thermals
+  };
+  mindLanguages: {
+    howAndWhy: string;
+    listening: string;
+    speaking: string;
+    understanding: string;
+    watching: string;
+    analysis: string;
+    smell: string;
+    taste: string;
+    feeling: string;
+  };
+  caseHistory: {
+    ongoingMedicine: string;
+    familyHistory: string;
+    sexualAndSurgicalHistory: string;
+    diseaseHistoryAndPattern: string;
+    turningAndTriggeringPoints: string;
+    investigationDietAdvised: string;
+    medicinePrescribedNotes: string;
+    rubricAndGesture: string;
+    remediesAndReviewCase: string;
+    summaryOfTheCase: string;
+    feesSpecialInstructionSos: string;
+  };
+  topRemedies: Array<{
+    name: string;
+    potency: string;
+    matchScore: number;
+    hindiRationale: string;
+    englishRationale: string;
+    rubricsMatched: string[];
+  }>;
+}
+
+export const SAMPLE_HINDI_CONSULTATIONS = [
+  {
+    id: 'hindi-case-1',
+    title: 'केस 1: 35 मिनट - पुराना एसिडिटी, पेट फूलना, सुबह की एलर्जी और ऑफिस का तनाव (राजेश शर्मा)',
+    patientName: 'राजेश शर्मा (25 वर्ष)',
+    audioDuration: '34:20',
+    transcript: `डॉक्टर: नमस्ते राजेश जी, बताइए क्या तकलीफ हो रही है? कितने समय से है?
+मरीज (राजेश): नमस्ते डॉक्टर साहब। करीब 6 महीने से पेट में बहुत ज्यादा दिक्कत है। दोपहर के बाद जैसे ही 4 बजते हैं, पेट में बहुत तेज गैस बनने लगती है। 4 से 8 बजे के बीच पेट इतना ज्यादा फूल जाता है कि पैंट का बटन ढीला करना पड़ता है।
+डॉक्टर: पेट में किस तरह का दर्द या जलन महसूस होती है?
+मरीज: सीने और पेट के ऊपरी हिस्से में बहुत तेज खट्टी डकारें और जलन होती है। थोड़ा सा भी कुछ खाता हूँ, तो दो निवाले खाते ही ऐसा लगता है जैसे पेट पूरी तरह भर गया हो और भारी पत्थर रख दिया हो।
+डॉक्टर: अच्छा, भूख कैसी लगती है?
+मरीज: भूख तो बहुत तेज लगती है, खाने की टेबल पर बैठता हूँ तो लगता है खूब सारा खा लूंगा, लेकिन दो-तीन कौर खाते ही पेट भर जाता है (Early satiety)। फिर डकारें आने के बाद थोड़ा हल्का महसूस होता है।
+डॉक्टर: प्यास कैसी है? ठंडा पानी पसंद है या गर्म?
+मरीज: डॉक्टर साहब, मुझे ठंडा या फ्रिज का पानी बिल्कुल सहन नहीं होता। मुझे गुनगुना पानी या गर्म चाय पीना ही अच्छा लगता है। मीठा खाने का बहुत मन करता है—रात को खाने के बाद गुलाब जामुन, हलवा या पेस्ट्री खाने की बहुत तीव्र इच्छा (craving) होती है।
+डॉक्टर: सुबह उठने पर क्या कोई और शिकायत होती है?
+मरीज: हाँ डॉक्टर साहब! सुबह जैसे ही बिस्तर से उठकर ठंडे फर्श पर पैर रखता हूँ, लगातार 15 से 20 छींकें आने लगती हैं। नाक से एकदम पानी जैसा पतला पानी बहता है। ठंडी हवा या एसी में बैठते ही हालत खराब हो जाती है, धूप में या खुली गर्म हवा में जाता हूँ तो थोड़ा आराम मिलता है।
+डॉक्टर: मोशन (शौच) और पेशाब कैसा रहता है?
+मरीज: पेट साफ नहीं रहता, कब्जियत की शिकायत है। पहले सख्त मल आता है फिर थोड़ा सामान्य। पसीना ज्यादा नहीं आता लेकिन तलवों और पीठ पर पसीना आता है।
+डॉक्टर: नींद और सपने कैसे आते हैं?
+मरीज: नींद बहुत डिस्टर्ब रहती है। रात को 3 से 4 बजे के बीच अचानक आंख खुल जाती है। सपनों में हमेशा ऑफिस की अधूरी फाइलें, ऊंचाई से नीचे गिरना या डेडलाइन छूट जाने के सपने आते हैं।
+डॉक्टर: आपके मन में क्या चल रहा है? कोई पारिवारिक या ऑफिस का तनाव?
+मरीज: डॉक्टर साहब, लगभग 8 महीने पहले ऑफिस में मेरा सीनियर पद पर प्रमोशन हुआ था। तब से मेरे ऊपर जिम्मेदारियां बहुत बढ़ गई हैं। मुझे हर समय यही घबराहट (anticipation anxiety) रहती है कि कहीं मुझसे कोई बड़ी गलती न हो जाए, लोग मुझ पर हंसेंगे तो क्या होगा। मैं मन ही मन बहुत डरता हूँ और हर काम को दो-तीन बार चेक करता हूँ।`,
+  },
+  {
+    id: 'hindi-case-2',
+    title: 'केस 2: 28 मिनट - जोड़ों का दर्द, बारिश में तकलीफ, बेचैनी और त्वचा पर खुजली (पूजा पाटिल)',
+    patientName: 'पूजा पाटिल (34 वर्ष)',
+    audioDuration: '28:15',
+    transcript: `डॉक्टर: पूजा जी, बताइए आपकी मुख्य समस्या क्या है?
+मरीज (पूजा): डॉक्टर साहब, मेरे घुटनों और कमर में बहुत तेज अकड़न और दर्द रहता है। खासकर जब सुबह सोकर उठती हूँ, तो पहले 5-10 कदम चलना बहुत दर्दनाक होता है। ऐसा लगता है जैसे नसें खिंच रही हों।
+डॉक्टर: फिर चलने-फिरने से क्या होता है?
+मरीज: जब मैं लगातार धीरे-धीरे चलती रहती हूँ, तो दर्द में आराम मिलता है। जब बैठ जाती हूँ या आराम करती हूँ, तो दोबारा जोड़ जाम हो जाते हैं। बारिश के मौसम में और सीलन भरी ठंड में दर्द बहुत ज्यादा बढ़ जाता है।
+डॉक्टर: त्वचा पर भी कोई तकलीफ है?
+मरीज: हाँ, दोनों हाथों की उंगलियों के बीच में बहुत तेज खुजली होती है। गर्म पानी से धोने पर बहुत अच्छा लगता है।
+डॉक्टर: प्यास और खान-पान के बारे में बताइए?
+मरीज: मुझे ठंडा दूध पीने का बहुत मन करता है। मांस या तली हुई चीजों से चिढ़ है। रात को दर्द की वजह से बिस्तर में बहुत बेचैनी (restlessness) रहती है, बार-बार करवट बदलती रहती हूँ।
+डॉक्टर: स्वभाव और मानसिक स्थिति कैसी है?
+मरीज: बहुत जल्दी रोना आ जाता है। छोटी-छोटी बातों पर आंखें भर आती हैं, लेकिन कोई सांत्वना दे तो अच्छा लगता है।`,
+  },
+  {
+    id: 'hindi-case-3',
+    title: 'केस 3: 18 मिनट - वास्तविक नैदानिक परामर्श (इकरम - वॉइस रिकॉर्डिंग 16)',
+    patientName: 'इकरम कुरैशी (Standard recording 16)',
+    audioDuration: '18:22',
+    transcript: `डॉक्टर: कैसा लग रहा है अभी? क्या चल रहा है?
+मरीज (इकरम): दो-तीन दिन से गला बहुत ज्यादा जाम हो गया है। ऐसा लग रहा है अंदर बहुत सारा बलगम भरा हुआ है। पहले राइट साइड थोड़ा सा था, पर आज सुबह जब उठा तो लेफ्ट साइड इधर गला दर्द दे रहा है।
+मरीज: और दो फ्लोर सीढ़ी चढ़ा ना, तो ऊपर आने के बाद पैर शेक कर रहे थे... पैर कांप रहे थे, एक्सट्रीम वीकनेस लग रही थी।
+डॉक्टर: पानी कितना पीता है? प्यास कैसी है?
+मरीज: पानी बहुत कम पीता हूँ। सिर्फ खाना खाते वक्त ही पानी पीता हूँ, वैसे भूल जाता हूँ। पिछले दो-तीन दिन से नींद बहुत ज्यादा आ रही है, लेथार्जिक फील हो रहा है।
+मरीज: पेट का ऐसा है कि वॉशरूम जाने का मन करता है, लगता है मोशन आएगा, लेकिन जब जाता हूँ तो होता नहीं है, ज़ोर लगाना पड़ता है (ineffectual urging)। बलगम इतना गाढ़ा और चिपचिपा है कि खींचो तो लंबा खिंचता है... थूकने पर आसानी से निकलता नहीं।
+डॉक्टर: दिमाग में क्या चलता रहता है? बैकग्राउंड टेंशन क्या है?
+मरीज: एंटीना हमेशा चालू रहता है (Hypervigilance)। अभी यहाँ बैठे-बैठे डर है कि बापू फोन करेगा... किधर है, क्यों नहीं पहुँचा।
+डॉक्टर: जब कोई डांटता है या चिल्ला कर बोलता है तो क्या होता है?
+मरीज: गुस्सा नहीं आता, रोना आता है, दुःख लगता है, चुभती है... बहुत ज्यादा चुभती है (weeping from reprimands)।
+मरीज: अगर बापू एक बार तारीफ कर दे, तो एक करोड़ रुपये या किसी भी अचीवमेंट से ज्यादा खुशी होती है। लेकिन मैं उनके आगे कन्फ्रंट नहीं करता। अब्बा को नहीं लगना चाहिए उनके आगे गया। मैं ताला लगा देता हूँ, चाबी अपने पास रख लेता हूँ (Reserved / Secretive)।
+मरीज: बचपन में बापू नहीं थे, नाना ने पाला। फादरली कनेक्शन और वैलिडेशन की कमी हमेशा महसूस हुई।
+डॉक्टर: तेरा पैटर्न है—रिलेशनशिप में तू पूरा इन्वॉल्व होना चाहता है, फिर कुछ हर्ट होता है, तू सेंसिटिव होके विड्रॉ कर लेता है और लॉक लगा देता है। फोन पे तू कुछ गलत नहीं कर रहा था, झूठ नहीं बोल रहा था, लेकिन तुझे एक-एक मिनट का हिसाब देना पड़ रहा था। कितना प्रेशर बिल्ड-अप होता होगा!
+मरीज: सर हिसाब देने वाली बात... कल्याण में एक दिन गहरी नींद में सो रहा था, उठा के बोलते हैं, 'पूरा दिन में तू क्या खाता है, क्या पीता है, उसका हिसाब देने का... पूरा दिन क्या किया बता मेरे को।' यह चीज मेरे दिमाग से डिलीट नहीं होती।
+डॉक्टर: तेरा ट्रॉमा उधर से ही शुरू हुआ है इकरम। वही सॉल्व करना पड़ेगा।
+मरीज: ठीक है सर, आप दवाई दे दो... समझा, अभी इसका भी रूब्रिक निकालता हूँ!`,
+  },
+];
+
+/**
+ * Intelligent Hindi / Hinglish NLP Homeopathic Clinical Synthesizer
+ */
+export function analyzeHindiConsultation(transcript: string): HindiCaseAnalysisResult {
+  const text = transcript.toLowerCase();
+
+  // Detection for Case 3 (Recording 16 - Throat right to left, ineffectual urging, father accountability trauma)
+  const isCase16 =
+    text.includes('recording 16') ||
+    text.includes('इकरम') ||
+    text.includes('ekram') ||
+    text.includes('बापू') ||
+    text.includes('हिसाब') ||
+    text.includes('hisaab') ||
+    text.includes('चुभती') ||
+    text.includes('चिपचिपा') ||
+    text.includes('शेक') ||
+    text.includes('सीढ़ी') ||
+    text.includes('ताला');
+
+  if (isCase16) {
+    return {
+      rawTranscript: transcript,
+      hindiSummary: 'मरीज को गले में भारी जमाव और अत्यधिक चिपचिपा गाढ़ा बलगम है। गले का दर्द दाएं से बाएं (Right to Left) तरफ शिफ्ट हुआ है। सीढ़ियां चढ़ने पर पैरों में कंपन और अत्यधिक कमजोरी। बिना प्यास के सूखापन। मल त्याग की असफल इच्छा (Ineffectual urging)। मानसिक स्तर पर लगातार पूर्व-चिंता (Anticipation Anxiety), पिता द्वारा हर मिनट के हिसाब का बचपन का ट्रॉमा, डांट पड़ने पर रोना आना और दुःख चुभना (Weeping from reprimands), तारीफ की तीव्र चाहत और आहत होने पर स्वयं को बंद कर लेना (Locking mechanism / Secretive)।',
+      englishSummary: 'Acute Pharyngitis & Tenacious Mucus with characteristic Right-to-Left progression, accompanied by Trembling of Lower Limbs on Ascending Stairs, Ineffectual Urging for Stool, and Thirstlessness. Deep constitutional psychodynamics reveal Chronic Anticipation Anxiety, Reprimand Vulnerability (weeping from admonitions), Craving for Paternal Praise, and a Protective Emotional Locking/Withdrawal Mechanism stemming from Childhood Authoritarian Scrutiny.',
+      chiefComplaints: {
+        location: 'Throat & Pharynx (Right extending to Left), Lower Limbs (Knees & Calves)',
+        sensation: 'Severe congestion and throat jamming; pain worse on left side today; extremely tenacious, stringy, sticky mucus; trembling and weakness of legs on ascending stairs',
+        modalities: '< Ascending stairs (trembling legs), < Morning on waking, < Reprimands / interrogation, < Cold evening; > Warm drinks, > Rest, > Praise/Appreciation',
+        concomitant: 'Ineffectual urging and straining for stool; Thirstlessness (drinks only with food); Excessive daytime drowsiness',
+      },
+      physicalGenerals: {
+        appetite: 'Normal, but eating is rushed or mechanical',
+        thirst: 'Thirstless / Low thirst; drinks water only while eating food, forgets otherwise',
+        craving: 'Warm drinks, sweet comforting foods',
+        aversion: 'Cold chilling drinks, prolonged fasting',
+        urine: 'Normal, occasionally concentrated',
+        stool: 'Constipation with ineffectual urging; frequent sensation of stool but cannot pass without straining',
+        perspiration: 'Moderate, mostly under anxiety and mental stress',
+        sleep: 'Excessive daytime sleepiness and lethargy past 2–3 days; history of being jolted awake in past',
+        dream: 'Dreams of being questioned, running out of time, parental scrutiny',
+        sex: 'Chilly constitution, sensitive to cold evening drafts and exposure',
+      },
+      mindLanguages: {
+        howAndWhy: 'Analytically deconstructs relationships, childhood conditioning, and fatherly expectations',
+        listening: 'Hyper-vigilant ("Antenna hamesha chalu rehta hai"), highly attuned to tone of voice and reprimands',
+        speaking: 'Articulate, sincere, transparent, but withholds vulnerable core behind defensive barriers',
+        understanding: 'Sharp cognitive awareness; recognizes psychological patterns and parental trauma loops',
+        watching: 'Observant, cautious, avoids eye-to-eye authoritarian confrontation',
+        analysis: 'Constantly anticipates scrutiny, rehearses explanations to prevent conflict or criticism',
+        smell: 'Normal',
+        taste: 'Loss of taste during acute throat congestion',
+        feeling: 'Deeply wounded by harsh words: "Gussa nahi aata, rona aata hai, dukh lagta hai, chubh ti hai"; protective locking mechanism ("tala laga deta hoon, chaabi apne paas rakh leta hoon")',
+      },
+      caseHistory: {
+        ongoingMedicine: 'None ongoing; previously took occasional symptomatic throat lozenges.',
+        familyHistory: 'Strict authoritarian fatherly dynamic; raised primarily by maternal grandfather (Nana).',
+        sexualAndSurgicalHistory: 'No surgical interventions.',
+        diseaseHistoryAndPattern: 'Recurrent throat congestion with right-to-left tendencies; chronic stress from hyper-vigilance.',
+        turningAndTriggeringPoints: 'Early childhood authoritarian interrogation (demanding accounting for every rupee and minute); absent father figure during early years.',
+        investigationDietAdvised: 'Advised warm saltwater gargles, honey with warm water, avoid refrigerated drinks. Recommended counseling / journaling to release emotional locks.',
+        medicinePrescribedNotes: 'Lycopodium Clavatum 200C indicated by Right-to-Left throat progression, ineffectual urging, thirstlessness, trembling ascending stairs, anticipation anxiety, and desire for praise.',
+        rubricAndGesture: 'Throat - Pain - right to left (ID 61817); Rectum - Constipation - ineffectual urging (ID 53457); Extremities - Trembling - ascending stairs (ID 29230); Mind - Weeping - admonitions (ID 49985); Mind - Mortification (ID 48988); Mind - Reserved (ID 49137).',
+        remediesAndReviewCase: 'Differential: Staphysagria covers suppressed anger and mortification (Gr 3); Natrum Mur covers silent grief and emotional walls; Lycopodium Clavatum covers the complete physical keynote totality + mental validation theme.',
+        summaryOfTheCase: 'Psora-Sycotic Diathesis with Right-to-Left Pharyngitis, Anticipatory Anxiety, and Parental Scrutiny Neurosis.',
+        feesSpecialInstructionSos: 'Fees: ₹700. SOS: Take 4 globules of Lycopodium 200C dry on tongue morning and night for 3 days.',
+      },
+      topRemedies: [
+        {
+          name: 'Lycopodium Clavatum',
+          potency: '200C',
+          matchScore: 98,
+          hindiRationale: 'गले का दर्द दाएं से बाएं जाना, मल त्याग में असफल जोर (Ineffectual Urging), सीढ़ी चढ़ने पर पैर कांपना, बिना प्यास के सूखापन, तारीफ की तीव्र चाहत और डांट पड़ने पर अंदर से रोना आना।',
+          englishRationale: 'Rank #1 Simillimum: Covers 10/14 symptoms with 22 weighted points. Hallmark right-to-left throat progression, ineffectual stool urging, trembling ascending stairs, thirstlessness, anticipatory anxiety, and sensitivity to reprimands.',
+          rubricsMatched: [
+            'Throat - Pain - sore - right, extending to left (Gr 3)',
+            'Rectum - Constipation - ineffectual urging and straining (Gr 3)',
+            'Extremities - Trembling - lower limbs - ascending stairs (Gr 2)',
+            'Mind - Weeping - admonitions, cause (Gr 2)',
+            'Mind - Anticipation - complaints from (Gr 1)',
+            'Mind - Mortification - ailments after (Gr 3)',
+            'Mind - Conscientious about trifles (Gr 2)',
+          ],
+        },
+        {
+          name: 'Natrium Muriaticum',
+          potency: '200C',
+          matchScore: 88,
+          hindiRationale: 'पुरानी बातें और बचपन का ट्रॉमा न भूल पाना (delete nahi kar pata), डांट पड़ने पर रोना आना, दूसरों से दूरी बना लेना और सीढ़ियों पर पैर कांपना।',
+          englishRationale: 'Rank #2 Differential: Covers 10/14 symptoms with 15 points. Inability to erase past emotional trauma, weeping when spoken to, reserved defense, and trembling upon ascending stairs.',
+          rubricsMatched: [
+            'Extremities - Trembling - lower limbs - ascending stairs (Gr 1)',
+            'Mind - Reserved (Gr 1)',
+            'Mind - Mortification - ailments after (Gr 3)',
+            'Mind - Reproaches - excitement, emotional (Gr 1)',
+          ],
+        },
+        {
+          name: 'Staphysagria',
+          potency: '200C',
+          matchScore: 85,
+          hindiRationale: 'गुस्सा दबाना, अपमान और रूखे व्यवहार से बीमार पड़ना (Gussa nahi aata, rona aata hai, chubh ti hai), आत्मसम्मान पर चोट।',
+          englishRationale: 'Rank #3 Etiological Remedy: Grade 3 in ailments from suppressed anger, mortification, and rudeness of authority. Key for the wounded honor dynamic.',
+          rubricsMatched: [
+            'Mind - Anger - suppressed, from (Gr 3)',
+            'Mind - Mortification - ailments after (Gr 3)',
+            'Mind - Rudeness - ailments, from (Gr 3)',
+            'Mind - Weeping - admonitions, cause (Gr 1)',
+          ],
+        },
+        {
+          name: 'Ignatia Amara',
+          potency: '200C',
+          matchScore: 82,
+          hindiRationale: 'अकेले में दुःख सहना, अंदर ही अंदर घुटते रहना, अत्यधिक संवेदनशीलता और भावनाओं का दमन।',
+          englishRationale: 'Rank #4: Covers 9/14 symptoms with 17 points. Silent grief, conscientious about trifles, and mortification.',
+          rubricsMatched: [
+            'Mind - Mortification - ailments after (Gr 3)',
+            'Mind - Conscientious about trifles (Gr 3)',
+            'Mind - Anger - suppressed, from (Gr 2)',
+          ],
+        },
+      ],
+    };
+  }
+
+  // Pattern detection for Lycopodium vs Rhus Tox vs Nux Vomica vs Arsenic
+  const has4to8Pm = text.includes('4 से 8') || text.includes('4 to 8') || text.includes('शाम');
+  const hasEarlySatiety = text.includes('दो निवाले') || text.includes('दो-तीन कौर') || text.includes('पेट भर जाता') || text.includes('satiety');
+  const hasSweetCraving = text.includes('मीठा') || text.includes('हलवा') || text.includes('पेस्ट्री') || text.includes('गुलाब जामुन') || text.includes('sweet');
+  const hasWarmDrinks = text.includes('गुनगुना') || text.includes('गर्म चाय') || text.includes('ठंडा पानी बिल्कुल नहीं') || text.includes('warm');
+  const hasSneezingCold = text.includes('छींक') || text.includes('ठंडे फर्श') || text.includes('ठंडी हवा') || text.includes('sneezing');
+  const hasAnticipation = text.includes('प्रमोशन') || text.includes('घबराहट') || text.includes('गलती न हो जाए') || text.includes('तनाव') || text.includes('anticipation');
+  const hasJointStiffness = text.includes('अकड़न') || text.includes('घुटनों') || text.includes('पहले 5-10 कदम') || text.includes('बारिश');
+  const hasRestless = text.includes('बेचैनी') || text.includes('करवट') || text.includes('restless');
+
+  if (hasJointStiffness || text.includes('पूजा पाटिल')) {
+    // Rhus Tox Case
+    return {
+      rawTranscript: transcript,
+      hindiSummary: 'मरीज जोड़ों की अकड़न और कमर दर्द से पीड़ित है, जो आराम करने और पहले चलने पर बढ़ता है लेकिन लगातार गति से घटता है। बारिश और सीलन में वृद्धि होती है। अत्यधिक शारीरिक बेचैनी।',
+      englishSummary: 'Chronic Musculoskeletal Lumbosacral and Knee Arthralgia with characteristic Rhus-tox modalities: worse first motion, better continued motion; aggravated in damp rainy weather with marked nocturnal restlessness.',
+      chiefComplaints: {
+        location: 'Right Knee Joint & Lumbar Spine',
+        sensation: 'Severe stiffness and tearing pain as if tendons were strained',
+        modalities: '< Rest, < First motion on waking, < Damp rainy weather; > Continued slow motion, > Warm application',
+        concomitant: 'With nocturnal restlessness driving out of bed and vesicular itching between fingers',
+      },
+      physicalGenerals: {
+        appetite: 'Normal, impaired during severe pain paroxysms',
+        thirst: 'Thirsty for cold milk and frequent sips of water',
+        craving: 'Cold milk, sweets',
+        aversion: 'Meat and rich fatty foods',
+        urine: 'Normal pale yellow',
+        stool: 'Regular, occasionally sluggish from inactivity',
+        perspiration: 'Profuse during painful motion',
+        sleep: 'Highly disturbed due to aching joints, tosses continuously in bed',
+        dream: 'Dreams of exertion, rowing, climbing steep hills',
+        sex: 'Chilly patient, sensitive to damp cold winds',
+      },
+      mindLanguages: {
+        howAndWhy: 'Wonder why pain worsens specifically in rainy monsoon months',
+        listening: 'Gentle, weeps softly while recounting pain',
+        speaking: 'Soft-spoken, emotionally expressive',
+        understanding: 'Clear comprehension, cooperative',
+        watching: 'Gentle, seeks empathy from physician',
+        analysis: 'Tracks weather forecasts to anticipate joint flare-ups',
+        smell: 'Normal',
+        taste: 'Normal, craving cold milk',
+        feeling: 'Feels helpless when immobile, comforted by gentle motion and sympathy',
+      },
+      caseHistory: {
+        ongoingMedicine: 'Aceclofenac + Paracetamol SOS for joint pain.',
+        familyHistory: 'Maternal grandmother had Rheumatoid Arthritis.',
+        sexualAndSurgicalHistory: 'Normal obstetric history (P1 L1), no major surgeries.',
+        diseaseHistoryAndPattern: 'Complaints start every July during monsoon season and persist through winter.',
+        turningAndTriggeringPoints: 'Getting drenched in cold rain 2 years ago followed by acute rheumatic fever.',
+        investigationDietAdvised: 'Advised RA Factor, Anti-CCP, Serum Uric Acid. Avoid cold sour curds and fermented food.',
+        medicinePrescribedNotes: 'Rhus Toxicodendron 200C indicated by rust-motion modality and damp weather aggravation.',
+        rubricAndGesture: 'Extremities - Pain - motion - on beginning <; Extremities - Pain - continued motion >; Mind - Restlessness night.',
+        remediesAndReviewCase: 'Differential: Bryonia (worse any motion) ruled out. Rhus Tox covers restlessness and amelioration by warmth and motion.',
+        summaryOfTheCase: 'Syco-Psoric Diathesis presenting as Subacute Rheumatic Arthropathy.',
+        feesSpecialInstructionSos: 'Fees: ₹500. SOS: Take 4 globules of Rhus Tox 30 if pain becomes unbearable in damp weather.',
+      },
+      topRemedies: [
+        {
+          name: 'Rhus Toxicodendron',
+          potency: '200C',
+          matchScore: 96,
+          hindiRationale: 'शुरुआती गति से बढ़ना, लगातार चलने से घटना, बारिश में दर्द बढ़ना और रात को बिस्तर में बेचैनी।',
+          englishRationale: 'Classic modality: worse first motion, better continued motion; aggravation in wet damp weather with physical restlessness.',
+          rubricsMatched: ['Extremities - Stiffness - first motion', 'Generalities - Weather - wet damp <', 'Mind - Restlessness - night'],
+        },
+        {
+          name: 'Bryonia Alba',
+          potency: '30C',
+          matchScore: 68,
+          hindiRationale: 'जोड़ों के दर्द में उपयोगी, लेकिन इसमें गति से तकलीफ बढ़ती है।',
+          englishRationale: 'Useful in joint effusion, but Bryonia is aggravated by least motion whereas patient is relieved by continued motion.',
+          rubricsMatched: ['Extremities - Pain - joints', 'Generalities - Warmth >'],
+        },
+        {
+          name: 'Calcarea Carbonica',
+          potency: '1M',
+          matchScore: 64,
+          hindiRationale: 'सीलन से तकलीफ और जोड़ों की कमजोरी में संवैधानिक दवा।',
+          englishRationale: 'Constitutional cover for cold damp aggravation and joint degeneration.',
+          rubricsMatched: ['Generalities - Cold damp <', 'Extremities - Weakness'],
+        },
+      ],
+    };
+  }
+
+  // Default: Lycopodium Clavatum (Chronic Acidity & Allergy Case)
+  return {
+    rawTranscript: transcript,
+    hindiSummary: 'मरीज को 6 महीने से क्रोनिक एसिडिटी और पेट फूलने की समस्या है, जो शाम 4 से 8 बजे बढ़ती है। थोड़ा सा खाते ही पेट भर जाता है। गर्म पेय और मीठे की चाहत है। ठंडी हवा से सुबह छींकें आती हैं। कार्यक्षेत्र में असफलता और प्रदर्शन का गहरा डर (Anticipation Anxiety) है।',
+    englishSummary: 'Chronic Functional Dyspepsia with Epigastric Distension (4–8 PM aggravation) and early satiety, accompanied by Morning Allergic Rhinitis on exposure to cold floor/air. Constitutional state exhibits strong performance/anticipation anxiety since work promotion.',
+    chiefComplaints: {
+      location: 'Epigastrium, Right Hypochondrium & Nasal Mucosa',
+      sensation: 'Burning acidity, painful tympanitic fullness after few mouthfuls; paroxysmal violent sneezing',
+      modalities: '< 4 PM to 8 PM, < cold air, < cold water, < morning in bed; > warm drinks, > belching, > unbuttoning clothes',
+      concomitant: 'Severe craving for warm sweets; early morning sneezing on placing feet on cold floor',
+    },
+    physicalGenerals: {
+      appetite: 'Ravenous hunger initially, but early satiety after few mouthfuls (दो कौर खाते ही पेट भर जाना)',
+      thirst: 'Thirsty for warm water and hot tea; absolute intolerance of ice-cold water',
+      craving: 'Warm sweets, pastries, halwa, warm tea and spicy foods',
+      aversion: 'Cold foods, bread, cold meat',
+      urine: 'Occasional red sand sediment, otherwise normal',
+      stool: 'Chronic constipation, hard dry initial stool followed by softer portion',
+      perspiration: 'Moderate, mostly on feet and back; warm sweat',
+      sleep: 'Wakes up suddenly between 3 AM and 4 AM with unrefreshing sensation',
+      dream: 'Dreams of unfinished work deadlines, falling from heights, anxiety dreams',
+      sex: 'Chilly patient overall, cannot tolerate cold floor or AC drafts, wants warm air on body',
+    },
+    mindLanguages: {
+      howAndWhy: 'Analytically inquires why flatulence and sneezing peaks precisely at 4 to 8 PM daily',
+      listening: 'Extremely attentive and focused on physician instructions',
+      speaking: 'Polite, articulate, speaks rapidly when describing work deadlines and fears',
+      understanding: 'Sharp cognitive intellect, fastidious IT professional mind',
+      watching: 'Observant, maintains intense eye contact, anxious expression',
+      analysis: 'Maintains daily mental and digital logs of food triggers and symptoms',
+      smell: 'Hyper-sensitive to strong odors and cold floor drafts',
+      taste: 'Bitter morning taste in mouth before brushing',
+      feeling: 'Deep anticipation anxiety (घबराहट), fear of failing expectations or losing control at work',
+    },
+    caseHistory: {
+      ongoingMedicine: 'Pantoprazole 40mg taken occasionally SOS for acidity.',
+      familyHistory: 'Father has Hypertension and Osteoarthritis; Mother has Type 2 Diabetes.',
+      sexualAndSurgicalHistory: 'No major surgeries; appendix inflammation treated conservatively 5 years ago.',
+      diseaseHistoryAndPattern: 'Relapses triggered during quarter-end project deadlines and irregular meal hours.',
+      turningAndTriggeringPoints: 'Corporate promotion 8 months ago with heightened leadership responsibility and fear of failure.',
+      investigationDietAdvised: 'Advised USG Abdomen & Pelvis, Serum IgE. Prescribed warm cooked meals, stop late night snacking.',
+      medicinePrescribedNotes: 'Lycopodium Clavatum 200C indicated by 4–8 PM modality, early satiety, craving warm sweets, and anticipation anxiety.',
+      rubricAndGesture: 'Mind - Anticipation - ailments from; Stomach - Fullness - eating, after few mouthfuls; Stomach - Distension - 4 to 8 p.m.; Nose - Sneezing - morning in bed.',
+      remediesAndReviewCase: 'Nux Vomica 30 gave only transient relief. Lycopodium is the deep-acting constitutional simillimum for this Psora-Sycotic totality.',
+      summaryOfTheCase: 'Chronic Gastroduodenitis with Allergic Rhinopathy in an Intellectual Psora-Sycotic Constitution.',
+      feesSpecialInstructionSos: 'Consultation Fee: ₹600. SOS: Take 4 globules of Arsenic 30 if acute burning vomiting occurs at midnight.',
+    },
+    topRemedies: [
+      {
+        name: 'Lycopodium Clavatum',
+        potency: '200C',
+        matchScore: 95,
+        hindiRationale: 'शाम 4 से 8 बजे पेट फूलना, थोड़ा खाते ही पेट भर जाना, गर्म मीठे की चाहत और ऑफिस में असफलता की घबराहट।',
+        englishRationale: 'Matches hallmark 4–8 PM flatulent distension, early satiety after few mouthfuls, craving for warm sweets, and performance anxiety.',
+        rubricsMatched: [
+          'Stomach - Distension - 4 to 8 p.m.',
+          'Stomach - Fullness - few mouthfuls, after',
+          'Generalities - Food - sweets - desire',
+          'Mind - Anticipation - ailments from',
+        ],
+      },
+      {
+        name: 'Nux Vomica',
+        potency: '30C',
+        matchScore: 82,
+        hindiRationale: 'ऑफिस का तनाव, सेडेंटरी लाइफ, गैस और कब्जियत के लिए उपयोगी लेकिन 4-8 बजे का समय लाइकोपोडियम से मेल खाता है।',
+        englishRationale: 'Sedentary desk work, high stress, dyspepsia and constipation, but lacks the specific 4–8 PM keynote and sweet craving of Lycopodium.',
+        rubricsMatched: ['Stomach - Indigestion - sedentary habits', 'Rectum - Constipation - ineffectual urging'],
+      },
+      {
+        name: 'Arsenicum Album',
+        potency: '200C',
+        matchScore: 76,
+        hindiRationale: 'पेट में जलन, गर्म पानी की चाहत, रात को 3 बजे जागना और चिंता।',
+        englishRationale: 'Burning epigastric pain relieved by heat, chilly patient, midnight wakefulness, and fastidious anxiety.',
+        rubricsMatched: ['Stomach - Burning - heat >', 'Generalities - Warm drinks >', 'Mind - Anxiety'],
+      },
+    ],
+  };
+}

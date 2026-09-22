@@ -1,0 +1,463 @@
+export interface RemedyMonograph {
+  id: string;
+  abbreviation: string; // e.g. lyc, ars, nux-v
+  name: string; // Lycopodium clavatum
+  germanName: string; // Bärlapp
+  commonName: string; // Club Moss
+  kingdom: 'Plant' | 'Mineral' | 'Animal';
+  miasm: 'Psora' | 'Sycosis' | 'Syphilis' | 'Tubercular' | 'Mixed';
+  thermal: 'Chilly' | 'Hot' | 'Ambithermal';
+  keynotes: string[];
+  mind: string;
+  modalitiesAgg: string[]; // <
+  modalitiesAmel: string[]; // >
+  complementary: string[];
+  inimical: string[];
+  antidotes: string[];
+}
+
+export interface RubricEntry {
+  id: string;
+  chapter: string; // Mind, Stomach, Head, Extremities...
+  rubricName: string; // e.g. "Distension - 4 to 8 p.m."
+  fullPath: string; // "STOMACH - DISTENSION - 4 to 8 p.m."
+  remedies: Record<string, number>; // remedy abbreviation -> grade (3, 2, 1)
+}
+
+export const CLASSICAL_REMEDIES: Record<string, RemedyMonograph> = {
+  lyc: {
+    id: 'lyc',
+    abbreviation: 'lyc',
+    name: 'Lycopodium Clavatum',
+    germanName: 'Keulen-Bärlapp (Bärlappsporen)',
+    commonName: 'Club Moss / Wolfsclaw',
+    kingdom: 'Plant',
+    miasm: 'Psora',
+    thermal: 'Chilly',
+    keynotes: [
+      'Aggravation specifically between 4:00 PM and 8:00 PM',
+      'Early satiety: hungry upon sitting to eat, but full after first few mouthfuls',
+      'Right-sided complaints or symptoms travelling from right to left',
+      'Excessive flatulence, lower abdomen distended, clothing feels tight',
+      'Craving for warm foods, warm drinks, and warm sweets/pastries',
+    ],
+    mind: 'Intellectually keen but physically weak. Anticipation anxiety, dread of public appearance or new responsibility, yet performs well once started.',
+    modalitiesAgg: ['4 to 8 PM', 'Cold drinks', 'Pressure of clothes', 'Right side'],
+    modalitiesAmel: ['Warm drinks', 'Unbuttoning collar/belt', 'Eructations (belching)', 'Motion in fresh air'],
+    complementary: ['Iodum', 'Chelidonium', 'Lachesis', 'Sulphur'],
+    inimical: ['Coffee'],
+    antidotes: ['Camphora', 'Pulsatilla', 'Causticum'],
+  },
+  'nux-v': {
+    id: 'nux-v',
+    abbreviation: 'nux-v',
+    name: 'Nux Vomica',
+    germanName: 'Gewöhnliche Brechnuss (Krähenaugen)',
+    commonName: 'Poison Nut / Strychnine Tree',
+    kingdom: 'Plant',
+    miasm: 'Psora',
+    thermal: 'Chilly',
+    keynotes: [
+      'Extremely chilly, sensitive to least draft of cold air or uncovering',
+      'Dyspepsia from rich food, alcohol, spices, late hours, and mental strain',
+      'Constant ineffectual urging for stool and urination',
+      'Gastric distress starting 1-2 hours after meals, with nausea and sour retching',
+    ],
+    mind: 'Very irritable, ambitious, impatient, workaholic, fault-finding, easily offended and intolerant of contradiction.',
+    modalitiesAgg: ['Morning on waking', 'Cold air and drafts', 'Stimulants & coffee', 'Mental exertion', 'Overeating'],
+    modalitiesAmel: ['Warmth and covers', 'Rest', 'Short naps (unbroken sleep)', 'Damp wet weather'],
+    complementary: ['Sulphur', 'Sepia', 'Kali Carbonicum'],
+    inimical: ['Zincum metallicum'],
+    antidotes: ['Aconitum', 'Chamomilla', 'Coffea'],
+  },
+  sulph: {
+    id: 'sulph',
+    abbreviation: 'sulph',
+    name: 'Sulphur',
+    germanName: 'Sublimierter Schwefel (Schwefelblüte)',
+    commonName: 'Brimstone / Sublimed Sulphur',
+    kingdom: 'Mineral',
+    miasm: 'Psora',
+    thermal: 'Hot',
+    keynotes: [
+      'Burning sensations in palms, soles (puts feet out of covers at night), and vertex of head',
+      'Great heat intolerance; cannot bear warm room or warm bed',
+      'Canine hunger and faint sinking feeling in epigastrium at 11:00 AM',
+      'Offensive discharges; morning diarrhea driving patient out of bed at 5 AM',
+      'Aversion to bathing and washing; skin eruptions itch violently when warm in bed',
+    ],
+    mind: 'Philosophical, untidy, self-centered, theorizing mind, full of inventions, day-dreamer.',
+    modalitiesAgg: ['11:00 AM', 'Warmth of bed', 'Bathing and washing', 'Standing upright (worst position)'],
+    modalitiesAmel: ['Dry warm weather', 'Lying on right side', 'Motion'],
+    complementary: ['Aloe', 'Psorinum', 'Nux Vomica', 'Aconitum'],
+    inimical: ['Silicea (should not follow immediately)'],
+    antidotes: ['Camphora', 'Chamomilla', 'Pulsatilla'],
+  },
+  ars: {
+    id: 'ars',
+    abbreviation: 'ars',
+    name: 'Arsenicum Album',
+    germanName: 'Weißes Arsenik (Arsentrioxid)',
+    commonName: 'White Oxide of Arsenic',
+    kingdom: 'Mineral',
+    miasm: 'Syphilis',
+    thermal: 'Chilly',
+    keynotes: [
+      'Burning pains relieved by external heat and hot applications',
+      'Rapid prostration and sudden loss of strength out of proportion to illness',
+      'Thirst for small sips of water at frequent intervals',
+      'Midnight aggravation (specifically between 12:00 midnight and 2:00 AM)',
+      'Severe gastroenteritis from spoiled food, cold fruits, ice-cream',
+    ],
+    mind: 'Great mental anguish, restlessness (constantly moves from bed to chair), fastidious neatness, intense fear of death and disease.',
+    modalitiesAgg: ['Midnight to 2 AM', 'Cold drinks and cold food', 'Cold open air', 'Lying on affected side'],
+    modalitiesAmel: ['Heat and hot drinks', 'Warm wraps', 'Elevating head with pillows'],
+    complementary: ['Rhus Toxicodendron', 'Phosphorus', 'Thuja'],
+    inimical: ['Secale cornutum'],
+    antidotes: ['Camphora', 'China', 'Hepar Sulphuris', 'Nux Vomica'],
+  },
+  puls: {
+    id: 'puls',
+    abbreviation: 'puls',
+    name: 'Pulsatilla Nigricans',
+    germanName: 'Wiesen-Kühschelle (Küchenschelle)',
+    commonName: 'Wind Flower / Pasque Flower',
+    kingdom: 'Plant',
+    miasm: 'Sycosis',
+    thermal: 'Hot',
+    keynotes: [
+      'Changeability of symptoms: wandering pains from joint to joint; no two chills alike',
+      'Thirstlessness in almost all complaints, even with dry parched tongue',
+      'Thick, bland, yellowish-green discharges from mucous membranes',
+      'Great intolerance of fatty, greasy, rich foods, pork, pastries and warm rooms',
+    ],
+    mind: 'Mild, gentle, weeping disposition; seeks sympathy and consolation which ameliortes. Weeps while explaining complaints.',
+    modalitiesAgg: ['Warm closed rooms', 'Rich fatty foods', 'Evening at dusk', 'Rest and sitting'],
+    modalitiesAmel: ['Open cool fresh air', 'Slow gentle walking', 'Cold applications', 'Consolation'],
+    complementary: ['Lycopodium', 'Silicea', 'Kali Bichromicum'],
+    inimical: ['None recorded'],
+    antidotes: ['Chamomilla', 'Coffea', 'Ignatia', 'Nux Vomica'],
+  },
+  'rhus-t': {
+    id: 'rhus-t',
+    abbreviation: 'rhus-t',
+    name: 'Rhus Toxicodendron',
+    germanName: 'Giftsumach',
+    commonName: 'Poison Ivy',
+    kingdom: 'Plant',
+    miasm: 'Psora',
+    thermal: 'Chilly',
+    keynotes: [
+      'Stiffness and aching worse on beginning motion, but markedly relieved by continued motion',
+      'Great aggravation from cold damp rainy weather, getting drenched in rain',
+      'Intense physical restlessness: must change position constantly to relieve soreness',
+      'Triangular red tip on tongue',
+    ],
+    mind: 'Anxious, restless, dreams of heavy exertion (swimming, rowing, climbing steep slopes).',
+    modalitiesAgg: ['Rest', 'Beginning of motion', 'Cold wet weather', 'Monsoon humidity', 'Midnight'],
+    modalitiesAmel: ['Continued motion', 'Warm wraps and dry heat', 'Hot bath', 'Changing position'],
+    complementary: ['Bryonia', 'Medorrhinum', 'Calcarea Fluorica'],
+    inimical: ['Apis mellifica'],
+    antidotes: ['Anacardium', 'Belladonna', 'Camphora'],
+  },
+  bry: {
+    id: 'bry',
+    abbreviation: 'bry',
+    name: 'Bryonia Alba',
+    germanName: 'Weiße Zaunrübe',
+    commonName: 'White Bryony / Wild Hops',
+    kingdom: 'Plant',
+    miasm: 'Psora',
+    thermal: 'Hot',
+    keynotes: [
+      'Extreme aggravation from any motion (even moving an eyeball or coughing causes pain)',
+      'Sharp stitching, bursting pains relieved by absolute rest and lying on painful side (pressure)',
+      'Great thirst for large quantities of cold water at long intervals',
+      'Dryness of all mucous membranes: dry parched lips, hard burnt stool',
+    ],
+    mind: 'Irritable, wants to be left alone in quiet room, talks of business and home.',
+    modalitiesAgg: ['Any motion', 'Warmth', 'Morning on first rising', 'Deep breathing'],
+    modalitiesAmel: ['Absolute rest', 'Hard pressure and lying on painful side', 'Cold drinks'],
+    complementary: ['Alumina', 'Rhus Toxicodendron'],
+    inimical: ['None recorded'],
+    antidotes: ['Aconitum', 'Chamomilla', 'Nux Vomica'],
+  },
+  calc: {
+    id: 'calc',
+    abbreviation: 'calc',
+    name: 'Calcarea Carbonica',
+    germanName: 'Austernschalenkalk (Kalkerde)',
+    commonName: 'Calcium Carbonate / Oyster Shell',
+    kingdom: 'Mineral',
+    miasm: 'Psora',
+    thermal: 'Chilly',
+    keynotes: [
+      'Profuse perspiration on head, especially during sleep, wetting the pillow',
+      'Chilly patient with cold, damp, clammy feet (feels like damp socks)',
+      'Craving for boiled eggs, chalk, charcoal, sweets, and indigestible things',
+      'Sluggish metabolism, easy weight gain, glandular enlargement',
+    ],
+    mind: 'Apprehensive, fears insanity or that people will observe their mental weakness. Stubborn yet sluggish.',
+    modalitiesAgg: ['Cold damp air', 'Exertion (easily out of breath climbing stairs)', 'Full moon'],
+    modalitiesAmel: ['Dry warm weather', 'Lying on painful side'],
+    complementary: ['Belladonna', 'Silicea', 'Lycopodium'],
+    inimical: ['Bryonia (should not follow closely)'],
+    antidotes: ['Camphora', 'Nux Vomica', 'Sulphur'],
+  },
+  'nat-m': {
+    id: 'nat-m',
+    abbreviation: 'nat-m',
+    name: 'Natrum Muriaticum',
+    germanName: 'Reines Kochsalz (Natriumchlorid)',
+    commonName: 'Common Sea Salt',
+    kingdom: 'Mineral',
+    miasm: 'Sycosis',
+    thermal: 'Hot',
+    keynotes: [
+      'Intense craving for salt and salty food',
+      'Severe throbbing headaches from sunrise to sunset (sun headaches)',
+      'Dryness with emaciation most marked around the neck and collarbone',
+      'Mapped tongue with red patches; fever blisters around lips',
+    ],
+    mind: 'Ailments from silent grief, emotional heartbreak, disappointment in love. Consolation strictly aggravates (makes them angry or weep). Reserved, holds grudges.',
+    modalitiesAgg: ['10:00 AM to 11:00 AM', 'Heat of sun', 'Consolation', 'Seashore'],
+    modalitiesAmel: ['Open fresh air', 'Cold bathing', 'Skipping meals', 'Lying on right side'],
+    complementary: ['Apis mellifica', 'Sepia', 'Ignatia'],
+    inimical: ['None recorded'],
+    antidotes: ['Camphora', 'Spirits of Nitre', 'Phosphorus'],
+  },
+  thuj: {
+    id: 'thuj',
+    abbreviation: 'thuj',
+    name: 'Thuja Occidentalis',
+    germanName: 'Abendländischer Lebensbaum',
+    commonName: 'Arbor Vitae / Tree of Life',
+    kingdom: 'Plant',
+    miasm: 'Sycosis',
+    thermal: 'Chilly',
+    keynotes: [
+      'Chief sovereign remedy for Sycotic Miasm and ill-effects of vaccinations',
+      'Fig-warts, condylomata, polyps, pedunculated warts, oily greasy facial skin',
+      'Perspiration on uncovered parts only, sweetish honey-like or garlic odor',
+      'Left-sided affinity; complaints worse at 3:00 AM and 3:00 PM',
+    ],
+    mind: 'Fixed delusions: feels body is delicate like glass and will break; feels someone is walking beside them; secretive.',
+    modalitiesAgg: ['Damp cold air', 'Vaccination', '3 AM & 3 PM', 'Fatty food & onions'],
+    modalitiesAmel: ['Warmth', 'Scratching', 'Windy weather'],
+    complementary: ['Medorrhinum', 'Silicea', 'Natrum Sulphuricum'],
+    inimical: ['None recorded'],
+    antidotes: ['Chamomilla', 'Pulsatilla', 'Sulphur'],
+  },
+};
+
+export const CLASSICAL_RUBRICS: RubricEntry[] = [
+  // STOMACH Chapter
+  {
+    id: 'stom-dist-4-8',
+    chapter: 'STOMACH',
+    rubricName: 'Distension - 4 to 8 p.m.',
+    fullPath: 'STOMACH - DISTENSION - 4 to 8 p.m.',
+    remedies: { lyc: 3, sulph: 1, 'nux-v': 1, ars: 1 },
+  },
+  {
+    id: 'stom-full-few',
+    chapter: 'STOMACH',
+    rubricName: 'Fullness - eating, after - few mouthfuls, after',
+    fullPath: 'STOMACH - FULLNESS - few mouthfuls, after',
+    remedies: { lyc: 3, thuj: 2, 'nux-v': 1, sulph: 1 },
+  },
+  {
+    id: 'stom-burn-warm',
+    chapter: 'STOMACH',
+    rubricName: 'Burning - drinks, warm - amel.',
+    fullPath: 'STOMACH - BURNING - warm drinks amel.',
+    remedies: { ars: 3, lyc: 3, 'nux-v': 2 },
+  },
+  {
+    id: 'stom-app-canine',
+    chapter: 'STOMACH',
+    rubricName: 'Appetite - ravenous, canine hunger',
+    fullPath: 'STOMACH - APPETITE - canine hunger',
+    remedies: { sulph: 3, calc: 2, lyc: 2, 'nat-m': 3, 'nux-v': 2 },
+  },
+  {
+    id: 'stom-thirst-warm',
+    chapter: 'STOMACH',
+    rubricName: 'Thirst - drinks, warm - desire',
+    fullPath: 'STOMACH - THIRST - warm drinks, desire',
+    remedies: { lyc: 3, ars: 3, 'nux-v': 2 },
+  },
+  {
+    id: 'stom-thirst-large',
+    chapter: 'STOMACH',
+    rubricName: 'Thirst - large quantities, for - long intervals',
+    fullPath: 'STOMACH - THIRST - large quantities, at long intervals',
+    remedies: { bry: 3, 'nat-m': 2, sulph: 2 },
+  },
+  {
+    id: 'stom-thirstless',
+    chapter: 'STOMACH',
+    rubricName: 'Thirstless - fever, during',
+    fullPath: 'STOMACH - THIRSTLESSNESS',
+    remedies: { puls: 3, 'gel': 3, apis: 3 },
+  },
+
+  // MIND Chapter
+  {
+    id: 'mind-anticip',
+    chapter: 'MIND',
+    rubricName: 'Anticipation - ailments from',
+    fullPath: 'MIND - ANTICIPATION - ailments from',
+    remedies: { lyc: 3, gel: 3, 'arg-n': 3, sil: 2, 'nux-v': 2, thuj: 1 },
+  },
+  {
+    id: 'mind-fear-fail',
+    chapter: 'MIND',
+    rubricName: 'Fear - failure, of',
+    fullPath: 'MIND - FEAR - failure, of',
+    remedies: { lyc: 3, sil: 2, aur: 2, 'nux-v': 1 },
+  },
+  {
+    id: 'mind-irritable',
+    chapter: 'MIND',
+    rubricName: 'Irritability - contradiction, from',
+    fullPath: 'MIND - IRRITABILITY - contradiction, from',
+    remedies: { 'nux-v': 3, bry: 3, lyc: 2, aur: 2 },
+  },
+  {
+    id: 'mind-weeping-amel',
+    chapter: 'MIND',
+    rubricName: 'Weeping - sympathy, consolation amel.',
+    fullPath: 'MIND - WEEPING - consolation amel.',
+    remedies: { puls: 3, sil: 2, ign: 1 },
+  },
+  {
+    id: 'mind-weeping-agg',
+    chapter: 'MIND',
+    rubricName: 'Consolation - agg.',
+    fullPath: 'MIND - CONSOLATION - agg.',
+    remedies: { 'nat-m': 3, ign: 2, sep: 2, sil: 1 },
+  },
+  {
+    id: 'mind-grief-silent',
+    chapter: 'MIND',
+    rubricName: 'Grief - silent, involuntary sighing',
+    fullPath: 'MIND - GRIEF - silent, with sighing',
+    remedies: { ign: 3, 'nat-m': 3, 'ph-ac': 2 },
+  },
+  {
+    id: 'mind-restless-night',
+    chapter: 'MIND',
+    rubricName: 'Restlessness - night, driving out of bed',
+    fullPath: 'MIND - RESTLESSNESS - night',
+    remedies: { ars: 3, 'rhus-t': 3, acon: 3, cham: 2 },
+  },
+
+  // HEAD Chapter
+  {
+    id: 'head-pain-2am',
+    chapter: 'HEAD',
+    rubricName: 'Pain - 2:00 a.m. (or 1-3 AM)',
+    fullPath: 'HEAD - PAIN - 2:00 a.m.',
+    remedies: { ars: 3, 'kali-c': 3, lyc: 1 },
+  },
+  {
+    id: 'head-pain-sun',
+    chapter: 'HEAD',
+    rubricName: 'Pain - sun, from exposure to (sunrise to sunset)',
+    fullPath: 'HEAD - PAIN - sun, exposure to',
+    remedies: { 'nat-m': 3, glon: 3, bell: 3, bry: 2 },
+  },
+  {
+    id: 'head-pain-motion-agg',
+    chapter: 'HEAD',
+    rubricName: 'Pain - motion agg., pressure amel.',
+    fullPath: 'HEAD - PAIN - motion agg. - pressure amel.',
+    remedies: { bry: 3, bell: 2, sil: 2 },
+  },
+
+  // NOSE Chapter
+  {
+    id: 'nose-sneeze-morning',
+    chapter: 'NOSE',
+    rubricName: 'Sneezing - morning - bed, on rising from',
+    fullPath: 'NOSE - SNEEZING - morning, on rising',
+    remedies: { lyc: 3, 'nux-v': 3, 'nat-m': 2, 'all-c': 2, ars: 2 },
+  },
+  {
+    id: 'nose-sneeze-cold-floor',
+    chapter: 'NOSE',
+    rubricName: 'Sneezing - cold floor, feet touching',
+    fullPath: 'NOSE - SNEEZING - cold floor, on',
+    remedies: { lyc: 3, sil: 2, calc: 2 },
+  },
+
+  // EXTREMITIES Chapter
+  {
+    id: 'extr-stiff-first-motion',
+    chapter: 'EXTREMITIES',
+    rubricName: 'Stiffness - motion - beginning of, agg. - continued, amel.',
+    fullPath: 'EXTREMITIES - STIFFNESS - motion beginning <, continued >',
+    remedies: { 'rhus-t': 3, lyc: 2, calc: 2, thuj: 1 },
+  },
+  {
+    id: 'extr-pain-damp-weather',
+    chapter: 'EXTREMITIES',
+    rubricName: 'Pain - joints - wet damp weather agg.',
+    fullPath: 'EXTREMITIES - PAIN - wet damp weather <',
+    remedies: { 'rhus-t': 3, dulc: 3, calc: 2, thuj: 2 },
+  },
+  {
+    id: 'extr-pain-motion-agg',
+    chapter: 'EXTREMITIES',
+    rubricName: 'Pain - joints - motion agg. - absolute rest amel.',
+    fullPath: 'EXTREMITIES - PAIN - motion < - rest >',
+    remedies: { bry: 3, led: 2, coloc: 1 },
+  },
+
+  // GENERALITIES Chapter
+  {
+    id: 'gen-food-sweets',
+    chapter: 'GENERALITIES',
+    rubricName: 'Food and drinks - sweets - desire',
+    fullPath: 'GENERALITIES - FOOD - sweets, desire',
+    remedies: { lyc: 3, sulph: 3, 'arg-n': 3, calc: 2 },
+  },
+  {
+    id: 'gen-food-salt',
+    chapter: 'GENERALITIES',
+    rubricName: 'Food and drinks - salt - desire',
+    fullPath: 'GENERALITIES - FOOD - salt, desire',
+    remedies: { 'nat-m': 3, phos: 3, caust: 2, verat: 2 },
+  },
+  {
+    id: 'gen-food-fat-agg',
+    chapter: 'GENERALITIES',
+    rubricName: 'Food and drinks - fat, rich food - agg.',
+    fullPath: 'GENERALITIES - FOOD - fat, rich food <',
+    remedies: { puls: 3, 'carb-v': 3, 'nux-v': 2, lyc: 2 },
+  },
+  {
+    id: 'gen-cold-damp-agg',
+    chapter: 'GENERALITIES',
+    rubricName: 'Cold - damp weather - agg.',
+    fullPath: 'GENERALITIES - COLD - damp weather agg.',
+    remedies: { 'rhus-t': 3, dulc: 3, calc: 3, sil: 2, thuj: 2 },
+  },
+];
+
+export const REPERTORY_CHAPTERS = [
+  'ALL',
+  'MIND',
+  'HEAD',
+  'EYES',
+  'NOSE',
+  'MOUTH',
+  'THROAT',
+  'STOMACH',
+  'ABDOMEN',
+  'RECTUM',
+  'EXTREMITIES',
+  'SLEEP',
+  'GENERALITIES',
+];

@@ -1,0 +1,36 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Audio chunks and raw audio files (prevents pushing 40MB+ binaries to git)
+*.mp3
+*.wav
+*.m4a
+audio_chunks/
+data_source/*.sql.gz
+data_source/*.csv
+
+# Ignore uncompressed 143MB db (git tracks the 46MB compressed data/homeopathy_master.db.gz)
+data/homeopathy_master.db
+
