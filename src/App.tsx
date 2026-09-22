@@ -1,5 +1,6 @@
 import React from 'react';
 import { ClinicProvider, useClinic } from './context/ClinicContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { CasePaper } from './components/CasePaper';
@@ -7,11 +8,19 @@ import { OpdDesk } from './components/OpdDesk';
 import { PatientMaster } from './components/PatientMaster';
 import { RadarRepertoryDesk } from './components/RadarRepertoryDesk';
 import { DailyOpdSheet } from './components/DailyOpdSheet';
+import { LoginModal } from './components/LoginModal';
+import { DoctorGatekeeper } from './components/DoctorGatekeeper';
 
 const MainLayout: React.FC = () => {
   const { activeTab } = useClinic();
+  const { isReceptionist } = useAuth();
 
   const renderActiveView = () => {
+    // If user is receptionist and tries to access doctor-only clinical modules
+    if (isReceptionist && (activeTab === 'sheet' || activeTab === 'casepaper' || activeTab === 'repertory')) {
+      return <DoctorGatekeeper moduleIcon={activeTab} />;
+    }
+
     switch (activeTab) {
       case 'sheet':
         return <DailyOpdSheet />;
@@ -24,7 +33,7 @@ const MainLayout: React.FC = () => {
       case 'patients':
         return <PatientMaster />;
       default:
-        return <DailyOpdSheet />;
+        return isReceptionist ? <OpdDesk /> : <DailyOpdSheet />;
     }
   };
 
@@ -39,15 +48,18 @@ const MainLayout: React.FC = () => {
           {renderActiveView()}
         </main>
       </div>
+      <LoginModal />
     </div>
   );
 };
 
 export const App: React.FC = () => {
   return (
-    <ClinicProvider>
-      <MainLayout />
-    </ClinicProvider>
+    <AuthProvider>
+      <ClinicProvider>
+        <MainLayout />
+      </ClinicProvider>
+    </AuthProvider>
   );
 };
 

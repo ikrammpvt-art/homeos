@@ -195,3 +195,15 @@ export interface CertificateRecord {
   content: string;
   extraNotes?: string;
 }
+
+export type UserRole = 'doctor' | 'receptionist';
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  role: UserRole;
+  email?: string;
+  avatar?: string;
+  loginMethod: 'google' | 'key' | 'receptionist';
+  loginTime: string;
+}
