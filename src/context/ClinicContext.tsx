@@ -57,8 +57,13 @@ const ClinicContext = createContext<ClinicContextType | undefined>(undefined);
 
 export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [patients, setPatients] = useState<Patient[]>(() => {
-    const saved = localStorage.getItem('homoeo_patients');
-    return saved ? JSON.parse(saved) : INITIAL_PATIENTS;
+    try {
+      const saved = localStorage.getItem('homoeo_patients');
+      return saved ? JSON.parse(saved) : INITIAL_PATIENTS;
+    } catch (e) {
+      console.warn('Corrupted homoeo_patients in localStorage, resetting to initial', e);
+      return INITIAL_PATIENTS;
+    }
   });
 
   const [visits, setVisits] = useState<OpdVisit[]>(() => {
@@ -82,8 +87,13 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   });
 
   const [certificates, setCertificates] = useState<CertificateRecord[]>(() => {
-    const saved = localStorage.getItem('homoeo_certificates');
-    return saved ? JSON.parse(saved) : INITIAL_CERTIFICATES;
+    try {
+      const saved = localStorage.getItem('homoeo_certificates');
+      return saved ? JSON.parse(saved) : INITIAL_CERTIFICATES;
+    } catch (e) {
+      console.warn('Corrupted homoeo_certificates in localStorage, resetting to initial', e);
+      return INITIAL_CERTIFICATES;
+    }
   });
 
   const [activeTab, setActiveTab] = useState<'opd' | 'patients' | 'casepaper' | 'repertory' | 'sheet'>('sheet');

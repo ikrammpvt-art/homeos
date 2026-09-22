@@ -177,6 +177,15 @@ export const VoiceRecordingTimespanPlayer: React.FC<{
     }
   }, [currentTime, activePhaseId, onSelectPhase]);
 
+  // Pause audio on unmount to prevent ghost audio playback
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+      }
+    };
+  }, []);
+
   // Audio event handlers
   const handleTimeUpdate = () => {
     if (audioRef.current) {
