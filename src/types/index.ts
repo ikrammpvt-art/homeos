@@ -207,3 +207,22 @@ export interface AuthUser {
   loginMethod: 'google' | 'key' | 'receptionist';
   loginTime: string;
 }
+
+declare global {
+  interface Window {
+    google?: {
+      accounts: {
+        id: {
+          initialize: (config: any) => void;
+          renderButton: (parent: HTMLElement, options: any) => void;
+          prompt: (momentListener?: any) => void;
+          disableAutoSelect: () => void;
+        };
+        oauth2?: {
+          initTokenClient: (config: any) => any;
+        };
+      };
+    };
+  }
+}
+
