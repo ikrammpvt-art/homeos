@@ -63,7 +63,22 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
   const [visits, setVisits] = useState<OpdVisit[]>(() => {
     const saved = localStorage.getItem('homoeo_visits');
-    return saved ? JSON.parse(saved) : INITIAL_VISITS;
+    if (!saved) return INITIAL_VISITS;
+    try {
+      const parsed: OpdVisit[] = JSON.parse(saved);
+      const existingIds = new Set(parsed.map(v => v.id));
+      const missing = INITIAL_VISITS.filter(v => !existingIds.has(v.id));
+      const updatedList = parsed.map(v => {
+        if (v.id === 'visit-001' && (!v.functionalMatrix?.timeline || v.functionalMatrix.timeline.length < 6)) {
+          const initV1 = INITIAL_VISITS.find(iv => iv.id === 'visit-001');
+          return initV1 || v;
+        }
+        return v;
+      });
+      return missing.length > 0 ? [...missing, ...updatedList] : updatedList;
+    } catch {
+      return INITIAL_VISITS;
+    }
   });
 
   const [certificates, setCertificates] = useState<CertificateRecord[]>(() => {

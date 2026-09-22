@@ -12,6 +12,7 @@ import { PhysicalGeneralsModal } from './PhysicalGeneralsModal';
 import { LanguagesOfMindModal } from './LanguagesOfMindModal';
 import { PrescriptionPrintModal } from './PrescriptionPrintModal';
 import { AiVoiceCaseTakingModal } from './AiVoiceCaseTakingModal';
+import { PatientTimelineTrajectory } from './PatientTimelineTrajectory';
 import { 
   Plus, 
   Trash2, 
@@ -65,11 +66,6 @@ export const CasePaper: React.FC = () => {
   const [rxTips, setRxTips] = useState('Take dry on tongue, avoid strong smelling food 20m before/after');
   const [rxDays, setRxDays] = useState<number>(14);
   const [rxGenericName, setRxGenericName] = useState('');
-
-  // Age Bar timeline input
-  const [ageBarAge, setAgeBarAge] = useState('25');
-  const [ageBarYear, setAgeBarYear] = useState('2026');
-  const [ageBarHistory, setAgeBarHistory] = useState('');
 
   if (!currentVisit || !selectedPatient) {
     return (
@@ -319,64 +315,9 @@ export const CasePaper: React.FC = () => {
           </div>
         </div>
 
-        {/* Right 6 cols: Age Bar / Timeline */}
-        <div className="lg:col-span-6 bg-white p-4 rounded-xl border border-slate-200 shadow-xs space-y-3">
-          <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
-            <span className="text-xs font-extrabold uppercase text-teal-900 tracking-wide">AGE BAR & PAST HISTORY</span>
-            <div className="flex items-center gap-3 text-[10px]">
-              <label className="flex items-center gap-1 cursor-pointer">
-                <input type="checkbox" defaultChecked className="rounded text-teal-600" />
-                <span>Copy to Past History</span>
-              </label>
-            </div>
-          </div>
-
-          {/* Mini Table of Age Bar Entries */}
-          <div className="overflow-x-auto max-h-36 overflow-y-auto">
-            <table className="w-full text-[11px] text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-100 text-slate-700 border-b border-slate-200">
-                  <th className="p-1 font-bold">Age</th>
-                  <th className="p-1 font-bold">Year</th>
-                  <th className="p-1 font-bold">Clinical History</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {(currentVisit.functionalMatrix.timeline || []).map(tl => (
-                  <tr key={tl.id}>
-                    <td className="p-1 font-mono font-bold text-slate-800">{tl.age} Y</td>
-                    <td className="p-1 font-mono text-slate-600">{tl.year}</td>
-                    <td className="p-1 text-slate-700 truncate max-w-[140px]">{tl.history}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Add to Age Bar quick row */}
-          <div className="grid grid-cols-12 gap-1.5 pt-1">
-            <input
-              type="text"
-              placeholder="Age"
-              value={ageBarAge}
-              onChange={e => setAgeBarAge(e.target.value)}
-              className="col-span-3 p-1 bg-slate-50 text-xs rounded border border-slate-300 font-mono"
-            />
-            <input
-              type="text"
-              placeholder="Year"
-              value={ageBarYear}
-              onChange={e => setAgeBarYear(e.target.value)}
-              className="col-span-3 p-1 bg-slate-50 text-xs rounded border border-slate-300 font-mono"
-            />
-            <input
-              type="text"
-              placeholder="Event / Illness"
-              value={ageBarHistory}
-              onChange={e => setAgeBarHistory(e.target.value)}
-              className="col-span-6 p-1 bg-slate-50 text-xs rounded border border-slate-300"
-            />
-          </div>
+        {/* Right 6 cols: Patient Illness Trajectory & Follow-up Timeline */}
+        <div className="lg:col-span-6">
+          <PatientTimelineTrajectory />
         </div>
       </div>
 
