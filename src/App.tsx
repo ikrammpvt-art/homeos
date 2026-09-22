@@ -5,8 +5,6 @@ import { Sidebar } from './components/Sidebar';
 import { CasePaper } from './components/CasePaper';
 import { OpdDesk } from './components/OpdDesk';
 import { PatientMaster } from './components/PatientMaster';
-import { FunctionalMatrixView } from './components/FunctionalMatrixView';
-import { CertificatesDesk } from './components/CertificatesDesk';
 import { RadarRepertoryDesk } from './components/RadarRepertoryDesk';
 import { DailyOpdSheet } from './components/DailyOpdSheet';
 
@@ -25,10 +23,6 @@ const MainLayout: React.FC = () => {
         return <OpdDesk />;
       case 'patients':
         return <PatientMaster />;
-      case 'matrix':
-        return <FunctionalMatrixView />;
-      case 'certificates':
-        return <CertificatesDesk />;
       default:
         return <DailyOpdSheet />;
     }
