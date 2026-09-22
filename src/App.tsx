@@ -10,10 +10,16 @@ import { RadarRepertoryDesk } from './components/RadarRepertoryDesk';
 import { DailyOpdSheet } from './components/DailyOpdSheet';
 import { LoginModal } from './components/LoginModal';
 import { DoctorGatekeeper } from './components/DoctorGatekeeper';
+import { LoginScreen } from './components/LoginScreen';
 
 const MainLayout: React.FC = () => {
   const { activeTab } = useClinic();
-  const { isReceptionist } = useAuth();
+  const { user, isReceptionist } = useAuth();
+
+  // If session is fresh and user is not authenticated, show full login portal
+  if (!user) {
+    return <LoginScreen />;
+  }
 
   const renderActiveView = () => {
     // If user is receptionist and tries to access doctor-only clinical modules

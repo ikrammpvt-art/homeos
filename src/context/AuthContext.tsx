@@ -2,39 +2,19 @@ import React, { createContext, useContext, useState, useEffect, ReactNode } from
 import { UserRole, AuthUser } from '../types';
 
 interface AuthContextType {
-  user: AuthUser;
-  role: UserRole;
+  user: AuthUser | null;
+  isAuthenticated: boolean;
+  role: UserRole | null;
   isDoctor: boolean;
   isReceptionist: boolean;
   isLoginModalOpen: boolean;
   setIsLoginModalOpen: (open: boolean) => void;
   loginWithGoogle: (details?: { name?: string; email?: string; avatar?: string }) => void;
-  loginWithKey: (key: string) => { success: boolean; message: string };
+  loginWithKey: (key: string, doctorName?: string) => { success: boolean; message: string };
   loginAsReceptionist: (name?: string) => void;
   logout: () => void;
   switchRole: (role: UserRole) => void;
 }
-
-// Default initial user (Doctor with Master Access)
-const DEFAULT_DOCTOR_USER: AuthUser = {
-  id: 'doc-001',
-  name: 'Dr. A. K. Kulkarni',
-  role: 'doctor',
-  email: 'dr.kulkarni.homoeo@gmail.com',
-  avatar: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80',
-  loginMethod: 'google',
-  loginTime: '08:00 AM',
-};
-
-const DEFAULT_RECEPTIONIST_USER: AuthUser = {
-  id: 'rec-001',
-  name: 'Pooja (Front Desk)',
-  role: 'receptionist',
-  email: 'reception.sanjeevani@gmail.com',
-  avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
-  loginMethod: 'receptionist',
-  loginTime: '08:30 AM',
-};
 
 const VALID_DOCTOR_KEYS = [
   'DR-2026',
@@ -47,7 +27,7 @@ const VALID_DOCTOR_KEYS = [
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<AuthUser>(() => {
+  const [user, setUser] = useState<AuthUser | null>(() => {
     const saved = localStorage.getItem('homoeo_auth_user');
     if (saved) {
       try {
@@ -56,25 +36,40 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         console.error('Failed to parse saved user', e);
       }
     }
-    return DEFAULT_DOCTOR_USER;
+    // FRESH SESSION: Starts as null so the user sees the fresh login screen!
+    return null;
   });
 
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
 
   useEffect(() => {
-    localStorage.setItem('homoeo_auth_user', JSON.stringify(user));
+    if (user) {
+      localStorage.setItem('homoeo_auth_user', JSON.stringify(user));
+    } else {
+      localStorage.removeItem('homoeo_auth_user');
+    }
   }, [user]);
 
   const loginWithGoogle = (details?: { name?: string; email?: string; avatar?: string }) => {
     const now = new Date();
     const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
     
+    const email = details?.email?.trim() || 'dr.kulkarni.homoeo@gmail.com';
+    let name = details?.name?.trim();
+    if (!name) {
+      // derive nice name from email
+      const prefix = email.split('@')[0];
+      name = 'Dr. ' + prefix.replace(/[._]/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+    }
+    
+    const avatar = details?.avatar || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}&backgroundColor=0f766e`;
+
     const newUser: AuthUser = {
       id: `doc-google-${Date.now()}`,
-      name: details?.name || 'Dr. A. K. Kulkarni',
+      name,
       role: 'doctor',
-      email: details?.email || 'dr.kulkarni.homoeo@gmail.com',
-      avatar: details?.avatar || 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80',
+      email,
+      avatar,
       loginMethod: 'google',
       loginTime: timeStr,
     };
@@ -82,17 +77,18 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setIsLoginModalOpen(false);
   };
 
-  const loginWithKey = (key: string): { success: boolean; message: string } => {
+  const loginWithKey = (key: string, doctorName?: string): { success: boolean; message: string } => {
     const cleanKey = key.trim().toUpperCase();
     if (VALID_DOCTOR_KEYS.includes(cleanKey)) {
       const now = new Date();
       const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
-      
+      const name = doctorName?.trim() || 'Dr. A. K. Kulkarni';
+
       const newUser: AuthUser = {
         id: `doc-key-${Date.now()}`,
-        name: 'Dr. A. K. Kulkarni',
+        name,
         role: 'doctor',
-        email: 'dr.kulkarni.key@clinic.internal',
+        email: `${cleanKey.toLowerCase()}@clinic.internal`,
         avatar: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80',
         loginMethod: 'key',
         loginTime: timeStr,
@@ -107,10 +103,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const loginAsReceptionist = (name?: string) => {
     const now = new Date();
     const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
-    
+    const staffName = name?.trim() || 'Pooja (Front Desk)';
+
     const newUser: AuthUser = {
       id: `rec-${Date.now()}`,
-      name: name || 'Pooja (Front Desk)',
+      name: staffName,
       role: 'receptionist',
       email: 'reception.sanjeevani@gmail.com',
       avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
@@ -122,8 +119,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const logout = () => {
-    // Reset to receptionist role so confidential clinical data remains secured
-    loginAsReceptionist();
+    // Clear session so user goes back to fresh login screen
+    localStorage.removeItem('homoeo_auth_user');
+    setUser(null);
   };
 
   const switchRole = (newRole: UserRole) => {
@@ -138,9 +136,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     <AuthContext.Provider
       value={{
         user,
-        role: user.role,
-        isDoctor: user.role === 'doctor',
-        isReceptionist: user.role === 'receptionist',
+        isAuthenticated: !!user,
+        role: user ? user.role : null,
+        isDoctor: user?.role === 'doctor',
+        isReceptionist: user?.role === 'receptionist',
         isLoginModalOpen,
         setIsLoginModalOpen,
         loginWithGoogle,

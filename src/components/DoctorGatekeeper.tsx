@@ -151,6 +151,14 @@ export const DoctorGatekeeper: React.FC<DoctorGatekeeperProps> = ({
                     : 'Sign in as Dr. A. K. Kulkarni'}
                 </span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => setIsLoginModalOpen(true)}
+                className="w-full text-center text-xs text-teal-700 hover:text-teal-900 font-semibold cursor-pointer pt-2"
+              >
+                Sign in with another Gmail or Doctor Account...
+              </button>
             </div>
 
             {/* Quick Key Entry */}
