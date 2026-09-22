@@ -397,3 +397,32 @@ Rank | Remedy Name                  | Abbrev  | Symptoms Covered | Total Score |
 * **Staphysagria 200C / 1M:** Indicated for the acute etiology of **suppressed anger, mortification, and wounded honor** caused by tyrannical authoritarian demands.
 * **Natrum Muriaticum 200C:** Chronic silent grief, retaining emotional scars that cannot be erased ("delete nahi kar pata"), and walling oneself off from future hurt.
 
+---
+
+## 9. Git Repository & Cloud Single-Link Deployment
+
+### A. Local Git Repository Initialized
+* Git tracking initialized on `main` branch.
+* Clean initial commit created: `c7f56d6`.
+* Compressed master repertory database `data/homeopathy_master.db.gz` (46 MB) tracked in git; auto-uncompresses to 143 MB SQLite DB on startup if uncompressed DB is not present.
+* Large raw audio `.mp3` files safely excluded via `.gitignore`.
+
+### B. Instant Live Public Link (Active Now via Cloudflare Tunnel)
+* **Live URL:** `https://myself-lightweight-granted-holmes.trycloudflare.com`
+* Anyone in the world can open this link on iPhone, Android, or PC browser right now to access the full system.
+
+### C. Pushing to GitHub & 24/7 Hosting (Render / Railway / Vercel)
+1. **Create GitHub Repo:** On `https://github.com/new`, create repository (e.g. `homeopathy-saas`).
+2. **Push Code:**
+   ```bash
+   git remote add origin https://github.com/<USERNAME>/homeopathy-saas.git
+   git branch -M main
+   git push -u origin main
+   ```
+3. **Deploy on Render / Railway for 24/7 Permanent URL:**
+   * Connect GitHub repo to Render.com (Web Service).
+   * Build command: `npm run build`
+   * Start command: `npm run preview` or `node server/repertoryApi.js`
+   * Output URL: `https://homeocare-pro.onrender.com`
+
+

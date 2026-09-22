@@ -8,12 +8,15 @@ import { PatientMaster } from './components/PatientMaster';
 import { FunctionalMatrixView } from './components/FunctionalMatrixView';
 import { CertificatesDesk } from './components/CertificatesDesk';
 import { RadarRepertoryDesk } from './components/RadarRepertoryDesk';
+import { DailyOpdSheet } from './components/DailyOpdSheet';
 
 const MainLayout: React.FC = () => {
   const { activeTab } = useClinic();
 
   const renderActiveView = () => {
     switch (activeTab) {
+      case 'sheet':
+        return <DailyOpdSheet />;
       case 'casepaper':
         return <CasePaper />;
       case 'repertory':
@@ -27,7 +30,7 @@ const MainLayout: React.FC = () => {
       case 'certificates':
         return <CertificatesDesk />;
       default:
-        return <CasePaper />;
+        return <DailyOpdSheet />;
     }
   };
 
