@@ -10,7 +10,10 @@ import {
   CheckCircle2, 
   AlertCircle,
   Stethoscope,
-  Users
+  Users,
+  LogOut,
+  Mail,
+  ArrowRight
 } from 'lucide-react';
 
 export const LoginModal: React.FC = () => {
@@ -20,6 +23,7 @@ export const LoginModal: React.FC = () => {
     loginWithGoogle, 
     loginWithKey, 
     loginAsReceptionist, 
+    logout,
     user 
   } = useAuth();
 
@@ -27,19 +31,22 @@ export const LoginModal: React.FC = () => {
   const [keyError, setKeyError] = useState('');
   const [isAuthenticatingGoogle, setIsAuthenticatingGoogle] = useState(false);
 
+  // Custom Gmail input
+  const [showCustomGmail, setShowCustomGmail] = useState(false);
+  const [customGmail, setCustomGmail] = useState('');
+  const [customDocName, setCustomDocName] = useState('');
+
   if (!isLoginModalOpen) return null;
 
-  const handleGoogleLogin = () => {
+  const handleGoogleLogin = (email?: string, name?: string) => {
     setIsAuthenticatingGoogle(true);
-    // Simulate high-fidelity Google OAuth handshake
     setTimeout(() => {
       loginWithGoogle({
-        name: 'Dr. A. K. Kulkarni',
-        email: 'dr.kulkarni.homoeo@gmail.com',
-        avatar: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80',
+        email: email || customGmail || 'dr.kulkarni.homoeo@gmail.com',
+        name: name || customDocName || undefined,
       });
       setIsAuthenticatingGoogle(false);
-    }, 700);
+    }, 600);
   };
 
   const handleKeySubmit = (e: React.FormEvent) => {
@@ -66,7 +73,7 @@ export const LoginModal: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsLoginModalOpen(false)}
-            className="absolute top-5 right-5 text-teal-200 hover:text-white p-1 rounded-lg hover:bg-white/10 transition-colors"
+            className="absolute top-5 right-5 text-teal-200 hover:text-white p-1 rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -89,59 +96,140 @@ export const LoginModal: React.FC = () => {
         {/* Body */}
         <div className="p-6 space-y-6 bg-slate-50/50">
           {/* Active Status Badge */}
-          <div className="p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between text-xs">
-            <div className="flex items-center gap-2">
-              <span className="text-slate-500">Current Active Session:</span>
-              <span className={`px-2.5 py-0.5 rounded-full font-bold uppercase text-[10px] ${
-                user.role === 'doctor'
-                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                  : 'bg-amber-100 text-amber-800 border border-amber-300'
-              }`}>
-                {user.role === 'doctor' ? '👨‍⚕️ Doctor (Full Clinical Access)' : '👩‍💼 Receptionist (OPD Desk)'}
-              </span>
+          {user && (
+            <div className="p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between text-xs">
+              <div className="flex items-center gap-2">
+                <span className="text-slate-500">Current Session:</span>
+                <span className={`px-2.5 py-0.5 rounded-full font-bold uppercase text-[10px] ${
+                  user.role === 'doctor'
+                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                    : 'bg-amber-100 text-amber-800 border border-amber-300'
+                }`}>
+                  {user.role === 'doctor' ? '👨‍⚕️ Doctor' : '👩‍💼 Receptionist'}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-slate-800">{user.name}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    logout();
+                    setIsLoginModalOpen(false);
+                  }}
+                  title="Sign Out to Fresh Login Screen"
+                  className="p-1 rounded-md hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
-            <span className="font-bold text-slate-800">{user.name}</span>
-          </div>
+          )}
 
           {/* Section 1: Doctor Login via Google */}
           <div className="p-5 bg-white rounded-2xl border border-slate-200 shadow-xs space-y-3">
-            <div className="flex items-center gap-2">
-              <Stethoscope className="w-4 h-4 text-teal-700" />
-              <h3 className="text-xs font-black uppercase text-slate-900 tracking-wider">
-                Option 1: Sign in with Google (Doctor Master)
-              </h3>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Stethoscope className="w-4 h-4 text-teal-700" />
+                <h3 className="text-xs font-black uppercase text-slate-900 tracking-wider">
+                  Doctor Login via Google / Gmail
+                </h3>
+              </div>
+              <span className="text-[10px] font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded-full border border-teal-200">
+                Google OAuth
+              </span>
             </div>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              Authenticate via Doctor Google Account for full access to the Daily OPD Sheet, confidential Consultation Case Paper, Audio Timespan, and Radar Repertory.
-            </p>
 
-            <button
-              type="button"
-              onClick={handleGoogleLogin}
-              disabled={isAuthenticatingGoogle}
-              className="w-full py-3 px-4 bg-white hover:bg-slate-50 active:scale-[0.99] border-2 border-slate-300 hover:border-teal-500 text-slate-800 rounded-xl text-xs font-extrabold shadow-sm transition-all flex items-center justify-center gap-3 cursor-pointer"
-            >
-              {/* Google G Logo SVG */}
-              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
-                <path
-                  fill="#4285F4"
-                  d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
+            {/* Presets */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => handleGoogleLogin('dr.kulkarni.homoeo@gmail.com', 'Dr. A. K. Kulkarni')}
+                disabled={isAuthenticatingGoogle}
+                className="p-2 rounded-xl border border-slate-200 hover:border-teal-500 hover:bg-teal-50/40 text-left transition-all cursor-pointer flex items-center gap-2"
+              >
+                <img
+                  src="https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=100&auto=format&fit=crop&q=80"
+                  alt="Dr. Kulkarni"
+                  className="w-7 h-7 rounded-full object-cover border border-teal-500"
                 />
-                <path
-                  fill="#34A853"
-                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.34 24 12 24z"
-                />
-                <path
-                  fill="#FBBC05"
-                  d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"
-                />
-                <path
-                  fill="#EA4335"
-                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.34 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
-                />
-              </svg>
-              <span>{isAuthenticatingGoogle ? 'Authenticating with Google...' : 'Sign in with Google Account'}</span>
-            </button>
+                <div className="truncate">
+                  <div className="text-[11px] font-bold text-slate-800 truncate">Dr. A. K. Kulkarni</div>
+                  <div className="text-[9px] text-slate-400 truncate">dr.kulkarni.homoeo@gmail.com</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleGoogleLogin('ekramqureshi@gmail.com', 'Dr. Ekram Qureshi')}
+                disabled={isAuthenticatingGoogle}
+                className="p-2 rounded-xl border border-slate-200 hover:border-teal-500 hover:bg-teal-50/40 text-left transition-all cursor-pointer flex items-center gap-2"
+              >
+                <div className="w-7 h-7 rounded-full bg-teal-700 text-white font-bold text-[10px] flex items-center justify-center shrink-0">
+                  EQ
+                </div>
+                <div className="truncate">
+                  <div className="text-[11px] font-bold text-slate-800 truncate">Dr. Ekram Qureshi</div>
+                  <div className="text-[9px] text-slate-400 truncate">ekramqureshi@gmail.com</div>
+                </div>
+              </button>
+            </div>
+
+            {/* Custom Gmail Form */}
+            <div className="pt-2 border-t border-slate-100">
+              {!showCustomGmail ? (
+                <button
+                  type="button"
+                  onClick={() => setShowCustomGmail(true)}
+                  className="text-xs font-semibold text-teal-700 hover:text-teal-900 cursor-pointer flex items-center gap-1.5"
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  <span>Use another Gmail address...</span>
+                </button>
+              ) : (
+                <form
+                  onSubmit={e => {
+                    e.preventDefault();
+                    if (customGmail.trim()) {
+                      handleGoogleLogin(customGmail.trim(), customDocName.trim() || undefined);
+                    }
+                  }}
+                  className="space-y-2 pt-1"
+                >
+                  <input
+                    type="email"
+                    required
+                    placeholder="Enter Gmail (e.g. yourname@gmail.com)"
+                    value={customGmail}
+                    onChange={e => setCustomGmail(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-50 focus:bg-white text-xs rounded-xl border border-slate-300 font-medium focus:outline-teal-600"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Doctor Name (e.g. Dr. Name)"
+                    value={customDocName}
+                    onChange={e => setCustomDocName(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-50 focus:bg-white text-xs rounded-xl border border-slate-300 font-medium focus:outline-teal-600"
+                  />
+                  <div className="flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => setShowCustomGmail(false)}
+                      className="text-xs text-slate-500 hover:text-slate-700 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isAuthenticatingGoogle}
+                      className="px-4 py-2 bg-teal-800 hover:bg-teal-900 text-white rounded-xl text-xs font-bold cursor-pointer transition-all shadow-xs flex items-center gap-1.5"
+                    >
+                      <span>Sign in with this Gmail</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
           </div>
 
           {/* Section 2: Doctor Master Key / PIN */}
@@ -149,11 +237,11 @@ export const LoginModal: React.FC = () => {
             <div className="flex items-center gap-2">
               <Key className="w-4 h-4 text-amber-600" />
               <h3 className="text-xs font-black uppercase text-slate-900 tracking-wider">
-                Option 2: Doctor Master Security Key
+                Doctor Master Security Key
               </h3>
             </div>
             <p className="text-xs text-slate-500">
-              Quick offline login using clinic security key (Default: <code className="bg-slate-100 px-1.5 py-0.5 rounded font-bold text-teal-800">DR-2026</code> or <code className="bg-slate-100 px-1.5 py-0.5 rounded font-bold text-teal-800">DOCTOR77</code>).
+              Clinic authorization keys: <code className="bg-slate-100 px-1.5 py-0.5 rounded font-bold text-teal-800">DR-2026</code> or <code className="bg-slate-100 px-1.5 py-0.5 rounded font-bold text-teal-800">DOCTOR77</code>.
             </p>
 
             <form onSubmit={handleKeySubmit} className="flex gap-2">
@@ -215,16 +303,23 @@ export const LoginModal: React.FC = () => {
 
         {/* Footer */}
         <div className="p-4 bg-white border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500">
-          <span className="flex items-center gap-1">
-            <Lock className="w-3 h-3 text-slate-400" />
-            256-Bit Clinic Session Guard
-          </span>
+          <button
+            type="button"
+            onClick={() => {
+              logout();
+              setIsLoginModalOpen(false);
+            }}
+            className="flex items-center gap-1 text-rose-600 hover:text-rose-700 font-bold cursor-pointer"
+          >
+            <LogOut className="w-3 h-3" />
+            <span>Sign Out Session</span>
+          </button>
           <button
             type="button"
             onClick={() => setIsLoginModalOpen(false)}
-            className="text-slate-600 hover:text-slate-900 font-bold"
+            className="text-slate-600 hover:text-slate-900 font-bold cursor-pointer"
           >
-            Cancel
+            Close
           </button>
         </div>
       </div>
