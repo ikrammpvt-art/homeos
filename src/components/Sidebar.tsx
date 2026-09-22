@@ -3,12 +3,8 @@ import { useClinic } from '../context/ClinicContext';
 import { 
   Users, 
   Stethoscope, 
-  FileText, 
-  Award, 
-  Activity, 
   Layers, 
   PlusCircle,
-  Sparkles,
   ClipboardList,
   FileSpreadsheet
 } from 'lucide-react';
@@ -61,24 +57,6 @@ export const Sidebar: React.FC = () => {
       badge: 'Radar',
       color: 'text-indigo-600',
       activeBg: 'bg-indigo-50 border-indigo-600 text-indigo-900',
-    },
-    {
-      id: 'matrix' as const,
-      label: 'Functional Matrix',
-      sublabel: 'FMCN 7-Nodes & Timeline',
-      icon: Activity,
-      badge: 'FMCN',
-      color: 'text-emerald-600',
-      activeBg: 'bg-emerald-50 border-emerald-600 text-emerald-900',
-    },
-    {
-      id: 'certificates' as const,
-      label: 'Certificates & Letters',
-      sublabel: 'Fitness, Leave, Referral',
-      icon: Award,
-      badge: 'Print',
-      color: 'text-purple-600',
-      activeBg: 'bg-purple-50 border-purple-600 text-purple-900',
     },
   ];
 

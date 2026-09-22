@@ -11,7 +11,6 @@ import {
 import { PhysicalGeneralsModal } from './PhysicalGeneralsModal';
 import { LanguagesOfMindModal } from './LanguagesOfMindModal';
 import { PrescriptionPrintModal } from './PrescriptionPrintModal';
-import { FunctionalMatrixView } from './FunctionalMatrixView';
 import { AiVoiceCaseTakingModal } from './AiVoiceCaseTakingModal';
 import { 
   Plus, 
@@ -50,7 +49,6 @@ export const CasePaper: React.FC = () => {
   const [isMindLanguagesOpen, setIsMindLanguagesOpen] = useState(false);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [printMode, setPrintMode] = useState<'P' | 'DR'>('P');
-  const [isMatrixModalOpen, setIsMatrixModalOpen] = useState(false);
   const [isAiVoiceModalOpen, setIsAiVoiceModalOpen] = useState(false);
   const [saveToast, setSaveToast] = useState(false);
 
@@ -288,79 +286,13 @@ export const CasePaper: React.FC = () => {
         </div>
       </div>
 
-      {/* Row 1: Classical Homeopathic Symptom Totality Builder (Location, Sensation, Modalities, Concomitant + ADD) */}
+      {/* Row 1: Chief Complaints, Associated Complaints & Age Bar */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Symptom Matrix Input Box (Left 4 cols) */}
-        <div className="lg:col-span-4 bg-white p-4 rounded-xl border border-slate-200 shadow-xs space-y-3">
-          <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
-            <span className="text-xs font-black text-teal-900 uppercase tracking-wide">
-              Kent / Boenninghausen Symptom Matrix
-            </span>
-            <span className="text-[10px] bg-teal-50 text-teal-800 px-2 py-0.5 rounded font-bold">Totality</span>
-          </div>
-
-          <div>
-            <label className="text-[11px] font-bold text-blue-900 block mb-1">Location</label>
-            <select
-              value={symLocation}
-              onChange={e => setSymLocation(e.target.value)}
-              className="w-full p-1.5 bg-slate-50 text-xs rounded border border-slate-300 font-medium"
-            >
-              {COMMON_LOCATIONS.map(l => (
-                <option key={l} value={l}>{l}</option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="text-[11px] font-bold text-blue-900 block mb-1">Sensation</label>
-            <input
-              type="text"
-              placeholder="Burning, throbbing, stitching..."
-              value={symSensation}
-              onChange={e => setSymSensation(e.target.value)}
-              className="w-full p-1.5 bg-slate-50 text-xs rounded border border-slate-300"
-            />
-          </div>
-
-          <div>
-            <label className="text-[11px] font-bold text-blue-900 block mb-1">Modalities (&lt; Agg / &gt; Amel)</label>
-            <input
-              type="text"
-              placeholder="< Cold, < 4-8 PM; > Open air, > Warmth..."
-              value={symModalities}
-              onChange={e => setSymModalities(e.target.value)}
-              className="w-full p-1.5 bg-slate-50 text-xs rounded border border-slate-300"
-            />
-          </div>
-
-          <div>
-            <label className="text-[11px] font-bold text-blue-900 block mb-1">Concomitant</label>
-            <input
-              type="text"
-              placeholder="Simultaneous symptoms, thirst, sweat, chill..."
-              value={symConcomitant}
-              onChange={e => setSymConcomitant(e.target.value)}
-              className="w-full p-1.5 bg-slate-50 text-xs rounded border border-slate-300"
-            />
-          </div>
-
-          {/* Green ADD Button matching 3.jpeg */}
-          <button
-            type="button"
-            onClick={handleAddSymptom}
-            className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white rounded-lg text-xs font-black tracking-wider shadow-md shadow-emerald-600/20 cursor-pointer flex items-center justify-center gap-1"
-          >
-            <Plus className="w-4 h-4" />
-            <span>ADD TO CHIEF COMPLAINTS</span>
-          </button>
-        </div>
-
-        {/* Center: Chief Complaints & Associated Complaint (matches 3.jpeg center boxes) */}
-        <div className="lg:col-span-4 space-y-3">
+        {/* Left 6 cols: Chief Complaints & Associated Complaint */}
+        <div className="lg:col-span-6 space-y-3">
           {/* Chief Complaints Box */}
-          <div className="bg-white p-3 rounded-xl border border-amber-200 shadow-xs space-y-1.5">
-            <div className="bg-amber-100/70 px-3 py-1 rounded text-xs font-extrabold text-amber-900 uppercase text-center">
+          <div className="bg-white p-3.5 rounded-xl border border-amber-200 shadow-xs space-y-2">
+            <div className="bg-amber-100/70 px-3 py-1.5 rounded text-xs font-extrabold text-amber-900 uppercase text-center tracking-wide">
               CHIEF COMPLAINTS
             </div>
             <textarea
@@ -368,13 +300,13 @@ export const CasePaper: React.FC = () => {
               placeholder="Structured symptoms and patient's chief complaints..."
               value={caseHistory.chiefComplaints}
               onChange={e => updateHistory('chiefComplaints', e.target.value)}
-              className="w-full p-2 bg-slate-50 text-xs rounded-lg border border-slate-300 focus:bg-white"
+              className="w-full p-2.5 bg-slate-50 text-xs rounded-lg border border-slate-300 focus:bg-white"
             />
           </div>
 
           {/* Associated Complaint & Observation */}
-          <div className="bg-white p-3 rounded-xl border border-sky-200 shadow-xs space-y-1.5">
-            <div className="bg-sky-100/70 px-3 py-1 rounded text-xs font-extrabold text-sky-900 uppercase text-center">
+          <div className="bg-white p-3.5 rounded-xl border border-sky-200 shadow-xs space-y-2">
+            <div className="bg-sky-100/70 px-3 py-1.5 rounded text-xs font-extrabold text-sky-900 uppercase text-center tracking-wide">
               Associated complaint and observation
             </div>
             <textarea
@@ -382,26 +314,20 @@ export const CasePaper: React.FC = () => {
               placeholder="Associated pathological conditions, clinic observations..."
               value={caseHistory.associatedComplaints}
               onChange={e => updateHistory('associatedComplaints', e.target.value)}
-              className="w-full p-2 bg-slate-50 text-xs rounded-lg border border-slate-300 focus:bg-white"
+              className="w-full p-2.5 bg-slate-50 text-xs rounded-lg border border-slate-300 focus:bg-white"
             />
           </div>
         </div>
 
-        {/* Right: Age Bar / Timeline (matches 3.jpeg right side) */}
-        <div className="lg:col-span-4 bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs space-y-2.5">
-          <div className="flex items-center justify-between border-b border-slate-200 pb-1">
-            <span className="text-xs font-extrabold uppercase text-teal-900">AGE BAR & PAST HISTORY</span>
+        {/* Right 6 cols: Age Bar / Timeline */}
+        <div className="lg:col-span-6 bg-white p-4 rounded-xl border border-slate-200 shadow-xs space-y-3">
+          <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
+            <span className="text-xs font-extrabold uppercase text-teal-900 tracking-wide">AGE BAR & PAST HISTORY</span>
             <div className="flex items-center gap-3 text-[10px]">
               <label className="flex items-center gap-1 cursor-pointer">
                 <input type="checkbox" defaultChecked className="rounded text-teal-600" />
                 <span>Copy to Past History</span>
               </label>
-              <button
-                onClick={() => setIsMatrixModalOpen(true)}
-                className="text-teal-700 font-bold hover:underline cursor-pointer"
-              >
-                Graph ↗
-              </button>
             </div>
           </div>
 
@@ -488,7 +414,7 @@ export const CasePaper: React.FC = () => {
             </div>
           </div>
 
-          {/* Functional Modals Buttons (Physical Generals, Mind, FMCN Matrix, AI Hindi Voice) */}
+          {/* Functional Modals Buttons (AI Hindi Voice, Physical Generals, Mind, Repertory) */}
           <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
@@ -515,15 +441,6 @@ export const CasePaper: React.FC = () => {
             >
               <Brain className="w-3.5 h-3.5 text-amber-700" />
               <span>Languages of Mind (5.jpeg)</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsMatrixModalOpen(true)}
-              className="px-3 py-1.5 bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-900 rounded-lg text-xs font-extrabold cursor-pointer flex items-center gap-1.5 shadow-2xs"
-            >
-              <Activity className="w-3.5 h-3.5 text-teal-700" />
-              <span>FMCN Matrix (PDF)</span>
             </button>
 
             <button
@@ -985,25 +902,7 @@ export const CasePaper: React.FC = () => {
         onClose={() => setIsAiVoiceModalOpen(false)}
       />
 
-      {/* Functional Medicine Matrix Full Modal */}
-      {isMatrixModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden">
-            <div className="p-4 bg-teal-800 text-white flex items-center justify-between">
-              <span className="font-bold text-sm">FMCN Functional Medicine Matrix & Lifeline</span>
-              <button
-                onClick={() => setIsMatrixModalOpen(false)}
-                className="p-1 text-teal-200 hover:text-white cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-            <div className="overflow-y-auto flex-1">
-              <FunctionalMatrixView />
-            </div>
-          </div>
-        </div>
-      )}
+
     </div>
   );
 };
