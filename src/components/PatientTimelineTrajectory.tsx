@@ -17,8 +17,10 @@ import {
   Layers,
   X,
   ChevronRight,
-  Filter
+  Filter,
+  Headphones
 } from 'lucide-react';
+import { VoiceRecordingTimespanPlayer } from './VoiceRecordingTimespanPlayer';
 
 interface UnifiedTimelineItem {
   id: string;
@@ -43,6 +45,7 @@ export const PatientTimelineTrajectory: React.FC = () => {
   const [activeView, setActiveView] = useState<'timeline' | 'graph'>('timeline');
   const [filter, setFilter] = useState<'all' | 'triggers' | 'followups'>('all');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isAudioTimespanOpen, setIsAudioTimespanOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState<UnifiedTimelineItem | null>(null);
 
   // Form states for adding custom milestone
@@ -271,11 +274,25 @@ export const PatientTimelineTrajectory: React.FC = () => {
 
           <button
             type="button"
+            onClick={() => setIsAudioTimespanOpen(!isAudioTimespanOpen)}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-black flex items-center gap-1 transition-all cursor-pointer ${
+              isAudioTimespanOpen
+                ? 'bg-gradient-to-r from-teal-700 to-emerald-700 text-white shadow-sm'
+                : 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 text-slate-950 shadow-sm shadow-amber-500/20'
+            }`}
+            title="Listen to 18:22 Voice Recording Timespan"
+          >
+            <Headphones className="w-3.5 h-3.5" />
+            <span>{isAudioTimespanOpen ? 'Close Audio' : 'Audio Timespan (18:22)'}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setIsAdding(!isAdding)}
             className="px-2.5 py-1 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer"
             title="Add Milestone / Incident"
           >
-            <Plus className="w-3 h-3" />
+            <Plus className="w-3.5 h-3.5" />
             <span>Add</span>
           </button>
 
@@ -289,6 +306,13 @@ export const PatientTimelineTrajectory: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Audio Timespan Player Drawer */}
+      {isAudioTimespanOpen && (
+        <div className="animate-in fade-in duration-200">
+          <VoiceRecordingTimespanPlayer />
+        </div>
+      )}
 
       {/* Filter Tabs (All / Triggers / Follow-ups) */}
       <div className="flex items-center justify-between text-[11px]">
