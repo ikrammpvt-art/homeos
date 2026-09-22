@@ -21,6 +21,35 @@ export function getDatabase() {
   return db;
 }
 
+// Security: Validate external webhook URLs against SSRF
+function isValidExternalWebhook(targetUrl) {
+  try {
+    const parsed = new URL(targetUrl);
+    if (parsed.protocol !== 'https:') {
+      return false; // Disallow non-HTTPS
+    }
+    const host = parsed.hostname.toLowerCase();
+    // Block loopback, localhost, and private IPv4/IPv6 ranges
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
+      host === '::1' ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal') ||
+      /^10\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(host) ||
+      /^169\.254\./.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function handleRepertoryApi(req, res, next) {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = url.pathname;
@@ -29,15 +58,31 @@ export function handleRepertoryApi(req, res, next) {
     return next();
   }
 
+  // Security Headers
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Range');
+
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    res.end();
+    return;
+  }
+
   try {
-    // 0. Audio streaming for Voice Recording 16
+    // 0. Audio streaming for Voice Recording 16 (Hardened with RFC 7233 range bounds checking)
     if (pathname === '/api/audio/recording-16') {
       const audioPath = path.resolve(process.cwd(), 'Standard recording 16.mp3');
       if (!fs.existsSync(audioPath)) {
         res.statusCode = 404;
+        res.setHeader('Content-Type', 'text/plain');
         res.end('Audio file not found');
         return;
       }
+
       const stat = fs.statSync(audioPath);
       const total = stat.size;
       const range = req.headers.range;
@@ -46,8 +91,22 @@ export function handleRepertoryApi(req, res, next) {
         const parts = range.replace(/bytes=/, "").split("-");
         const partialstart = parts[0];
         const partialend = parts[1];
-        const start = parseInt(partialstart, 10);
-        const end = partialend ? parseInt(partialend, 10) : total - 1;
+        let start = parseInt(partialstart, 10);
+        let end = partialend ? parseInt(partialend, 10) : total - 1;
+
+        if (isNaN(start)) start = 0;
+        if (isNaN(end) || end >= total) end = total - 1;
+
+        // Validation against invalid or inverted ranges
+        if (start < 0 || start > end || start >= total) {
+          res.writeHead(416, {
+            'Content-Range': `bytes */${total}`,
+            'Content-Type': 'text/plain'
+          });
+          res.end('Requested Range Not Satisfiable');
+          return;
+        }
+
         const chunksize = (end - start) + 1;
 
         res.writeHead(206, {
@@ -56,14 +115,31 @@ export function handleRepertoryApi(req, res, next) {
           'Content-Length': chunksize,
           'Content-Type': 'audio/mpeg'
         });
-        fs.createReadStream(audioPath, { start, end }).pipe(res);
+
+        const stream = fs.createReadStream(audioPath, { start, end });
+        stream.on('error', (err) => {
+          console.error('[Audio Stream Error]', err);
+          if (!res.headersSent) {
+            res.statusCode = 500;
+            res.end();
+          }
+        });
+        stream.pipe(res);
       } else {
         res.writeHead(200, {
           'Content-Length': total,
           'Accept-Ranges': 'bytes',
           'Content-Type': 'audio/mpeg'
         });
-        fs.createReadStream(audioPath).pipe(res);
+        const stream = fs.createReadStream(audioPath);
+        stream.on('error', (err) => {
+          console.error('[Audio Stream Error]', err);
+          if (!res.headersSent) {
+            res.statusCode = 500;
+            res.end();
+          }
+        });
+        stream.pipe(res);
       }
       return;
     }
@@ -103,7 +179,7 @@ export function handleRepertoryApi(req, res, next) {
     // 3. Tree Main Topics for a Chapter
     if (pathname === '/api/tree-topics') {
       const chapter = url.searchParams.get('chapter') || 'Mind';
-      const limit = Math.min(parseInt(url.searchParams.get('limit') || '60', 10), 200);
+      const limit = Math.min(Math.max(parseInt(url.searchParams.get('limit') || '60', 10), 1), 200);
 
       const sql = `
         SELECT 
@@ -131,7 +207,7 @@ export function handleRepertoryApi(req, res, next) {
     if (pathname === '/api/tree-subrubrics') {
       const chapter = url.searchParams.get('chapter') || 'Mind';
       const topic = url.searchParams.get('topic') || '';
-      const limit = Math.min(parseInt(url.searchParams.get('limit') || '100', 10), 300);
+      const limit = Math.min(Math.max(parseInt(url.searchParams.get('limit') || '100', 10), 1), 300);
 
       const sql = `
         SELECT id, chapter, rubric_name, full_path, remedy_count, source
@@ -153,13 +229,13 @@ export function handleRepertoryApi(req, res, next) {
     if (pathname === '/api/rubrics') {
       const q = url.searchParams.get('q') || '';
       const chapter = url.searchParams.get('chapter') || 'ALL';
-      const limit = Math.min(parseInt(url.searchParams.get('limit') || '50', 10), 200);
+      const limit = Math.min(Math.max(parseInt(url.searchParams.get('limit') || '50', 10), 1), 200);
 
       let rows = [];
       if (q && q.trim()) {
         const cleanQuery = q.replace(/[^a-zA-Z0-9\s]/g, ' ').trim();
         if (cleanQuery) {
-          const ftsTokens = cleanQuery.split(/\s+/).map(t => `${t}*`).join(' ');
+          const ftsTokens = cleanQuery.split(/\s+/).filter(Boolean).map(t => `${t}*`).join(' ');
           try {
             if (chapter && chapter !== 'ALL') {
               rows = database.prepare(`
@@ -217,10 +293,14 @@ export function handleRepertoryApi(req, res, next) {
       return;
     }
 
-    // 6. Batch Rubrics Details with Remedies & Grades
+    // 6. Batch Rubrics Details with Remedies & Grades (Capped at 100)
     if (pathname === '/api/rubric-details') {
       const idsParam = url.searchParams.get('ids') || '';
-      const ids = idsParam.split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));
+      const ids = idsParam
+        .split(',')
+        .map(s => parseInt(s.trim(), 10))
+        .filter(n => !isNaN(n) && n > 0)
+        .slice(0, 100); // Protection against SQLite variable limit
 
       if (ids.length === 0) {
         res.setHeader('Content-Type', 'application/json');
@@ -267,11 +347,11 @@ export function handleRepertoryApi(req, res, next) {
 
     // 7. Materia Medica Monograph
     if (pathname.startsWith('/api/materia-medica/')) {
-      const param = decodeURIComponent(pathname.replace('/api/materia-medica/', ''));
+      const param = decodeURIComponent(pathname.replace('/api/materia-medica/', '')).slice(0, 80);
       let remedy = null;
 
       const numId = parseInt(param, 10);
-      if (!isNaN(numId)) {
+      if (!isNaN(numId) && numId > 0) {
         remedy = database.prepare('SELECT id, abbrev, name FROM remedies WHERE id = ?').get(numId);
       } else {
         remedy = database.prepare('SELECT id, abbrev, name FROM remedies WHERE abbrev = ? OR name = ? OR abbrev LIKE ? LIMIT 1').get(param, param, `${param}%`);
@@ -320,26 +400,56 @@ export function handleRepertoryApi(req, res, next) {
 
     if (pathname === '/api/sheet-config' && req.method === 'POST') {
       let body = '';
-      req.on('data', chunk => { body += chunk; });
+      const MAX_BODY_SIZE = 512 * 1024; // 512 KB
+
+      req.on('data', chunk => {
+        body += chunk;
+        if (body.length > MAX_BODY_SIZE) {
+          res.statusCode = 413;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ success: false, error: 'Payload too large (max 512 KB)' }));
+          req.destroy();
+        }
+      });
+
       req.on('end', () => {
         try {
           const newConfig = JSON.parse(body);
+          if (newConfig.webhookUrl && !isValidExternalWebhook(newConfig.webhookUrl)) {
+            res.statusCode = 400;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ success: false, error: 'Invalid or restricted webhook URL. Must be a public HTTPS endpoint.' }));
+            return;
+          }
+
           const configPath = path.resolve(process.cwd(), 'data/sheet_config.json');
           fs.writeFileSync(configPath, JSON.stringify(newConfig, null, 2));
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({ success: true, config: newConfig }));
         } catch (e) {
           res.statusCode = 400;
-          res.end(JSON.stringify({ success: false, error: e.message }));
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ success: false, error: 'Invalid JSON payload' }));
         }
       });
       return;
     }
 
-    // 9. Real-Time Sync Entry into Live Connected Google Sheet
+    // 9. Real-Time Sync Entry into Live Connected Google Sheet (SSRF protected)
     if (pathname === '/api/sync-to-google-sheet' && req.method === 'POST') {
       let body = '';
-      req.on('data', chunk => { body += chunk; });
+      const MAX_BODY_SIZE = 512 * 1024; // 512 KB
+
+      req.on('data', chunk => {
+        body += chunk;
+        if (body.length > MAX_BODY_SIZE) {
+          res.statusCode = 413;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ success: false, error: 'Payload too large (max 512 KB)' }));
+          req.destroy();
+        }
+      });
+
       req.on('end', async () => {
         try {
           const rowData = JSON.parse(body);
@@ -351,13 +461,14 @@ export function handleRepertoryApi(req, res, next) {
             try { config = JSON.parse(fs.readFileSync(configPath, 'utf8')); } catch (e) {}
           }
 
-          // If a real Google Apps Script webhook URL is provided, forward it via fetch
-          if (config.webhookUrl) {
+          // SSRF validated external forward
+          if (config.webhookUrl && isValidExternalWebhook(config.webhookUrl)) {
             try {
               await fetch(config.webhookUrl, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(rowData)
+                body: JSON.stringify(rowData),
+                signal: AbortSignal.timeout(5000) // 5s timeout
               });
             } catch (err) {
               console.warn('[Google Sheet Webhook Warning]', err.message);
@@ -377,7 +488,8 @@ export function handleRepertoryApi(req, res, next) {
           }));
         } catch (e) {
           res.statusCode = 400;
-          res.end(JSON.stringify({ success: false, error: e.message }));
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ success: false, error: 'Invalid JSON payload' }));
         }
       });
       return;
@@ -385,9 +497,9 @@ export function handleRepertoryApi(req, res, next) {
 
     next();
   } catch (err) {
-    console.error('API Error:', err);
+    console.error('[API Internal Error]:', err);
     res.statusCode = 500;
     res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify({ success: false, error: err.message }));
+    res.end(JSON.stringify({ success: false, error: 'Internal Server Error' }));
   }
 }

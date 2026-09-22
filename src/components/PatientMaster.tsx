@@ -64,6 +64,16 @@ export const PatientMaster: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [saveNotification, setSaveNotification] = useState<string | null>(null);
 
+  // Clean up webcam on unmount to prevent camera hardware leaks
+  useEffect(() => {
+    return () => {
+      if (videoRef.current && videoRef.current.srcObject) {
+        const stream = videoRef.current.srcObject as MediaStream;
+        stream.getTracks().forEach(track => track.stop());
+      }
+    };
+  }, []);
+
   // Auto calculate age from DOB
   const handleDobChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newDob = e.target.value;
