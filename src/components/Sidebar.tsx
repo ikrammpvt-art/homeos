@@ -9,13 +9,23 @@ import {
   Layers, 
   PlusCircle,
   Sparkles,
-  ClipboardList
+  ClipboardList,
+  FileSpreadsheet
 } from 'lucide-react';
 
 export const Sidebar: React.FC = () => {
   const { activeTab, setActiveTab, stats } = useClinic();
 
   const navItems = [
+    {
+      id: 'sheet' as const,
+      label: 'Daily OPD Sheet',
+      sublabel: 'Live Google Sheet View',
+      icon: FileSpreadsheet,
+      badge: 'Live',
+      color: 'text-emerald-600',
+      activeBg: 'bg-emerald-50 border-emerald-600 text-emerald-900',
+    },
     {
       id: 'casepaper' as const,
       label: 'Consultation Desk',
