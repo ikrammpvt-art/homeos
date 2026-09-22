@@ -30,6 +30,44 @@ export function handleRepertoryApi(req, res, next) {
   }
 
   try {
+    // 0. Audio streaming for Voice Recording 16
+    if (pathname === '/api/audio/recording-16') {
+      const audioPath = path.resolve(process.cwd(), 'Standard recording 16.mp3');
+      if (!fs.existsSync(audioPath)) {
+        res.statusCode = 404;
+        res.end('Audio file not found');
+        return;
+      }
+      const stat = fs.statSync(audioPath);
+      const total = stat.size;
+      const range = req.headers.range;
+
+      if (range) {
+        const parts = range.replace(/bytes=/, "").split("-");
+        const partialstart = parts[0];
+        const partialend = parts[1];
+        const start = parseInt(partialstart, 10);
+        const end = partialend ? parseInt(partialend, 10) : total - 1;
+        const chunksize = (end - start) + 1;
+
+        res.writeHead(206, {
+          'Content-Range': `bytes ${start}-${end}/${total}`,
+          'Accept-Ranges': 'bytes',
+          'Content-Length': chunksize,
+          'Content-Type': 'audio/mpeg'
+        });
+        fs.createReadStream(audioPath, { start, end }).pipe(res);
+      } else {
+        res.writeHead(200, {
+          'Content-Length': total,
+          'Accept-Ranges': 'bytes',
+          'Content-Type': 'audio/mpeg'
+        });
+        fs.createReadStream(audioPath).pipe(res);
+      }
+      return;
+    }
+
     const database = getDatabase();
 
     // 1. Database Statistics

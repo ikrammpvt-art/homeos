@@ -21,8 +21,10 @@ import {
   Layers, 
   Award,
   ArrowRight,
-  ShieldAlert
+  ShieldAlert,
+  Headphones
 } from 'lucide-react';
+import { VoiceRecordingTimespanPlayer } from './VoiceRecordingTimespanPlayer';
 
 interface Props {
   isOpen: boolean;
@@ -47,7 +49,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const [liveInterimText, setLiveInterimText] = useState('');
   const [analysisResult, setAnalysisResult] = useState<HindiCaseAnalysisResult | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [activeTab, setActiveTab] = useState<'analysis' | 'transcript' | 'hindi'>('analysis');
+  const [activeTab, setActiveTab] = useState<'analysis' | 'transcript' | 'hindi' | 'timespan'>('analysis');
   const [appliedToast, setAppliedToast] = useState(false);
 
   // Speech Recognition Ref
@@ -162,6 +164,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     setTranscript(sample.transcript);
     if (sampleIndex === 2) {
       setRecordingTime(18 * 60 + 22); // 18m 22s for Recording 16
+      setActiveTab('timespan');
     } else if (sampleIndex === 1) {
       setRecordingTime(28 * 60 + 15);
     } else {
@@ -418,6 +421,17 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                     हिंदी केस सारांश (Hindi Summary)
                   </button>
                   <button
+                    onClick={() => setActiveTab('timespan')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+                      activeTab === 'timespan'
+                        ? 'bg-amber-600 text-white shadow-xs'
+                        : 'bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100'
+                    }`}
+                  >
+                    <Headphones className="w-3.5 h-3.5" />
+                    <span>🎧 18:22 Audio Timespan & Phases</span>
+                  </button>
+                  <button
                     onClick={() => setActiveTab('transcript')}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                       activeTab === 'transcript'
@@ -591,7 +605,14 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                 </div>
               )}
 
-              {/* Tab 3: Raw Transcript */}
+              {/* Tab 3: Audio Timespan & Phases */}
+              {activeTab === 'timespan' && (
+                <div className="space-y-4">
+                  <VoiceRecordingTimespanPlayer />
+                </div>
+              )}
+
+              {/* Tab 4: Raw Transcript */}
               {activeTab === 'transcript' && (
                 <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
                   <span className="text-xs font-bold text-slate-700">
