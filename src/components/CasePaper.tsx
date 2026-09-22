@@ -596,20 +596,6 @@ export const CasePaper: React.FC = () => {
             />
           </div>
         </div>
-
-        {/* Fees / Special Instruction and SOS Dosage extra question */}
-        <div className="bg-slate-50 p-3 rounded-lg border border-slate-200">
-          <label className="text-[11px] font-bold text-slate-700 block mb-1">
-            Fees / Special instruction and SOS dosage extra question:
-          </label>
-          <input
-            type="text"
-            placeholder="e.g. Fees: ₹600; In case of acute fever/vomiting take 4 pills of Arsenic 30 SOS every 2 hours..."
-            value={caseHistory.feesSpecialInstructionSos}
-            onChange={e => updateHistory('feesSpecialInstructionSos', e.target.value)}
-            className="w-full p-2 bg-white text-xs rounded border border-slate-300 font-semibold"
-          />
-        </div>
       </div>
 
       {/* Row 3: Medicine Prescription Section (matches lower half of 3.jpeg) */}
