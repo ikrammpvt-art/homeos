@@ -68,18 +68,6 @@ export const Sidebar: React.FC = () => {
 
   return (
     <aside className="w-64 bg-white border-r border-slate-200 flex flex-col shrink-0 min-h-[calc(100vh-85px)] select-none">
-      {/* Clinic Logo Header */}
-      <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-teal-500 to-emerald-700 flex items-center justify-center text-white font-bold text-lg shadow-md shadow-teal-500/20">
-            🌿
-          </div>
-          <div>
-            <div className="font-extrabold text-sm text-slate-900 tracking-tight">Sanjeevani EMR</div>
-          </div>
-        </div>
-      </div>
-
       {/* Nav links */}
       <div className="p-3 space-y-4 flex-1 overflow-y-auto">
         {/* Front-Desk Operations */}

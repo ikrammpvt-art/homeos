@@ -38,7 +38,7 @@ export const CertificatesDesk: React.FC = () => {
   const [weight, setWeight] = useState('68 KG');
   const [height, setHeight] = useState('172 CMS');
   const [bp, setBp] = useState('120/80 mm/Hg');
-  const [referToCenter, setReferToCenter] = useState('Sanjeevani Diagnostic & Ultrasonography Center');
+  const [referToCenter, setReferToCenter] = useState('City Diagnostic & Imaging Center');
   const [referringDoctorName, setReferringDoctorName] = useState('Dr. V. M. Joshi, M.D. (Medicine)');
   const [customContent, setCustomContent] = useState('');
   const [printPreviewCert, setPrintPreviewCert] = useState<CertificateRecord | null>(null);
@@ -386,7 +386,7 @@ export const CertificatesDesk: React.FC = () => {
                 {/* Letterhead Header */}
                 <div className="border-b-2 border-purple-900 pb-4 text-center">
                   <h1 className="text-xl font-black uppercase text-purple-950 tracking-wide">
-                    PEACE CLINICAL HOMEOPATHY & HEALTHCARE
+                    {user?.clinicName || 'CLINICAL HOMEOPATHY & HEALTHCARE'}
                   </h1>
                   <p className="text-xs text-slate-600">
                     102 Harmony Arcade, Near Shivaji Statue, Pune - 411004 | Tel: +91 98234 00000

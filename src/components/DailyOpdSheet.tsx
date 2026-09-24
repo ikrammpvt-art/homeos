@@ -139,44 +139,7 @@ export const DailyOpdSheet: React.FC = () => {
 
   return (
     <div className="p-4 sm:p-6 space-y-5 max-w-7xl mx-auto">
-      {/* Top Banner Ribbon */}
-      <div className="bg-gradient-to-r from-emerald-900 via-teal-900 to-slate-900 text-white rounded-2xl p-5 shadow-lg border border-teal-800/40 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-300 font-extrabold shadow-inner">
-            <FileSpreadsheet className="w-6 h-6 text-emerald-400" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-lg font-black tracking-wide">
-                DAILY OPD PATIENT REGISTER
-              </h1>
-            </div>
-            <p className="text-xs text-teal-200/80">
-              Real-time patient visits, queue attendance, prescribed remedies, and revenue ledger
-            </p>
-          </div>
-        </div>
 
-        {/* Action Buttons */}
-        <div className="flex items-center gap-2.5">
-          <button
-            onClick={handleCopyLink}
-            className="px-3.5 py-2 bg-white/10 hover:bg-white/20 active:scale-95 text-white rounded-xl text-xs font-bold border border-white/10 cursor-pointer flex items-center gap-1.5 transition-all shadow-xs"
-            title="Share this single link with doctors"
-          >
-            {copiedLink ? <Check className="w-4 h-4 text-emerald-400" /> : <Share2 className="w-4 h-4" />}
-            <span>{copiedLink ? 'Link Copied!' : 'Single Share Link'}</span>
-          </button>
-
-          <button
-            onClick={handleExportCSV}
-            className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-slate-950 rounded-xl text-xs font-black shadow-md cursor-pointer flex items-center gap-2 transition-all"
-          >
-            <Download className="w-4 h-4" />
-            <span>Export (.CSV)</span>
-          </button>
-        </div>
-      </div>
 
       {/* KPI Stats Bar */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
@@ -267,6 +230,15 @@ export const DailyOpdSheet: React.FC = () => {
               className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs outline-hidden focus:border-teal-500 focus:bg-white"
             />
           </div>
+
+          <button
+            onClick={handleExportCSV}
+            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-lg text-xs font-bold shadow-xs cursor-pointer flex items-center gap-1.5 transition-all shrink-0"
+            title="Export patient records as CSV"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Export CSV</span>
+          </button>
         </div>
       </div>
 

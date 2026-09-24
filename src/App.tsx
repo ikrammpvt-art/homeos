@@ -9,7 +9,6 @@ import { OpdDesk } from './components/OpdDesk';
 import { PatientMaster } from './components/PatientMaster';
 import { RadarRepertoryDesk } from './components/RadarRepertoryDesk';
 import { DailyOpdSheet } from './components/DailyOpdSheet';
-import { LoginModal } from './components/LoginModal';
 import { DoctorGatekeeper } from './components/DoctorGatekeeper';
 import { LoginScreen } from './components/LoginScreen';
 import { ScreenLockOverlay } from './components/ScreenLockOverlay';
@@ -63,7 +62,6 @@ const MainLayout: React.FC = () => {
           {renderActiveView()}
         </main>
       </div>
-      <LoginModal />
       <ScreenLockOverlay />
     </div>
   );

@@ -345,7 +345,7 @@ export const RadarRepertoryDesk: React.FC = () => {
               <strong className="text-slate-800">
                 {selectedPatient ? `${selectedPatient.title} ${selectedPatient.firstName} ${selectedPatient.surname}` : 'Patient'}
               </strong>{' '}
-              (PRN: {currentVisit?.prn || 'PEACE2609/00019'})
+              (PRN: {currentVisit?.prn || selectedPatient?.prn || '---'})
             </p>
           </div>
         </div>
