@@ -10,28 +10,9 @@ export const Header: React.FC = () => {
   const { stats, searchQuery, setSearchQuery, patients, setSelectedPatientId, setCurrentVisitId, visits, setActiveTab } = useClinic();
   const { user, isDoctor, isReceptionist, setIsLoginModalOpen, logout } = useAuth();
   const { lockScreenManually } = useSecurity();
-  const [currentTime, setCurrentTime] = useState<string>('');
-  const [currentDate, setCurrentDate] = useState<string>('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isStaffModalOpen, setIsStaffModalOpen] = useState(false);
   const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
-
-  useEffect(() => {
-    const updateTime = () => {
-      const now = new Date();
-      // Format as DD-MM-YY or standard clinical format
-      const d = String(now.getDate()).padStart(2, '0');
-      const m = String(now.getMonth() + 1).padStart(2, '0');
-      const y = String(now.getFullYear()).slice(-2);
-      setCurrentDate(`${d}-${m}-${y}`);
-      
-      setCurrentTime(now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }));
-    };
-
-    updateTime();
-    const interval = setInterval(updateTime, 1000);
-    return () => clearInterval(interval);
-  }, []);
 
   const filteredPatients = searchQuery.trim()
     ? patients.filter(
@@ -51,44 +32,14 @@ export const Header: React.FC = () => {
     setIsSearchOpen(false);
     setSearchQuery('');
     if (isReceptionist) {
-      // Front-Desk: Route directly to OPD Triage & Queue for vitals and token
       setActiveTab('opd');
     } else {
-      // Doctor: Open Consultation Case Paper
       setActiveTab('casepaper');
     }
   };
 
   return (
     <header className="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-xs">
-      {/* Top Utility Ribbon */}
-      <div className="bg-slate-900 text-slate-200 px-4 py-1.5 text-xs flex flex-wrap justify-between items-center gap-2">
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-1.5 font-medium text-teal-400">
-            <Shield className="w-3.5 h-3.5" />
-            <span className="truncate max-w-[320px]">{user?.clinicName ? user.clinicName.toUpperCase() : 'PEACE CLINICAL HOMEOPATHY & RESEARCH CENTER'}</span>
-          </div>
-          <span className="text-slate-500">|</span>
-          <span className="text-slate-300">Software: ATS-EMR v4.5 Enterprise</span>
-        </div>
-
-        <div className="flex items-center gap-5">
-          <div className="flex items-center gap-1.5 font-mono">
-            <Calendar className="w-3.5 h-3.5 text-teal-400" />
-            <span>DATE: {currentDate || '10-09-26'}</span>
-          </div>
-          <div className="flex items-center gap-1.5 font-mono">
-            <Clock className="w-3.5 h-3.5 text-teal-400" />
-            <span className="bg-slate-800 px-2 py-0.5 rounded text-teal-300 font-semibold">{currentTime || '07:55 PM'}</span>
-          </div>
-          <div className="flex items-center gap-2 border-l border-slate-700 pl-3">
-            <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></div>
-            <span className="text-emerald-400 font-medium">OPD Live</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Bar with Live Patient Counters (matches the bottom/top counters in screenshots) */}
       <div className="px-6 py-3 flex flex-wrap items-center justify-between gap-4">
         {/* Quick Search */}
         <div className="relative flex-1 max-w-md">

@@ -20,7 +20,6 @@ export const Sidebar: React.FC = () => {
     {
       id: 'sheet' as const,
       label: 'Daily OPD Register',
-      sublabel: 'Patient Register & Ledger',
       icon: FileSpreadsheet,
       color: 'text-emerald-600',
       activeBg: 'bg-emerald-50 border-emerald-600 text-emerald-900',
@@ -29,7 +28,6 @@ export const Sidebar: React.FC = () => {
     {
       id: 'casepaper' as const,
       label: 'Consultation Desk',
-      sublabel: 'OPD Visit Case Paper',
       icon: Stethoscope,
       color: 'text-teal-600',
       activeBg: 'bg-teal-50 border-teal-600 text-teal-900',
@@ -38,7 +36,6 @@ export const Sidebar: React.FC = () => {
     {
       id: 'repertory' as const,
       label: 'Radar Repertory',
-      sublabel: 'Synthesis Grid & Materia',
       icon: Layers,
       color: 'text-indigo-600',
       activeBg: 'bg-indigo-50 border-indigo-600 text-indigo-900',
@@ -50,7 +47,6 @@ export const Sidebar: React.FC = () => {
     {
       id: 'opd' as const,
       label: 'OPD Triage & Queue',
-      sublabel: 'Vitals & Check-in',
       icon: ClipboardList,
       color: 'text-amber-600',
       activeBg: 'bg-amber-50 border-amber-600 text-amber-900',
@@ -59,7 +55,6 @@ export const Sidebar: React.FC = () => {
     {
       id: 'patients' as const,
       label: 'Patient Master',
-      sublabel: 'Form22 Registration',
       icon: Users,
       color: 'text-indigo-600',
       activeBg: 'bg-indigo-50 border-indigo-600 text-indigo-900',
@@ -111,10 +106,7 @@ export const Sidebar: React.FC = () => {
                     <div className={`p-1.5 rounded-lg ${isActive ? 'bg-white shadow-xs' : 'bg-slate-100'}`}>
                       <Icon className={`w-4 h-4 ${isActive ? item.color : 'text-slate-500'}`} />
                     </div>
-                    <div>
-                      <div className="text-xs font-semibold">{item.label}</div>
-                      <div className="text-[10px] text-slate-400 font-normal">{item.sublabel}</div>
-                    </div>
+                    <div className="text-xs font-semibold">{item.label}</div>
                   </div>
                 </button>
               );
@@ -164,12 +156,9 @@ export const Sidebar: React.FC = () => {
                     }`}>
                       <Icon className={`w-4 h-4 ${isActive ? item.color : isLocked ? 'text-slate-400' : 'text-slate-500'}`} />
                     </div>
-                    <div>
-                      <div className="text-xs font-semibold flex items-center gap-1.5">
-                        <span>{item.label}</span>
-                        {isLocked && <Lock className="w-3 h-3 text-amber-500" />}
-                      </div>
-                      <div className="text-[10px] text-slate-400 font-normal">{item.sublabel}</div>
+                    <div className="text-xs font-semibold flex items-center gap-1.5">
+                      <span>{item.label}</span>
+                      {isLocked && <Lock className="w-3 h-3 text-amber-500" />}
                     </div>
                   </div>
 
