@@ -1,12 +1,13 @@
 import nodemailer from 'nodemailer';
+import crypto from 'node:crypto';
 
 // In-memory store for active OTP verification requests
 // Key: email (lowercased) -> { otp, expiresAt, purpose, metadata, attempts, lastSentAt }
 const otpStore = new Map();
 
-// Helper to generate a secure 6-digit numeric OTP
+// Helper to generate a cryptographically secure 6-digit numeric OTP
 export function generateOtp() {
-  return Math.floor(100000 + Math.random() * 900000).toString();
+  return crypto.randomInt(100000, 1000000).toString();
 }
 
 /**
@@ -122,10 +123,11 @@ export async function sendOtpEmail({ to, otp, purpose, doctorName, clinicName, s
   console.log(`Expires   : 10 minutes from now`);
   console.log('================================================================');
 
+  const isProd = process.env.NODE_ENV === 'production';
   return {
     delivered: false,
     simulated: true,
-    previewCode: otp,
+    previewCode: isProd ? undefined : otp,
     message: `Verification code generated for ${recipient}`,
   };
 }
@@ -182,7 +184,7 @@ export async function requestOtp({ email, purpose = 'signup', metadata = {}, smt
 }
 
 /**
- * Verifies the 6-digit OTP code.
+ * Verifies the 6-digit OTP code using timing-safe comparison and strict attempt limits.
  */
 export function verifyOtpCode({ email, otp, purpose }) {
   if (!email || !otp) {
@@ -215,7 +217,14 @@ export function verifyOtpCode({ email, otp, purpose }) {
     };
   }
 
-  if (record.otp !== otp.trim()) {
+  const cleanInput = String(otp).trim();
+  const expectedOtp = String(record.otp).trim();
+  const inputBuf = Buffer.from(cleanInput);
+  const expectedBuf = Buffer.from(expectedOtp);
+
+  const isMatch = inputBuf.length === expectedBuf.length && crypto.timingSafeEqual(inputBuf, expectedBuf);
+
+  if (!isMatch) {
     record.attempts += 1;
     const remaining = 5 - record.attempts;
     return { 
