@@ -211,13 +211,13 @@ export const LoginScreen: React.FC = () => {
           </div>
           <div>
             <h1 className="font-extrabold text-sm sm:text-base tracking-tight text-white flex items-center gap-2">
-              <span>PEACE CLINICAL HOMEOPATHY & RESEARCH CENTER</span>
+              <span>HOMEO CLINICAL PRACTICE SUITE</span>
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-300 border border-teal-500/30 hidden sm:inline">
-                ATS-EMR v4.5 Enterprise
+                Enterprise Cloud EMR
               </span>
             </h1>
             <p className="text-xs text-slate-400 font-medium">
-              Sanjeevani Classical Homeopathic Practice Management Suite
+              Classical Homeopathic Practice Management
             </p>
           </div>
         </div>
@@ -414,7 +414,7 @@ export const LoginScreen: React.FC = () => {
                 <Lock className="w-3 h-3 text-slate-400" />
                 256-Bit Encrypted Healthcare Session
               </span>
-              <span>Sanjeevani Clinic System</span>
+              <span>Clinical Practice Suite</span>
             </div>
 
           </div>
@@ -450,7 +450,7 @@ export const LoginScreen: React.FC = () => {
                   <h3 className="font-extrabold text-sm text-slate-900">
                     Sign in with Google
                   </h3>
-                  <p className="text-[11px] text-slate-500">to continue to Sanjeevani Clinic EMR</p>
+                  <p className="text-[11px] text-slate-500">to continue to Clinical EMR</p>
                 </div>
               </div>
               <button
@@ -561,7 +561,7 @@ export const LoginScreen: React.FC = () => {
                     />
                     <input
                       type="text"
-                      placeholder="Clinic Name (e.g. Sanjeevani Homeo Clinic)"
+                      placeholder="Clinic Name (e.g. City Homeo Clinic)"
                       value={googleCustomClinicName}
                       onChange={e => setGoogleCustomClinicName(e.target.value)}
                       className="w-full px-3 py-2 bg-white text-xs rounded-xl border border-slate-300 font-medium focus:outline-teal-600"
@@ -579,7 +579,7 @@ export const LoginScreen: React.FC = () => {
 
             {/* Footer */}
             <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-              <span>Sanjeevani EMR • Google Security</span>
+              <span>HomeoOS EMR • Google Security</span>
               <button
                 type="button"
                 onClick={() => {
@@ -597,7 +597,7 @@ export const LoginScreen: React.FC = () => {
 
       {/* Footer */}
       <footer className="px-6 py-3 border-t border-teal-900/40 text-center text-xs text-slate-400 bg-slate-900/60">
-        PEACE Clinical Homeopathy & Research Center • ATS EMR Enterprise v4.5 • All Rights Reserved
+        HomeoOS Clinical Practice Suite • All Rights Reserved
       </footer>
     </div>
   );

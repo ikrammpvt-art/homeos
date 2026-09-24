@@ -81,7 +81,7 @@ export const DoctorGatekeeper: React.FC<DoctorGatekeeperProps> = ({
                 {getModuleTitle()}
               </h1>
               <p className="text-xs text-teal-200/90 mt-0.5">
-                Role Gatekeeper • Sanjeevani Classical Homeopathy EMR
+                Role Gatekeeper • Classical Homeopathy EMR
               </p>
             </div>
           </div>

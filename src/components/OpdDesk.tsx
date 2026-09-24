@@ -269,7 +269,7 @@ export const OpdDesk: React.FC = () => {
             <div className="md:col-span-3">
               <label className="block text-[11px] font-bold text-slate-600 mb-1">PRN No.</label>
               <div className="p-2 bg-white rounded-lg border border-slate-300 font-mono font-bold text-xs text-teal-800">
-                {activePatient?.prn || 'PEACE2609/00019'}
+                {activePatient?.prn || '---'}
               </div>
             </div>
 

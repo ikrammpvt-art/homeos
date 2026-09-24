@@ -1,18 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
-import { useSecurity } from '../context/SecurityContext';
-import { Search, Clock, Calendar, Shield, User, AlertCircle, Sparkles, Lock, Key, ShieldCheck, LogOut, ChevronDown, Users, ShieldAlert } from 'lucide-react';
-import { StaffAccessModal } from './StaffAccessModal';
-import { SecurityAuditModal } from './SecurityAuditModal';
+import { Search, LogOut } from 'lucide-react';
 
 export const Header: React.FC = () => {
-  const { stats, searchQuery, setSearchQuery, patients, setSelectedPatientId, setCurrentVisitId, visits, setActiveTab } = useClinic();
-  const { user, isDoctor, isReceptionist, setIsLoginModalOpen, logout } = useAuth();
-  const { lockScreenManually } = useSecurity();
+  const { searchQuery, setSearchQuery, patients, setSelectedPatientId, setCurrentVisitId, visits, setActiveTab } = useClinic();
+  const { user, isDoctor, isReceptionist, logout } = useAuth();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [isStaffModalOpen, setIsStaffModalOpen] = useState(false);
-  const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
 
   const filteredPatients = searchQuery.trim()
     ? patients.filter(
@@ -47,7 +41,7 @@ export const Header: React.FC = () => {
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
-              placeholder="Search Patients by PRN (e.g. PEACE2609/00019), Name, Phone..."
+              placeholder="Search patients..."
               value={searchQuery}
               onChange={e => {
                 setSearchQuery(e.target.value);
@@ -89,55 +83,11 @@ export const Header: React.FC = () => {
           )}
         </div>
 
-        {/* Live OPD Metrics Badges - Exactly reflecting legacy system indicators */}
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center bg-slate-100 border border-slate-200 rounded-lg p-1 text-xs">
-            <span className="px-2.5 py-1 text-slate-600 font-medium">Total Patients:</span>
-            <span className="px-2.5 py-1 bg-white rounded font-bold text-slate-800 shadow-xs">
-              {stats.totalPatients}
-            </span>
-          </div>
-
-          <div className="flex items-center bg-emerald-50 border border-emerald-200 rounded-lg p-1 text-xs">
-            <span className="px-2.5 py-1 text-emerald-800 font-medium">Visited:</span>
-            <span className="px-2.5 py-1 bg-emerald-600 text-white rounded font-bold shadow-xs">
-              {stats.visitedPatients}
-            </span>
-          </div>
-
-          <div className="flex items-center bg-amber-50 border border-amber-200 rounded-lg p-1 text-xs">
-            <span className="px-2.5 py-1 text-amber-800 font-medium">Pending:</span>
-            <span className="px-2.5 py-1 bg-rose-500 text-white rounded font-bold shadow-xs">
-              {stats.pendingPatients}
-            </span>
-          </div>
-
-          <div className="flex items-center bg-sky-50 border border-sky-200 rounded-lg p-1 text-xs">
-            <span className="px-2.5 py-1 text-sky-800 font-medium">New:</span>
-            <span className="px-2.5 py-1 bg-white text-sky-800 rounded font-bold shadow-xs">
-              {stats.newPatients}
-            </span>
-          </div>
-
-          <div className="flex items-center bg-purple-50 border border-purple-200 rounded-lg p-1 text-xs">
-            <span className="px-2.5 py-1 text-purple-800 font-medium">F/Up:</span>
-            <span className="px-2.5 py-1 bg-purple-700 text-white rounded font-bold shadow-xs">
-              {stats.followUpPatients}
-            </span>
-          </div>
-        </div>
-
-        {/* User Identity & Role Switcher */}
         {/* User Identity & Role Switcher */}
         <div className="flex items-center gap-2.5 border-l border-slate-200 pl-4">
           {user ? (
             <>
-              <button
-                type="button"
-                onClick={() => setIsLoginModalOpen(true)}
-                className="flex items-center gap-2.5 p-1 rounded-xl hover:bg-slate-100 transition-colors text-left cursor-pointer group"
-                title="Click to switch role or login"
-              >
+              <div className="flex items-center gap-2.5 p-1 text-left">
                 {user.avatar ? (
                   <img
                     src={user.avatar}
@@ -165,71 +115,25 @@ export const Header: React.FC = () => {
                     </span>
                   </div>
                   <div className="text-[10px] text-slate-500 font-medium truncate max-w-[140px]">
-                    {user.email || (isDoctor ? 'B.H.M.S., M.D. (Hom)' : 'OPD Intake • DB Locked')}
+                    {user.email || (isDoctor ? 'B.H.M.S., M.D. (Hom)' : 'OPD Intake')}
                   </div>
                 </div>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-600 transition-colors" />
-              </button>
-
-              {isDoctor && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setIsStaffModalOpen(true)}
-                    className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer transition-all active:scale-95"
-                    title="Manage Front-Desk Staff Access PIN & 1-Click Link"
-                  >
-                    <Users className="w-3.5 h-3.5 text-amber-700" />
-                    <span className="hidden lg:inline">Staff PIN</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setIsAuditModalOpen(true)}
-                    className="px-2.5 py-1.5 bg-slate-100 hover:bg-teal-50 border border-slate-300 hover:border-teal-300 text-slate-700 hover:text-teal-900 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer transition-all active:scale-95"
-                    title="View Medical Legal Audit Trail (Who Touched What)"
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5 text-teal-600" />
-                    <span className="hidden lg:inline">Audit Trail</span>
-                  </button>
-                </>
-              )}
-
-              {isReceptionist && (
-                <button
-                  type="button"
-                  onClick={() => setIsLoginModalOpen(true)}
-                  className="px-2.5 py-1.5 bg-teal-800 hover:bg-teal-900 text-white rounded-lg text-xs font-extrabold flex items-center gap-1.5 shadow-sm cursor-pointer transition-all active:scale-95"
-                  title="Doctor Sign-In"
-                >
-                  <Key className="w-3.5 h-3.5 text-teal-300" />
-                  <span className="hidden sm:inline">Doctor Login</span>
-                </button>
-              )}
-
-              {/* Instant Privacy Screen Lock Button */}
-              <button
-                type="button"
-                onClick={lockScreenManually}
-                className="p-1.5 rounded-lg bg-slate-100 hover:bg-teal-50 border border-slate-200 hover:border-teal-300 text-slate-500 hover:text-teal-700 transition-all cursor-pointer"
-                title="Pause & Lock Screen for Clinical Privacy (Ctrl+L)"
-              >
-                <Lock className="w-4 h-4" />
-              </button>
+              </div>
 
               <button
                 type="button"
                 onClick={logout}
-                className="p-1.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
-                title="Sign Out to Fresh Login Screen"
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 rounded-xl text-xs font-bold transition-all cursor-pointer shadow-2xs"
+                title="Sign Out"
               >
-                <LogOut className="w-4 h-4" />
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Sign Out</span>
               </button>
             </>
           ) : (
             <button
               type="button"
-              onClick={() => setIsLoginModalOpen(true)}
+              onClick={logout}
               className="px-4 py-2 bg-teal-800 hover:bg-teal-900 text-white rounded-xl text-xs font-bold shadow-sm cursor-pointer"
             >
               Sign In
@@ -237,18 +141,6 @@ export const Header: React.FC = () => {
           )}
         </div>
       </div>
-
-      {/* Staff Access & PIN Management Modal for Doctor */}
-      <StaffAccessModal 
-        isOpen={isStaffModalOpen} 
-        onClose={() => setIsStaffModalOpen(false)} 
-      />
-
-      {/* Medical Audit Trail Modal for Doctor */}
-      <SecurityAuditModal
-        isOpen={isAuditModalOpen}
-        onClose={() => setIsAuditModalOpen(false)}
-      />
     </header>
   );
 };
