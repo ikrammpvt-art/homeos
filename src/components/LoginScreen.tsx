@@ -23,7 +23,9 @@ import {
   BadgeCheck,
   Phone,
   FileCheck,
-  Clock
+  Clock,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 
 export const LoginScreen: React.FC = () => {
@@ -34,11 +36,21 @@ export const LoginScreen: React.FC = () => {
     loginWithKey, 
     loginAsReceptionist,
     loginReceptionistWithPin,
+    unifiedLogin,
     registeredClinics 
   } = useAuth();
 
   // Mode: 'signin' | 'signup' | 'receptionist'
   const [activeTab, setActiveTab] = useState<'signin' | 'signup' | 'receptionist'>('signin');
+
+  // Unified Auto-Detecting Login State
+  const [unifiedIdentifier, setUnifiedIdentifier] = useState('');
+  const [unifiedPassword, setUnifiedPassword] = useState('');
+  const [showUnifiedPassword, setShowUnifiedPassword] = useState(false);
+  const [isUnifiedSubmitting, setIsUnifiedSubmitting] = useState(false);
+  const [unifiedError, setUnifiedError] = useState('');
+  const [unifiedSuccessMsg, setUnifiedSuccessMsg] = useState('');
+  const [showOtpOption, setShowOtpOption] = useState(false);
 
   // Receptionist Multi-Clinic & Staff PIN State
   const [selectedClinicCode, setSelectedClinicCode] = useState<string>(() => {
@@ -232,6 +244,41 @@ export const LoginScreen: React.FC = () => {
       }
     }
   }, [googleClientId, activeTab]);
+
+  // Handle Unified Auto-Detecting Login (Doctor or Receptionist)
+  const handleUnifiedSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!unifiedIdentifier.trim()) {
+      setUnifiedError('Please enter your Email or Staff Login ID.');
+      return;
+    }
+    if (!unifiedPassword.trim()) {
+      setUnifiedError('Please enter your Password or PIN.');
+      return;
+    }
+
+    setIsUnifiedSubmitting(true);
+    setUnifiedError('');
+    setUnifiedSuccessMsg('');
+
+    try {
+      const res = await unifiedLogin(unifiedIdentifier.trim(), unifiedPassword.trim(), selectedClinicCode);
+      setIsUnifiedSubmitting(false);
+
+      if (res.success) {
+        setUnifiedSuccessMsg(res.message);
+      } else {
+        setUnifiedError(res.message);
+        if (res.isLocked && res.remainingSeconds) {
+          setIsPinLocked(true);
+          setLockoutRemainingSeconds(res.remainingSeconds);
+        }
+      }
+    } catch (err: any) {
+      setIsUnifiedSubmitting(false);
+      setUnifiedError(err.message || 'Login failed. Please check credentials.');
+    }
+  };
 
   // Handle Send Sign-In OTP
   const handleSendSignInOtp = async (e: React.FormEvent) => {
@@ -798,6 +845,111 @@ export const LoginScreen: React.FC = () => {
               {/* ======================================================== */}
               {activeTab === 'signin' && (
                 <div className="space-y-4 animate-in fade-in duration-150">
+                  {/* UNIFIED AUTO-DETECTING SIGN-IN FORM */}
+                  <form onSubmit={handleUnifiedSubmit} className="p-5 bg-white rounded-2xl border-2 border-teal-600/30 shadow-xs space-y-3.5">
+                    <div className="flex items-center justify-between pb-1 border-b border-slate-100">
+                      <span className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                        <Key className="w-3.5 h-3.5 text-teal-600" />
+                        Main Sign In (Doctor or Staff)
+                      </span>
+                      <span className="text-[10px] font-bold px-2 py-0.5 bg-teal-50 border border-teal-200 text-teal-800 rounded-full">
+                        Auto-Detects Role
+                      </span>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Email or Staff Login ID
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="text"
+                          required
+                          placeholder="e.g. dr.kulkarni.homoeo@gmail.com or reception@peaceclinic.in"
+                          value={unifiedIdentifier}
+                          onChange={e => {
+                            setUnifiedIdentifier(e.target.value);
+                            setUnifiedError('');
+                          }}
+                          className="w-full pl-9 pr-3 py-2.5 bg-slate-50 focus:bg-white text-xs rounded-xl border border-slate-300 font-medium focus:outline-teal-600 transition-all font-mono"
+                        />
+                        <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Password or Master PIN
+                      </label>
+                      <div className="relative">
+                        <input
+                          type={showUnifiedPassword ? 'text' : 'password'}
+                          required
+                          placeholder="Enter your account password or PIN"
+                          value={unifiedPassword}
+                          onChange={e => {
+                            setUnifiedPassword(e.target.value);
+                            setUnifiedError('');
+                          }}
+                          className="w-full pl-9 pr-10 py-2.5 bg-slate-50 focus:bg-white text-xs rounded-xl border border-slate-300 font-medium focus:outline-teal-600 transition-all font-mono"
+                        />
+                        <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                        <button
+                          type="button"
+                          onClick={() => setShowUnifiedPassword(!showUnifiedPassword)}
+                          className="absolute right-3 top-3 text-slate-400 hover:text-slate-600 cursor-pointer"
+                        >
+                          {showUnifiedPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    {unifiedError && (
+                      <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-semibold flex items-center gap-2">
+                        <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                        <span>{unifiedError}</span>
+                      </div>
+                    )}
+
+                    {unifiedSuccessMsg && (
+                      <div className="p-2.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-bold flex items-center gap-2">
+                        <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+                        <span>{unifiedSuccessMsg}</span>
+                      </div>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={isUnifiedSubmitting}
+                      className="w-full py-3 px-4 bg-teal-800 hover:bg-teal-900 active:scale-[0.99] text-white rounded-xl text-xs font-black shadow-sm cursor-pointer transition-all flex items-center justify-center gap-2"
+                    >
+                      {isUnifiedSubmitting ? (
+                        <>
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          <span>Verifying & Detecting Role...</span>
+                        </>
+                      ) : (
+                        <>
+                          <ArrowRight className="w-4 h-4" />
+                          <span>Sign In</span>
+                        </>
+                      )}
+                    </button>
+
+                    <p className="text-[10px] text-slate-500 text-center leading-relaxed">
+                      * Receptionists auto-route to Front-Desk Intake. Attending Doctors receive Master clinical access.
+                    </p>
+                  </form>
+
+                  {/* Divider */}
+                  <div className="relative flex py-1 items-center">
+                    <div className="flex-grow border-t border-slate-200"></div>
+                    <span className="shrink mx-4 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                      or 1-click doctor sign in
+                    </span>
+                    <div className="flex-grow border-t border-slate-200"></div>
+                  </div>
+
                   {/* Google Sign In Button */}
                   <button
                     type="button"
@@ -833,16 +985,20 @@ export const LoginScreen: React.FC = () => {
                     <div ref={googleBtnRef} className="flex justify-center w-full my-2"></div>
                   )}
 
-                  {/* Divider */}
-                  <div className="relative flex py-1 items-center">
-                    <div className="flex-grow border-t border-slate-200"></div>
-                    <span className="shrink mx-4 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                      or sign in with email & OTP
-                    </span>
-                    <div className="flex-grow border-t border-slate-200"></div>
+                  {/* Collapsible More Options: Email OTP & Master Key */}
+                  <div className="pt-2 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => setShowOtpOption(!showOtpOption)}
+                      className="w-full text-center text-xs font-bold text-slate-500 hover:text-teal-700 py-1.5 transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                    >
+                      <span>{showOtpOption ? '▲ Hide Additional Sign-In Options' : '▼ Other Options: Email OTP or Master Key'}</span>
+                    </button>
                   </div>
 
-                  {/* Sign In Step: Email Input */}
+                  {showOtpOption && (
+                    <div className="space-y-4 pt-1 animate-in fade-in duration-150">
+                      {/* Sign In Step: Email Input */}
                   {signInStep === 'email' ? (
                     <form onSubmit={handleSendSignInOtp} className="p-5 bg-white rounded-2xl border border-slate-200 shadow-xs space-y-3">
                       <div>
@@ -1015,6 +1171,8 @@ export const LoginScreen: React.FC = () => {
                   </div>
                 </div>
               )}
+            </div>
+          )}
 
               {/* ======================================================== */}
               {/* TAB 2: CREATE ACCOUNT (SIGN UP)                          */}

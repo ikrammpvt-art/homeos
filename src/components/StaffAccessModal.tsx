@@ -7,13 +7,16 @@ import {
   Check, 
   X, 
   ShieldCheck, 
-  ExternalLink, 
-  Sparkles, 
   Lock, 
   Building2,
   CheckCircle2,
   RefreshCw,
-  AlertCircle
+  AlertCircle,
+  Eye,
+  EyeOff,
+  UserCheck,
+  Mail,
+  Smartphone
 } from 'lucide-react';
 
 interface StaffAccessModalProps {
@@ -22,7 +25,7 @@ interface StaffAccessModalProps {
 }
 
 export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ isOpen, onClose }) => {
-  const { user, registeredClinics, updateClinicStaffPin } = useAuth();
+  const { user, registeredClinics, updateClinicStaffCredentials } = useAuth();
   
   // Find current doctor's registered clinic
   const currentClinic = registeredClinics.find(c => 
@@ -32,58 +35,79 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ isOpen, onCl
   ) || registeredClinics[0];
 
   const clinicCode = currentClinic?.clinicCode || 'PEACE';
-  const currentPin = currentClinic?.receptionPin || '1234';
 
-  const [pinInput, setPinInput] = useState(currentPin);
-  const [isUpdatingPin, setIsUpdatingPin] = useState(false);
-  const [pinSuccessToast, setPinSuccessToast] = useState('');
-  const [pinError, setPinError] = useState('');
-  const [copiedLink, setCopiedLink] = useState(false);
-  const [copiedCode, setCopiedCode] = useState(false);
+  // Form State
+  const [staffName, setStaffName] = useState(currentClinic?.receptionStaffName || 'Pooja (Front Desk)');
+  const [loginId, setLoginId] = useState(currentClinic?.receptionLoginId || `reception@${clinicCode.toLowerCase()}clinic.in`);
+  const [password, setPassword] = useState(currentClinic?.receptionPassword || `${clinicCode.toLowerCase()}123`);
+  const [pin, setPin] = useState(currentClinic?.receptionPin || '1234');
+  const [showPassword, setShowPassword] = useState(false);
 
-  // Generate 1-click front desk link
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
-  const directReceptionUrl = `${origin}/?clinic=${encodeURIComponent(clinicCode)}`;
+  const [isSaving, setIsSaving] = useState(false);
+  const [successToast, setSuccessToast] = useState('');
+  const [errorMessage, setErrorMessage] = useState('');
+  const [copiedCard, setCopiedCard] = useState(false);
 
   if (!isOpen) return null;
 
-  const handleSavePin = (e: React.FormEvent) => {
+  const handleSaveCredentials = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!pinInput.trim() || pinInput.trim().length < 3) {
-      setPinError('PIN must be at least 3 digits or characters.');
+    if (!staffName.trim()) {
+      setErrorMessage('Please enter staff display name.');
+      return;
+    }
+    if (!loginId.trim()) {
+      setErrorMessage('Please enter staff Login ID or Email.');
+      return;
+    }
+    if (!password.trim() || password.trim().length < 4) {
+      setErrorMessage('Password must be at least 4 characters.');
       return;
     }
 
     if (!currentClinic) {
-      setPinError('No active clinic found.');
+      setErrorMessage('No active clinic found.');
       return;
     }
 
-    setIsUpdatingPin(true);
-    setPinError('');
+    setIsSaving(true);
+    setErrorMessage('');
 
-    setTimeout(() => {
-      const res = updateClinicStaffPin(currentClinic.id, pinInput.trim());
-      setIsUpdatingPin(false);
+    try {
+      const res = await updateClinicStaffCredentials(currentClinic.id, {
+        staffName: staffName.trim(),
+        loginId: loginId.trim(),
+        password: password.trim(),
+        pin: pin.trim() || '1234'
+      });
+
+      setIsSaving(false);
       if (res.success) {
-        setPinSuccessToast(res.message);
-        setTimeout(() => setPinSuccessToast(''), 3500);
+        setSuccessToast(res.message);
+        setTimeout(() => setSuccessToast(''), 4000);
       } else {
-        setPinError(res.message);
+        setErrorMessage(res.message);
       }
-    }, 300);
+    } catch (err: any) {
+      setIsSaving(false);
+      setErrorMessage(err.message || 'Failed to save credentials.');
+    }
   };
 
-  const handleCopyLink = () => {
-    navigator.clipboard.writeText(directReceptionUrl);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2500);
-  };
+  const handleCopyCredentialsCard = () => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://homeos.in';
+    const text = `🏥 *${currentClinic?.clinicName || 'Homeopathy Clinic'} - Front Desk Access*
+Portal: ${origin}
+Staff Name: ${staffName}
+Login ID: ${loginId}
+Password: ${password}
+Emergency PIN: ${pin}
 
-  const handleCopyCode = () => {
-    navigator.clipboard.writeText(clinicCode);
-    setCopiedCode(true);
-    setTimeout(() => setCopiedCode(false), 2500);
+👉 Enter these credentials on the main login page. The software automatically detects your receptionist account!`;
+
+    navigator.clipboard.writeText(text);
+    setCopiedCard(true);
+    setTimeout(() => setCopiedCard(false), 3000);
   };
 
   return (
@@ -108,196 +132,165 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ isOpen, onCl
             </div>
             <div>
               <div className="text-[10px] font-black uppercase tracking-wider text-teal-300">
-                Multi-Clinic Access Control
+                Staff Credential Management (Doctor Admin)
               </div>
               <h2 className="text-lg font-black text-white">
-                Front-Desk Staff & OPD Access
+                Front-Desk Receptionist Credentials
               </h2>
             </div>
           </div>
           <p className="text-xs text-slate-300 leading-relaxed">
-            Manage your clinic's staff access. Receptionists can register patients and take vitals, while your <strong>178,000+ rubrics database and clinical case papers remain protected</strong>.
+            Create or change your receptionist's <strong>Login ID & Password</strong>. When your staff logs in on the main page with these details, the software <strong>automatically detects them as Receptionist</strong> and unlocks the OPD intake desk.
           </p>
         </div>
 
-        {/* Modal Body */}
-        <div className="p-6 space-y-5 overflow-y-auto flex-1 text-slate-800 text-xs">
-          {pinSuccessToast && (
-            <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-900 flex items-center justify-between animate-in slide-in-from-top-2">
-              <div className="flex items-center gap-2 font-bold">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>{pinSuccessToast}</span>
+        {/* Body Form */}
+        <div className="p-6 overflow-y-auto space-y-6">
+          {/* Clinic Badge */}
+          <div className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-200 rounded-2xl">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-teal-100 text-teal-800 flex items-center justify-center font-bold text-xs">
+                <Building2 className="w-4 h-4" />
               </div>
-              <button 
-                type="button" 
-                onClick={() => setPinSuccessToast('')} 
-                className="text-[11px] text-emerald-700 hover:underline font-semibold"
-              >
-                Dismiss
-              </button>
-            </div>
-          )}
-
-          {/* Clinic Identity & Unique Code Card */}
-          <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                <Building2 className="w-3.5 h-3.5 text-teal-600" />
-                <span>Your Registered Clinic</span>
-              </div>
-              <div className="font-extrabold text-sm text-slate-900 mt-0.5">
-                {currentClinic?.clinicName || user?.clinicName || 'PEACE Clinical Homeopathy'}
-              </div>
-              <div className="text-[11px] text-slate-500">
-                Doctor: <span className="font-semibold text-slate-700">{user?.name}</span> • {currentClinic?.email || user?.email}
-              </div>
-            </div>
-
-            <div className="text-right">
-              <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                Unique Clinic Code
-              </div>
-              <div className="flex items-center gap-2 mt-1">
-                <span className="px-3 py-1 bg-teal-100 text-teal-900 font-mono font-black text-sm rounded-lg border border-teal-300">
-                  {clinicCode}
-                </span>
-                <button
-                  type="button"
-                  onClick={handleCopyCode}
-                  className="p-1.5 bg-white border border-slate-300 hover:border-teal-500 rounded-lg text-slate-600 hover:text-teal-700 transition-colors cursor-pointer"
-                  title="Copy Clinic Code"
-                >
-                  {copiedCode ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Staff Access PIN Form */}
-          <div className="p-4 rounded-2xl border border-slate-200 bg-white space-y-3">
-            <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-bold text-slate-900 flex items-center gap-1.5 text-xs">
-                  <Key className="w-4 h-4 text-amber-600" />
-                  <span>Receptionist Access PIN</span>
-                </h3>
-                <p className="text-[11px] text-slate-500">
-                  Give this 4-digit PIN to your front-desk receptionist staff.
-                </p>
+                <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  Attending Clinic
+                </div>
+                <div className="text-sm font-extrabold text-slate-800">
+                  {currentClinic?.clinicName}
+                </div>
               </div>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-                Active PIN: {currentPin}
-              </span>
             </div>
-
-            <form onSubmit={handleSavePin} className="flex flex-wrap items-center gap-2">
-              <div className="relative flex-1 min-w-[180px]">
-                <input
-                  type="text"
-                  value={pinInput}
-                  onChange={e => {
-                    setPinInput(e.target.value);
-                    setPinError('');
-                  }}
-                  placeholder="e.g. 1234 or OPD26"
-                  maxLength={10}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 focus:bg-white text-xs font-mono font-bold rounded-xl border border-slate-300 focus:outline-teal-600 tracking-wider"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={isUpdatingPin}
-                className="py-2.5 px-4 bg-teal-800 hover:bg-teal-900 active:scale-[0.99] text-white font-extrabold rounded-xl shadow-xs transition-all cursor-pointer flex items-center gap-1.5"
-              >
-                {isUpdatingPin ? (
-                  <>
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    <span>Saving...</span>
-                  </>
-                ) : (
-                  <>
-                    <Check className="w-3.5 h-3.5" />
-                    <span>Update Staff PIN</span>
-                  </>
-                )}
-              </button>
-            </form>
-
-            {pinError && (
-              <div className="text-[11px] text-rose-600 font-semibold flex items-center gap-1">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                <span>{pinError}</span>
-              </div>
-            )}
-
-            <p className="text-[10px] text-slate-500">
-              💡 <strong>Security Tip:</strong> If staff members resign or change, simply update this PIN here. Any old staff member will be immediately locked out.
-            </p>
+            <span className="px-2.5 py-1 bg-teal-50 border border-teal-200 text-teal-800 text-xs font-mono font-bold rounded-lg">
+              CODE: {clinicCode}
+            </span>
           </div>
 
-          {/* 1-Click Direct Link */}
-          <div className="p-4 rounded-2xl border border-slate-200 bg-white space-y-3">
+          {/* Form */}
+          <form onSubmit={handleSaveCredentials} className="space-y-4">
+            {/* Staff Display Name */}
             <div>
-              <h3 className="font-bold text-slate-900 flex items-center gap-1.5 text-xs">
-                <ExternalLink className="w-4 h-4 text-teal-600" />
-                <span>1-Click Front-Desk Direct Link</span>
-              </h3>
-              <p className="text-[11px] text-slate-500">
-                Bookmark this URL on your clinic's front-desk computer. It automatically opens your clinic's OPD portal.
+              <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
+                <UserCheck className="w-3.5 h-3.5 text-teal-600" />
+                Staff / Receptionist Name
+              </label>
+              <input
+                type="text"
+                value={staffName}
+                onChange={e => setStaffName(e.target.value)}
+                placeholder="e.g. Pooja (Front Desk) or Anil Sharma"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 focus:border-teal-600 focus:bg-white rounded-xl text-sm font-semibold text-slate-800 outline-none transition-all"
+                required
+              />
+            </div>
+
+            {/* Login ID / Email */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
+                <Mail className="w-3.5 h-3.5 text-teal-600" />
+                Staff Login ID or Email (Used on Main Page)
+              </label>
+              <input
+                type="text"
+                value={loginId}
+                onChange={e => setLoginId(e.target.value)}
+                placeholder="e.g. reception@peaceclinic.in or reception1"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 focus:border-teal-600 focus:bg-white rounded-xl text-sm font-mono font-semibold text-slate-800 outline-none transition-all"
+                required
+              />
+              <p className="text-[11px] text-slate-500 mt-1">
+                Your receptionist will enter this ID in the "Email or Login ID" box on the main login screen.
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
+            {/* Password */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
+                <Key className="w-3.5 h-3.5 text-teal-600" />
+                Staff Password
+              </label>
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  placeholder="e.g. peace2026 or any secure password"
+                  className="w-full pl-3.5 pr-10 py-2.5 bg-slate-50 border border-slate-300 focus:border-teal-600 focus:bg-white rounded-xl text-sm font-mono font-semibold text-slate-800 outline-none transition-all"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            {/* Quick 4-Digit PIN */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
+                <Smartphone className="w-3.5 h-3.5 text-teal-600" />
+                Emergency / Quick PIN (Optional)
+              </label>
               <input
                 type="text"
-                readOnly
-                value={directReceptionUrl}
-                className="flex-1 px-3 py-2 bg-slate-100 rounded-xl border border-slate-200 text-slate-700 font-mono text-[11px] select-all"
+                maxLength={6}
+                value={pin}
+                onChange={e => setPin(e.target.value)}
+                placeholder="1234"
+                className="w-32 px-3.5 py-2 bg-slate-50 border border-slate-300 focus:border-teal-600 focus:bg-white rounded-xl text-sm font-mono font-bold text-slate-800 outline-none transition-all text-center tracking-widest"
               />
+            </div>
+
+            {errorMessage && (
+              <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-semibold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                {errorMessage}
+              </div>
+            )}
+
+            {successToast && (
+              <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-bold flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+                {successToast}
+              </div>
+            )}
+
+            <div className="flex items-center gap-3 pt-2">
+              <button
+                type="submit"
+                disabled={isSaving}
+                className="flex-1 py-3 px-4 bg-teal-800 hover:bg-teal-900 active:scale-98 text-white rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-50"
+              >
+                {isSaving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
+                Save Staff Credentials
+              </button>
+
               <button
                 type="button"
-                onClick={handleCopyLink}
-                className="py-2 px-3.5 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl flex items-center gap-1.5 transition-all cursor-pointer shrink-0"
+                onClick={handleCopyCredentialsCard}
+                className="py-3 px-4 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 rounded-xl text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer shadow-xs"
+                title="Copy login details formatted to send to your receptionist"
               >
-                {copiedLink ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Copied!</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>Copy Link</span>
-                  </>
-                )}
+                {copiedCard ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4 text-amber-700" />}
+                {copiedCard ? 'Copied Card!' : 'Copy Staff Card'}
               </button>
             </div>
-          </div>
+          </form>
 
-          {/* Summary Box */}
-          <div className="p-3.5 bg-teal-50/60 border border-teal-200/80 rounded-2xl text-[11px] text-teal-950 space-y-1.5 leading-relaxed">
-            <div className="font-extrabold flex items-center gap-1.5 text-teal-900">
-              <ShieldCheck className="w-4 h-4 text-teal-700 shrink-0" />
-              <span>Multi-Tenant Clinic Protection Summary:</span>
+          {/* Role Protection Banner */}
+          <div className="p-4 bg-teal-50/70 border border-teal-200 rounded-2xl space-y-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-teal-900">
+              <Lock className="w-4 h-4 text-teal-700" />
+              Automatic Role Detection & Security Shield
             </div>
-            <ul className="list-disc pl-4 space-y-0.5 text-teal-900/90 text-[10.5px]">
-              <li>Receptionist logs in with Clinic Code <strong>{clinicCode}</strong> and PIN <strong>{currentPin}</strong>.</li>
-              <li>Receptionist registers patients (Form22) and enters clinical vitals into your OPD queue.</li>
-              <li>The <strong>178,000+ Rubric Master Repertory Database</strong> and psychological case papers are <strong>strictly inaccessible</strong> to receptionists (403 Forbidden).</li>
-              <li>Your patients and tokens are isolated to your clinic only and cannot be accessed by other doctors.</li>
+            <ul className="text-[11px] text-teal-800 space-y-1 list-disc pl-4 font-medium leading-relaxed">
+              <li><strong>Receptionist Access:</strong> Form22 Patient Registration, Vitals Collection, OPD Token Issuance & Queue Dispatch.</li>
+              <li><strong>Protected Doctor Sections:</strong> 178,000+ Rubrics Repertory, Mind Languages, Materia Medica, and Consultation Case Paper remain securely locked by the Doctor Gatekeeper.</li>
             </ul>
           </div>
-        </div>
-
-        {/* Footer */}
-        <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-5 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
-          >
-            Close Settings
-          </button>
         </div>
       </div>
     </div>

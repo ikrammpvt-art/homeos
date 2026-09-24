@@ -254,10 +254,14 @@ export interface RegisteredClinic {
   clinicName: string;
   clinicCode: string; // Unique clinic slug / identifier (e.g. 'PEACE', 'SANJEEVANI', 'SHARMA101')
   receptionPin: string; // 4-to-6 digit staff access PIN set by attending doctor (default '1234')
+  receptionLoginId?: string; // Custom login ID or email created by doctor for front desk
+  receptionPassword?: string; // Password created by doctor for front desk
+  receptionStaffName?: string; // e.g. 'Pooja (Front Desk)'
   email: string;
   phone?: string;
   registrationNo?: string;
   doctorPin?: string;
+  doctorPassword?: string;
   createdAt: string;
   lastLoginAt?: string;
   authMethod: 'google' | 'otp';
