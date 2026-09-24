@@ -1,0 +1,502 @@
+[
+  {
+    "id": 1,
+    "abbrev": "Abies-c.",
+    "name": "Abies Canadensis"
+  },
+  {
+    "id": 2,
+    "abbrev": "Abies-n.",
+    "name": "Abies Nigra"
+  },
+  {
+    "id": 3,
+    "abbrev": "Abrot.",
+    "name": "Abrotanum"
+  },
+  {
+    "id": 4,
+    "abbrev": "Absin.",
+    "name": "Absinthium"
+  },
+  {
+    "id": 5,
+    "abbrev": "Acal.",
+    "name": "Acalypha Indica"
+  },
+  {
+    "id": 6,
+    "abbrev": "Acci-n.",
+    "name": "Accipiter Nisus"
+  },
+  {
+    "id": 7,
+    "abbrev": "Acet-ac.",
+    "name": "Aceticum Acidum"
+  },
+  {
+    "id": 8,
+    "abbrev": "Acetan.",
+    "name": "Acetanilidum"
+  },
+  {
+    "id": 9,
+    "abbrev": "Acon.",
+    "name": "Aconitum Napellus"
+  },
+  {
+    "id": 10,
+    "abbrev": "Acon-c.",
+    "name": "Aconitum Cammarum"
+  },
+  {
+    "id": 11,
+    "abbrev": "Acon-f.",
+    "name": "Aconitum Ferox"
+  },
+  {
+    "id": 12,
+    "abbrev": "Aconin.",
+    "name": "Aconitinum"
+  },
+  {
+    "id": 13,
+    "abbrev": "Acon-l.",
+    "name": "Aconitum Lycoctonum"
+  },
+  {
+    "id": 14,
+    "abbrev": "Acon-r.",
+    "name": "Aconitum Radix"
+  },
+  {
+    "id": 15,
+    "abbrev": "Act-sp.",
+    "name": "Actaea Spicata"
+  },
+  {
+    "id": 16,
+    "abbrev": "Adon.",
+    "name": "Adonis Vernalis"
+  },
+  {
+    "id": 17,
+    "abbrev": "Adon-ae.",
+    "name": "Adonis Aestivalis"
+  },
+  {
+    "id": 18,
+    "abbrev": "Adren.",
+    "name": "Adrenalinum"
+  },
+  {
+    "id": 19,
+    "abbrev": "Aesc.",
+    "name": "Aesculus Hippocastanum"
+  },
+  {
+    "id": 20,
+    "abbrev": "Aesc-g.",
+    "name": "Aesculus Glabra"
+  },
+  {
+    "id": 21,
+    "abbrev": "Aeth.",
+    "name": "Aethusa Cynapium"
+  },
+  {
+    "id": 23,
+    "abbrev": "Aethi-a.",
+    "name": "Aethiops Antimonialis"
+  },
+  {
+    "id": 24,
+    "abbrev": "Aethi-m.",
+    "name": "Aethiops Mineralis"
+  },
+  {
+    "id": 25,
+    "abbrev": "Agar.",
+    "name": "Agaricus Muscarius"
+  },
+  {
+    "id": 26,
+    "abbrev": "Agar-em.",
+    "name": "Agaricus Emeticus"
+  },
+  {
+    "id": 27,
+    "abbrev": "Agarin.",
+    "name": "Agaricinum"
+  },
+  {
+    "id": 28,
+    "abbrev": "Agar-ph.",
+    "name": "Agaricus Phalloides"
+  },
+  {
+    "id": 29,
+    "abbrev": "Agath-a.",
+    "name": "Agathis Australis"
+  },
+  {
+    "id": 30,
+    "abbrev": "Agav-a.",
+    "name": "Agave Americana"
+  },
+  {
+    "id": 31,
+    "abbrev": "Agn.",
+    "name": "Agnus Castus"
+  },
+  {
+    "id": 32,
+    "abbrev": "Agrap.",
+    "name": "Agraphis Nutans"
+  },
+  {
+    "id": 33,
+    "abbrev": "Agro.",
+    "name": "Agrostema Githago"
+  },
+  {
+    "id": 34,
+    "abbrev": "AIDS",
+    "name": "AIDS Nosode"
+  },
+  {
+    "id": 35,
+    "abbrev": "Ail.",
+    "name": "Ailanthus Glandulosa"
+  },
+  {
+    "id": 36,
+    "abbrev": "Alco.",
+    "name": "Alcoholus"
+  },
+  {
+    "id": 38,
+    "abbrev": "Alet.",
+    "name": "Aletris Farinosa"
+  },
+  {
+    "id": 39,
+    "abbrev": "Alf.",
+    "name": "Alfalfa"
+  },
+  {
+    "id": 40,
+    "abbrev": "All-c.",
+    "name": "Allium Cepa"
+  },
+  {
+    "id": 41,
+    "abbrev": "All-s.",
+    "name": "Allium Sativum"
+  },
+  {
+    "id": 42,
+    "abbrev": "Aln-s.",
+    "name": "Alnus Serrulata"
+  },
+  {
+    "id": 43,
+    "abbrev": "Aloe",
+    "name": "Aloe Socotrina"
+  },
+  {
+    "id": 44,
+    "abbrev": "Alst-c.",
+    "name": "Alstonia Constricta"
+  },
+  {
+    "id": 45,
+    "abbrev": "Alst-s.",
+    "name": "Alstonia Scholaris"
+  },
+  {
+    "id": 46,
+    "abbrev": "Alum.",
+    "name": "Alumina"
+  },
+  {
+    "id": 47,
+    "abbrev": "Alum-chl.",
+    "name": "Aluminium Chloratum"
+  },
+  {
+    "id": 48,
+    "abbrev": "Alum-met.",
+    "name": "Aluminium Metallicum"
+  },
+  {
+    "id": 49,
+    "abbrev": "Alumn.",
+    "name": "Alumen"
+  },
+  {
+    "id": 50,
+    "abbrev": "Alum-sil.",
+    "name": "Aluminium Silicicum"
+  },
+  {
+    "id": 51,
+    "abbrev": "Am-act.",
+    "name": "Ammonium Aceticum"
+  },
+  {
+    "id": 53,
+    "abbrev": "Am-be.",
+    "name": "Ammonium Benzoicum"
+  },
+  {
+    "id": 54,
+    "abbrev": "Am-br.",
+    "name": "Ammonium Bromatum"
+  },
+  {
+    "id": 55,
+    "abbrev": "Ambr.",
+    "name": "Ambra Grisea"
+  },
+  {
+    "id": 56,
+    "abbrev": "Ambro.",
+    "name": "Ambrosia Artemisiaefolia"
+  },
+  {
+    "id": 57,
+    "abbrev": "Am-c.",
+    "name": "Ammonium Carbonicum"
+  },
+  {
+    "id": 58,
+    "abbrev": "Am-caust.",
+    "name": "Ammonium Causticum"
+  },
+  {
+    "id": 59,
+    "abbrev": "Am-i.",
+    "name": "Ammonium Iodatum"
+  },
+  {
+    "id": 60,
+    "abbrev": "Aml-n.",
+    "name": "Amylenum Nitrosum"
+  },
+  {
+    "id": 61,
+    "abbrev": "Am-m.",
+    "name": "Ammonium Muriaticum"
+  },
+  {
+    "id": 62,
+    "abbrev": "Ammc.",
+    "name": "Ammoniacum Gummi"
+  },
+  {
+    "id": 63,
+    "abbrev": "Am-p.",
+    "name": "Ammonium Phosphoricum"
+  },
+  {
+    "id": 64,
+    "abbrev": "Ampe-qu.",
+    "name": "Ampelopsis Quinquefolia"
+  },
+  {
+    "id": 65,
+    "abbrev": "Amph.",
+    "name": "Amphisbaena Vermicularis"
+  },
+  {
+    "id": 66,
+    "abbrev": "Am-pic.",
+    "name": "Ammonium Picricum"
+  },
+  {
+    "id": 67,
+    "abbrev": "Am-val.",
+    "name": "Ammonium Valerianicum"
+  },
+  {
+    "id": 68,
+    "abbrev": "Am-van.",
+    "name": "Ammonium Vanadinicum"
+  },
+  {
+    "id": 69,
+    "abbrev": "Amyg-am.",
+    "name": "Amygdalus Amarae"
+  },
+  {
+    "id": 70,
+    "abbrev": "Amyg-p.",
+    "name": "Amygdalus Persica"
+  },
+  {
+    "id": 71,
+    "abbrev": "Anac.",
+    "name": "Anacardium Orientale"
+  },
+  {
+    "id": 72,
+    "abbrev": "Anac-oc.",
+    "name": "Anacardium Occidentale"
+  },
+  {
+    "id": 73,
+    "abbrev": "Anag.",
+    "name": "Anagallis Arvensis"
+  },
+  {
+    "id": 74,
+    "abbrev": "Anal.",
+    "name": "Analinum"
+  },
+  {
+    "id": 75,
+    "abbrev": "Anan.",
+    "name": "Anantherum Muricatum"
+  },
+  {
+    "id": 76,
+    "abbrev": "Androst.",
+    "name": "Androsteron"
+  },
+  {
+    "id": 77,
+    "abbrev": "Ang.",
+    "name": "Angustura Vera"
+  },
+  {
+    "id": 78,
+    "abbrev": "Ange.",
+    "name": "Angelica Atropurpurea"
+  },
+  {
+    "id": 79,
+    "abbrev": "Ango.",
+    "name": "Angophora Lanceolata"
+  },
+  {
+    "id": 80,
+    "abbrev": "Anh.",
+    "name": "Anhalonium Lewinii"
+  },
+  {
+    "id": 81,
+    "abbrev": "Anil.",
+    "name": "Anilinum"
+  },
+  {
+    "id": 82,
+    "abbrev": "Anis.",
+    "name": "Anisum Stellatum"
+  },
+  {
+    "id": 83,
+    "abbrev": "Ant-ar.",
+    "name": "Antimonium Arsenicosum"
+  },
+  {
+    "id": 84,
+    "abbrev": "Ant-c.",
+    "name": "Antimonium Crudum"
+  },
+  {
+    "id": 86,
+    "abbrev": "Anth.",
+    "name": "Anthemis Nobilis"
+  },
+  {
+    "id": 87,
+    "abbrev": "Antho.",
+    "name": "Anthoxanthum Odoratum"
+  },
+  {
+    "id": 88,
+    "abbrev": "Anthr.",
+    "name": "Anthracinum"
+  },
+  {
+    "id": 89,
+    "abbrev": "Anthro.",
+    "name": "Anthrakokali"
+  },
+  {
+    "id": 90,
+    "abbrev": "Ant-i.",
+    "name": "Antimonium Iodatum"
+  },
+  {
+    "id": 92,
+    "abbrev": "Antip.",
+    "name": "Antipyrinum"
+  },
+  {
+    "id": 93,
+    "abbrev": "Ant-m.",
+    "name": "Antimonium Muriaticum"
+  },
+  {
+    "id": 94,
+    "abbrev": "Ant-o.",
+    "name": "Antimonium Oxydatum"
+  },
+  {
+    "id": 95,
+    "abbrev": "Ant-s.",
+    "name": "Antimonium Sulphuratum Auratum"
+  },
+  {
+    "id": 96,
+    "abbrev": "Ant-t.",
+    "name": "Antimonium Tartaricum"
+  },
+  {
+    "id": 97,
+    "abbrev": "Ap-g.",
+    "name": "Apium Graveolens"
+  },
+  {
+    "id": 98,
+    "abbrev": "Aphis.",
+    "name": "Aphis Chenopodii Glauci"
+  },
+  {
+    "id": 99,
+    "abbrev": "Apiol.",
+    "name": "Apiolum"
+  },
+  {
+    "id": 100,
+    "abbrev": "Apis",
+    "name": "Apis Mellifera"
+  },
+  {
+    "id": 101,
+    "abbrev": "Apoc.",
+    "name": "Apocynum Cannabinum"
+  },
+  {
+    "id": 102,
+    "abbrev": "Apoc-a.",
+    "name": "Apocynum Androsaemifolium"
+  },
+  {
+    "id": 103,
+    "abbrev": "Apom.",
+    "name": "Apomorphinum Hydrochloricum"
+  },
+  {
+    "id": 104,
+    "abbrev": "Aq-mar.",
+    "name": "Aqua Marina"
+  },
+  {
+    "id": 105,
+    "abbrev": "Aq-pet.",
+    "name": "Aqua Petra"
+  }
+]
