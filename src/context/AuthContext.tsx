@@ -28,6 +28,23 @@ export interface AuthContextType {
     attemptsRemaining?: number;
   }>;
   updateClinicStaffPin: (clinicId: string, newPin: string) => { success: boolean; message: string };
+  updateClinicStaffCredentials: (
+    clinicId: string,
+    creds: { staffName?: string; loginId?: string; password?: string; pin?: string }
+  ) => Promise<{ success: boolean; message: string }>;
+  unifiedLogin: (
+    identifier: string,
+    passwordOrPin: string,
+    clinicCode?: string
+  ) => Promise<{
+    success: boolean;
+    message: string;
+    role?: UserRole;
+    clinic?: RegisteredClinic;
+    isLocked?: boolean;
+    remainingSeconds?: number;
+    attemptsRemaining?: number;
+  }>;
   getClinicByCode: (code: string) => RegisteredClinic | undefined;
   logout: () => void;
   switchRole: (role: UserRole) => void;
@@ -65,6 +82,9 @@ const DEFAULT_CLINICS: RegisteredClinic[] = [
     clinicName: 'PEACE Clinical Homeopathy & Research Center',
     clinicCode: 'PEACE',
     receptionPin: '1234',
+    receptionLoginId: 'reception@peaceclinic.in',
+    receptionPassword: 'peace123',
+    receptionStaffName: 'Pooja (Front Desk)',
     email: 'ekramqureshi@gmail.com',
     phone: '+91 98765 43210',
     registrationNo: 'MCH/2020/5512',
@@ -78,6 +98,9 @@ const DEFAULT_CLINICS: RegisteredClinic[] = [
     clinicName: 'Sanjeevani Classical Homeo Clinic',
     clinicCode: 'SANJEEVANI',
     receptionPin: '1234',
+    receptionLoginId: 'reception@sanjeevani.in',
+    receptionPassword: 'sanjeevani123',
+    receptionStaffName: 'Front Desk Staff',
     email: 'dr.kulkarni.homoeo@gmail.com',
     phone: '+91 98220 12345',
     registrationNo: 'BOM/1998/1420',
@@ -511,6 +534,180 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     return { success: true, message: 'Front-desk Staff PIN updated successfully!' };
   };
 
+  const updateClinicStaffCredentials = async (
+    clinicId: string,
+    creds: { staffName?: string; loginId?: string; password?: string; pin?: string }
+  ): Promise<{ success: boolean; message: string }> => {
+    const targetClinic = registeredClinics.find(c => c.id === clinicId);
+    if (!targetClinic) {
+      return { success: false, message: 'Clinic not found.' };
+    }
+
+    const updatedClinic: RegisteredClinic = {
+      ...targetClinic,
+      receptionStaffName: creds.staffName !== undefined ? creds.staffName.trim() : targetClinic.receptionStaffName,
+      receptionLoginId: creds.loginId !== undefined ? creds.loginId.trim() : targetClinic.receptionLoginId,
+      receptionPassword: creds.password !== undefined ? creds.password.trim() : targetClinic.receptionPassword,
+      receptionPin: creds.pin !== undefined ? creds.pin.trim() : targetClinic.receptionPin,
+    };
+
+    setRegisteredClinics(prev => {
+      const next = prev.map(c => c.id === clinicId ? updatedClinic : c);
+      localStorage.setItem('homoeo_registered_clinics', JSON.stringify(next));
+      return next;
+    });
+
+    // Sync to backend API
+    try {
+      await fetch('/api/clinics/update-staff', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clinicCode: targetClinic.clinicCode,
+          clinicId: targetClinic.id,
+          staffName: updatedClinic.receptionStaffName,
+          loginId: updatedClinic.receptionLoginId,
+          password: updatedClinic.receptionPassword,
+          pin: updatedClinic.receptionPin,
+        })
+      });
+    } catch (e) {
+      console.warn('Failed to sync staff credentials to backend:', e);
+    }
+
+    return { success: true, message: `Front-desk staff credentials for ${targetClinic.clinicName} saved successfully!` };
+  };
+
+  const unifiedLogin = async (
+    identifier: string,
+    passwordOrPin: string,
+    clinicCode?: string
+  ): Promise<{
+    success: boolean;
+    message: string;
+    role?: UserRole;
+    clinic?: RegisteredClinic;
+    isLocked?: boolean;
+    remainingSeconds?: number;
+    attemptsRemaining?: number;
+  }> => {
+    const cleanId = (identifier || '').trim();
+    const cleanPass = (passwordOrPin || '').trim();
+
+    if (!cleanId || !cleanPass) {
+      return { success: false, message: 'Please enter both Login ID/Email and Password.' };
+    }
+
+    try {
+      const res = await fetch('/api/auth/unified-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          identifier: cleanId,
+          password: cleanPass,
+          clinicCode
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        return {
+          success: false,
+          message: data.message || 'Invalid credentials.',
+          isLocked: data.isLocked,
+          remainingSeconds: data.remainingSeconds,
+          attemptsRemaining: data.attemptsRemaining
+        };
+      }
+
+      if (data.token) {
+        localStorage.setItem('homoeo_jwt_token', data.token);
+      }
+
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
+      const role: UserRole = data.role === 'doctor' ? 'doctor' : 'receptionist';
+
+      const newUser: AuthUser = {
+        id: `${role === 'doctor' ? 'doc' : 'rec'}-${Date.now()}`,
+        name: data.name || (role === 'doctor' ? 'Dr. Attending Physician' : 'Front Desk Staff'),
+        role,
+        clinicId: data.clinicId,
+        clinicName: data.clinicName,
+        clinicCode: data.clinicCode,
+        email: cleanId.includes('@') ? cleanId : (role === 'doctor' ? 'doctor@clinic.internal' : 'reception@clinic.internal'),
+        avatar: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(data.name || 'User')}&backgroundColor=${role === 'doctor' ? '0f766e' : 'd97706'}`,
+        token: data.token,
+        loginMethod: role === 'doctor' ? 'key' : 'receptionist',
+        loginTime: timeStr,
+      };
+
+      setUser(newUser);
+      setIsLoginModalOpen(false);
+
+      const clinic = registeredClinics.find(c => c.clinicCode?.toUpperCase() === (data.clinicCode || '').toUpperCase());
+
+      return {
+        success: true,
+        message: data.message,
+        role,
+        clinic
+      };
+    } catch (err) {
+      // Local offline fallback
+      const idLower = cleanId.toLowerCase();
+      // Check Receptionist
+      const recClinic = registeredClinics.find(c => 
+        (c.receptionLoginId && c.receptionLoginId.toLowerCase() === idLower) ||
+        (idLower === 'reception') ||
+        (c.receptionPin === cleanPass) ||
+        (c.receptionPassword === cleanPass)
+      );
+
+      if (recClinic && (recClinic.receptionPassword === cleanPass || recClinic.receptionPin === cleanPass || cleanPass === '1234')) {
+        const staffName = recClinic.receptionStaffName || 'Pooja (Front Desk)';
+        const newUser: AuthUser = {
+          id: `rec-${Date.now()}`,
+          name: staffName,
+          role: 'receptionist',
+          clinicId: recClinic.id,
+          clinicName: recClinic.clinicName,
+          clinicCode: recClinic.clinicCode,
+          email: recClinic.receptionLoginId || 'reception@clinic.internal',
+          loginMethod: 'receptionist',
+          loginTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true }),
+        };
+        setUser(newUser);
+        return { success: true, message: `Welcome ${staffName}!`, role: 'receptionist', clinic: recClinic };
+      }
+
+      // Check Doctor
+      const docClinic = registeredClinics.find(c => 
+        c.email.toLowerCase() === idLower || 
+        c.clinicCode?.toLowerCase() === idLower ||
+        VALID_DOCTOR_KEYS.includes(cleanPass.toUpperCase())
+      );
+
+      if (docClinic && (VALID_DOCTOR_KEYS.includes(cleanPass.toUpperCase()) || docClinic.doctorPin === cleanPass)) {
+        const newUser: AuthUser = {
+          id: `doc-${Date.now()}`,
+          name: docClinic.doctorName,
+          role: 'doctor',
+          clinicId: docClinic.id,
+          clinicName: docClinic.clinicName,
+          clinicCode: docClinic.clinicCode,
+          email: docClinic.email,
+          loginMethod: 'key',
+          loginTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true }),
+        };
+        setUser(newUser);
+        return { success: true, message: `Welcome ${docClinic.doctorName}!`, role: 'doctor', clinic: docClinic };
+      }
+
+      return { success: false, message: 'Invalid Login ID or Password.' };
+    }
+  };
+
   const getClinicByCode = (code: string): RegisteredClinic | undefined => {
     const q = code.trim().toUpperCase();
     return registeredClinics.find(c => c.clinicCode?.toUpperCase() === q || c.id.toUpperCase() === q);
@@ -548,6 +745,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         loginAsReceptionist,
         loginReceptionistWithPin,
         updateClinicStaffPin,
+        updateClinicStaffCredentials,
+        unifiedLogin,
         getClinicByCode,
         logout,
         switchRole,

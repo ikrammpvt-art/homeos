@@ -16,7 +16,11 @@ CREATE TABLE IF NOT EXISTS public.clinics (
     phone TEXT,
     registration_no TEXT,
     doctor_pin TEXT,
+    doctor_password TEXT,
     reception_pin TEXT DEFAULT '1234',
+    reception_login_id TEXT,
+    reception_password TEXT,
+    reception_staff_name TEXT DEFAULT 'Front Desk Staff',
     auth_method TEXT DEFAULT 'google',
     created_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL,
     updated_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL
@@ -133,10 +137,10 @@ CREATE INDEX IF NOT EXISTS idx_audit_clinic ON public.audit_logs (clinic_code, t
 -- =========================================================================
 -- INITIAL SEED DATA (Default Sanjeevani & PEACE Clinics)
 -- =========================================================================
-INSERT INTO public.clinics (id, clinic_code, clinic_name, doctor_name, email, phone, registration_no, doctor_pin, reception_pin, auth_method)
+INSERT INTO public.clinics (id, clinic_code, clinic_name, doctor_name, email, phone, registration_no, doctor_pin, reception_pin, reception_login_id, reception_password, reception_staff_name, auth_method)
 VALUES 
-    ('clinic-default-1', 'PEACE', 'PEACE Clinical Homeopathy & Research Center', 'Dr. Ekram Qureshi', 'ekramqureshi@gmail.com', '+91 98765 43210', 'MCH/2020/5512', 'DR-2026', '1234', 'google'),
-    ('clinic-default-2', 'SANJEEVANI', 'Sanjeevani Classical Homeo Clinic', 'Dr. A. K. Kulkarni', 'dr.kulkarni.homoeo@gmail.com', '+91 98220 12345', 'BOM/1998/1420', 'DOCTOR77', '1234', 'google')
+    ('clinic-default-1', 'PEACE', 'PEACE Clinical Homeopathy & Research Center', 'Dr. Ekram Qureshi', 'ekramqureshi@gmail.com', '+91 98765 43210', 'MCH/2020/5512', 'DR-2026', '1234', 'reception@peaceclinic.in', 'peace123', 'Pooja (Front Desk)', 'google'),
+    ('clinic-default-2', 'SANJEEVANI', 'Sanjeevani Classical Homeo Clinic', 'Dr. A. K. Kulkarni', 'dr.kulkarni.homoeo@gmail.com', '+91 98220 12345', 'BOM/1998/1420', 'DOCTOR77', '1234', 'reception@sanjeevani.in', 'sanjeevani123', 'Front Desk Staff', 'google')
 ON CONFLICT (clinic_code) DO NOTHING;
 
 INSERT INTO public.sheet_config (id, sheet_url, webhook_url, auto_sync_enabled, total_synced_rows)

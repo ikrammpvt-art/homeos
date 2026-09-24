@@ -1,5 +1,19 @@
 [
   {
+    "id": "log-1790291558213-mxytq",
+    "timestamp": "2026-09-24T23:12:38.213Z",
+    "timeFormatted": "04:42:38 AM",
+    "dateFormatted": "25-09-2026",
+    "severity": "info",
+    "actorName": "Pooja (Front Desk)",
+    "role": "receptionist",
+    "clinicCode": "PEACE",
+    "action": "PATIENT_REGISTERED",
+    "details": "Automated test patient registered PRN PEACE2609/00099",
+    "prn": "PEACE2609/00099",
+    "patientName": "Test Patient"
+  },
+  {
     "id": "log-1790289638193-93qgd",
     "timestamp": "2026-09-24T22:40:38.193Z",
     "timeFormatted": "04:10:38 AM",

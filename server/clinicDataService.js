@@ -106,3 +106,79 @@ export function saveClinicData(data) {
     throw err;
   }
 }
+
+const DEFAULT_CLINICS = [
+  {
+    id: 'clinic-default-1',
+    clinicCode: 'PEACE',
+    clinicName: 'PEACE Clinical Homeopathy & Research Center',
+    doctorName: 'Dr. Ekram Qureshi',
+    email: 'ekramqureshi@gmail.com',
+    phone: '+91 98765 43210',
+    receptionPin: '1234',
+    receptionLoginId: 'reception@peaceclinic.in',
+    receptionPassword: 'peace123',
+    receptionStaffName: 'Pooja (Front Desk)',
+    doctorPin: 'DR-2026',
+    doctorPassword: ''
+  },
+  {
+    id: 'clinic-default-2',
+    clinicCode: 'SANJEEVANI',
+    clinicName: 'Sanjeevani Classical Homeo Clinic',
+    doctorName: 'Dr. A. K. Kulkarni',
+    email: 'dr.kulkarni.homoeo@gmail.com',
+    phone: '+91 98220 12345',
+    receptionPin: '1234',
+    receptionLoginId: 'reception@sanjeevani.in',
+    receptionPassword: 'sanjeevani123',
+    receptionStaffName: 'Front Desk Staff',
+    doctorPin: 'DOCTOR77',
+    doctorPassword: ''
+  }
+];
+
+export function getClinics() {
+  const data = loadClinicDataSync() || {};
+  if (Array.isArray(data.clinics) && data.clinics.length > 0) {
+    return data.clinics;
+  }
+  return DEFAULT_CLINICS;
+}
+
+export function updateClinicStaff(clinicCode, staffData = {}) {
+  const data = loadClinicDataSync() || { patients: [], visits: [], certificates: [] };
+  const clinics = Array.isArray(data.clinics) && data.clinics.length > 0 ? [...data.clinics] : [...DEFAULT_CLINICS];
+
+  const cleanCode = (clinicCode || '').trim().toUpperCase();
+  const idx = clinics.findIndex(c => c.clinicCode?.toUpperCase() === cleanCode);
+
+  const updatedStaff = {
+    receptionStaffName: staffData.staffName !== undefined ? staffData.staffName : (idx >= 0 ? clinics[idx].receptionStaffName : 'Front Desk Staff'),
+    receptionLoginId: staffData.loginId !== undefined ? staffData.loginId.trim() : (idx >= 0 ? clinics[idx].receptionLoginId : ''),
+    receptionPassword: staffData.password !== undefined ? staffData.password.trim() : (idx >= 0 ? clinics[idx].receptionPassword : ''),
+    receptionPin: staffData.pin !== undefined ? staffData.pin.trim() : (idx >= 0 ? clinics[idx].receptionPin : '1234'),
+    updatedAt: new Date().toISOString()
+  };
+
+  if (idx >= 0) {
+    clinics[idx] = {
+      ...clinics[idx],
+      ...updatedStaff
+    };
+  } else {
+    clinics.push({
+      id: `clinic-${Date.now()}`,
+      clinicCode: cleanCode,
+      clinicName: `${cleanCode} Homeo Clinic`,
+      doctorName: 'Attending Physician',
+      email: '',
+      phone: '',
+      ...updatedStaff
+    });
+  }
+
+  data.clinics = clinics;
+  saveClinicData(data);
+  return clinics.find(c => c.clinicCode?.toUpperCase() === cleanCode);
+}

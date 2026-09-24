@@ -594,6 +594,37 @@
       "extraNotes": "Fit to resume duties on 13-09-2026."
     }
   ],
-  "lastSavedAt": "2026-09-24T22:36:29.321Z",
-  "version": "1.0"
+  "lastSavedAt": "2026-09-24T23:13:08.776Z",
+  "version": "1.0",
+  "clinics": [
+    {
+      "id": "clinic-default-1",
+      "clinicCode": "PEACE",
+      "clinicName": "PEACE Clinical Homeopathy & Research Center",
+      "doctorName": "Dr. Ekram Qureshi",
+      "email": "ekramqureshi@gmail.com",
+      "phone": "+91 98765 43210",
+      "receptionPin": "1234",
+      "receptionLoginId": "reception@peaceclinic.in",
+      "receptionPassword": "peace123",
+      "receptionStaffName": "Pooja (Front Desk)",
+      "doctorPin": "DR-2026",
+      "doctorPassword": "",
+      "updatedAt": "2026-09-24T23:13:08.776Z"
+    },
+    {
+      "id": "clinic-default-2",
+      "clinicCode": "SANJEEVANI",
+      "clinicName": "Sanjeevani Classical Homeo Clinic",
+      "doctorName": "Dr. A. K. Kulkarni",
+      "email": "dr.kulkarni.homoeo@gmail.com",
+      "phone": "+91 98220 12345",
+      "receptionPin": "1234",
+      "receptionLoginId": "reception@sanjeevani.in",
+      "receptionPassword": "sanjeevani123",
+      "receptionStaffName": "Front Desk Staff",
+      "doctorPin": "DOCTOR77",
+      "doctorPassword": ""
+    }
+  ]
 }

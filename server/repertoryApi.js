@@ -6,7 +6,7 @@ import { requestOtp, verifyOtpCode } from './otpService.js';
 import { signToken, verifyToken } from './tokenService.js';
 import { getRateLimitStatus, recordFailedAttempt, recordSuccessfulAttempt } from './rateLimiter.js';
 import { getAuditLogs, appendAuditLog } from './auditService.js';
-import { loadClinicData, loadClinicDataAsync, saveClinicData } from './clinicDataService.js';
+import { loadClinicData, loadClinicDataAsync, saveClinicData, getClinics, updateClinicStaff } from './clinicDataService.js';
 
 let db = null;
 
@@ -221,6 +221,215 @@ export async function handleRepertoryApi(req, res, next) {
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ success: false, error: err.message || 'Token generation failed' }));
       }
+      return;
+    }
+
+    // 0c-2. Unified Auto-Detecting Login (Doctor vs Receptionist)
+    if (pathname === '/api/auth/unified-login' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const { identifier = '', password = '', clinicCode: reqClinicCode = '' } = body;
+        const cleanId = (identifier || '').trim().toLowerCase();
+        const cleanPass = (password || '').trim();
+
+        if (!cleanId || !cleanPass) {
+          res.statusCode = 400;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ 
+            success: false, 
+            error: 'MISSING_CREDENTIALS', 
+            message: 'Please provide both Login ID / Email and Password.' 
+          }));
+          return;
+        }
+
+        const clinics = getClinics();
+        const VALID_DOCTOR_KEYS = ['DR-2026', 'DOCTOR77', 'KULKARNI100', 'SANJEEVANI2026', 'HOMOEO99'];
+
+        // 1. Check if matches Receptionist staff credentials across clinics
+        const matchedReceptionistClinic = clinics.find(c => {
+          const loginMatch = (c.receptionLoginId && c.receptionLoginId.toLowerCase() === cleanId) ||
+                             (cleanId === 'reception' && (!reqClinicCode || c.clinicCode?.toUpperCase() === reqClinicCode.toUpperCase())) ||
+                             (cleanId === `reception@${c.clinicCode?.toLowerCase()}.in`) ||
+                             (c.clinicCode && c.clinicCode.toLowerCase() === cleanId);
+          const passMatch = (c.receptionPassword && c.receptionPassword === cleanPass) ||
+                            (c.receptionPin && c.receptionPin === cleanPass);
+          return loginMatch && passMatch;
+        });
+
+        if (matchedReceptionistClinic) {
+          // Check lockout
+          const rateStatus = getRateLimitStatus(req, matchedReceptionistClinic.clinicCode);
+          if (rateStatus.isLocked) {
+            res.statusCode = 429;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({
+              success: false,
+              error: 'RATE_LIMIT_LOCKOUT',
+              message: `Too many failed attempts. Front-Desk locked for security. Please wait ${Math.ceil(rateStatus.remainingSeconds / 60)} minute(s).`,
+              isLocked: true,
+              remainingSeconds: rateStatus.remainingSeconds
+            }));
+            return;
+          }
+
+          recordSuccessfulAttempt(req, matchedReceptionistClinic.clinicCode);
+
+          const staffName = matchedReceptionistClinic.receptionStaffName || 'Pooja (Front Desk)';
+          const token = signToken({
+            userId: `rec-${Date.now()}`,
+            name: staffName,
+            role: 'receptionist',
+            clinicId: matchedReceptionistClinic.id,
+            clinicCode: matchedReceptionistClinic.clinicCode
+          }, 43200);
+
+          appendAuditLog({
+            actorName: staffName,
+            role: 'receptionist',
+            clinicCode: matchedReceptionistClinic.clinicCode,
+            action: 'LOGIN_SUCCESS',
+            details: `Receptionist ${staffName} verified via unified portal. Auto-directed to Front-Desk.`,
+            severity: 'info'
+          });
+
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({
+            success: true,
+            role: 'receptionist',
+            detectedRole: 'receptionist',
+            name: staffName,
+            clinicId: matchedReceptionistClinic.id,
+            clinicName: matchedReceptionistClinic.clinicName,
+            clinicCode: matchedReceptionistClinic.clinicCode,
+            token,
+            message: `Welcome, ${staffName}! Receptionist workstation activated.`
+          }));
+          return;
+        }
+
+        // 2. Check if matches Doctor credentials
+        const matchedDoctorClinic = clinics.find(c => {
+          const emailMatch = c.email && c.email.toLowerCase() === cleanId;
+          const codeMatch = c.clinicCode && c.clinicCode.toLowerCase() === cleanId;
+          const isMasterKey = VALID_DOCTOR_KEYS.includes(cleanPass.toUpperCase());
+          const pinMatch = (c.doctorPin && c.doctorPin === cleanPass) || (c.doctorPassword && c.doctorPassword === cleanPass);
+
+          return (emailMatch || codeMatch || cleanId.includes('doctor') || cleanId.includes('dr')) && (isMasterKey || pinMatch);
+        });
+
+        // Or direct master key
+        const isDirectMasterKey = VALID_DOCTOR_KEYS.includes(cleanPass.toUpperCase()) || VALID_DOCTOR_KEYS.includes(cleanId.toUpperCase());
+
+        if (matchedDoctorClinic || isDirectMasterKey) {
+          const docClinic = matchedDoctorClinic || clinics[0];
+          const doctorName = docClinic.doctorName || 'Attending Physician';
+          const token = signToken({
+            userId: `doc-${Date.now()}`,
+            name: doctorName,
+            role: 'doctor',
+            clinicId: docClinic.id,
+            clinicCode: docClinic.clinicCode
+          }, 86400);
+
+          appendAuditLog({
+            actorName: doctorName,
+            role: 'doctor',
+            clinicCode: docClinic.clinicCode,
+            action: 'LOGIN_SUCCESS',
+            details: `Doctor ${doctorName} verified via unified portal. Full clinical clearance granted.`,
+            severity: 'info'
+          });
+
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({
+            success: true,
+            role: 'doctor',
+            detectedRole: 'doctor',
+            name: doctorName,
+            clinicId: docClinic.id,
+            clinicName: docClinic.clinicName,
+            clinicCode: docClinic.clinicCode,
+            token,
+            message: `Welcome, ${doctorName}! Full Doctor Master access granted.`
+          }));
+          return;
+        }
+
+        // 3. Failed attempt: Record in rate limiter
+        const fallbackClinicCode = reqClinicCode || (clinics.find(c => c.receptionLoginId?.toLowerCase() === cleanId || c.email?.toLowerCase() === cleanId)?.clinicCode) || 'PEACE';
+        const failStatus = recordFailedAttempt(req, fallbackClinicCode);
+
+        appendAuditLog({
+          actorName: cleanId || 'Unknown User',
+          role: 'doctor',
+          clinicCode: fallbackClinicCode,
+          action: failStatus.isLocked ? 'LOCKOUT_TRIGGERED' : 'LOGIN_FAILED',
+          details: `Unified login failed for identifier "${cleanId}". ${failStatus.attemptsRemaining} attempt(s) remaining.`,
+          severity: failStatus.isLocked ? 'security' : 'warning'
+        });
+
+        res.statusCode = failStatus.isLocked ? 429 : 401;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({
+          success: false,
+          error: failStatus.isLocked ? 'RATE_LIMIT_LOCKOUT' : 'INVALID_CREDENTIALS',
+          message: failStatus.isLocked
+            ? `Too many failed attempts! Access locked for 5 minutes (${failStatus.remainingSeconds}s).`
+            : `Invalid Login ID or Password. ${failStatus.attemptsRemaining} attempt(s) remaining before 5-minute lockout.`,
+          isLocked: failStatus.isLocked,
+          remainingSeconds: failStatus.remainingSeconds,
+          attemptsRemaining: failStatus.attemptsRemaining
+        }));
+      } catch (err) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, error: err.message || 'Login failed' }));
+      }
+      return;
+    }
+
+    // 0c-3. Doctor updates Receptionist Staff credentials
+    if (pathname === '/api/clinics/update-staff' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const { clinicCode, staffName, loginId, password, pin } = body;
+        const cleanCode = (clinicCode || 'PEACE').trim().toUpperCase();
+
+        const updated = updateClinicStaff(cleanCode, { staffName, loginId, password, pin });
+
+        appendAuditLog({
+          actorName: req.auth?.name || 'Attending Doctor',
+          role: 'doctor',
+          clinicCode: cleanCode,
+          action: 'STAFF_PIN_CHANGED',
+          details: `Doctor updated front-desk staff credentials for ${cleanCode} (Staff: "${staffName}", Login: "${loginId}").`,
+          severity: 'info'
+        });
+
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({
+          success: true,
+          message: `Staff credentials for ${cleanCode} updated successfully.`,
+          clinic: updated
+        }));
+      } catch (err) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, error: err.message || 'Failed to update staff credentials' }));
+      }
+      return;
+    }
+
+    // 0c-4. Get Clinic List
+    if (pathname === '/api/clinics' && req.method === 'GET') {
+      const clinics = getClinics();
+      const safeClinics = clinics.map(c => ({
+        ...c,
+        receptionPassword: c.receptionPassword ? '••••••••' : ''
+      }));
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ success: true, clinics: safeClinics }));
       return;
     }
 
