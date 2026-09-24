@@ -23,29 +23,20 @@ export const DoctorGatekeeper: React.FC<DoctorGatekeeperProps> = ({
   moduleName = 'Consultation Desk', 
   moduleIcon = 'casepaper' 
 }) => {
-  const { loginWithGoogle, loginWithKey, setIsLoginModalOpen } = useAuth();
+  const { loginWithKey, setIsLoginModalOpen } = useAuth();
   const { setActiveTab } = useClinic();
   
   const [securityKey, setSecurityKey] = useState('');
   const [keyError, setKeyError] = useState('');
-  const [isAuthenticatingGoogle, setIsAuthenticatingGoogle] = useState(false);
 
-  const handleGoogleAuth = () => {
-    setIsAuthenticatingGoogle(true);
-    setTimeout(() => {
-      loginWithGoogle({
-        name: 'Dr. A. K. Kulkarni',
-        email: 'dr.kulkarni.homoeo@gmail.com',
-        avatar: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80',
-      });
-      setIsAuthenticatingGoogle(false);
-    }, 700);
+  const handleOpenDoctorAuth = () => {
+    setIsLoginModalOpen(true);
   };
 
   const handleKeyAuth = (e: React.FormEvent) => {
     e.preventDefault();
     if (!securityKey.trim()) {
-      setKeyError('Please enter doctor security key');
+      setKeyError('Please enter doctor security key (e.g. DR-2026)');
       return;
     }
     const res = loginWithKey(securityKey);
@@ -61,10 +52,10 @@ export const DoctorGatekeeper: React.FC<DoctorGatekeeperProps> = ({
       case 'sheet':
         return 'Daily OPD Master Sheet';
       case 'repertory':
-        return 'Radar Repertory & Synthesis Engine';
+        return 'Radar Repertory & Synthesis Engine (178k Rubrics)';
       case 'casepaper':
       default:
-        return 'Doctor Consultation Desk (Case Paper)';
+        return 'Doctor Consultation Desk (Case Paper & Audio)';
     }
   };
 
@@ -101,63 +92,33 @@ export const DoctorGatekeeper: React.FC<DoctorGatekeeperProps> = ({
           <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-xs text-amber-900 leading-relaxed flex items-start gap-3">
             <ShieldCheck className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
             <div>
-              <span className="font-bold">Front-Desk Reception Mode Active:</span>
-              <p className="mt-0.5 text-amber-800">
-                Reception staff handles patient registration (Form22) and initial vital intake in the OPD queue. Deep psychological totality notes, audio case recordings, repertorization matrices, and prescription dispatch require attending Doctor authorization.
+              <span className="font-bold">Front-Desk OPD Mode Active (Database & Records Protected):</span>
+              <p className="mt-1 text-amber-800">
+                Front-desk reception staff is authorized for patient registration (Form22) and clinical vital sign triage. To protect patient confidentiality and intellectual property, the <strong>178,000+ Rubric Database</strong>, psychological case papers, audio recordings, and daily doctor sheets are restricted to attending Doctors.
               </p>
             </div>
           </div>
 
           {/* Login Options */}
           <div className="space-y-4">
-            {/* 1-Click Google Sign-In */}
+            {/* Authenticate with Doctor Credentials */}
             <div className="p-4 rounded-2xl border border-slate-200 hover:border-teal-400 transition-all bg-white">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                   <Stethoscope className="w-4 h-4 text-teal-600" />
-                  Sign in with Google Account
+                  Doctor Verification & Clearance
                 </span>
                 <span className="text-[10px] text-teal-700 font-semibold bg-teal-50 px-2 py-0.5 rounded-md">
-                  Recommended for Doctor
+                  Google / OTP / PIN
                 </span>
               </div>
               <button
                 type="button"
-                onClick={handleGoogleAuth}
-                disabled={isAuthenticatingGoogle}
-                className="w-full py-2.5 px-4 bg-white hover:bg-slate-50 border border-slate-300 hover:border-teal-500 rounded-xl text-xs font-extrabold text-slate-700 flex items-center justify-center gap-3 transition-all cursor-pointer shadow-xs active:scale-[0.99]"
+                onClick={handleOpenDoctorAuth}
+                className="w-full py-2.5 px-4 bg-teal-700 hover:bg-teal-800 text-white rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm active:scale-[0.99]"
               >
-                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
-                  <path
-                    fill="#4285F4"
-                    d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.34 24 12 24z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"
-                  />
-                  <path
-                    fill="#EA4335"
-                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.34 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
-                  />
-                </svg>
-                <span>
-                  {isAuthenticatingGoogle
-                    ? 'Connecting to Google OAuth...'
-                    : 'Sign in as Dr. A. K. Kulkarni'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsLoginModalOpen(true)}
-                className="w-full text-center text-xs text-teal-700 hover:text-teal-900 font-semibold cursor-pointer pt-2"
-              >
-                Sign in with another Gmail or Doctor Account...
+                <Key className="w-4 h-4 text-teal-200" />
+                <span>Doctor Sign-In (Google / Gmail OTP)</span>
               </button>
             </div>
 

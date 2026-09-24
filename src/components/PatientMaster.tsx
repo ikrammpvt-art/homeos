@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useClinic } from '../context/ClinicContext';
+import { useAuth } from '../context/AuthContext';
 import { Patient, Gender, AgeUnit } from '../types';
 import { BarcodeView } from './BarcodeView';
 import { 
@@ -29,6 +30,7 @@ export const PatientMaster: React.FC = () => {
     setSelectedPatientId,
     selectedPatient
   } = useClinic();
+  const { isDoctor, isReceptionist } = useAuth();
 
   const [prn, setPrn] = useState<string>(generateNextPrn());
   const [title, setTitle] = useState('Mr.');
@@ -767,15 +769,28 @@ export const PatientMaster: React.FC = () => {
                     >
                       Edit
                     </button>
-                    <button
-                      onClick={() => {
-                        createOpdVisit(p.id);
-                        setActiveTab('casepaper');
-                      }}
-                      className="px-2.5 py-1 bg-teal-600 hover:bg-teal-700 text-white rounded font-medium cursor-pointer"
-                    >
-                      Open Case
-                    </button>
+                    {isDoctor ? (
+                      <button
+                        onClick={() => {
+                          createOpdVisit(p.id);
+                          setActiveTab('casepaper');
+                        }}
+                        className="px-2.5 py-1 bg-teal-600 hover:bg-teal-700 text-white rounded font-medium cursor-pointer"
+                      >
+                        Open Case
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => {
+                          createOpdVisit(p.id);
+                          setActiveTab('opd');
+                        }}
+                        className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded font-medium cursor-pointer"
+                        title="Queue patient in OPD for vitals intake"
+                      >
+                        Queue in OPD
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

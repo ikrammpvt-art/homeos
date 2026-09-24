@@ -1,6 +1,7 @@
 import React from 'react';
 import { ClinicProvider, useClinic } from './context/ClinicContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { SecurityProvider } from './context/SecurityContext';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { CasePaper } from './components/CasePaper';
@@ -11,10 +12,18 @@ import { DailyOpdSheet } from './components/DailyOpdSheet';
 import { LoginModal } from './components/LoginModal';
 import { DoctorGatekeeper } from './components/DoctorGatekeeper';
 import { LoginScreen } from './components/LoginScreen';
+import { ScreenLockOverlay } from './components/ScreenLockOverlay';
 
 const MainLayout: React.FC = () => {
-  const { activeTab } = useClinic();
+  const { activeTab, setActiveTab } = useClinic();
   const { user, isReceptionist } = useAuth();
+
+  // Auto-steer receptionist to OPD Triage & Queue upon session activation
+  React.useEffect(() => {
+    if (isReceptionist && (activeTab === 'sheet' || activeTab === 'casepaper' || activeTab === 'repertory')) {
+      setActiveTab('opd');
+    }
+  }, [isReceptionist]);
 
   // If session is fresh and user is not authenticated, show full login portal
   if (!user) {
@@ -55,6 +64,7 @@ const MainLayout: React.FC = () => {
         </main>
       </div>
       <LoginModal />
+      <ScreenLockOverlay />
     </div>
   );
 };
@@ -62,9 +72,11 @@ const MainLayout: React.FC = () => {
 export const App: React.FC = () => {
   return (
     <AuthProvider>
-      <ClinicProvider>
-        <MainLayout />
-      </ClinicProvider>
+      <SecurityProvider>
+        <ClinicProvider>
+          <MainLayout />
+        </ClinicProvider>
+      </SecurityProvider>
     </AuthProvider>
   );
 };

@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { Patient, OpdVisit, CertificateRecord, SymptomEntry, PrescriptionItem } from '../types';
 import { INITIAL_PATIENTS, INITIAL_VISITS, INITIAL_CERTIFICATES } from '../data/mockData';
+import { useAuth } from './AuthContext';
 
 interface ClinicContextType {
   patients: Patient[];
@@ -101,42 +102,113 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const [currentVisitId, setCurrentVisitId] = useState<string | null>('visit-001');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Persist
+  // Hydrate from local file data/clinic_data.json on server startup
+  useEffect(() => {
+    fetch('/api/clinic-data')
+      .then(res => res.json())
+      .then(result => {
+        if (result?.success && result?.data) {
+          if (Array.isArray(result.data.patients) && result.data.patients.length > 0) {
+            setPatients(result.data.patients);
+          }
+          if (Array.isArray(result.data.visits) && result.data.visits.length > 0) {
+            setVisits(result.data.visits);
+          }
+          if (Array.isArray(result.data.certificates) && result.data.certificates.length > 0) {
+            setCertificates(result.data.certificates);
+          }
+        }
+      })
+      .catch(err => {
+        console.warn('Local clinic file hydration skipped:', err);
+      });
+  }, []);
+
+  // Persist to both browser localStorage and local folder data/clinic_data.json
   useEffect(() => {
     localStorage.setItem('homoeo_patients', JSON.stringify(patients));
-  }, [patients]);
-
-  useEffect(() => {
     localStorage.setItem('homoeo_visits', JSON.stringify(visits));
-  }, [visits]);
-
-  useEffect(() => {
     localStorage.setItem('homoeo_certificates', JSON.stringify(certificates));
-  }, [certificates]);
 
-  const currentVisit = visits.find(v => v.id === currentVisitId) || visits[0];
-  const selectedPatient = patients.find(p => p.id === (currentVisit?.patientId || selectedPatientId)) || patients[0];
+    const timeout = setTimeout(() => {
+      fetch('/api/clinic-data', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ patients, visits, certificates })
+      }).catch(e => console.warn('Local file auto-save skipped:', e));
+    }, 1500);
+
+    return () => clearTimeout(timeout);
+  }, [patients, visits, certificates]);
+
+  const { user } = useAuth();
+  const activeClinicCode = (user?.clinicCode || 'PEACE').toUpperCase();
+
+  // Helper to record medical audit trail
+  const logClinicalEvent = async (action: string, details: string, prn?: string, patientName?: string) => {
+    try {
+      await fetch('/api/audit-logs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          actorName: user?.name || 'Attending Staff',
+          role: user?.role || 'receptionist',
+          clinicCode: activeClinicCode,
+          action,
+          details,
+          prn,
+          patientName,
+          severity: 'info',
+        }),
+      });
+    } catch {}
+  };
+
+  // Multi-Tenant Row-Level Scoping
+  const clinicPatients = patients.filter(p => {
+    const code = (p.clinicCode || 'PEACE').toUpperCase();
+    return code === activeClinicCode;
+  });
+
+  const clinicVisits = visits.filter(v => {
+    const code = (v.clinicCode || 'PEACE').toUpperCase();
+    return code === activeClinicCode;
+  });
+
+  const currentVisit = clinicVisits.find(v => v.id === currentVisitId) || clinicVisits[0];
+  const selectedPatient = clinicPatients.find(p => p.id === (currentVisit?.patientId || selectedPatientId)) || clinicPatients[0];
 
   const generateNextPrn = () => {
     const dateStr = '2609';
-    const count = patients.length + 19;
-    return `PEACE${dateStr}/${String(count).padStart(5, '0')}`;
+    const count = clinicPatients.length + 1;
+    return `${activeClinicCode}${dateStr}/${String(count).padStart(5, '0')}`;
   };
 
   const generateNextOpdNo = () => {
-    const count = visits.length + 7361;
+    const count = clinicVisits.length + 7361;
     return `OPDNo9/${count}/1`;
   };
 
   const addPatient = (patientData: Omit<Patient, 'id'>): Patient => {
     const newId = `pat-${Date.now()}`;
+    const newPrn = patientData.prn || generateNextPrn();
     const newPatient: Patient = {
       ...patientData,
       id: newId,
-      prn: patientData.prn || generateNextPrn(),
+      prn: newPrn,
+      clinicCode: activeClinicCode,
+      clinicId: user?.clinicId || 'clinic-default-1',
     };
     setPatients(prev => [newPatient, ...prev]);
     setSelectedPatientId(newId);
+
+    logClinicalEvent(
+      'PATIENT_REGISTERED',
+      `New patient registered with Form22. Assigned PRN ${newPrn} (${newPatient.firstName} ${newPatient.surname}).`,
+      newPrn,
+      `${newPatient.firstName} ${newPatient.surname}`
+    );
+
     return newPatient;
   };
 
@@ -145,12 +217,12 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   };
 
   const findPatientByPrn = (prn: string) => {
-    return patients.find(p => p.prn.trim().toLowerCase() === prn.trim().toLowerCase());
+    return clinicPatients.find(p => p.prn.trim().toLowerCase() === prn.trim().toLowerCase());
   };
 
   const createOpdVisit = (patientId: string, isNewPatient = false): OpdVisit => {
-    const patient = patients.find(p => p.id === patientId);
-    const existingVisits = visits.filter(v => v.patientId === patientId);
+    const patient = clinicPatients.find(p => p.id === patientId) || patients.find(p => p.id === patientId);
+    const existingVisits = clinicVisits.filter(v => v.patientId === patientId);
     const newVisitId = `visit-${Date.now()}`;
     const now = new Date();
     const dateStr = now.toISOString().split('T')[0];
@@ -161,6 +233,8 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       opdNo: generateNextOpdNo(),
       patientId,
       prn: patient?.prn || '',
+      clinicCode: activeClinicCode,
+      clinicId: user?.clinicId || 'clinic-default-1',
       visitNo: existingVisits.length + 1,
       date: dateStr,
       time: timeStr,
@@ -269,6 +343,13 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     updateCurrentVisit({
       vitals: { ...currentVisit.vitals, ...vitals },
     });
+    if (vitals.bpSys || vitals.bpDia || vitals.pulseBpm || vitals.weightKg) {
+      logClinicalEvent(
+        'VITALS_RECORDED',
+        `Recorded OPD vitals for PRN ${currentVisit.prn}: BP ${vitals.bpSys || currentVisit.vitals.bpSys || '120'}/${vitals.bpDia || currentVisit.vitals.bpDia || '80'} mmHg, Pulse ${vitals.pulseBpm || currentVisit.vitals.pulseBpm || '72'} bpm, Wt ${vitals.weightKg || currentVisit.vitals.weightKg || '65'} kg.`,
+        currentVisit.prn
+      );
+    }
   };
 
   const updateCurrentVisitCaseHistory = (history: Partial<OpdVisit['caseHistory']>) => {
@@ -340,6 +421,12 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     updateCurrentVisit({
       prescriptions: [...currentVisit.prescriptions, newRx],
     });
+
+    logClinicalEvent(
+      'PRESCRIPTION_MODIFIED',
+      `Prescribed ${item.medicineName} ${item.potency} (${item.prescription || 'Standard dose'}).`,
+      currentVisit.prn
+    );
   };
 
   const deletePrescription = (id: string) => {
@@ -358,25 +445,25 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     return newCert;
   };
 
-  // Stats computation
-  const visitedCount = visits.filter(v => v.status === 'Completed' || v.status === 'In Consultation').length;
-  const pendingCount = visits.filter(v => v.status === 'Waiting').length;
-  const newPatientsCount = visits.filter(v => v.isNewPatient).length;
-  const followUpCount = visits.filter(v => !v.isNewPatient).length;
+  // Stats computation (Scoped strictly to active clinic)
+  const visitedCount = clinicVisits.filter(v => v.status === 'Completed' || v.status === 'In Consultation').length;
+  const pendingCount = clinicVisits.filter(v => v.status === 'Waiting').length;
+  const newPatientsCount = clinicVisits.filter(v => v.isNewPatient).length;
+  const followUpCount = clinicVisits.filter(v => !v.isNewPatient).length;
 
   const stats = {
-    totalPatients: visits.length || 21,
-    visitedPatients: visitedCount || 21,
-    pendingPatients: pendingCount || 0,
-    newPatients: newPatientsCount || 1,
-    followUpPatients: followUpCount || 9,
+    totalPatients: clinicVisits.length || clinicPatients.length,
+    visitedPatients: visitedCount,
+    pendingPatients: pendingCount,
+    newPatients: newPatientsCount,
+    followUpPatients: followUpCount,
   };
 
   return (
     <ClinicContext.Provider
       value={{
-        patients,
-        visits,
+        patients: clinicPatients,
+        visits: clinicVisits,
         certificates,
         activeTab,
         setActiveTab,
