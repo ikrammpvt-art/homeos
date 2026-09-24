@@ -104,14 +104,17 @@ export const LoginScreen: React.FC = () => {
   } | null>(null);
 
   // Official Google Client ID provided by user
-  const DEFAULT_GOOGLE_CLIENT_ID = '978928352706-8tuqmal8jthssk7cfitmmdrmg0usc062.apps.googleusercontent.com';
+  const DEFAULT_GOOGLE_CLIENT_ID = '978928352706-bils6vsc3qvml9i8odptb5trq9n0qkoj.apps.googleusercontent.com';
 
   // Google State
   const [isConnectingGoogle, setIsConnectingGoogle] = useState(false);
   const [connectingDoctor, setConnectingDoctor] = useState<string>('');
   const [googleClientId, setGoogleClientId] = useState<string>(() => {
     const saved = localStorage.getItem('homoeo_google_client_id');
-    return (saved && saved.trim() !== '') ? saved : ((import.meta as any).env?.VITE_GOOGLE_CLIENT_ID || DEFAULT_GOOGLE_CLIENT_ID);
+    if (saved && saved !== '978928352706-8tuqmal8jthssk7cfitmmdrmg0usc062.apps.googleusercontent.com' && saved.trim() !== '') {
+      return saved;
+    }
+    return ((import.meta as any).env?.VITE_GOOGLE_CLIENT_ID || DEFAULT_GOOGLE_CLIENT_ID);
   });
   const [showGoogleConfig, setShowGoogleConfig] = useState(false);
   const [clientIdInput, setClientIdInput] = useState(googleClientId);
@@ -121,7 +124,7 @@ export const LoginScreen: React.FC = () => {
   // Auto-persist default client id to ensure GIS loads it
   useEffect(() => {
     const current = localStorage.getItem('homoeo_google_client_id');
-    if (!current || current.trim() === '') {
+    if (!current || current.trim() === '' || current === '978928352706-8tuqmal8jthssk7cfitmmdrmg0usc062.apps.googleusercontent.com') {
       localStorage.setItem('homoeo_google_client_id', DEFAULT_GOOGLE_CLIENT_ID);
       setGoogleClientId(DEFAULT_GOOGLE_CLIENT_ID);
       setClientIdInput(DEFAULT_GOOGLE_CLIENT_ID);

@@ -30,21 +30,44 @@ const MIME_TYPES = {
 };
 
 function serveStaticFile(req, res, filePath) {
-  fs.stat(filePath, (err, stats) => {
+  const isHtml = filePath.endsWith('.html') || filePath.endsWith('/') || !path.extname(filePath);
+  const targetFile = isHtml ? path.join(DIST_DIR, 'index.html') : filePath;
+
+  fs.stat(targetFile, (err, stats) => {
     if (err || !stats.isFile()) {
       // Fallback to index.html for SPA client-side routing
       const indexPath = path.join(DIST_DIR, 'index.html');
-      fs.readFile(indexPath, (indexErr, content) => {
+      fs.readFile(indexPath, 'utf8', (indexErr, content) => {
         if (indexErr) {
           res.statusCode = 404;
           res.end('Not Found. Please run `npm run build` first.');
           return;
         }
+        const verificationToken = process.env.GOOGLE_SITE_VERIFICATION || process.env.VITE_GOOGLE_SITE_VERIFICATION || 'homoeo-verified';
+        const finalHtml = content.replace(/%VITE_GOOGLE_SITE_VERIFICATION%/g, verificationToken);
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-cache, no-store, must-revalidate'
         });
-        res.end(content);
+        res.end(finalHtml);
+      });
+      return;
+    }
+
+    if (isHtml) {
+      fs.readFile(targetFile, 'utf8', (readErr, content) => {
+        if (readErr) {
+          res.statusCode = 500;
+          res.end('Server Error reading HTML');
+          return;
+        }
+        const verificationToken = process.env.GOOGLE_SITE_VERIFICATION || process.env.VITE_GOOGLE_SITE_VERIFICATION || 'homoeo-verified';
+        const finalHtml = content.replace(/%VITE_GOOGLE_SITE_VERIFICATION%/g, verificationToken);
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-cache, no-store, must-revalidate'
+        });
+        res.end(finalHtml);
       });
       return;
     }
@@ -67,8 +90,22 @@ function serveStaticFile(req, res, filePath) {
 const server = http.createServer((req, res) => {
   // Pass to Repertory & Clinic API handler
   handleRepertoryApi(req, res, () => {
-    // If not an API route, serve Vite static build
     const cleanUrl = req.url.split('?')[0];
+
+    // Google Site Verification File Handler (e.g. /google1a2b3c4d5e6f.html)
+    const googleMatch = cleanUrl.match(/^\/(google[a-zA-Z0-9_-]+)\.html$/i);
+    if (googleMatch) {
+      const fileName = googleMatch[1];
+      console.log(`[Google Verification] 🔍 Responding to Google Site Verification: ${fileName}.html`);
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-cache'
+      });
+      res.end(`google-site-verification: ${fileName}.html`);
+      return;
+    }
+
+    // If not an API route, serve Vite static build
     const safePath = path.normalize(cleanUrl).replace(/^(\.\.[/\\])+/, '');
     const requestedFile = path.join(DIST_DIR, safePath === '/' ? 'index.html' : safePath);
 

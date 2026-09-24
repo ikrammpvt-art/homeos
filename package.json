@@ -10,6 +10,7 @@
     "start": "node server/prodServer.js"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.117.1",
     "clsx": "^2.1.1",
     "jsbarcode": "^3.12.3",
     "lucide-react": "^1.45.0",
