@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useClinic } from '../context/ClinicContext';
+import { useAuth } from '../context/AuthContext';
 import { CertificateRecord } from '../types';
 import { BarcodeView } from './BarcodeView';
 import { 
@@ -25,10 +26,11 @@ type CertificateType =
 
 export const CertificatesDesk: React.FC = () => {
   const { patients, selectedPatient, currentVisit, certificates, addCertificate } = useClinic();
+  const { user } = useAuth();
 
   const [selectedPatientId, setSelectedPatientId] = useState<string>(selectedPatient?.id || patients[0]?.id || '');
   const [certType, setCertType] = useState<CertificateType>('Medical Certificate');
-  const [treatDoctor, setTreatDoctor] = useState('Dr. A. K. Kulkarni, B.H.M.S., M.D. (Hom)');
+  const [treatDoctor, setTreatDoctor] = useState(user?.name ? `${user.name}, B.H.M.S., M.D. (Hom)` : 'Attending Physician, B.H.M.S., M.D. (Hom)');
   const [diagnosis, setDiagnosis] = useState('Acute Gastroduodenitis & Bronchial Allergic Hyper-reactivity');
   const [daysOfRest, setDaysOfRest] = useState<number>(3);
   const [fromDate, setFromDate] = useState('2026-09-10');

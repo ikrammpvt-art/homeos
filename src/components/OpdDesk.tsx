@@ -35,7 +35,7 @@ export const OpdDesk: React.FC = () => {
     setActiveTab, 
     stats 
   } = useClinic();
-  const { isDoctor, isReceptionist, setIsLoginModalOpen } = useAuth();
+  const { isDoctor, isReceptionist, setIsLoginModalOpen, user } = useAuth();
 
   const [patientSearch, setPatientSearch] = useState('');
   const [saveToast, setSaveToast] = useState(false);
@@ -472,7 +472,7 @@ export const OpdDesk: React.FC = () => {
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Ref. To</label>
                 <input
                   type="text"
-                  value={vitals.refTo || 'Dr. A. K. Kulkarni'}
+                  value={vitals.refTo || user?.name || 'Attending Doctor'}
                   onChange={e => updateCurrentVisitVitals({ refTo: e.target.value })}
                   className="w-full p-2 bg-white text-xs rounded-lg border border-slate-300 font-medium"
                 />
@@ -519,7 +519,7 @@ export const OpdDesk: React.FC = () => {
               {isReceptionist ? (
                 <>
                   <ShieldCheck className="w-4 h-4 text-amber-600" />
-                  <span>Front Desk: Intake details will be handed off to Dr. A. K. Kulkarni.</span>
+                  <span>Front Desk: Intake details will be handed off to {user?.name || 'attending doctor'}.</span>
                 </>
               ) : (
                 <>

@@ -1,5 +1,5 @@
-import React, { useRef } from 'react';
 import { useClinic } from '../context/ClinicContext';
+import { useAuth } from '../context/AuthContext';
 import { BarcodeView } from './BarcodeView';
 import { X, Printer, Download, Globe, Shield } from 'lucide-react';
 
@@ -11,6 +11,7 @@ interface Props {
 
 export const PrescriptionPrintModal: React.FC<Props> = ({ isOpen, onClose, mode }) => {
   const { currentVisit, selectedPatient } = useClinic();
+  const { user } = useAuth();
 
   if (!isOpen || !currentVisit || !selectedPatient) return null;
 
@@ -74,7 +75,7 @@ export const PrescriptionPrintModal: React.FC<Props> = ({ isOpen, onClose, mode 
               </div>
 
               <div className="text-right">
-                <div className="text-sm font-extrabold text-teal-900">Dr. A. K. Kulkarni</div>
+                <div className="text-sm font-extrabold text-teal-900">{user?.name || 'Attending Physician'}</div>
                 <div className="text-[11px] font-semibold text-slate-600">B.H.M.S., M.D. (Hom)</div>
                 <div className="text-[10px] text-slate-400">Reg No: HOM-MAH-44281</div>
                 <div className="mt-1">
@@ -215,7 +216,7 @@ export const PrescriptionPrintModal: React.FC<Props> = ({ isOpen, onClose, mode 
 
               <div className="text-center">
                 <div className="w-36 border-b border-slate-400 mb-1"></div>
-                <div className="text-xs font-extrabold text-slate-900">Dr. A. K. Kulkarni</div>
+                <div className="text-xs font-extrabold text-slate-900">{user?.name || 'Attending Physician'}</div>
                 <div className="text-[10px] text-slate-500">Authorized Signature & Seal</div>
               </div>
             </div>

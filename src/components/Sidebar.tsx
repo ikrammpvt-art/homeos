@@ -9,22 +9,19 @@ import {
   ClipboardList,
   FileSpreadsheet,
   Lock,
-  Key,
-  ShieldCheck,
-  Sparkles
+  Key
 } from 'lucide-react';
 
 export const Sidebar: React.FC = () => {
-  const { activeTab, setActiveTab, stats } = useClinic();
-  const { user, isDoctor, isReceptionist, setIsLoginModalOpen } = useAuth();
+  const { activeTab, setActiveTab } = useClinic();
+  const { isReceptionist, setIsLoginModalOpen } = useAuth();
 
   const doctorModules = [
     {
       id: 'sheet' as const,
-      label: 'Daily OPD Sheet',
-      sublabel: 'Live Google Sheet View',
+      label: 'Daily OPD Register',
+      sublabel: 'Patient Register & Ledger',
       icon: FileSpreadsheet,
-      badge: 'Live',
       color: 'text-emerald-600',
       activeBg: 'bg-emerald-50 border-emerald-600 text-emerald-900',
       restricted: true,
@@ -34,7 +31,6 @@ export const Sidebar: React.FC = () => {
       label: 'Consultation Desk',
       sublabel: 'OPD Visit Case Paper',
       icon: Stethoscope,
-      badge: 'Active',
       color: 'text-teal-600',
       activeBg: 'bg-teal-50 border-teal-600 text-teal-900',
       restricted: true,
@@ -44,7 +40,6 @@ export const Sidebar: React.FC = () => {
       label: 'Radar Repertory',
       sublabel: 'Synthesis Grid & Materia',
       icon: Layers,
-      badge: 'Radar',
       color: 'text-indigo-600',
       activeBg: 'bg-indigo-50 border-indigo-600 text-indigo-900',
       restricted: true,
@@ -57,7 +52,6 @@ export const Sidebar: React.FC = () => {
       label: 'OPD Triage & Queue',
       sublabel: 'Vitals & Check-in',
       icon: ClipboardList,
-      badge: `${stats.pendingPatients} waiting`,
       color: 'text-amber-600',
       activeBg: 'bg-amber-50 border-amber-600 text-amber-900',
       restricted: false,
@@ -67,7 +61,6 @@ export const Sidebar: React.FC = () => {
       label: 'Patient Master',
       sublabel: 'Form22 Registration',
       icon: Users,
-      badge: 'PRN',
       color: 'text-indigo-600',
       activeBg: 'bg-indigo-50 border-indigo-600 text-indigo-900',
       restricted: false,
@@ -75,12 +68,7 @@ export const Sidebar: React.FC = () => {
   ];
 
   const handleNavClick = (id: typeof activeTab, restricted: boolean) => {
-    if (restricted && isReceptionist) {
-      // Allow navigation to trigger gatekeeper or login modal
-      setActiveTab(id);
-    } else {
-      setActiveTab(id);
-    }
+    setActiveTab(id);
   };
 
   return (
@@ -93,33 +81,8 @@ export const Sidebar: React.FC = () => {
           </div>
           <div>
             <div className="font-extrabold text-sm text-slate-900 tracking-tight">Sanjeevani EMR</div>
-            <div className="text-[11px] text-teal-700 font-medium">Homeopathy SaaS v2.4</div>
           </div>
         </div>
-      </div>
-
-      {/* Role Indicator Banner */}
-      <div className={`px-4 py-2.5 border-b flex items-center justify-between text-xs ${
-        isDoctor ? 'bg-emerald-50/70 border-emerald-200/60' : 'bg-amber-50/80 border-amber-200/80'
-      }`}>
-        <div className="flex items-center gap-2">
-          <span className={`w-2 h-2 rounded-full shrink-0 ${isDoctor ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'}`} />
-          <div>
-            <div className="font-extrabold text-slate-800 text-[11px] leading-tight">
-              {isDoctor ? 'Doctor Workspace' : 'OPD Front Desk'}
-            </div>
-            <div className="text-[9px] text-slate-500 font-medium">
-              {isDoctor ? 'Master Clinical Clearance' : 'Intake & Form22 Access Only'}
-            </div>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => setIsLoginModalOpen(true)}
-          className="text-[10px] font-bold text-teal-800 hover:text-teal-950 cursor-pointer underline flex items-center gap-1 shrink-0"
-        >
-          {isDoctor ? 'Switch' : 'Doctor Sign-In'}
-        </button>
       </div>
 
       {/* Nav links */}
@@ -153,18 +116,6 @@ export const Sidebar: React.FC = () => {
                       <div className="text-[10px] text-slate-400 font-normal">{item.sublabel}</div>
                     </div>
                   </div>
-
-                  {item.badge && (
-                    <span
-                      className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
-                        isActive
-                          ? 'bg-white/80 text-slate-800'
-                          : 'bg-slate-100 text-slate-500'
-                      }`}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
                 </button>
               );
             })}
@@ -222,17 +173,6 @@ export const Sidebar: React.FC = () => {
                     </div>
                   </div>
 
-                  {item.badge && !isLocked && (
-                    <span
-                      className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
-                        isActive
-                          ? 'bg-white/80 text-slate-800'
-                          : 'bg-slate-100 text-slate-500'
-                      }`}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
                   {isLocked && (
                     <span className="text-[9px] px-1.5 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 rounded font-bold flex items-center gap-0.5">
                       <Lock className="w-2.5 h-2.5" />
@@ -279,12 +219,6 @@ export const Sidebar: React.FC = () => {
             <span>Doctor Sign-In / Key</span>
           </button>
         )}
-      </div>
-
-      {/* Footer Info */}
-      <div className="p-3 bg-slate-50 border-t border-slate-100 text-center">
-        <p className="text-[10px] text-slate-500 font-semibold">ATS EMR v4.5 • Role Secured</p>
-        <p className="text-[9px] text-slate-400">Dr. A. K. Kulkarni Classical Suite</p>
       </div>
     </aside>
   );
