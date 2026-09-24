@@ -1,8 +1,11 @@
 import { createClient } from '@supabase/supabase-js';
 
-// Environment variable credentials for Supabase Cloud Database
-const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
+// Helper to dynamically read Supabase environment variables
+function getSupabaseConfig() {
+  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
+  return { url, key };
+}
 
 let supabaseInstance = null;
 
@@ -11,7 +14,8 @@ let supabaseInstance = null;
  * @returns {boolean}
  */
 export function isSupabaseConfigured() {
-  return Boolean(SUPABASE_URL && SUPABASE_KEY && SUPABASE_URL.startsWith('https://'));
+  const { url, key } = getSupabaseConfig();
+  return Boolean(url && key && url.startsWith('https://'));
 }
 
 /**
@@ -19,18 +23,19 @@ export function isSupabaseConfigured() {
  * @returns {import('@supabase/supabase-js').SupabaseClient | null}
  */
 export function getSupabaseClient() {
-  if (!isSupabaseConfigured()) {
+  const { url, key } = getSupabaseConfig();
+  if (!url || !key || !url.startsWith('https://')) {
     return null;
   }
   if (!supabaseInstance) {
     try {
-      supabaseInstance = createClient(SUPABASE_URL, SUPABASE_KEY, {
+      supabaseInstance = createClient(url, key, {
         auth: {
           persistSession: false,
           autoRefreshToken: false,
         },
       });
-      console.log(`[Supabase] 🚀 Initialized Cloud PostgreSQL Client connected to: ${new URL(SUPABASE_URL).hostname}`);
+      console.log(`[Supabase] 🚀 Initialized Cloud PostgreSQL Client connected to: ${new URL(url).hostname}`);
     } catch (err) {
       console.error('[Supabase Init Error]:', err.message);
       return null;
