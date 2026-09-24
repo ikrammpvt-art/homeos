@@ -1,14 +1,20 @@
 import React, { useState, useEffect } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
-import { Search, Clock, Calendar, Shield, User, AlertCircle, Sparkles, Lock, Key, ShieldCheck, LogOut, ChevronDown } from 'lucide-react';
+import { useSecurity } from '../context/SecurityContext';
+import { Search, Clock, Calendar, Shield, User, AlertCircle, Sparkles, Lock, Key, ShieldCheck, LogOut, ChevronDown, Users, ShieldAlert } from 'lucide-react';
+import { StaffAccessModal } from './StaffAccessModal';
+import { SecurityAuditModal } from './SecurityAuditModal';
 
 export const Header: React.FC = () => {
   const { stats, searchQuery, setSearchQuery, patients, setSelectedPatientId, setCurrentVisitId, visits, setActiveTab } = useClinic();
   const { user, isDoctor, isReceptionist, setIsLoginModalOpen, logout } = useAuth();
+  const { lockScreenManually } = useSecurity();
   const [currentTime, setCurrentTime] = useState<string>('');
   const [currentDate, setCurrentDate] = useState<string>('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isStaffModalOpen, setIsStaffModalOpen] = useState(false);
+  const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
 
   useEffect(() => {
     const updateTime = () => {
@@ -44,7 +50,13 @@ export const Header: React.FC = () => {
     }
     setIsSearchOpen(false);
     setSearchQuery('');
-    setActiveTab('casepaper');
+    if (isReceptionist) {
+      // Front-Desk: Route directly to OPD Triage & Queue for vitals and token
+      setActiveTab('opd');
+    } else {
+      // Doctor: Open Consultation Case Paper
+      setActiveTab('casepaper');
+    }
   };
 
   return (
@@ -54,7 +66,7 @@ export const Header: React.FC = () => {
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-1.5 font-medium text-teal-400">
             <Shield className="w-3.5 h-3.5" />
-            <span>PEACE CLINICAL HOMEOPATHY & RESEARCH CENTER</span>
+            <span className="truncate max-w-[320px]">{user?.clinicName ? user.clinicName.toUpperCase() : 'PEACE CLINICAL HOMEOPATHY & RESEARCH CENTER'}</span>
           </div>
           <span className="text-slate-500">|</span>
           <span className="text-slate-300">Software: ATS-EMR v4.5 Enterprise</span>
@@ -201,12 +213,36 @@ export const Header: React.FC = () => {
                       {isDoctor ? 'Doctor' : 'Reception'}
                     </span>
                   </div>
-                  <div className="text-[10px] text-slate-500 font-medium truncate max-w-[130px]">
-                    {user.email || (isDoctor ? 'B.H.M.S., M.D. (Hom)' : 'OPD & Form22 Access')}
+                  <div className="text-[10px] text-slate-500 font-medium truncate max-w-[140px]">
+                    {user.email || (isDoctor ? 'B.H.M.S., M.D. (Hom)' : 'OPD Intake • DB Locked')}
                   </div>
                 </div>
                 <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-600 transition-colors" />
               </button>
+
+              {isDoctor && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setIsStaffModalOpen(true)}
+                    className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer transition-all active:scale-95"
+                    title="Manage Front-Desk Staff Access PIN & 1-Click Link"
+                  >
+                    <Users className="w-3.5 h-3.5 text-amber-700" />
+                    <span className="hidden lg:inline">Staff PIN</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsAuditModalOpen(true)}
+                    className="px-2.5 py-1.5 bg-slate-100 hover:bg-teal-50 border border-slate-300 hover:border-teal-300 text-slate-700 hover:text-teal-900 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer transition-all active:scale-95"
+                    title="View Medical Legal Audit Trail (Who Touched What)"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 text-teal-600" />
+                    <span className="hidden lg:inline">Audit Trail</span>
+                  </button>
+                </>
+              )}
 
               {isReceptionist && (
                 <button
@@ -219,6 +255,16 @@ export const Header: React.FC = () => {
                   <span className="hidden sm:inline">Doctor Login</span>
                 </button>
               )}
+
+              {/* Instant Privacy Screen Lock Button */}
+              <button
+                type="button"
+                onClick={lockScreenManually}
+                className="p-1.5 rounded-lg bg-slate-100 hover:bg-teal-50 border border-slate-200 hover:border-teal-300 text-slate-500 hover:text-teal-700 transition-all cursor-pointer"
+                title="Pause & Lock Screen for Clinical Privacy (Ctrl+L)"
+              >
+                <Lock className="w-4 h-4" />
+              </button>
 
               <button
                 type="button"
@@ -240,6 +286,18 @@ export const Header: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Staff Access & PIN Management Modal for Doctor */}
+      <StaffAccessModal 
+        isOpen={isStaffModalOpen} 
+        onClose={() => setIsStaffModalOpen(false)} 
+      />
+
+      {/* Medical Audit Trail Modal for Doctor */}
+      <SecurityAuditModal
+        isOpen={isAuditModalOpen}
+        onClose={() => setIsAuditModalOpen(false)}
+      />
     </header>
   );
 };

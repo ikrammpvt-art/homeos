@@ -159,6 +159,36 @@ export const OpdDesk: React.FC = () => {
         </div>
       )}
 
+      {/* Receptionist Status & Security Ribbon */}
+      {isReceptionist && (
+        <div className="bg-amber-50 border border-amber-200/90 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-amber-100 border border-amber-300 flex items-center justify-center text-amber-800 shrink-0">
+              <ShieldCheck className="w-5 h-5 text-amber-700" />
+            </div>
+            <div>
+              <div className="font-bold text-xs text-amber-950 flex items-center gap-2">
+                <span>Front-Desk Mode Active: OPD Intake & Vitals Desk</span>
+                <span className="text-[10px] px-2 py-0.2 rounded-full bg-amber-200/70 text-amber-900 font-extrabold uppercase">
+                  Reception
+                </span>
+              </div>
+              <p className="text-[11px] text-amber-800/90 mt-0.5">
+                Record height, weight, BP, and blood sugar, then click <strong>"Send to Doctor Queue"</strong>. The Master Repertory Database and clinical totality records remain protected.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsLoginModalOpen(true)}
+            className="px-3 py-1.5 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-xl text-xs font-bold text-amber-900 flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Key className="w-3.5 h-3.5 text-amber-700" />
+            <span>Doctor Sign-In / Takeover</span>
+          </button>
+        </div>
+      )}
+
       {/* Main OPD Desk Card Replicating 2.jpeg */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-md overflow-hidden">
         {/* Screen Title Bar */}

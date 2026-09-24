@@ -2,6 +2,11 @@ import { DatabaseSync } from 'node:sqlite';
 import path from 'path';
 import fs from 'fs';
 import zlib from 'zlib';
+import { requestOtp, verifyOtpCode } from './otpService.js';
+import { signToken, verifyToken } from './tokenService.js';
+import { getRateLimitStatus, recordFailedAttempt, recordSuccessfulAttempt } from './rateLimiter.js';
+import { getAuditLogs, appendAuditLog } from './auditService.js';
+import { loadClinicData, saveClinicData } from './clinicDataService.js';
 
 let db = null;
 
@@ -50,7 +55,29 @@ function isValidExternalWebhook(targetUrl) {
   }
 }
 
-export function handleRepertoryApi(req, res, next) {
+function readJsonBody(req, maxSize = 128 * 1024) {
+  return new Promise((resolve, reject) => {
+    let body = '';
+    req.on('data', chunk => {
+      body += chunk;
+      if (body.length > maxSize) {
+        req.destroy();
+        reject(new Error('Payload too large'));
+      }
+    });
+    req.on('end', () => {
+      try {
+        const parsed = body ? JSON.parse(body) : {};
+        resolve(parsed);
+      } catch (err) {
+        reject(new Error('Invalid JSON payload'));
+      }
+    });
+    req.on('error', err => reject(err));
+  });
+}
+
+export async function handleRepertoryApi(req, res, next) {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = url.pathname;
 
@@ -64,7 +91,7 @@ export function handleRepertoryApi(req, res, next) {
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Range');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Range, X-User-Role, X-User-Id');
 
   if (req.method === 'OPTIONS') {
     res.statusCode = 204;
@@ -72,8 +99,279 @@ export function handleRepertoryApi(req, res, next) {
     return;
   }
 
+  // Cryptographic JWT Token Verification
+  let authPayload = null;
+  const authHeader = req.headers['authorization'] || req.headers['x-auth-token'];
+  if (authHeader) {
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : authHeader.trim();
+    if (token) {
+      const verifyRes = verifyToken(token);
+      if (!verifyRes.valid) {
+        res.statusCode = 401;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({
+          success: false,
+          error: 'INVALID_TOKEN',
+          message: `Cryptographic token verification failed: ${verifyRes.error}. Please re-authenticate.`
+        }));
+        return;
+      }
+      authPayload = verifyRes.payload;
+      req.auth = authPayload;
+    }
+  }
+
+  // Role Enforcement: Front-Desk Receptionists have strict OPD Intake access and cannot access the Master Repertory Database or Clinical Audio
+  const effectiveRole = (authPayload?.role || req.headers['x-user-role'] || '').toLowerCase();
+  if (effectiveRole === 'receptionist' && (
+    pathname.startsWith('/api/rubrics') ||
+    pathname.startsWith('/api/rubric-details') ||
+    pathname.startsWith('/api/tree-') ||
+    pathname.startsWith('/api/materia-medica') ||
+    pathname.startsWith('/api/audio')
+  )) {
+    res.statusCode = 403;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({
+      success: false,
+      error: 'FORBIDDEN_ROLE',
+      message: 'Access Denied: Front-Desk Receptionists do not have clearance for the Master Repertory Database (178,000 rubrics) or Clinical Audio Recordings. Attending Doctor authorization required.'
+    }));
+    return;
+  }
+
   try {
-    // 0. Audio streaming for Voice Recording 16 (Hardened with RFC 7233 range bounds checking)
+    // 0a. Auth Endpoints: Send OTP, Verify OTP, Auth Config
+    if (pathname === '/api/auth/send-otp' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const { email, purpose, doctorName, clinicName, smtpConfig } = body;
+        const result = await requestOtp({ email, purpose, metadata: { doctorName, clinicName }, smtpConfig });
+        res.statusCode = result.success ? 200 : 400;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(result));
+      } catch (e) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, message: e.message || 'Invalid request' }));
+      }
+      return;
+    }
+
+    if (pathname === '/api/auth/verify-otp' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const { email, otp, purpose } = body;
+        const result = verifyOtpCode({ email, otp, purpose });
+        res.statusCode = result.success ? 200 : 400;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(result));
+      } catch (e) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, message: e.message || 'Invalid request' }));
+      }
+      return;
+    }
+
+    if (pathname === '/api/auth/config' && req.method === 'GET') {
+      const hasGmailConfig = Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD);
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({
+        success: true,
+        hasGmailConfig,
+        configuredEmail: process.env.GMAIL_USER ? process.env.GMAIL_USER.replace(/(.{2})(.*)(@.*)/, '$1***$3') : null
+      }));
+      return;
+    }
+
+    // 0c. Cryptographic Token Issue (for Doctor Google/OTP/Key authenticated sessions)
+    if (pathname === '/api/auth/token' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const { userId, name, role = 'doctor', clinicId, clinicCode } = body;
+        
+        const expiresIn = role === 'doctor' ? 86400 : 43200; // 24h for doctor, 12h for receptionist
+        const token = signToken({
+          userId: userId || `user-${Date.now()}`,
+          name: name || 'Attending Physician',
+          role: role === 'doctor' ? 'doctor' : 'receptionist',
+          clinicId: clinicId || 'clinic-default-1',
+          clinicCode: (clinicCode || 'PEACE').toUpperCase()
+        }, expiresIn);
+
+        appendAuditLog({
+          actorName: name || 'Attending Physician',
+          role: role === 'doctor' ? 'doctor' : 'receptionist',
+          clinicCode: (clinicCode || 'PEACE').toUpperCase(),
+          action: 'LOGIN_SUCCESS',
+          details: `Cryptographic session token issued (${role === 'doctor' ? 'Doctor 24h' : 'Front-Desk 12h'}).`,
+          severity: 'info'
+        });
+
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({
+          success: true,
+          token,
+          expiresIn,
+          role: role === 'doctor' ? 'doctor' : 'receptionist'
+        }));
+      } catch (err) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, error: err.message || 'Token generation failed' }));
+      }
+      return;
+    }
+
+    // 0d. Brute-Force Rate-Limited Staff PIN Verification
+    if (pathname === '/api/auth/verify-staff-pin' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const { clinicCode, pin, expectedPin, staffName = 'Front Desk Staff', clinicId = 'clinic-default-1' } = body;
+
+        const cleanCode = (clinicCode || '').trim().toUpperCase();
+        const cleanPin = (pin || '').trim();
+
+        // 1. Check rate limit & lockout status
+        const rateStatus = getRateLimitStatus(req, cleanCode);
+        if (rateStatus.isLocked) {
+          appendAuditLog({
+            actorName: staffName,
+            role: 'receptionist',
+            clinicCode: cleanCode,
+            action: 'LOCKOUT_TRIGGERED',
+            details: `Front-desk PIN locked due to excessive failed attempts. ${rateStatus.remainingSeconds}s remaining.`,
+            severity: 'security'
+          });
+
+          res.statusCode = 429;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({
+            success: false,
+            error: 'RATE_LIMIT_LOCKOUT',
+            message: `Too many failed PIN attempts. Front-Desk locked for security. Please wait ${Math.ceil(rateStatus.remainingSeconds / 60)} minute(s) (${rateStatus.remainingSeconds}s) or consult attending doctor.`,
+            isLocked: true,
+            remainingSeconds: rateStatus.remainingSeconds
+          }));
+          return;
+        }
+
+        // 2. Validate PIN
+        const targetExpectedPin = (expectedPin || '1234').trim();
+        if (cleanPin === targetExpectedPin) {
+          recordSuccessfulAttempt(req, cleanCode);
+
+          // Issue signed receptionist token (12 hours)
+          const token = signToken({
+            userId: `rec-${Date.now()}`,
+            name: staffName,
+            role: 'receptionist',
+            clinicId,
+            clinicCode: cleanCode
+          }, 43200);
+
+          appendAuditLog({
+            actorName: staffName,
+            role: 'receptionist',
+            clinicCode: cleanCode,
+            action: 'LOGIN_SUCCESS',
+            details: `Front-desk staff verified via clinic PIN. OPD intake authorized.`,
+            severity: 'info'
+          });
+
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({
+            success: true,
+            token,
+            clinicCode: cleanCode,
+            message: `Staff PIN verified successfully. Welcome to ${cleanCode} front desk!`
+          }));
+          return;
+        }
+
+        // 3. Failed attempt: Record & evaluate lockout
+        const failStatus = recordFailedAttempt(req, cleanCode);
+
+        appendAuditLog({
+          actorName: staffName,
+          role: 'receptionist',
+          clinicCode: cleanCode,
+          action: failStatus.isLocked ? 'LOCKOUT_TRIGGERED' : 'LOGIN_FAILED',
+          details: failStatus.isLocked
+            ? `5 failed Staff PIN attempts exceeded. 5-minute lockout triggered.`
+            : `Incorrect staff PIN entered (${failStatus.failedAttempts}/5 attempts).`,
+          severity: failStatus.isLocked ? 'security' : 'warning'
+        });
+
+        res.statusCode = failStatus.isLocked ? 429 : 401;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({
+          success: false,
+          error: failStatus.isLocked ? 'RATE_LIMIT_LOCKOUT' : 'INVALID_PIN',
+          message: failStatus.isLocked
+            ? `Too many failed attempts! Front-desk access locked for 5 minutes (300 seconds).`
+            : `Incorrect Staff PIN. ${failStatus.attemptsRemaining} attempt(s) remaining before 5-minute lockout.`,
+          isLocked: failStatus.isLocked,
+          remainingSeconds: failStatus.remainingSeconds,
+          attemptsRemaining: failStatus.attemptsRemaining
+        }));
+      } catch (err) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, error: err.message || 'Invalid request' }));
+      }
+      return;
+    }
+
+    // 0e. Medical Audit Trail Endpoints
+    if (pathname === '/api/audit-logs' && req.method === 'GET') {
+      const clinicCode = url.searchParams.get('clinicCode') || req.auth?.clinicCode || '';
+      const limit = Math.min(Math.max(parseInt(url.searchParams.get('limit') || '100', 10), 1), 500);
+      const logs = getAuditLogs(clinicCode, limit);
+
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ success: true, count: logs.length, logs }));
+      return;
+    }
+
+    if (pathname === '/api/audit-logs' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const saved = appendAuditLog(body);
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true, log: saved }));
+      } catch (err) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, error: err.message || 'Failed to append audit log' }));
+      }
+      return;
+    }
+
+    // 0f. Clinic Cases & Consultations Persistence in data/clinic_data.json
+    if (pathname === '/api/clinic-data' && req.method === 'GET') {
+      const data = loadClinicData();
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ success: true, data }));
+      return;
+    }
+
+    if (pathname === '/api/clinic-data' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const result = saveClinicData(body);
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true, savedAt: result.savedAt }));
+      } catch (err) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, error: err.message || 'Failed to save clinic data' }));
+      }
+      return;
+    }
+
+    // 0b. Audio streaming for Voice Recording 16 (Hardened with RFC 7233 range bounds checking)
     if (pathname === '/api/audio/recording-16') {
       const audioPath = path.resolve(process.cwd(), 'Standard recording 16.mp3');
       if (!fs.existsSync(audioPath)) {

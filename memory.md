@@ -1,12 +1,13 @@
 # MEMORY & SYSTEM MASTER SPECIFICATION
 ## Modern Homeopathy Clinic Management, EMR, Voice AI & Super-Repertory Platform
 
-> **Project Name:** ATS EMR Enterprise / Sanjeevani HomeoCare  
-> **Workspace Path:** `/Users/ekramqureshi/Desktop/homopathy saas`  
+> **Project Name:** Homeos (homeos.in) / ATS EMR Enterprise  
+> **Official Live Domain:** `https://homeos.in` (and `https://www.www.homeos.in`)  
+> **Workspace Path:** `/Users/ekramqureshi/Downloads/homopathy saas`  
 > **Local Server:** `http://localhost:3000/`  
-> **Wi-Fi Network URL:** `http://192.168.1.111:3000/`  
+> **Wi-Fi Network URL:** `http://192.168.0.106:3000/`  
 > **Last Updated:** September 2026  
-> **Status:** Production-Ready Core Architecture Active  
+> **Status:** Production-Ready & Deployed Live on Custom Domain  
 
 ---
 
@@ -407,22 +408,32 @@ Rank | Remedy Name                  | Abbrev  | Symptoms Covered | Total Score |
 * Compressed master repertory database `data/homeopathy_master.db.gz` (46 MB) tracked in git; auto-uncompresses to 143 MB SQLite DB on startup if uncompressed DB is not present.
 * Large raw audio `.mp3` files safely excluded via `.gitignore`.
 
-### B. Instant Live Public Link (Active Now via Cloudflare Tunnel)
-* **Live URL:** `https://myself-lightweight-granted-holmes.trycloudflare.com`
-* Anyone in the world can open this link on iPhone, Android, or PC browser right now to access the full system.
+### B. Production Cloud Deployment (Railway + Custom Domain)
+* **Official Domain:** `https://homeos.in` & `https://www.homeos.in`
+* **Cloud Platform:** Railway (`sanjeevani-homeocare` project)
+* **GoDaddy DNS Configuration:**
+  * `A` record: `@` $\rightarrow$ `69.46.46.64`
+  * `CNAME` record: `www` $\rightarrow$ `ptb6vf3v.up.railway.app`
+  * `TXT` verification: `_railway-verify` $\rightarrow$ `railway-verify=0688f3e5e31c749a4d7906cdb3282d3aabf5af7d59d7230b50added4491a0c5e`
+  * `TXT` verification: `_railway-verify.www` $\rightarrow$ `railway-verify=db5fa2c6add852aef15037258e2e75a9dc372c92cabf0f8bb7226bfc14dc54ee`
+* **SSL Certificates:** Automatic Let's Encrypt certificates issued and verified active by Railway Hikari edge.
 
-### C. Pushing to GitHub & 24/7 Hosting (Render / Railway / Vercel)
-1. **Create GitHub Repo:** On `https://github.com/new`, create repository (e.g. `homeopathy-saas`).
-2. **Push Code:**
-   ```bash
-   git remote add origin https://github.com/<USERNAME>/homeopathy-saas.git
-   git branch -M main
-   git push -u origin main
-   ```
-3. **Deploy on Render / Railway for 24/7 Permanent URL:**
-   * Connect GitHub repo to Render.com (Web Service).
-   * Build command: `npm run build`
-   * Start command: `npm run preview` or `node server/repertoryApi.js`
-   * Output URL: `https://homeocare-pro.onrender.com`
+---
+
+## 10. Local Data Persistence & Zero-Cloud Offline Containment
+
+### A. Local Filesystem Architecture (`data/` directory)
+All clinical records, consultations, case papers, and repertory databases are strictly self-contained within this local workspace folder:
+1. `data/homeopathy_master.db` (150 MB): Master SQLite database containing all 178,815 rubrics, 2,477 remedies, and 1,929,119 verified clinical links.
+2. `data/clinic_data.json`: Master offline cache storing all patient demographics (PRN), OPD visits, LSMC totality symptoms, functional matrix timelines, prescriptions, and certificates.
+3. `data/audit_logs.json`: Tamper-evident medical audit trail tracking all clinical views, modifications, logins, and prescription printouts.
+4. `data/sheet_config.json`: Local clinic configuration for optional Google Sheets synchronization.
+5. `data/backups/`: Rolling automated backups of clinical data snapshots created on every update.
+
+### B. Bi-directional Synchronization Flow
+* On clinic startup, `src/context/ClinicContext.tsx` hydrates from `data/clinic_data.json` via `GET /api/clinic-data`.
+* Any addition or update to patients, visits, or prescriptions immediately updates the browser's `localStorage` (0ms instantaneous UI feedback) and triggers an auto-save to `data/clinic_data.json` via `POST /api/clinic-data`.
+* If moving to another machine or USB stick, copying this single project folder preserves 100% of the clinic's database, cases, and settings.
+
 
 

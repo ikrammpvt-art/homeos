@@ -34,6 +34,10 @@ export interface Patient {
   barcode?: string;
   registeredDate: string;
   registeredTime: string;
+
+  // Multi-Tenant Isolation
+  clinicCode?: string; // e.g. 'PEACE', 'SANJEEVANI'
+  clinicId?: string;
 }
 
 export interface Vitals {
@@ -167,6 +171,10 @@ export interface OpdVisit {
   followUpDate: string;
   doctorNotes: string;
   feesCharged: number;
+  
+  // Multi-Tenant Isolation
+  clinicCode?: string;
+  clinicId?: string;
 }
 
 export interface CertificateRecord {
@@ -198,14 +206,61 @@ export interface CertificateRecord {
 
 export type UserRole = 'doctor' | 'receptionist';
 
+export interface AuditLogEntry {
+  id: string;
+  timestamp: string;
+  timeFormatted: string;
+  dateFormatted: string;
+  actorName: string;
+  role: UserRole;
+  clinicCode: string;
+  action:
+    | 'PATIENT_REGISTERED'
+    | 'VITALS_RECORDED'
+    | 'CASE_PAPER_ACCESSED'
+    | 'PRESCRIPTION_MODIFIED'
+    | 'STAFF_PIN_CHANGED'
+    | 'LOGIN_SUCCESS'
+    | 'LOGIN_FAILED'
+    | 'LOCKOUT_TRIGGERED'
+    | 'SCREEN_LOCKED'
+    | 'SCREEN_UNLOCKED'
+    | 'SECURITY_ENFORCEMENT';
+  details: string;
+  prn?: string;
+  patientName?: string;
+  severity?: 'info' | 'warning' | 'security';
+}
+
 export interface AuthUser {
   id: string;
   name: string;
   role: UserRole;
   email?: string;
+  clinicId?: string;
+  clinicName?: string;
+  clinicCode?: string;
+  registrationNo?: string;
+  phone?: string;
   avatar?: string;
-  loginMethod: 'google' | 'key' | 'receptionist';
+  token?: string; // Cryptographically signed JWT token from server
+  loginMethod: 'google' | 'otp' | 'key' | 'receptionist';
   loginTime: string;
+}
+
+export interface RegisteredClinic {
+  id: string;
+  doctorName: string;
+  clinicName: string;
+  clinicCode: string; // Unique clinic slug / identifier (e.g. 'PEACE', 'SANJEEVANI', 'SHARMA101')
+  receptionPin: string; // 4-to-6 digit staff access PIN set by attending doctor (default '1234')
+  email: string;
+  phone?: string;
+  registrationNo?: string;
+  doctorPin?: string;
+  createdAt: string;
+  lastLoginAt?: string;
+  authMethod: 'google' | 'otp';
 }
 
 declare global {

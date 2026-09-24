@@ -99,19 +99,26 @@ export const Sidebar: React.FC = () => {
       </div>
 
       {/* Role Indicator Banner */}
-      <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200/60 flex items-center justify-between text-xs">
-        <div className="flex items-center gap-1.5">
-          <span className={`w-2 h-2 rounded-full ${isDoctor ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'}`} />
-          <span className="font-bold text-slate-800 text-[11px]">
-            {isDoctor ? 'Doctor Workspace' : 'Front-Desk Mode'}
-          </span>
+      <div className={`px-4 py-2.5 border-b flex items-center justify-between text-xs ${
+        isDoctor ? 'bg-emerald-50/70 border-emerald-200/60' : 'bg-amber-50/80 border-amber-200/80'
+      }`}>
+        <div className="flex items-center gap-2">
+          <span className={`w-2 h-2 rounded-full shrink-0 ${isDoctor ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'}`} />
+          <div>
+            <div className="font-extrabold text-slate-800 text-[11px] leading-tight">
+              {isDoctor ? 'Doctor Workspace' : 'OPD Front Desk'}
+            </div>
+            <div className="text-[9px] text-slate-500 font-medium">
+              {isDoctor ? 'Master Clinical Clearance' : 'Intake & Form22 Access Only'}
+            </div>
+          </div>
         </div>
         <button
           type="button"
           onClick={() => setIsLoginModalOpen(true)}
-          className="text-[10px] font-bold text-teal-700 hover:text-teal-900 cursor-pointer underline flex items-center gap-1"
+          className="text-[10px] font-bold text-teal-800 hover:text-teal-950 cursor-pointer underline flex items-center gap-1 shrink-0"
         >
-          {isDoctor ? 'Switch' : 'Doctor Key'}
+          {isDoctor ? 'Switch' : 'Doctor Sign-In'}
         </button>
       </div>
 
@@ -227,14 +234,28 @@ export const Sidebar: React.FC = () => {
                     </span>
                   )}
                   {isLocked && (
-                    <span className="text-[9px] px-1.5 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 rounded font-bold">
-                      Key
+                    <span className="text-[9px] px-1.5 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 rounded font-bold flex items-center gap-0.5">
+                      <Lock className="w-2.5 h-2.5" />
+                      Locked
                     </span>
                   )}
                 </button>
               );
             })}
           </div>
+
+          {/* Front Desk Security Notice */}
+          {isReceptionist && (
+            <div className="mt-3 p-2.5 bg-amber-50/70 border border-amber-200/80 rounded-xl text-[10px] text-amber-900/90 leading-tight">
+              <div className="font-bold flex items-center gap-1 text-amber-900">
+                <Lock className="w-3 h-3 text-amber-700" />
+                <span>Clinical DB & Totality Protected</span>
+              </div>
+              <p className="mt-1 text-amber-800">
+                178k Rubrics Repertory, Consultation Case Papers, and Daily Sheets require attending Doctor login.
+              </p>
+            </div>
+          )}
         </div>
       </div>
 
