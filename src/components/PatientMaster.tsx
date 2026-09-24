@@ -687,7 +687,7 @@ export const PatientMaster: React.FC = () => {
                     type="text"
                     value={refToDoctor}
                     onChange={e => setRefToDoctor(e.target.value)}
-                    placeholder="Consultant Doctor (e.g. Dr. A. K. Kulkarni)"
+                    placeholder="Consultant Doctor Name"
                     className="w-full p-2 bg-white text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-teal-500 font-semibold"
                   />
                 </div>
