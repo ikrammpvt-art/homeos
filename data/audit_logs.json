@@ -1,5 +1,33 @@
 [
   {
+    "id": "log-1790286808621-lp6cn",
+    "timestamp": "2026-09-24T21:53:28.621Z",
+    "timeFormatted": "03:23:28 AM",
+    "dateFormatted": "25-09-2026",
+    "severity": "info",
+    "actorName": "Pooja (Front Desk)",
+    "role": "receptionist",
+    "clinicCode": "PEACE",
+    "action": "PATIENT_REGISTERED",
+    "details": "Automated test patient registered PRN PEACE2609/00099",
+    "prn": "PEACE2609/00099",
+    "patientName": "Test Patient"
+  },
+  {
+    "id": "log-1790286736193-gvm7m",
+    "timestamp": "2026-09-24T21:52:16.193Z",
+    "timeFormatted": "03:22:16 AM",
+    "dateFormatted": "25-09-2026",
+    "severity": "info",
+    "actorName": "Pooja (Front Desk)",
+    "role": "receptionist",
+    "clinicCode": "PEACE",
+    "action": "PATIENT_REGISTERED",
+    "details": "Automated test patient registered PRN PEACE2609/00099",
+    "prn": "PEACE2609/00099",
+    "patientName": "Test Patient"
+  },
+  {
     "id": "log-1790275394626-mq7hn",
     "timestamp": "2026-09-24T18:43:14.626Z",
     "timeFormatted": "12:13:14 AM",
