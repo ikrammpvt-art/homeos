@@ -594,7 +594,7 @@
       "extraNotes": "Fit to resume duties on 13-09-2026."
     }
   ],
-  "lastSavedAt": "2026-09-24T23:13:08.776Z",
+  "lastSavedAt": "2026-09-24T23:26:38.399Z",
   "version": "1.0",
   "clinics": [
     {
@@ -610,7 +610,7 @@
       "receptionStaffName": "Pooja (Front Desk)",
       "doctorPin": "DR-2026",
       "doctorPassword": "",
-      "updatedAt": "2026-09-24T23:13:08.776Z"
+      "updatedAt": "2026-09-24T23:26:30.653Z"
     },
     {
       "id": "clinic-default-2",
@@ -625,6 +625,22 @@
       "receptionStaffName": "Front Desk Staff",
       "doctorPin": "DOCTOR77",
       "doctorPassword": ""
+    },
+    {
+      "id": "clinic-1790292398398",
+      "clinicCode": "PONAM",
+      "clinicName": "Ponam Homeo Clinic",
+      "doctorName": "Dr. Ponam",
+      "email": "ponam@gmail.com",
+      "phone": "",
+      "receptionPin": "1234",
+      "receptionLoginId": "reception@ponam.in",
+      "receptionPassword": "ponam123",
+      "receptionStaffName": "Front Desk Staff",
+      "doctorPin": "DR-2026",
+      "doctorPassword": "PonamSecurePass123!",
+      "createdAt": "2026-09-24T23:26:38.398Z",
+      "updatedAt": "2026-09-24T23:26:38.398Z"
     }
   ]
 }

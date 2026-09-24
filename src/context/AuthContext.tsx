@@ -30,7 +30,7 @@ export interface AuthContextType {
   updateClinicStaffPin: (clinicId: string, newPin: string) => { success: boolean; message: string };
   updateClinicStaffCredentials: (
     clinicId: string,
-    creds: { staffName?: string; loginId?: string; password?: string; pin?: string }
+    creds: { staffName?: string; loginId?: string; password?: string; pin?: string; doctorPassword?: string }
   ) => Promise<{ success: boolean; message: string }>;
   unifiedLogin: (
     identifier: string,
@@ -536,7 +536,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const updateClinicStaffCredentials = async (
     clinicId: string,
-    creds: { staffName?: string; loginId?: string; password?: string; pin?: string }
+    creds: { staffName?: string; loginId?: string; password?: string; pin?: string; doctorPassword?: string }
   ): Promise<{ success: boolean; message: string }> => {
     const targetClinic = registeredClinics.find(c => c.id === clinicId);
     if (!targetClinic) {
@@ -549,6 +549,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       receptionLoginId: creds.loginId !== undefined ? creds.loginId.trim() : targetClinic.receptionLoginId,
       receptionPassword: creds.password !== undefined ? creds.password.trim() : targetClinic.receptionPassword,
       receptionPin: creds.pin !== undefined ? creds.pin.trim() : targetClinic.receptionPin,
+      doctorPassword: creds.doctorPassword !== undefined ? creds.doctorPassword.trim() : targetClinic.doctorPassword,
     };
 
     setRegisteredClinics(prev => {
@@ -569,13 +570,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           loginId: updatedClinic.receptionLoginId,
           password: updatedClinic.receptionPassword,
           pin: updatedClinic.receptionPin,
+          doctorPassword: updatedClinic.doctorPassword,
         })
       });
     } catch (e) {
       console.warn('Failed to sync staff credentials to backend:', e);
     }
 
-    return { success: true, message: `Front-desk staff credentials for ${targetClinic.clinicName} saved successfully!` };
+    return { success: true, message: `Credentials for ${targetClinic.clinicName} saved successfully!` };
   };
 
   const unifiedLogin = async (

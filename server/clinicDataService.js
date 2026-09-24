@@ -158,6 +158,7 @@ export function updateClinicStaff(clinicCode, staffData = {}) {
     receptionLoginId: staffData.loginId !== undefined ? staffData.loginId.trim() : (idx >= 0 ? clinics[idx].receptionLoginId : ''),
     receptionPassword: staffData.password !== undefined ? staffData.password.trim() : (idx >= 0 ? clinics[idx].receptionPassword : ''),
     receptionPin: staffData.pin !== undefined ? staffData.pin.trim() : (idx >= 0 ? clinics[idx].receptionPin : '1234'),
+    doctorPassword: staffData.doctorPassword !== undefined ? staffData.doctorPassword.trim() : (idx >= 0 ? clinics[idx].doctorPassword : ''),
     updatedAt: new Date().toISOString()
   };
 
@@ -181,4 +182,47 @@ export function updateClinicStaff(clinicCode, staffData = {}) {
   data.clinics = clinics;
   saveClinicData(data);
   return clinics.find(c => c.clinicCode?.toUpperCase() === cleanCode);
+}
+
+export function registerOrUpdateDoctor(email, password = '', doctorName = '', clinicName = '') {
+  const data = loadClinicDataSync() || { patients: [], visits: [], certificates: [] };
+  const clinics = Array.isArray(data.clinics) && data.clinics.length > 0 ? [...data.clinics] : [...DEFAULT_CLINICS];
+
+  const cleanEmail = (email || '').trim().toLowerCase();
+  const idx = clinics.findIndex(c => c.email?.toLowerCase() === cleanEmail);
+
+  if (idx >= 0) {
+    if (password && password.trim()) {
+      clinics[idx].doctorPassword = password.trim();
+    }
+    if (doctorName && doctorName.trim()) {
+      clinics[idx].doctorName = doctorName.trim();
+    }
+    clinics[idx].updatedAt = new Date().toISOString();
+    data.clinics = clinics;
+    saveClinicData(data);
+    return clinics[idx];
+  } else {
+    const rawPrefix = cleanEmail.split('@')[0].replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 10) || 'CLINIC';
+    const newClinic = {
+      id: `clinic-${Date.now()}`,
+      clinicCode: rawPrefix,
+      clinicName: clinicName || `${doctorName || rawPrefix} Homeopathy Clinic`,
+      doctorName: doctorName || `Dr. ${cleanEmail.split('@')[0]}`,
+      email: cleanEmail,
+      phone: '',
+      receptionPin: '1234',
+      receptionLoginId: `reception@${rawPrefix.toLowerCase()}.in`,
+      receptionPassword: `${rawPrefix.toLowerCase()}123`,
+      receptionStaffName: 'Front Desk Staff',
+      doctorPin: 'DR-2026',
+      doctorPassword: password ? password.trim() : '',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+    clinics.push(newClinic);
+    data.clinics = clinics;
+    saveClinicData(data);
+    return newClinic;
+  }
 }
