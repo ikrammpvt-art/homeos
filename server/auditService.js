@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { isSupabaseConfigured, saveAuditLogToSupabase } from './supabaseClient.js';
 
 const AUDIT_FILE = path.resolve(process.cwd(), 'data/audit_logs.json');
 
@@ -120,6 +121,12 @@ export function appendAuditLog(entry) {
     // Prepend new entry to maintain newest first
     const updated = [newEntry, ...logs].slice(0, 1000); // Keep last 1000 logs
     fs.writeFileSync(AUDIT_FILE, JSON.stringify(updated, null, 2), 'utf8');
+
+    // Async write to Supabase if provisioned
+    if (isSupabaseConfigured()) {
+      saveAuditLogToSupabase(newEntry).catch(e => console.warn('[Supabase Audit Log Sync Warn]', e.message));
+    }
+
     return newEntry;
   } catch (err) {
     console.error('Error writing audit log:', err);

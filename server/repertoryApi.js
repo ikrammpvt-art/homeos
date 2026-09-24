@@ -6,7 +6,7 @@ import { requestOtp, verifyOtpCode } from './otpService.js';
 import { signToken, verifyToken } from './tokenService.js';
 import { getRateLimitStatus, recordFailedAttempt, recordSuccessfulAttempt } from './rateLimiter.js';
 import { getAuditLogs, appendAuditLog } from './auditService.js';
-import { loadClinicData, saveClinicData } from './clinicDataService.js';
+import { loadClinicData, loadClinicDataAsync, saveClinicData } from './clinicDataService.js';
 
 let db = null;
 
@@ -353,9 +353,9 @@ export async function handleRepertoryApi(req, res, next) {
       return;
     }
 
-    // 0f. Clinic Cases & Consultations Persistence in data/clinic_data.json
+    // 0f. Clinic Cases & Consultations Persistence in data/clinic_data.json & Supabase
     if (pathname === '/api/clinic-data' && req.method === 'GET') {
-      const data = loadClinicData();
+      const data = await loadClinicDataAsync();
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ success: true, data }));
       return;
