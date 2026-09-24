@@ -36,12 +36,16 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ isOpen, onCl
 
   const clinicCode = currentClinic?.clinicCode || 'PEACE';
 
-  // Form State
+  // Form State - Receptionist
   const [staffName, setStaffName] = useState(currentClinic?.receptionStaffName || 'Pooja (Front Desk)');
   const [loginId, setLoginId] = useState(currentClinic?.receptionLoginId || `reception@${clinicCode.toLowerCase()}clinic.in`);
   const [password, setPassword] = useState(currentClinic?.receptionPassword || `${clinicCode.toLowerCase()}123`);
   const [pin, setPin] = useState(currentClinic?.receptionPin || '1234');
   const [showPassword, setShowPassword] = useState(false);
+
+  // Form State - Doctor
+  const [doctorPassword, setDoctorPassword] = useState(currentClinic?.doctorPassword || '');
+  const [showDoctorPassword, setShowDoctorPassword] = useState(false);
 
   const [isSaving, setIsSaving] = useState(false);
   const [successToast, setSuccessToast] = useState('');
@@ -61,7 +65,7 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ isOpen, onCl
       return;
     }
     if (!password.trim() || password.trim().length < 4) {
-      setErrorMessage('Password must be at least 4 characters.');
+      setErrorMessage('Staff password must be at least 4 characters.');
       return;
     }
 
@@ -78,7 +82,8 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ isOpen, onCl
         staffName: staffName.trim(),
         loginId: loginId.trim(),
         password: password.trim(),
-        pin: pin.trim() || '1234'
+        pin: pin.trim() || '1234',
+        doctorPassword: doctorPassword.trim()
       });
 
       setIsSaving(false);
@@ -244,6 +249,59 @@ Emergency PIN: ${pin}
               />
             </div>
 
+            {/* Separator: Doctor Master Account */}
+            <div className="pt-4 border-t border-slate-200">
+              <div className="flex items-center gap-2 mb-3">
+                <div className="w-7 h-7 rounded-lg bg-teal-800 text-white flex items-center justify-center font-black text-xs">
+                  DR
+                </div>
+                <div>
+                  <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">
+                    Doctor Master Account (Your Login)
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Use these credentials to sign in on the main page.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 bg-teal-50/50 rounded-2xl border border-teal-200">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Doctor Email
+                  </label>
+                  <input
+                    type="text"
+                    readOnly
+                    value={currentClinic?.email || user?.email || 'doctor@clinic.internal'}
+                    className="w-full px-3 py-2 bg-white/70 border border-slate-200 rounded-xl text-xs font-mono text-slate-700 font-medium outline-none cursor-not-allowed"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Doctor Password (Optional)
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showDoctorPassword ? 'text' : 'password'}
+                      value={doctorPassword}
+                      onChange={e => setDoctorPassword(e.target.value)}
+                      placeholder="Set doctor password"
+                      className="w-full pl-3 pr-8 py-2 bg-white border border-slate-300 focus:border-teal-600 rounded-xl text-xs font-mono font-semibold text-slate-800 outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowDoctorPassword(!showDoctorPassword)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                    >
+                      {showDoctorPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             {errorMessage && (
               <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-semibold flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
@@ -265,7 +323,7 @@ Emergency PIN: ${pin}
                 className="flex-1 py-3 px-4 bg-teal-800 hover:bg-teal-900 active:scale-98 text-white rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-50"
               >
                 {isSaving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
-                Save Staff Credentials
+                Save All Credentials
               </button>
 
               <button

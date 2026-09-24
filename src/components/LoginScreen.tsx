@@ -100,6 +100,8 @@ export const LoginScreen: React.FC = () => {
   const [signUpEmail, setSignUpEmail] = useState('');
   const [signUpPhone, setSignUpPhone] = useState('');
   const [signUpRegNo, setSignUpRegNo] = useState('');
+  const [signUpPassword, setSignUpPassword] = useState('');
+  const [showSignUpPassword, setShowSignUpPassword] = useState(false);
   const [signUpStep, setSignUpStep] = useState<'form' | 'otp'>('form');
   const [signUpOtp, setSignUpOtp] = useState(['', '', '', '', '', '']);
   const [isSendingSignUpOtp, setIsSendingSignUpOtp] = useState(false);
@@ -354,6 +356,48 @@ export const LoginScreen: React.FC = () => {
       setSignInError(err.message || 'Verification failed.');
     } finally {
       setIsVerifyingSignInOtp(false);
+    }
+  };
+
+  // Handle Direct Sign-Up with Email & Password (No OTP Required)
+  const handleDirectSignUp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!signUpDoctorName.trim()) {
+      setSignUpError('Please enter Doctor Full Name.');
+      return;
+    }
+    if (!signUpClinicName.trim()) {
+      setSignUpError('Please enter Clinic / Hospital Name.');
+      return;
+    }
+    if (!signUpEmail.trim() || !signUpEmail.includes('@')) {
+      setSignUpError('Please enter a valid Gmail / Email address.');
+      return;
+    }
+    if (!signUpPassword.trim() || signUpPassword.trim().length < 4) {
+      setSignUpError('Password must be at least 4 characters.');
+      return;
+    }
+
+    setSignUpError('');
+    setIsSendingSignUpOtp(true);
+
+    try {
+      const res = await unifiedLogin(signUpEmail.trim(), signUpPassword.trim());
+      if (res.success) {
+        return;
+      }
+      registerDoctorWithOtp({
+        doctorName: signUpDoctorName.trim(),
+        clinicName: signUpClinicName.trim(),
+        email: signUpEmail.trim(),
+        phone: signUpPhone.trim() || undefined,
+        registrationNo: signUpRegNo.trim() || undefined,
+      });
+    } catch (err: any) {
+      setSignUpError(err.message || 'Registration failed.');
+    } finally {
+      setIsSendingSignUpOtp(false);
     }
   };
 
@@ -985,194 +1029,57 @@ export const LoginScreen: React.FC = () => {
                     <div ref={googleBtnRef} className="flex justify-center w-full my-2"></div>
                   )}
 
-                  {/* Collapsible More Options: Email OTP & Master Key */}
-                  <div className="pt-2 border-t border-slate-100">
-                    <button
-                      type="button"
-                      onClick={() => setShowOtpOption(!showOtpOption)}
-                      className="w-full text-center text-xs font-bold text-slate-500 hover:text-teal-700 py-1.5 transition-colors cursor-pointer flex items-center justify-center gap-1.5"
-                    >
-                      <span>{showOtpOption ? '▲ Hide Additional Sign-In Options' : '▼ Other Options: Email OTP or Master Key'}</span>
-                    </button>
-                  </div>
-
-                  {showOtpOption && (
-                    <div className="space-y-4 pt-1 animate-in fade-in duration-150">
-                      {/* Sign In Step: Email Input */}
-                  {signInStep === 'email' ? (
-                    <form onSubmit={handleSendSignInOtp} className="p-5 bg-white rounded-2xl border border-slate-200 shadow-xs space-y-3">
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">
-                          Doctor Gmail / Email Address
-                        </label>
-                        <div className="relative">
-                          <input
-                            type="email"
-                            required
-                            placeholder="e.g. dr.kulkarni.homoeo@gmail.com"
-                            value={signInEmail}
-                            onChange={e => {
-                              setSignInEmail(e.target.value);
-                              setSignInError('');
-                            }}
-                            className="w-full pl-9 pr-3 py-2.5 bg-slate-50 focus:bg-white text-xs rounded-xl border border-slate-300 font-medium focus:outline-teal-600"
-                          />
-                          <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-                        </div>
-                      </div>
-
-                      {signInError && (
-                        <div className="flex items-center gap-1.5 text-xs text-rose-600 font-medium">
-                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                          <span>{signInError}</span>
-                        </div>
-                      )}
-
-                      <button
-                        type="submit"
-                        disabled={isSendingSignInOtp}
-                        className="w-full py-2.5 px-4 bg-teal-800 hover:bg-teal-900 active:scale-[0.99] text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer transition-all flex items-center justify-center gap-2"
-                      >
-                        {isSendingSignInOtp ? (
-                          <>
-                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                            <span>Sending OTP to your Gmail...</span>
-                          </>
-                        ) : (
-                          <>
-                            <Send className="w-3.5 h-3.5" />
-                            <span>Send 6-Digit Login Code</span>
-                          </>
-                        )}
-                      </button>
-                    </form>
-                  ) : (
-                    /* Sign In Step: OTP Verification */
-                    <form onSubmit={handleVerifySignInOtp} className="p-5 bg-white rounded-2xl border border-teal-300 shadow-sm space-y-4 animate-in fade-in duration-150">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <span className="text-xs font-black text-teal-950 uppercase tracking-wider block">
-                            Enter 6-Digit Code
-                          </span>
-                          <span className="text-[11px] text-slate-500">
-                            Sent to <strong className="text-slate-800">{signInEmail}</strong>
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSignInStep('email');
-                            setSignInError('');
-                          }}
-                          className="text-[11px] font-bold text-teal-700 hover:text-teal-900"
-                        >
-                          Change Email
-                        </button>
-                      </div>
-
-                      {/* 6 Digit Input Boxes */}
-                      <div className="flex justify-between gap-1.5 sm:gap-2">
-                        {signInOtp.map((digit, idx) => (
-                          <input
-                            key={idx}
-                            ref={el => { signInOtpRefs.current[idx] = el; }}
-                            type="text"
-                            inputMode="numeric"
-                            maxLength={6}
-                            value={digit}
-                            onChange={e => handleOtpDigitChange(idx, e.target.value, 'signin')}
-                            onKeyDown={e => handleOtpKeyDown(idx, e, 'signin')}
-                            className="w-10 sm:w-12 h-12 text-center text-lg font-black font-mono rounded-xl border border-slate-300 focus:border-teal-600 focus:ring-2 focus:ring-teal-200 outline-none bg-slate-50 focus:bg-white transition-all"
-                          />
-                        ))}
-                      </div>
-
-                      {signInError && (
-                        <div className="flex items-center gap-1.5 text-xs text-rose-600 font-medium">
-                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                          <span>{signInError}</span>
-                        </div>
-                      )}
-
-                      <div className="flex items-center justify-between text-xs">
-                        <button
-                          type="button"
-                          disabled={signInCountdown > 0}
-                          onClick={handleSendSignInOtp}
-                          className={`font-semibold cursor-pointer ${
-                            signInCountdown > 0 ? 'text-slate-400' : 'text-teal-700 hover:text-teal-900'
-                          }`}
-                        >
-                          {signInCountdown > 0 ? `Resend code in ${signInCountdown}s` : 'Resend Code'}
-                        </button>
-                        <span className="text-[10px] text-slate-400">Valid for 10 min</span>
-                      </div>
-
-                      <button
-                        type="submit"
-                        disabled={isVerifyingSignInOtp}
-                        className="w-full py-2.5 px-4 bg-teal-800 hover:bg-teal-900 active:scale-[0.99] text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer transition-all flex items-center justify-center gap-2"
-                      >
-                        {isVerifyingSignInOtp ? (
-                          <>
-                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                            <span>Verifying...</span>
-                          </>
-                        ) : (
-                          <>
-                            <CheckCircle2 className="w-4 h-4 text-teal-300" />
-                            <span>Verify Code & Sign In</span>
-                          </>
-                        )}
-                      </button>
-                    </form>
-                  )}
-
-                  {/* Doctor Master Security Key Accordion */}
-                  <div className="pt-2">
+                  {/* Doctor Master Security Key Accordion & Registration Link */}
+                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
                     <button
                       type="button"
                       onClick={() => setShowMasterKeyForm(!showMasterKeyForm)}
                       className="text-[11px] font-bold text-slate-500 hover:text-slate-800 flex items-center gap-1.5 cursor-pointer"
                     >
                       <Key className="w-3.5 h-3.5 text-amber-600" />
-                      <span>Doctor Master Security Key / PIN</span>
+                      <span>Doctor Master PIN (DR-2026)</span>
                       {showMasterKeyForm ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                     </button>
 
-                    {showMasterKeyForm && (
-                      <form onSubmit={handleKeySubmit} className="mt-2.5 p-3.5 bg-white rounded-xl border border-slate-200 space-y-2 animate-in fade-in duration-150">
-                        <div className="flex gap-2">
-                          <div className="relative flex-1">
-                            <input
-                              type="password"
-                              placeholder="Enter key (e.g. DR-2026)..."
-                              value={doctorKey}
-                              onChange={e => {
-                                setDoctorKey(e.target.value);
-                                setKeyError('');
-                              }}
-                              className="w-full pl-8 pr-3 py-2 bg-slate-50 focus:bg-white text-xs rounded-lg border border-slate-300 font-mono focus:outline-teal-600"
-                            />
-                            <Lock className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
-                          </div>
-                          <button
-                            type="submit"
-                            className="px-4 py-2 bg-teal-800 hover:bg-teal-900 text-white rounded-lg text-xs font-bold shadow-xs cursor-pointer"
-                          >
-                            Verify
-                          </button>
-                        </div>
-                        {keyError && (
-                          <div className="text-[11px] text-rose-600 font-medium">{keyError}</div>
-                        )}
-                      </form>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('signup')}
+                      className="text-[11px] font-bold text-teal-700 hover:text-teal-900 cursor-pointer"
+                    >
+                      New Clinic? Register →
+                    </button>
                   </div>
+
+                  {showMasterKeyForm && (
+                    <form onSubmit={handleKeySubmit} className="mt-2 p-3 bg-white rounded-xl border border-slate-200 space-y-2 animate-in fade-in duration-150">
+                      <div className="flex gap-2">
+                        <div className="relative flex-1">
+                          <input
+                            type="password"
+                            placeholder="Enter master key (e.g. DR-2026)..."
+                            value={doctorKey}
+                            onChange={e => {
+                              setDoctorKey(e.target.value);
+                              setKeyError('');
+                            }}
+                            className="w-full pl-8 pr-3 py-2 bg-slate-50 focus:bg-white text-xs rounded-lg border border-slate-300 font-mono focus:outline-teal-600"
+                          />
+                          <Lock className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                        </div>
+                        <button
+                          type="submit"
+                          className="px-4 py-2 bg-teal-800 hover:bg-teal-900 text-white rounded-lg text-xs font-bold shadow-xs cursor-pointer"
+                        >
+                          Verify PIN
+                        </button>
+                      </div>
+                      {keyError && (
+                        <div className="text-[11px] text-rose-600 font-medium">{keyError}</div>
+                      )}
+                    </form>
+                  )}
                 </div>
               )}
-            </div>
-          )}
 
               {/* ======================================================== */}
               {/* TAB 2: CREATE ACCOUNT (SIGN UP)                          */}
@@ -1213,210 +1120,165 @@ export const LoginScreen: React.FC = () => {
                   <div className="relative flex py-1 items-center">
                     <div className="flex-grow border-t border-slate-200"></div>
                     <span className="shrink mx-4 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                      or sign up with email & OTP
+                      or register with email & password
                     </span>
                     <div className="flex-grow border-t border-slate-200"></div>
                   </div>
 
-                  {/* Sign Up Step: Form */}
-                  {signUpStep === 'form' ? (
-                    <form onSubmit={handleSendSignUpOtp} className="p-5 bg-white rounded-2xl border border-slate-200 shadow-xs space-y-3">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                            Doctor Full Name *
-                          </label>
-                          <div className="relative">
-                            <input
-                              type="text"
-                              required
-                              placeholder="e.g. Dr. Priya Sharma"
-                              value={signUpDoctorName}
-                              onChange={e => setSignUpDoctorName(e.target.value)}
-                              className="w-full pl-8 pr-3 py-2 bg-slate-50 focus:bg-white text-xs rounded-xl border border-slate-300 font-semibold focus:outline-teal-600"
-                            />
-                            <Stethoscope className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-3" />
-                          </div>
-                        </div>
-
-                        <div>
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                            Clinic / Hospital Name *
-                          </label>
-                          <div className="relative">
-                            <input
-                              type="text"
-                              required
-                              placeholder="e.g. Aura Homeo Clinic"
-                              value={signUpClinicName}
-                              onChange={e => setSignUpClinicName(e.target.value)}
-                              className="w-full pl-8 pr-3 py-2 bg-slate-50 focus:bg-white text-xs rounded-xl border border-slate-300 font-semibold focus:outline-teal-600"
-                            />
-                            <Building2 className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-3" />
-                          </div>
+                  {/* Direct Doctor Registration Form */}
+                  <form onSubmit={handleDirectSignUp} className="p-5 bg-white rounded-2xl border border-slate-200 shadow-xs space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                          Doctor Full Name *
+                        </label>
+                        <div className="relative">
+                          <input
+                            type="text"
+                            required
+                            placeholder="e.g. Dr. Priya Sharma"
+                            value={signUpDoctorName}
+                            onChange={e => setSignUpDoctorName(e.target.value)}
+                            className="w-full pl-8 pr-3 py-2 bg-slate-50 focus:bg-white text-xs rounded-xl border border-slate-300 font-semibold focus:outline-teal-600"
+                          />
+                          <Stethoscope className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
                         </div>
                       </div>
 
                       <div>
                         <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                          Doctor Gmail / Email Address *
+                          Clinic / Hospital Name *
                         </label>
                         <div className="relative">
                           <input
-                            type="email"
+                            type="text"
                             required
-                            placeholder="e.g. dr.priya@gmail.com"
-                            value={signUpEmail}
-                            onChange={e => {
-                              setSignUpEmail(e.target.value);
-                              setSignUpError('');
-                            }}
+                            placeholder="e.g. Aura Homeo Clinic"
+                            value={signUpClinicName}
+                            onChange={e => setSignUpClinicName(e.target.value)}
                             className="w-full pl-8 pr-3 py-2 bg-slate-50 focus:bg-white text-xs rounded-xl border border-slate-300 font-semibold focus:outline-teal-600"
                           />
-                          <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-3" />
+                          <Building2 className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
                         </div>
                       </div>
+                    </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                            Mobile Phone (Optional)
-                          </label>
-                          <div className="relative">
-                            <input
-                              type="tel"
-                              placeholder="e.g. +91 98765 43210"
-                              value={signUpPhone}
-                              onChange={e => setSignUpPhone(e.target.value)}
-                              className="w-full pl-8 pr-3 py-2 bg-slate-50 focus:bg-white text-xs rounded-xl border border-slate-300 font-medium focus:outline-teal-600"
-                            />
-                            <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-3" />
-                          </div>
-                        </div>
-
-                        <div>
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                            Medical Reg. No (Optional)
-                          </label>
-                          <div className="relative">
-                            <input
-                              type="text"
-                              placeholder="e.g. MCH/2021/8410"
-                              value={signUpRegNo}
-                              onChange={e => setSignUpRegNo(e.target.value)}
-                              className="w-full pl-8 pr-3 py-2 bg-slate-50 focus:bg-white text-xs rounded-xl border border-slate-300 font-medium focus:outline-teal-600"
-                            />
-                            <FileCheck className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-3" />
-                          </div>
-                        </div>
-                      </div>
-
-                      {signUpError && (
-                        <div className="flex items-center gap-1.5 text-xs text-rose-600 font-medium">
-                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                          <span>{signUpError}</span>
-                        </div>
-                      )}
-
-                      <button
-                        type="submit"
-                        disabled={isSendingSignUpOtp}
-                        className="w-full py-2.5 px-4 bg-teal-800 hover:bg-teal-900 active:scale-[0.99] text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer transition-all flex items-center justify-center gap-2"
-                      >
-                        {isSendingSignUpOtp ? (
-                          <>
-                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                            <span>Sending Verification Code to Gmail...</span>
-                          </>
-                        ) : (
-                          <>
-                            <Send className="w-3.5 h-3.5" />
-                            <span>Send 6-Digit Verification Code</span>
-                          </>
-                        )}
-                      </button>
-                    </form>
-                  ) : (
-                    /* Sign Up Step: OTP Verification */
-                    <form onSubmit={handleVerifySignUpOtp} className="p-5 bg-white rounded-2xl border border-teal-300 shadow-sm space-y-4 animate-in fade-in duration-150">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <span className="text-xs font-black text-teal-950 uppercase tracking-wider block">
-                            Verify Your Email
-                          </span>
-                          <span className="text-[11px] text-slate-500">
-                            Sent 6-digit code to <strong className="text-slate-800">{signUpEmail}</strong>
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSignUpStep('form');
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        Doctor Email / Gmail *
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="email"
+                          required
+                          placeholder="e.g. doctor@gmail.com"
+                          value={signUpEmail}
+                          onChange={e => {
+                            setSignUpEmail(e.target.value);
                             setSignUpError('');
                           }}
-                          className="text-[11px] font-bold text-teal-700 hover:text-teal-900"
-                        >
-                          Edit Details
-                        </button>
+                          className="w-full pl-8 pr-3 py-2 bg-slate-50 focus:bg-white text-xs rounded-xl border border-slate-300 font-semibold focus:outline-teal-600 font-mono"
+                        />
+                        <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
                       </div>
+                    </div>
 
-                      {/* 6 Digit Input Boxes */}
-                      <div className="flex justify-between gap-1.5 sm:gap-2">
-                        {signUpOtp.map((digit, idx) => (
-                          <input
-                            key={idx}
-                            ref={el => { signUpOtpRefs.current[idx] = el; }}
-                            type="text"
-                            inputMode="numeric"
-                            maxLength={6}
-                            value={digit}
-                            onChange={e => handleOtpDigitChange(idx, e.target.value, 'signup')}
-                            onKeyDown={e => handleOtpKeyDown(idx, e, 'signup')}
-                            className="w-10 sm:w-12 h-12 text-center text-lg font-black font-mono rounded-xl border border-slate-300 focus:border-teal-600 focus:ring-2 focus:ring-teal-200 outline-none bg-slate-50 focus:bg-white transition-all"
-                          />
-                        ))}
-                      </div>
-
-                      {signUpError && (
-                        <div className="flex items-center gap-1.5 text-xs text-rose-600 font-medium">
-                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                          <span>{signUpError}</span>
-                        </div>
-                      )}
-
-                      <div className="flex items-center justify-between text-xs">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        Account Password (min 4 characters) *
+                      </label>
+                      <div className="relative">
+                        <input
+                          type={showSignUpPassword ? 'text' : 'password'}
+                          required
+                          placeholder="Create your secure doctor password"
+                          value={signUpPassword}
+                          onChange={e => {
+                            setSignUpPassword(e.target.value);
+                            setSignUpError('');
+                          }}
+                          className="w-full pl-8 pr-10 py-2 bg-slate-50 focus:bg-white text-xs rounded-xl border border-slate-300 font-semibold focus:outline-teal-600 font-mono"
+                        />
+                        <Lock className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
                         <button
                           type="button"
-                          disabled={signUpCountdown > 0}
-                          onClick={handleSendSignUpOtp}
-                          className={`font-semibold cursor-pointer ${
-                            signUpCountdown > 0 ? 'text-slate-400' : 'text-teal-700 hover:text-teal-900'
-                          }`}
+                          onClick={() => setShowSignUpPassword(!showSignUpPassword)}
+                          className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
                         >
-                          {signUpCountdown > 0 ? `Resend code in ${signUpCountdown}s` : 'Resend Code'}
+                          {showSignUpPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                         </button>
-                        <span className="text-[10px] text-slate-400">Valid for 10 min</span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                          Mobile Phone (Optional)
+                        </label>
+                        <div className="relative">
+                          <input
+                            type="tel"
+                            placeholder="e.g. +91 98765 43210"
+                            value={signUpPhone}
+                            onChange={e => setSignUpPhone(e.target.value)}
+                            className="w-full pl-8 pr-3 py-2 bg-slate-50 focus:bg-white text-xs rounded-xl border border-slate-300 font-medium focus:outline-teal-600"
+                          />
+                          <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                        </div>
                       </div>
 
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                          Medical Reg. No (Optional)
+                        </label>
+                        <div className="relative">
+                          <input
+                            type="text"
+                            placeholder="e.g. MCH/2021/8410"
+                            value={signUpRegNo}
+                            onChange={e => setSignUpRegNo(e.target.value)}
+                            className="w-full pl-8 pr-3 py-2 bg-slate-50 focus:bg-white text-xs rounded-xl border border-slate-300 font-medium focus:outline-teal-600"
+                          />
+                          <FileCheck className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                        </div>
+                      </div>
+                    </div>
+
+                    {signUpError && (
+                      <div className="flex items-center gap-1.5 text-xs text-rose-600 font-medium">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{signUpError}</span>
+                      </div>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={isSendingSignUpOtp}
+                      className="w-full py-3 px-4 bg-teal-800 hover:bg-teal-900 active:scale-[0.99] text-white rounded-xl text-xs font-black shadow-xs cursor-pointer transition-all flex items-center justify-center gap-2"
+                    >
+                      {isSendingSignUpOtp ? (
+                        <>
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          <span>Creating Clinic Account...</span>
+                        </>
+                      ) : (
+                        <>
+                          <BadgeCheck className="w-4 h-4 text-teal-300" />
+                          <span>Register & Open Clinic EMR</span>
+                        </>
+                      )}
+                    </button>
+
+                    <div className="text-center pt-2">
                       <button
-                        type="submit"
-                        disabled={isVerifyingSignUpOtp}
-                        className="w-full py-2.5 px-4 bg-teal-800 hover:bg-teal-900 active:scale-[0.99] text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer transition-all flex items-center justify-center gap-2"
+                        type="button"
+                        onClick={() => setActiveTab('signin')}
+                        className="text-xs font-bold text-teal-700 hover:text-teal-900 cursor-pointer"
                       >
-                        {isVerifyingSignUpOtp ? (
-                          <>
-                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                            <span>Creating Clinic Account...</span>
-                          </>
-                        ) : (
-                          <>
-                            <BadgeCheck className="w-4 h-4 text-teal-300" />
-                            <span>Verify Code & Complete Sign Up</span>
-                          </>
-                        )}
+                        Already have an account? Sign In here →
                       </button>
-                    </form>
-                  )}
+                    </div>
+                  </form>
                 </div>
               )}
 

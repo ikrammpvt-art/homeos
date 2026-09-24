@@ -6,7 +6,7 @@ import { requestOtp, verifyOtpCode } from './otpService.js';
 import { signToken, verifyToken } from './tokenService.js';
 import { getRateLimitStatus, recordFailedAttempt, recordSuccessfulAttempt } from './rateLimiter.js';
 import { getAuditLogs, appendAuditLog } from './auditService.js';
-import { loadClinicData, loadClinicDataAsync, saveClinicData, getClinics, updateClinicStaff } from './clinicDataService.js';
+import { loadClinicData, loadClinicDataAsync, saveClinicData, getClinics, updateClinicStaff, registerOrUpdateDoctor } from './clinicDataService.js';
 
 let db = null;
 
@@ -314,15 +314,29 @@ export async function handleRepertoryApi(req, res, next) {
           const codeMatch = c.clinicCode && c.clinicCode.toLowerCase() === cleanId;
           const isMasterKey = VALID_DOCTOR_KEYS.includes(cleanPass.toUpperCase());
           const pinMatch = (c.doctorPin && c.doctorPin === cleanPass) || (c.doctorPassword && c.doctorPassword === cleanPass);
+          const initialPasswordMatch = !c.doctorPassword && emailMatch && cleanPass.length >= 4;
 
-          return (emailMatch || codeMatch || cleanId.includes('doctor') || cleanId.includes('dr')) && (isMasterKey || pinMatch);
+          return (emailMatch || codeMatch || cleanId.includes('doctor') || cleanId.includes('dr')) && 
+                 (isMasterKey || pinMatch || initialPasswordMatch);
         });
 
-        // Or direct master key
+        // Direct master key override
         const isDirectMasterKey = VALID_DOCTOR_KEYS.includes(cleanPass.toUpperCase()) || VALID_DOCTOR_KEYS.includes(cleanId.toUpperCase());
 
-        if (matchedDoctorClinic || isDirectMasterKey) {
-          const docClinic = matchedDoctorClinic || clinics[0];
+        // New doctor registering on-the-fly via email + password
+        const isNewDoctorEmail = !matchedDoctorClinic && !matchedReceptionistClinic && cleanId.includes('@') && cleanPass.length >= 4;
+
+        if (matchedDoctorClinic || isDirectMasterKey || isNewDoctorEmail) {
+          let docClinic = matchedDoctorClinic;
+          if (!docClinic && isNewDoctorEmail) {
+            docClinic = registerOrUpdateDoctor(cleanId, cleanPass);
+          } else if (!docClinic) {
+            docClinic = clinics[0];
+          } else if (!docClinic.doctorPassword && cleanPass.length >= 4) {
+            // First time password setup for existing doctor clinic
+            docClinic = registerOrUpdateDoctor(docClinic.email || cleanId, cleanPass, docClinic.doctorName, docClinic.clinicName);
+          }
+
           const doctorName = docClinic.doctorName || 'Attending Physician';
           const token = signToken({
             userId: `doc-${Date.now()}`,
@@ -389,28 +403,28 @@ export async function handleRepertoryApi(req, res, next) {
       return;
     }
 
-    // 0c-3. Doctor updates Receptionist Staff credentials
+    // 0c-3. Doctor updates Receptionist Staff credentials & Doctor Password
     if (pathname === '/api/clinics/update-staff' && req.method === 'POST') {
       try {
         const body = await readJsonBody(req);
-        const { clinicCode, staffName, loginId, password, pin } = body;
+        const { clinicCode, staffName, loginId, password, pin, doctorPassword } = body;
         const cleanCode = (clinicCode || 'PEACE').trim().toUpperCase();
 
-        const updated = updateClinicStaff(cleanCode, { staffName, loginId, password, pin });
+        const updated = updateClinicStaff(cleanCode, { staffName, loginId, password, pin, doctorPassword });
 
         appendAuditLog({
           actorName: req.auth?.name || 'Attending Doctor',
           role: 'doctor',
           clinicCode: cleanCode,
           action: 'STAFF_PIN_CHANGED',
-          details: `Doctor updated front-desk staff credentials for ${cleanCode} (Staff: "${staffName}", Login: "${loginId}").`,
+          details: `Doctor updated credentials for ${cleanCode} (Staff: "${staffName}", Login: "${loginId}", DocPass: ${doctorPassword ? 'updated' : 'unchanged'}).`,
           severity: 'info'
         });
 
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({
           success: true,
-          message: `Staff credentials for ${cleanCode} updated successfully.`,
+          message: `Credentials for ${cleanCode} updated successfully.`,
           clinic: updated
         }));
       } catch (err) {
@@ -426,7 +440,8 @@ export async function handleRepertoryApi(req, res, next) {
       const clinics = getClinics();
       const safeClinics = clinics.map(c => ({
         ...c,
-        receptionPassword: c.receptionPassword ? '••••••••' : ''
+        receptionPassword: c.receptionPassword ? '••••••••' : '',
+        doctorPassword: c.doctorPassword ? '••••••••' : ''
       }));
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ success: true, clinics: safeClinics }));
