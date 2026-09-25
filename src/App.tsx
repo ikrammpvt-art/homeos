@@ -14,12 +14,13 @@ import { ClientMasterData } from './components/ClientMasterData';
 import { DoctorGatekeeper } from './components/DoctorGatekeeper';
 import { LoginScreen } from './components/LoginScreen';
 import { ScreenLockOverlay } from './components/ScreenLockOverlay';
+import { StaffAccessModal } from './components/StaffAccessModal';
 
 import { MobileNav } from './components/MobileNav';
 
 const MainLayout: React.FC = () => {
   const { activeTab, setActiveTab } = useClinic();
-  const { user, isReceptionist } = useAuth();
+  const { user, isReceptionist, isStaffModalOpen, setIsStaffModalOpen } = useAuth();
 
   // Auto-steer receptionist to OPD Triage & Queue upon session activation
   React.useEffect(() => {
@@ -70,6 +71,7 @@ const MainLayout: React.FC = () => {
       </div>
       <MobileNav />
       <ScreenLockOverlay />
+      <StaffAccessModal isOpen={isStaffModalOpen} onClose={() => setIsStaffModalOpen(false)} />
     </div>
   );
 };

@@ -9,12 +9,14 @@ import {
   ClipboardList, 
   FileSpreadsheet, 
   Lock,
-  Database
+  Database,
+  Share2,
+  Key
 } from 'lucide-react';
 
 export const Sidebar: React.FC = () => {
   const { activeTab, setActiveTab } = useClinic();
-  const { isReceptionist } = useAuth();
+  const { isDoctor, isReceptionist, setIsStaffModalOpen } = useAuth();
 
   const doctorModules = [
     {
@@ -89,6 +91,21 @@ export const Sidebar: React.FC = () => {
                 </button>
               );
             })}
+
+            {isDoctor && (
+              <button
+                type="button"
+                onClick={() => setIsStaffModalOpen(true)}
+                className="w-full mt-2 flex items-center justify-between px-3 py-2 rounded-lg text-left transition-colors cursor-pointer text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50/70 hover:bg-teal-100/70 dark:bg-slate-800/80 dark:hover:bg-slate-800 border border-teal-200/80 dark:border-teal-900 shadow-2xs"
+                title="Generate & Share Front Desk Link / Staff PIN"
+              >
+                <div className="flex items-center gap-2">
+                  <Key className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+                  <span>Front Desk PIN & Link</span>
+                </div>
+                <Share2 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+              </button>
+            )}
           </div>
         </div>
 

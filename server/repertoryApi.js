@@ -484,11 +484,12 @@ export async function handleRepertoryApi(req, res, next) {
         }
 
         // 2. Validate PIN against authoritative server-side clinic records
-        const SERVER_CLINIC_PINS = {
-          'PEACE': '1234',
-          'SANJEEVANI': '1234',
-        };
-        const targetExpectedPin = SERVER_CLINIC_PINS[cleanCode] || process.env.DEFAULT_RECEPTION_PIN || '1234';
+        const allClinics = getClinics();
+        const foundClinic = allClinics.find(c => 
+          (cleanCode && c.clinicCode?.toUpperCase() === cleanCode) || 
+          c.id === clinicId
+        );
+        const targetExpectedPin = foundClinic?.receptionPin || (expectedPin && expectedPin.trim()) || '1234';
         if (cleanPin === targetExpectedPin) {
           recordSuccessfulAttempt(req, cleanCode);
 
