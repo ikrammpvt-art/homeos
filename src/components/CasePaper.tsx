@@ -181,9 +181,12 @@ export const CasePaper: React.FC = () => {
       }
     });
 
-    // Auto-sync consultation to personal Google Sheets CRM
-    const rxSummary = (currentVisit.prescriptions || []).map(r => `${r.medicineName} ${r.potency} (${r.prescription})`).join(', ');
-    const vitalsSummary = currentVisit.vitals ? `BP: ${currentVisit.vitals.bpSys || '--'}/${currentVisit.vitals.bpDia || '--'} | Wt: ${currentVisit.vitals.weightKg || '--'}kg | Pulse: ${currentVisit.vitals.pulseBpm || '--'}` : '';
+    // Auto-sync consultation to personal Google Sheets CRM with full clinical totality
+    const rxSummary = (currentVisit.prescriptions || []).map(r => `${r.medicineName} ${r.potency || ''}`.trim()).filter(Boolean).join(', ');
+    const dosageSummary = (currentVisit.prescriptions || []).map(r => `${r.medicineName}: ${r.dosage || r.prescription || ''}`.trim()).filter(Boolean).join(' | ');
+    const patientAddress = selectedPatient 
+      ? [selectedPatient.houseNo, selectedPatient.streetBuilding, selectedPatient.villageArea, selectedPatient.city, selectedPatient.state].filter(Boolean).join(', ') || selectedPatient.address || '-' 
+      : '-';
 
     pushEventToGoogleSheet('consultation', {
       dateTime: `${currentVisit.date} ${currentVisit.time}`,
@@ -191,11 +194,31 @@ export const CasePaper: React.FC = () => {
       opdNo: currentVisit.opdNo || '',
       prn: selectedPatient?.prn || currentVisit.prn,
       patientName: selectedPatient ? `${selectedPatient.title || ''} ${selectedPatient.firstName} ${selectedPatient.surname}`.trim() : currentVisit.prn,
-      chiefComplaints: currentVisit.caseHistory?.chiefComplaints || '',
-      prescriptions: rxSummary,
-      vitals: vitalsSummary,
-      feesCharged: feeToCharge,
-      doctorNotes: currentVisit.doctorNotes || currentVisit.caseHistory?.remediesAndReviewCase || ''
+      age: selectedPatient?.age || '-',
+      gender: selectedPatient?.gender || '-',
+      phone: selectedPatient?.phone || '-',
+      city: selectedPatient?.city || '-',
+      address: patientAddress,
+      bloodGroup: selectedPatient?.bloodGroup || '-',
+      occupation: selectedPatient?.occupation || '-',
+      maritalStatus: selectedPatient?.maritalStatus || '-',
+      refBy: selectedPatient?.refByDoctor || 'SELF',
+      chiefComplaints: currentVisit.caseHistory?.chiefComplaints || '-',
+      associatedComplaints: currentVisit.caseHistory?.associatedComplaints || '-',
+      familyHistory: currentVisit.caseHistory?.familyHistory || '-',
+      diseaseHistoryAndPattern: currentVisit.caseHistory?.diseaseHistoryAndPattern || '-',
+      ongoingMedicine: currentVisit.caseHistory?.ongoingMedicine || '-',
+      sexualAndSurgicalHistory: currentVisit.caseHistory?.sexualAndSurgicalHistory || '-',
+      turningAndTriggeringPoints: currentVisit.caseHistory?.turningAndTriggeringPoints || '-',
+      physicalGenerals: currentVisit.physicalGenerals,
+      mindLanguages: currentVisit.mindLanguages,
+      prescriptions: rxSummary || '-',
+      dosageInstructions: dosageSummary || currentVisit.caseHistory?.feesSpecialInstructionSos || '-',
+      vitals: currentVisit.vitals,
+      investigationDietAdvised: currentVisit.caseHistory?.investigationDietAdvised || '-',
+      doctorNotes: currentVisit.doctorNotes || currentVisit.caseHistory?.remediesAndReviewCase || '-',
+      summaryOfTheCase: currentVisit.caseHistory?.summaryOfTheCase || (currentVisit.symptoms || []).map(s => s.rubricName || s.symptom).join(', ') || '-',
+      feesCharged: feeToCharge
     });
 
     // Immediately redirect to Daily OPD Register as requested

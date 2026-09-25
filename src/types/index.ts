@@ -36,6 +36,11 @@ export interface Patient {
   registeredDate: string;
   registeredTime: string;
 
+  // Additional Demographics
+  bloodGroup?: string;
+  occupation?: string;
+  maritalStatus?: string;
+
   // Multi-Tenant Isolation
   clinicCode?: string; // e.g. 'PEACE', 'SANJEEVANI'
   clinicId?: string;
@@ -66,6 +71,8 @@ export interface SymptomEntry {
   modalities: string;
   concomitant: string;
   timestamp: string;
+  rubricName?: string;
+  symptom?: string;
 }
 
 export interface PhysicalGenerals {
@@ -158,6 +165,7 @@ export interface PrescriptionItem {
   tips: string; // e.g. Take with warm water, avoid raw onion/coffee
   days: number;
   yesGenericName: string;
+  dosage?: string;
 }
 
 export type VisitStatus = 'Waiting' | 'In Consultation' | 'Completed';

@@ -6,6 +6,7 @@ import {
   saveClinicDataToSupabase,
   getSupabaseClient
 } from './supabaseClient.js';
+import { syncDoctorDataToGoogleSheets } from './googleSheetsService.js';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const TENANTS_DIR = path.join(DATA_DIR, 'tenants');
@@ -296,6 +297,19 @@ export function saveClinicData(data, clinicCode, userEmail) {
       saveClinicDataToSupabase(payload, cleanCode).catch(err => {
         console.warn(`[Supabase Cloud Sync Warning for ${cleanCode}]:`, err.message);
       });
+    }
+
+    // 5. Asynchronous secondary auto-backup to Google Sheets Master CRM (Doctor's dedicated tab)
+    try {
+      const clinics = getClinics();
+      const currentClinic = clinics.find(c => c.clinicCode && c.clinicCode.toUpperCase() === cleanCode);
+      const doctorName = currentClinic?.doctorName || (cleanCode === 'PEACE' ? 'Dr. Ekram Qureshi' : `Dr. ${cleanCode}`);
+
+      syncDoctorDataToGoogleSheets(doctorName, payload.patients, payload.visits).catch(err => {
+        console.warn(`[Google Sheets Auto-Sync Warning for ${doctorName}]:`, err.message);
+      });
+    } catch (gErr) {
+      // Non-blocking background pass
     }
 
     return { success: true, clinicCode: cleanCode, savedAt: payload.lastSavedAt };

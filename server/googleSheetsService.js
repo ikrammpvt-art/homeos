@@ -182,8 +182,109 @@ export function formatDoctorTabName(doctorName) {
   return cleaned.slice(0, 50);
 }
 
+export const DOCTOR_TAB_HEADERS = [
+  'Date & Time (IST)',
+  'Record Type',
+  'PRN',
+  'Client Full Name',
+  'Age',
+  'Gender',
+  'Phone',
+  'City',
+  'Address',
+  'Blood Group',
+  'Occupation',
+  'Marital Status',
+  'Referred By',
+  'Visit #',
+  'OPD Token',
+  'Chief Complaints',
+  'Associated Complaints',
+  'Family History',
+  'Past Disease History & Pattern',
+  'Ongoing Medicine',
+  'Sexual & Surgical History',
+  'Turning & Triggering Points',
+  'Physical Generals (Appetite / Thirst / Thermals / Sleep / Sweat)',
+  'Mind & Emotional Dispositions',
+  'Prescribed Medicines & Potency',
+  'Dosage & Instructions',
+  'Vitals (BP / Pulse / Wt / BMI / SpO2)',
+  'Investigation & Diet Advised',
+  'Doctor Notes & Case Review',
+  'Summary of Case & Rubrics',
+  'Fees Charged (INR)',
+  'Voice Audio Transcript & Totality'
+];
+
+export function getColumnLetter(colNum) {
+  let letter = '';
+  while (colNum > 0) {
+    const mod = (colNum - 1) % 26;
+    letter = String.fromCharCode(65 + mod) + letter;
+    colNum = Math.floor((colNum - mod) / 26);
+  }
+  return letter;
+}
+
+export function formatPhysicalGenerals(pg) {
+  if (!pg || typeof pg !== 'object') return '-';
+  const parts = [];
+  if (pg.appetite) parts.push(`Appetite: ${pg.appetite}`);
+  if (pg.thirst) parts.push(`Thirst: ${pg.thirst}`);
+  if (pg.desire) parts.push(`Desires: ${pg.desire}`);
+  if (pg.aversion) parts.push(`Aversions: ${pg.aversion}`);
+  if (pg.thermals) parts.push(`Thermals: ${pg.thermals}`);
+  if (pg.perspiration || pg.sweat) parts.push(`Sweat: ${pg.perspiration || pg.sweat}`);
+  if (pg.sleep) parts.push(`Sleep: ${pg.sleep}`);
+  if (pg.dreams) parts.push(`Dreams: ${pg.dreams}`);
+  if (pg.stool) parts.push(`Stool: ${pg.stool}`);
+  if (pg.urine) parts.push(`Urine: ${pg.urine}`);
+  return parts.length > 0 ? parts.join(' | ') : '-';
+}
+
+export function formatMindLanguages(ml) {
+  if (!ml || typeof ml !== 'object') return '-';
+  const parts = [];
+  if (ml.howAndWhy) parts.push(`How/Why: ${ml.howAndWhy}`);
+  if (ml.listening) parts.push(`Listening: ${ml.listening}`);
+  if (ml.speaking) parts.push(`Speaking: ${ml.speaking}`);
+  if (ml.fears) parts.push(`Fears: ${ml.fears}`);
+  if (ml.feelings) parts.push(`Feelings: ${ml.feelings}`);
+  return parts.length > 0 ? parts.join(' | ') : '-';
+}
+
+export function formatVitals(v) {
+  if (!v || typeof v !== 'object') return '-';
+  const parts = [];
+  if (v.bpSys || v.bpDia) parts.push(`BP: ${v.bpSys || '--'}/${v.bpDia || '--'} mmHg`);
+  if (v.pulseBpm) parts.push(`Pulse: ${v.pulseBpm} bpm`);
+  if (v.weightKg) parts.push(`Weight: ${v.weightKg} kg`);
+  if (v.heightCm) parts.push(`Height: ${v.heightCm} cm`);
+  if (v.bmi) parts.push(`BMI: ${v.bmi}`);
+  if (v.spo2) parts.push(`SpO2: ${v.spo2}%`);
+  if (v.temperatureF) parts.push(`Temp: ${v.temperatureF}°F`);
+  return parts.length > 0 ? parts.join(' | ') : '-';
+}
+
+export async function setRow1Headers(spreadsheetId, sheetName, headers) {
+  const token = await getGoogleAccessToken();
+  const endCol = getColumnLetter(headers.length);
+  const range = `${encodeURIComponent(sheetName)}!A1:${endCol}1`;
+  await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${range}?valueInputOption=USER_ENTERED`, {
+    method: 'PUT',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      values: [headers]
+    })
+  });
+}
+
 /**
- * Ensures a dedicated tab exists for the specific doctor
+ * Ensures a dedicated tab exists for the specific doctor and has 32 clinical headers
  */
 export async function ensureDoctorTab(spreadsheetId, doctorName) {
   const tabName = formatDoctorTabName(doctorName);
@@ -214,33 +315,17 @@ export async function ensureDoctorTab(spreadsheetId, doctorName) {
         ]
       })
     });
-  }
-
-  // Check if row 1 already has headers
-  const checkHeader = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(tabName)}!A1:Z1`, {
-    headers: { Authorization: `Bearer ${token}` }
-  });
-  const headerData = await checkHeader.json();
-  if (!headerData.values || headerData.values.length === 0) {
-    const headers = [
-      'Date & Time (IST)',
-      'Record Type',
-      'PRN',
-      'Client Full Name',
-      'Age',
-      'Gender',
-      'Phone',
-      'City',
-      'Visit #',
-      'OPD Token',
-      'Chief Complaints',
-      'Prescribed Medicines',
-      'Vitals',
-      'Fees (INR)',
-      'Doctor Notes / Review',
-      'Audio Transcript & Totality'
-    ];
-    await appendRow(spreadsheetId, tabName, headers);
+    // Set headers on new sheet
+    await setRow1Headers(spreadsheetId, tabName, DOCTOR_TAB_HEADERS);
+  } else {
+    // Check if row 1 needs upgrading to 32 columns
+    const checkHeader = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(tabName)}!A1:AF1`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    const headerData = await checkHeader.json();
+    if (!headerData.values || headerData.values.length === 0 || headerData.values[0].length < 25) {
+      await setRow1Headers(spreadsheetId, tabName, DOCTOR_TAB_HEADERS);
+    }
   }
 
   return tabName;
@@ -277,14 +362,30 @@ export async function syncClinicEvent(spreadsheetId, eventType, payload) {
       payload.gender || '',
       payload.phone || '',
       payload.city || '',
+      payload.address || '',
+      payload.bloodGroup || '',
+      payload.occupation || '',
+      payload.maritalStatus || '',
+      payload.refBy || 'Self Registration',
       '1 (Initial)',
       '-',
       '-',
       '-',
       '-',
       '-',
-      payload.refBy ? `Ref By: ${payload.refBy}` : 'Self Registration',
-      ''
+      '-',
+      '-',
+      '-',
+      '-',
+      '-',
+      '-',
+      '-',
+      '-',
+      '-',
+      payload.notes || (payload.refBy ? `Ref By: ${payload.refBy}` : 'Self Registration'),
+      '-',
+      '-',
+      '-'
     ]);
   }
 
@@ -298,14 +399,30 @@ export async function syncClinicEvent(spreadsheetId, eventType, payload) {
       payload.gender || '-',
       payload.phone || '-',
       payload.city || '-',
+      payload.address || '-',
+      payload.bloodGroup || '-',
+      payload.occupation || '-',
+      payload.maritalStatus || '-',
+      payload.refBy || 'SELF',
       payload.visitNo || 1,
       payload.opdNo || '',
-      payload.chiefComplaints || '',
-      payload.prescriptions || '',
-      payload.vitals || '',
-      payload.feesCharged || 600,
-      payload.doctorNotes || '',
-      ''
+      payload.chiefComplaints || '-',
+      payload.associatedComplaints || '-',
+      payload.familyHistory || '-',
+      payload.diseaseHistoryAndPattern || '-',
+      payload.ongoingMedicine || '-',
+      payload.sexualAndSurgicalHistory || '-',
+      payload.turningAndTriggeringPoints || '-',
+      typeof payload.physicalGenerals === 'string' ? payload.physicalGenerals : formatPhysicalGenerals(payload.physicalGenerals),
+      typeof payload.mindLanguages === 'string' ? payload.mindLanguages : formatMindLanguages(payload.mindLanguages),
+      payload.prescriptions || '-',
+      payload.dosageInstructions || '-',
+      typeof payload.vitals === 'string' ? payload.vitals : formatVitals(payload.vitals),
+      payload.investigationDietAdvised || '-',
+      payload.doctorNotes || '-',
+      payload.summaryOfTheCase || payload.rubrics || '-',
+      payload.feesCharged !== undefined ? payload.feesCharged : 600,
+      payload.audioTranscript || '-'
     ]);
   }
 
@@ -315,20 +432,173 @@ export async function syncClinicEvent(spreadsheetId, eventType, payload) {
       'AI Voice Consultation Intake',
       payload.prn || '',
       payload.patientName || '',
-      '-',
-      '-',
-      '-',
-      '-',
-      '-',
-      '-',
-      payload.summary || '',
-      payload.topRemedies || '',
-      '-',
-      '-',
-      `Duration: ${payload.duration || 'N/A'}`,
-      payload.transcript || ''
+      payload.age || '-',
+      payload.gender || '-',
+      payload.phone || '-',
+      payload.city || '-',
+      payload.address || '-',
+      payload.bloodGroup || '-',
+      payload.occupation || '-',
+      payload.maritalStatus || '-',
+      payload.refBy || 'SELF',
+      payload.visitNo || 1,
+      payload.opdNo || '',
+      payload.chiefComplaints || payload.summary || '-',
+      payload.associatedComplaints || '-',
+      payload.familyHistory || '-',
+      payload.diseaseHistoryAndPattern || '-',
+      payload.ongoingMedicine || '-',
+      payload.sexualAndSurgicalHistory || '-',
+      payload.turningAndTriggeringPoints || '-',
+      typeof payload.physicalGenerals === 'string' ? payload.physicalGenerals : formatPhysicalGenerals(payload.physicalGenerals),
+      typeof payload.mindLanguages === 'string' ? payload.mindLanguages : formatMindLanguages(payload.mindLanguages),
+      payload.topRemedies || '-',
+      payload.dosageInstructions || '-',
+      typeof payload.vitals === 'string' ? payload.vitals : formatVitals(payload.vitals),
+      payload.investigationDietAdvised || '-',
+      `Duration: ${payload.duration || 'N/A'} | AI Synthesis`,
+      payload.summary || '-',
+      payload.feesCharged !== undefined ? payload.feesCharged : '-',
+      payload.transcript || '-'
     ]);
   }
 
   throw new Error(`Unknown eventType: ${eventType}`);
+}
+
+export const DEFAULT_SPREADSHEET_ID = '1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM2828Pg';
+
+/**
+ * Syncs all patients and consultations for a doctor to their personal tab in Google Sheets
+ */
+export async function syncDoctorDataToGoogleSheets(doctorName, patients = [], visits = [], spreadsheetId = DEFAULT_SPREADSHEET_ID) {
+  if (!spreadsheetId) spreadsheetId = DEFAULT_SPREADSHEET_ID;
+  const activeDoc = doctorName || 'Dr. Ekram Qureshi';
+  
+  const docTabName = await ensureDoctorTab(spreadsheetId, activeDoc);
+  if (!docTabName) return { success: false, error: 'Could not create doctor tab' };
+
+  const token = await getGoogleAccessToken();
+
+  // Fetch existing rows from doctor tab to avoid duplicate appends
+  const checkRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(docTabName)}!A2:C5000`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  const checkData = await checkRes.json();
+  const existingRows = checkData.values || [];
+  const existingKeys = new Set(existingRows.map(r => `${r[1] || ''}_${r[2] || ''}`)); // RecordType_PRN
+
+  const rowsToAppend = [];
+
+  // 1. Process patients
+  for (const p of patients) {
+    const key = `New Client Registration_${p.prn}`;
+    if (!existingKeys.has(key)) {
+      const fullName = `${p.title || ''} ${p.firstName || ''} ${p.middleName || ''} ${p.surname || ''}`.trim();
+      const address = [p.houseNo, p.streetBuilding, p.villageArea, p.city, p.state].filter(Boolean).join(', ') || p.address || '';
+      rowsToAppend.push([
+        p.registeredDate ? `${p.registeredDate} ${p.registeredTime || ''}`.trim() : new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+        'New Client Registration',
+        p.prn || '',
+        fullName || p.prn,
+        p.age || '-',
+        p.gender || '-',
+        p.phone || '-',
+        p.city || '-',
+        address || '-',
+        p.bloodGroup || '-',
+        p.occupation || '-',
+        p.maritalStatus || '-',
+        p.refByDoctor || 'Self Registration',
+        '1 (Initial)',
+        '-',
+        '-',
+        '-',
+        '-',
+        '-',
+        '-',
+        '-',
+        '-',
+        '-',
+        '-',
+        '-',
+        '-',
+        '-',
+        '-',
+        p.refByDoctor ? `Ref By: ${p.refByDoctor}` : 'Self Registration',
+        '-',
+        '-',
+        '-'
+      ]);
+      existingKeys.add(key);
+    }
+  }
+
+  // 2. Process visits
+  for (const v of visits) {
+    const key = `Consultation & Prescription_${v.prn}_v${v.visitNo || 1}`;
+    // If visit not yet in existing keys
+    if (!existingKeys.has(key)) {
+      const patient = patients.find(p => p.id === v.patientId || p.prn === v.prn);
+      const fullName = patient ? `${patient.title || ''} ${patient.firstName || ''} ${patient.middleName || ''} ${patient.surname || ''}`.trim() : v.prn;
+      const address = patient ? [patient.houseNo, patient.streetBuilding, patient.villageArea, patient.city, patient.state].filter(Boolean).join(', ') || patient.address || '-' : '-';
+
+      const rxSummary = (v.prescriptions || []).map(r => `${r.medicineName || ''} ${r.potency || ''}`.trim()).filter(Boolean).join(', ') || '-';
+      const dosageSummary = (v.prescriptions || []).map(r => `${r.medicineName || ''}: ${r.dosage || r.prescription || ''}`.trim()).filter(Boolean).join(' | ') || '-';
+
+      rowsToAppend.push([
+        v.date ? `${v.date} ${v.time || ''}`.trim() : new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+        'Consultation & Prescription',
+        v.prn || '',
+        fullName,
+        patient?.age || '-',
+        patient?.gender || '-',
+        patient?.phone || '-',
+        patient?.city || '-',
+        address,
+        patient?.bloodGroup || '-',
+        patient?.occupation || '-',
+        patient?.maritalStatus || '-',
+        patient?.refByDoctor || 'SELF',
+        v.visitNo || 1,
+        v.opdNo || '',
+        v.caseHistory?.chiefComplaints || '-',
+        v.caseHistory?.associatedComplaints || '-',
+        v.caseHistory?.familyHistory || '-',
+        v.caseHistory?.diseaseHistoryAndPattern || '-',
+        v.caseHistory?.ongoingMedicine || '-',
+        v.caseHistory?.sexualAndSurgicalHistory || '-',
+        v.caseHistory?.turningAndTriggeringPoints || '-',
+        formatPhysicalGenerals(v.physicalGenerals),
+        formatMindLanguages(v.mindLanguages),
+        rxSummary,
+        dosageSummary,
+        formatVitals(v.vitals),
+        v.caseHistory?.investigationDietAdvised || '-',
+        v.doctorNotes || v.caseHistory?.remediesAndReviewCase || '-',
+        v.caseHistory?.summaryOfTheCase || (v.symptoms || []).map(s => s.rubricName || s.symptom).join(', ') || '-',
+        v.feesCharged !== undefined ? v.feesCharged : 600,
+        v.voiceTranscript || '-'
+      ]);
+      existingKeys.add(key);
+    }
+  }
+
+  if (rowsToAppend.length > 0) {
+    const range = `${encodeURIComponent(docTabName)}!A:A`;
+    const sanitizedRows = rowsToAppend.map(row => row.map(safeCell));
+
+    await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${range}:append?valueInputOption=USER_ENTERED`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        values: sanitizedRows
+      })
+    });
+  }
+
+  return { success: true, appendedCount: rowsToAppend.length };
 }

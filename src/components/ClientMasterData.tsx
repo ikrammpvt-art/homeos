@@ -25,7 +25,6 @@ import {
   CreditCard,
   FileSpreadsheet
 } from 'lucide-react';
-import { GoogleSheetsCrmModal } from './GoogleSheetsCrmModal';
 
 export const ClientMasterData: React.FC = () => {
   const { patients, visits, setSelectedPatientId, setCurrentVisitId, setActiveTab } = useClinic();
@@ -37,7 +36,6 @@ export const ClientMasterData: React.FC = () => {
   const [isDossierOpen, setIsDossierOpen] = useState(false);
   const [sortField, setSortField] = useState<'prn' | 'name' | 'visits' | 'date'>('date');
   const [sortAsc, setSortAsc] = useState(false);
-  const [isSheetsModalOpen, setIsSheetsModalOpen] = useState(false);
 
   // Group visits and prescriptions by patientId
   const patientAggregates = useMemo(() => {
@@ -240,16 +238,6 @@ export const ClientMasterData: React.FC = () => {
 
         {/* Master Actions */}
         <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setIsSheetsModalOpen(true)}
-            className="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors shadow-2xs"
-            title="Configure or sync personal Google Sheet Master CRM"
-          >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-200" />
-            <span>Google Sheets CRM Sync</span>
-          </button>
-
           <button
             type="button"
             onClick={handleExportCSV}
@@ -731,11 +719,6 @@ export const ClientMasterData: React.FC = () => {
         </div>
       )}
 
-      {/* Google Sheets Personal Master CRM Modal */}
-      <GoogleSheetsCrmModal
-        isOpen={isSheetsModalOpen}
-        onClose={() => setIsSheetsModalOpen(false)}
-      />
     </div>
   );
 };
