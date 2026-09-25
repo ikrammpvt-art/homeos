@@ -55,6 +55,17 @@ export async function verifyGoogleSheet(sheetIdOrUrl: string): Promise<{ success
   }
 }
 
+export function getActiveDoctorName(): string {
+  try {
+    const raw = localStorage.getItem('homoeo_auth_user');
+    if (raw) {
+      const u = JSON.parse(raw);
+      if (u.name) return u.name;
+    }
+  } catch {}
+  return 'Dr. Ekram Qureshi';
+}
+
 /**
  * Background Real-Time Event Dispatcher (Fire-and-forget, non-blocking)
  */
@@ -65,6 +76,11 @@ export function pushEventToGoogleSheet(
   const spreadsheetId = getSavedSpreadsheetId();
   if (!spreadsheetId) return; // Not configured yet, silently pass
 
+  const enrichedPayload = {
+    ...payload,
+    doctorName: payload.doctorName || getActiveDoctorName()
+  };
+
   // Execute in background
   fetch('/api/sheets/sync-event', {
     method: 'POST',
@@ -72,7 +88,7 @@ export function pushEventToGoogleSheet(
     body: JSON.stringify({
       spreadsheetId,
       eventType,
-      payload
+      payload: enrichedPayload
     })
   }).catch(err => {
     console.warn('Google Sheet background sync warning:', err);
@@ -80,16 +96,19 @@ export function pushEventToGoogleSheet(
 }
 
 /**
- * Syncs all existing patients and consultations to the sheet
+ * Syncs all existing patients and consultations to the sheet and doctor tab
  */
 export async function syncAllDataToGoogleSheet(
   patients: Patient[],
-  visits: OpdVisit[]
+  visits: OpdVisit[],
+  doctorName?: string
 ): Promise<{ success: boolean; count: number; error?: string }> {
   const spreadsheetId = getSavedSpreadsheetId();
   if (!spreadsheetId) {
     return { success: false, count: 0, error: 'Google Sheet ID not configured.' };
   }
+
+  const activeDoc = doctorName || getActiveDoctorName();
 
   try {
     let synced = 0;
@@ -103,6 +122,7 @@ export async function syncAllDataToGoogleSheet(
           spreadsheetId,
           eventType: 'patient',
           payload: {
+            doctorName: activeDoc,
             registeredDate: `${p.registeredDate} ${p.registeredTime}`,
             prn: p.prn,
             fullName: `${p.title || ''} ${p.firstName} ${p.middleName || ''} ${p.surname}`.trim(),
@@ -131,6 +151,7 @@ export async function syncAllDataToGoogleSheet(
           spreadsheetId,
           eventType: 'consultation',
           payload: {
+            doctorName: activeDoc,
             dateTime: `${v.date} ${v.time}`,
             visitNo: v.visitNo || 1,
             opdNo: v.opdNo || '',

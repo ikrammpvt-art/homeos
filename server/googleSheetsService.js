@@ -133,12 +133,22 @@ export async function ensureSheetStructure(spreadsheetId) {
   return { success: true, sheetTitle: ssData.properties?.title };
 }
 
+function safeCell(val) {
+  if (val === null || val === undefined) return '';
+  const str = String(val);
+  if (/^[+=@]/.test(str)) {
+    return `'${str}`;
+  }
+  return str;
+}
+
 /**
  * Appends a row of values to a specific sheet tab
  */
 export async function appendRow(spreadsheetId, sheetName, rowValues) {
   const token = await getGoogleAccessToken();
   const range = `${encodeURIComponent(sheetName)}!A:A`;
+  const sanitizedValues = (rowValues || []).map(safeCell);
 
   const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${range}:append?valueInputOption=USER_ENTERED`, {
     method: 'POST',
@@ -147,7 +157,7 @@ export async function appendRow(spreadsheetId, sheetName, rowValues) {
       'Content-Type': 'application/json'
     },
     body: JSON.stringify({
-      values: [rowValues]
+      values: [sanitizedValues]
     })
   });
 
@@ -158,8 +168,85 @@ export async function appendRow(spreadsheetId, sheetName, rowValues) {
   return data;
 }
 
+export function formatDoctorTabName(doctorName) {
+  if (!doctorName) return null;
+  let cleaned = doctorName
+    .replace(/[\\\/\?\*\[\]\:\.]/g, '')
+    .trim()
+    .replace(/\s+/g, '_');
+  if (!cleaned) return null;
+  if (!cleaned.toLowerCase().startsWith('dr')) {
+    cleaned = `Dr_${cleaned}`;
+  }
+  return cleaned.slice(0, 50);
+}
+
 /**
- * Dispatches a clinical event to the appropriate Google Sheet tab
+ * Ensures a dedicated tab exists for the specific doctor
+ */
+export async function ensureDoctorTab(spreadsheetId, doctorName) {
+  const tabName = formatDoctorTabName(doctorName);
+  if (!tabName) return null;
+
+  const token = await getGoogleAccessToken();
+  const getRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  const ssData = await getRes.json();
+  if (ssData.error) return null;
+
+  const existingTitles = new Set((ssData.sheets || []).map(s => s.properties.title));
+  if (!existingTitles.has(tabName)) {
+    await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}:batchUpdate`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        requests: [
+          {
+            addSheet: {
+              properties: { title: tabName }
+            }
+          }
+        ]
+      })
+    });
+  }
+
+  // Check if row 1 already has headers
+  const checkHeader = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(tabName)}!A1:Z1`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  const headerData = await checkHeader.json();
+  if (!headerData.values || headerData.values.length === 0) {
+    const headers = [
+      'Date & Time (IST)',
+      'Record Type',
+      'PRN',
+      'Client Full Name',
+      'Age',
+      'Gender',
+      'Phone',
+      'City',
+      'Visit #',
+      'OPD Token',
+      'Chief Complaints',
+      'Prescribed Medicines',
+      'Vitals',
+      'Fees (INR)',
+      'Doctor Notes / Review',
+      'Audio Transcript & Totality'
+    ];
+    await appendRow(spreadsheetId, tabName, headers);
+  }
+
+  return tabName;
+}
+
+/**
+ * Dispatches a clinical event to the appropriate Google Sheet tab and doctor's personal tab
  */
 export async function syncClinicEvent(spreadsheetId, eventType, payload) {
   if (!spreadsheetId) return { error: 'Spreadsheet ID not configured' };
@@ -167,19 +254,24 @@ export async function syncClinicEvent(spreadsheetId, eventType, payload) {
   await ensureSheetStructure(spreadsheetId);
 
   const timestamp = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+  const doctorName = payload.doctorName;
+  const docTabName = doctorName ? await ensureDoctorTab(spreadsheetId, doctorName) : null;
+
+  let masterResult = null;
 
   if (eventType === 'login') {
-    return await appendRow(spreadsheetId, 'Doctor_Logins', [
+    masterResult = await appendRow(spreadsheetId, 'Doctor_Logins', [
       timestamp,
       payload.doctorName || 'Attending Physician',
       payload.email || '',
       payload.clinicCode || 'PEACE',
       payload.loginType || 'Google Auth'
     ]);
+    return masterResult;
   }
 
   if (eventType === 'patient') {
-    return await appendRow(spreadsheetId, 'Clients_Master', [
+    masterResult = await appendRow(spreadsheetId, 'Clients_Master', [
       payload.registeredDate || timestamp,
       payload.prn || '',
       payload.fullName || '',
@@ -190,10 +282,38 @@ export async function syncClinicEvent(spreadsheetId, eventType, payload) {
       payload.address || '',
       payload.refBy || 'SELF'
     ]);
+
+    // Simultaneously save to Doctor's dedicated tab
+    if (docTabName) {
+      try {
+        await appendRow(spreadsheetId, docTabName, [
+          payload.registeredDate || timestamp,
+          'New Client Registration',
+          payload.prn || '',
+          payload.fullName || '',
+          payload.age || '',
+          payload.gender || '',
+          payload.phone || '',
+          payload.city || '',
+          '1 (Initial)',
+          '-',
+          '-',
+          '-',
+          '-',
+          '-',
+          payload.refBy ? `Ref By: ${payload.refBy}` : 'Self Registration',
+          ''
+        ]);
+      } catch (err) {
+        console.warn(`[Sync Doctor Tab Warning] ${docTabName}:`, err.message);
+      }
+    }
+
+    return masterResult;
   }
 
   if (eventType === 'consultation') {
-    return await appendRow(spreadsheetId, 'Consultations_CRM', [
+    masterResult = await appendRow(spreadsheetId, 'Consultations_CRM', [
       payload.dateTime || timestamp,
       payload.visitNo || 1,
       payload.opdNo || '',
@@ -205,10 +325,38 @@ export async function syncClinicEvent(spreadsheetId, eventType, payload) {
       payload.feesCharged || 600,
       payload.doctorNotes || ''
     ]);
+
+    // Simultaneously save to Doctor's dedicated tab
+    if (docTabName) {
+      try {
+        await appendRow(spreadsheetId, docTabName, [
+          payload.dateTime || timestamp,
+          'Consultation & Prescription',
+          payload.prn || '',
+          payload.patientName || '',
+          payload.age || '-',
+          payload.gender || '-',
+          payload.phone || '-',
+          payload.city || '-',
+          payload.visitNo || 1,
+          payload.opdNo || '',
+          payload.chiefComplaints || '',
+          payload.prescriptions || '',
+          payload.vitals || '',
+          payload.feesCharged || 600,
+          payload.doctorNotes || '',
+          ''
+        ]);
+      } catch (err) {
+        console.warn(`[Sync Doctor Tab Warning] ${docTabName}:`, err.message);
+      }
+    }
+
+    return masterResult;
   }
 
   if (eventType === 'transcript') {
-    return await appendRow(spreadsheetId, 'Voice_Transcripts', [
+    masterResult = await appendRow(spreadsheetId, 'Voice_Transcripts', [
       payload.dateTime || timestamp,
       payload.prn || '',
       payload.patientName || '',
@@ -217,6 +365,34 @@ export async function syncClinicEvent(spreadsheetId, eventType, payload) {
       payload.summary || '',
       payload.topRemedies || ''
     ]);
+
+    // Simultaneously save to Doctor's dedicated tab
+    if (docTabName) {
+      try {
+        await appendRow(spreadsheetId, docTabName, [
+          payload.dateTime || timestamp,
+          'AI Voice Consultation Intake',
+          payload.prn || '',
+          payload.patientName || '',
+          '-',
+          '-',
+          '-',
+          '-',
+          '-',
+          '-',
+          payload.summary || '',
+          payload.topRemedies || '',
+          '-',
+          '-',
+          `Duration: ${payload.duration || 'N/A'}`,
+          payload.transcript || ''
+        ]);
+      } catch (err) {
+        console.warn(`[Sync Doctor Tab Warning] ${docTabName}:`, err.message);
+      }
+    }
+
+    return masterResult;
   }
 
   throw new Error(`Unknown eventType: ${eventType}`);

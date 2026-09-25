@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useClinic } from '../context/ClinicContext';
+import { useAuth } from '../context/AuthContext';
 import { 
   SERVICE_ACCOUNT_EMAIL, 
   getSavedSpreadsheetId, 
@@ -27,6 +28,7 @@ interface GoogleSheetsCrmModalProps {
 
 export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOpen, onClose }) => {
   const { patients, visits } = useClinic();
+  const { user } = useAuth();
 
   const [sheetInput, setSheetInput] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
@@ -81,7 +83,7 @@ export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOp
     setIsSyncingAll(true);
     setStatusMessage({ type: 'info', text: 'Pushing all patients and consultations to your Google Sheet...' });
 
-    const result = await syncAllDataToGoogleSheet(patients, visits);
+    const result = await syncAllDataToGoogleSheet(patients, visits, user?.name);
     setIsSyncingAll(false);
 
     if (result.success) {
