@@ -259,74 +259,69 @@ export const PatientMaster: React.FC = () => {
     <div className="p-6 max-w-7xl mx-auto space-y-6">
       {/* Toast Notification */}
       {saveNotification && (
-        <div className="bg-emerald-600 text-white px-4 py-3 rounded-xl shadow-lg flex items-center justify-between animate-bounce">
+        <div className="bg-teal-800 text-white px-4 py-2.5 rounded-lg shadow-sm flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Check className="w-5 h-5" />
-            <span className="font-semibold text-sm">{saveNotification}</span>
+            <Check className="w-4 h-4 text-teal-200" />
+            <span className="font-semibold text-xs">{saveNotification}</span>
           </div>
         </div>
       )}
 
       {/* Main Card replicating Form22 / Patient Master */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-md overflow-hidden">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
         {/* Form22 Header Banner */}
-        <div className="bg-gradient-to-r from-teal-800 via-teal-700 to-emerald-800 text-white px-6 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <span className="bg-white/10 px-2.5 py-0.5 rounded text-xs font-mono text-teal-200">Form22</span>
-            <h2 className="text-lg font-bold tracking-wide">PATIENT MASTER REGISTRATION</h2>
+        <div className="bg-teal-800 text-white px-5 py-3 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <span className="bg-teal-950/60 px-2 py-0.5 rounded text-[11px] font-mono text-teal-200">Form22</span>
+            <h2 className="text-base font-bold tracking-wide">Patient Master Registration</h2>
           </div>
 
-          <div className="flex items-center gap-4 text-xs">
-            <div className="bg-white/10 px-3 py-1 rounded-md flex items-center gap-2">
-              <span className="text-teal-200 font-semibold">DATE:</span>
-              <span className="font-mono font-bold">10-09-26</span>
-            </div>
-            <div className="bg-white/10 px-3 py-1 rounded-md flex items-center gap-2">
-              <span className="text-teal-200 font-semibold">TIME:</span>
-              <span className="font-mono font-bold">07:55 PM</span>
-            </div>
+          <div className="flex items-center gap-3 text-xs text-teal-100 font-mono">
+            <span>Date: 10-09-26</span>
+            <span>•</span>
+            <span>07:55 PM</span>
           </div>
         </div>
 
         <div className="p-6 grid grid-cols-1 lg:grid-cols-12 gap-8">
           {/* Left Column: Photo, Camera, Barcode, ATS Logo */}
-          <div className="lg:col-span-4 flex flex-col items-center bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-4">
+          <div className="lg:col-span-4 flex flex-col items-center bg-slate-50 p-5 rounded-xl border border-slate-200 space-y-4">
             {/* PRN Display */}
-            <div className="w-full bg-teal-50 border-2 border-teal-300 rounded-xl p-3 flex items-center justify-between shadow-xs">
-              <span className="text-xs font-bold text-teal-800">PRN NO:</span>
-              <span className="font-mono font-extrabold text-teal-950 text-base">{prn}</span>
+            <div className="w-full bg-white border border-slate-200 rounded-lg p-3 flex items-center justify-between shadow-2xs">
+              <span className="text-xs font-semibold text-slate-600">PRN NO:</span>
+              <span className="font-mono font-bold text-teal-900 text-base">{prn}</span>
               <button
                 type="button"
                 onClick={() => setPrn(generateNextPrn())}
                 title="Generate new PRN"
-                className="text-teal-600 hover:text-teal-800 p-1 hover:bg-teal-100 rounded"
+                className="text-slate-400 hover:text-teal-800 p-1 hover:bg-slate-100 rounded transition-colors cursor-pointer"
               >
                 <RefreshCw className="w-4 h-4" />
               </button>
             </div>
 
             {/* Photo Preview / Webcam Box */}
-            <div className="w-64 h-64 bg-slate-200 rounded-xl border-2 border-dashed border-slate-300 overflow-hidden relative flex items-center justify-center shadow-inner">
+            <div className="w-64 h-64 bg-slate-100 rounded-lg border border-dashed border-slate-300 overflow-hidden relative flex items-center justify-center">
               {isCameraActive ? (
                 <video ref={videoRef} autoPlay playsInline className="w-full h-full object-cover" />
               ) : photoUrl ? (
                 <img src={photoUrl} alt="Patient" className="w-full h-full object-cover" />
               ) : (
                 <div className="text-center p-4">
-                  <Camera className="w-12 h-12 text-slate-400 mx-auto mb-2" />
+                  <Camera className="w-10 h-10 text-slate-400 mx-auto mb-2" />
                   <p className="text-xs text-slate-500 font-medium">No photo available</p>
                   <p className="text-[11px] text-slate-400">Capture or browse to upload</p>
                 </div>
               )}
             </div>
 
-            {/* Camera / Upload Action Buttons (matches Start, Capture, Browse, Clear from 1st screenshot) */}
-            <div className="grid grid-cols-4 gap-2 w-full">
+            {/* Camera / Upload Action Buttons */}
+            <div className="grid grid-cols-4 gap-2 w-full font-medium">
               {!isCameraActive ? (
                 <button
                   type="button"
                   onClick={startCamera}
-                  className="px-2 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex flex-col items-center justify-center gap-1 shadow-xs transition-all cursor-pointer"
+                  className="px-2 py-2 bg-teal-800 hover:bg-teal-900 text-white rounded-lg text-xs flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5" />
                   <span>Start</span>
@@ -335,7 +330,7 @@ export const PatientMaster: React.FC = () => {
                 <button
                   type="button"
                   onClick={capturePhoto}
-                  className="px-2 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex flex-col items-center justify-center gap-1 shadow-xs transition-all animate-pulse cursor-pointer"
+                  className="px-2 py-2 bg-teal-700 hover:bg-teal-800 text-white rounded-lg text-xs flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer"
                 >
                   <Camera className="w-3.5 h-3.5" />
                   <span>Capture</span>
@@ -345,27 +340,27 @@ export const PatientMaster: React.FC = () => {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="px-2 py-2 bg-slate-700 hover:bg-slate-800 text-white rounded-lg text-xs font-bold flex flex-col items-center justify-center gap-1 shadow-xs transition-all cursor-pointer"
+                className="px-2 py-2 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 rounded-lg text-xs flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer"
               >
-                <Upload className="w-3.5 h-3.5" />
+                <Upload className="w-3.5 h-3.5 text-slate-500" />
                 <span>Browse</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleClearPhoto}
-                className="px-2 py-2 bg-rose-500 hover:bg-rose-600 text-white rounded-lg text-xs font-bold flex flex-col items-center justify-center gap-1 shadow-xs transition-all cursor-pointer"
+                className="px-2 py-2 bg-white hover:bg-rose-50 border border-slate-300 text-slate-700 hover:text-rose-700 rounded-lg text-xs flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer"
               >
-                <Trash2 className="w-3.5 h-3.5" />
+                <Trash2 className="w-3.5 h-3.5 text-slate-500" />
                 <span>Clear</span>
               </button>
 
               <button
                 type="button"
                 onClick={resetForm}
-                className="px-2 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-xs font-bold flex flex-col items-center justify-center gap-1 shadow-xs transition-all cursor-pointer"
+                className="px-2 py-2 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 rounded-lg text-xs flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer"
               >
-                <RefreshCw className="w-3.5 h-3.5" />
+                <RefreshCw className="w-3.5 h-3.5 text-slate-500" />
                 <span>Reset</span>
               </button>
             </div>
@@ -694,31 +689,31 @@ export const PatientMaster: React.FC = () => {
               </div>
             </div>
 
-            {/* Main Action Buttons (Replicating OPD and CANCEL) */}
-            <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+            {/* Main Action Buttons */}
+            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={resetForm}
-                className="px-5 py-2.5 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-bold transition-all cursor-pointer"
+                className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-medium transition-colors cursor-pointer"
               >
-                CANCEL
+                Cancel
               </button>
 
               <button
                 type="button"
                 onClick={() => handleSavePatient(false)}
-                className="px-6 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold shadow-md transition-all cursor-pointer flex items-center gap-2"
+                className="px-5 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer flex items-center gap-2"
               >
                 <UserPlus className="w-4 h-4" />
-                <span>SAVE MASTER RECORD</span>
+                <span>Save Record</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleSavePatient(true)}
-                className="px-7 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 active:scale-95 text-white text-xs font-extrabold shadow-lg shadow-teal-600/30 transition-all cursor-pointer flex items-center gap-2"
+                className="px-5 py-2 rounded-lg bg-teal-800 hover:bg-teal-900 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer flex items-center gap-2"
               >
-                <span>PROCEED TO OPD</span>
+                <span>Proceed to OPD</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
@@ -726,12 +721,12 @@ export const PatientMaster: React.FC = () => {
         </div>
       </div>
 
-      {/* Directory of registered patients for instant lookup */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+      {/* Directory of registered patients */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-5">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
-            <UserPlus className="w-5 h-5 text-teal-600" />
-            <h3 className="font-bold text-slate-800 text-sm">Recent Registered Patients ({patients.length})</h3>
+            <UserPlus className="w-4 h-4 text-teal-700" />
+            <h3 className="font-semibold text-slate-800 text-sm">Recent Registered Patients ({patients.length})</h3>
           </div>
           <span className="text-xs text-slate-400">Click any patient to edit or load</span>
         </div>
@@ -739,21 +734,21 @@ export const PatientMaster: React.FC = () => {
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="bg-slate-100 text-slate-700 border-b border-slate-200">
-                <th className="p-2.5 font-bold">PRN</th>
-                <th className="p-2.5 font-bold">Full Name</th>
-                <th className="p-2.5 font-bold">Age / Gender</th>
-                <th className="p-2.5 font-bold">Phone</th>
-                <th className="p-2.5 font-bold">City</th>
-                <th className="p-2.5 font-bold">Ref By</th>
-                <th className="p-2.5 font-bold text-right">Actions</th>
+              <tr className="bg-slate-50 text-slate-700 border-b border-slate-200">
+                <th className="p-2.5 font-semibold font-mono">PRN</th>
+                <th className="p-2.5 font-semibold">Full Name</th>
+                <th className="p-2.5 font-semibold">Age / Gender</th>
+                <th className="p-2.5 font-semibold">Phone</th>
+                <th className="p-2.5 font-semibold">City</th>
+                <th className="p-2.5 font-semibold">Ref By</th>
+                <th className="p-2.5 font-semibold text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {patients.map(p => (
-                <tr key={p.id} className="hover:bg-teal-50/50 transition-colors">
-                  <td className="p-2.5 font-mono font-bold text-teal-700">{p.prn}</td>
-                  <td className="p-2.5 font-semibold text-slate-900">
+                <tr key={p.id} className="hover:bg-slate-50/80 transition-colors">
+                  <td className="p-2.5 font-mono font-bold text-teal-800">{p.prn}</td>
+                  <td className="p-2.5 font-medium text-slate-900">
                     {p.title} {p.firstName} {p.middleName} {p.surname}
                   </td>
                   <td className="p-2.5 text-slate-600">
@@ -765,7 +760,7 @@ export const PatientMaster: React.FC = () => {
                   <td className="p-2.5 text-right space-x-2">
                     <button
                       onClick={() => loadPatientForEditing(p)}
-                      className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded font-medium cursor-pointer"
+                      className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded font-medium cursor-pointer transition-colors"
                     >
                       Edit
                     </button>
@@ -775,7 +770,7 @@ export const PatientMaster: React.FC = () => {
                           createOpdVisit(p.id);
                           setActiveTab('casepaper');
                         }}
-                        className="px-2.5 py-1 bg-teal-600 hover:bg-teal-700 text-white rounded font-medium cursor-pointer"
+                        className="px-2.5 py-1 bg-teal-800 hover:bg-teal-900 text-white rounded font-medium cursor-pointer transition-colors"
                       >
                         Open Case
                       </button>
@@ -785,7 +780,7 @@ export const PatientMaster: React.FC = () => {
                           createOpdVisit(p.id);
                           setActiveTab('opd');
                         }}
-                        className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded font-medium cursor-pointer"
+                        className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded font-medium cursor-pointer transition-colors"
                         title="Queue patient in OPD for vitals intake"
                       >
                         Queue in OPD

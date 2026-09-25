@@ -5,40 +5,33 @@ import {
   Users, 
   Stethoscope, 
   Layers, 
-  PlusCircle,
+  UserPlus,
   ClipboardList,
   FileSpreadsheet,
-  Lock,
-  Key
+  Lock
 } from 'lucide-react';
 
 export const Sidebar: React.FC = () => {
   const { activeTab, setActiveTab } = useClinic();
-  const { isReceptionist, setIsLoginModalOpen } = useAuth();
+  const { isReceptionist } = useAuth();
 
   const doctorModules = [
     {
       id: 'sheet' as const,
       label: 'Daily OPD Register',
       icon: FileSpreadsheet,
-      color: 'text-emerald-600',
-      activeBg: 'bg-emerald-50 border-emerald-600 text-emerald-900',
       restricted: true,
     },
     {
       id: 'casepaper' as const,
       label: 'Consultation Desk',
       icon: Stethoscope,
-      color: 'text-teal-600',
-      activeBg: 'bg-teal-50 border-teal-600 text-teal-900',
       restricted: true,
     },
     {
       id: 'repertory' as const,
       label: 'Radar Repertory',
       icon: Layers,
-      color: 'text-indigo-600',
-      activeBg: 'bg-indigo-50 border-indigo-600 text-indigo-900',
       restricted: true,
     },
   ];
@@ -46,55 +39,45 @@ export const Sidebar: React.FC = () => {
   const frontDeskModules = [
     {
       id: 'opd' as const,
-      label: 'OPD Triage & Queue',
+      label: 'OPD Queue & Intake',
       icon: ClipboardList,
-      color: 'text-amber-600',
-      activeBg: 'bg-amber-50 border-amber-600 text-amber-900',
       restricted: false,
     },
     {
       id: 'patients' as const,
-      label: 'Patient Master',
+      label: 'Patient Records',
       icon: Users,
-      color: 'text-indigo-600',
-      activeBg: 'bg-indigo-50 border-indigo-600 text-indigo-900',
       restricted: false,
     },
   ];
 
-  const handleNavClick = (id: typeof activeTab, restricted: boolean) => {
-    setActiveTab(id);
-  };
-
   return (
-    <aside className="w-64 bg-white border-r border-slate-200 flex flex-col shrink-0 min-h-[calc(100vh-85px)] select-none">
+    <aside className="w-64 bg-white border-r border-slate-200 flex flex-col shrink-0 min-h-[calc(100vh-61px)] select-none">
       {/* Nav links */}
-      <div className="p-3 space-y-4 flex-1 overflow-y-auto">
+      <div className="p-3 space-y-5 flex-1 overflow-y-auto">
         {/* Front-Desk Operations */}
         <div>
-          <div className="px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center justify-between">
-            <span>Front Desk Intake</span>
-            <span className="text-[9px] bg-slate-100 text-slate-600 px-1.5 py-0.2 rounded font-semibold">Reception</span>
+          <div className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Front Desk
           </div>
-          <div className="space-y-1 mt-1">
+          <div className="space-y-1 mt-1.5">
             {frontDeskModules.map(item => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
               return (
                 <button
                   key={item.id}
-                  onClick={() => handleNavClick(item.id, item.restricted)}
-                  className={`w-full flex items-center justify-between p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-left transition-colors cursor-pointer text-xs ${
                     isActive
-                      ? `${item.activeBg} font-semibold shadow-xs`
-                      : 'border-transparent text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                      ? 'bg-teal-50/80 text-teal-900 font-bold border-l-3 border-teal-700 shadow-2xs'
+                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 font-medium'
                   }`}
                 >
-                  <div className="flex items-center gap-3">
-                    <div className={`p-1.5 rounded-lg ${isActive ? 'bg-white shadow-xs' : 'bg-slate-100'}`}>
-                      <Icon className={`w-4 h-4 ${isActive ? item.color : 'text-slate-500'}`} />
-                    </div>
-                    <div className="text-xs font-semibold">{item.label}</div>
+                  <div className="flex items-center gap-2.5">
+                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-teal-800' : 'text-slate-400'}`} />
+                    <span>{item.label}</span>
                   </div>
                 </button>
               );
@@ -104,19 +87,15 @@ export const Sidebar: React.FC = () => {
 
         {/* Doctor Clinical Modules */}
         <div>
-          <div className="px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center justify-between">
-            <span>Doctor Consultation</span>
-            {isReceptionist ? (
-              <span className="text-[9px] bg-amber-100 text-amber-800 font-bold px-1.5 py-0.2 rounded flex items-center gap-0.5">
-                <Lock className="w-2.5 h-2.5" /> Doctor Only
-              </span>
-            ) : (
-              <span className="text-[9px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.2 rounded">
-                Master Clearance
+          <div className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+            <span>Clinical Workspace</span>
+            {isReceptionist && (
+              <span className="text-[10px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded font-semibold border border-amber-200">
+                Doctor Only
               </span>
             )}
           </div>
-          <div className="space-y-1 mt-1">
+          <div className="space-y-1 mt-1.5">
             {doctorModules.map(item => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
@@ -125,77 +104,40 @@ export const Sidebar: React.FC = () => {
               return (
                 <button
                   key={item.id}
-                  onClick={() => handleNavClick(item.id, item.restricted)}
-                  className={`w-full flex items-center justify-between p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-left transition-colors cursor-pointer text-xs ${
                     isActive
-                      ? `${item.activeBg} font-semibold shadow-xs`
+                      ? 'bg-teal-50/80 text-teal-900 font-bold border-l-3 border-teal-700 shadow-2xs'
                       : isLocked
-                      ? 'border-transparent text-slate-400 hover:bg-slate-50 hover:text-slate-600'
-                      : 'border-transparent text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                      ? 'text-slate-400 hover:bg-slate-50 hover:text-slate-600 font-medium'
+                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 font-medium'
                   }`}
                 >
-                  <div className="flex items-center gap-3">
-                    <div className={`p-1.5 rounded-lg ${
-                      isActive 
-                        ? 'bg-white shadow-xs' 
-                        : isLocked 
-                        ? 'bg-slate-100/70 text-slate-400' 
-                        : 'bg-slate-100'
-                    }`}>
-                      <Icon className={`w-4 h-4 ${isActive ? item.color : isLocked ? 'text-slate-400' : 'text-slate-500'}`} />
-                    </div>
-                    <div className="text-xs font-semibold flex items-center gap-1.5">
-                      <span>{item.label}</span>
-                      {isLocked && <Lock className="w-3 h-3 text-amber-500" />}
-                    </div>
+                  <div className="flex items-center gap-2.5">
+                    <Icon className={`w-4 h-4 shrink-0 ${
+                      isActive ? 'text-teal-800' : isLocked ? 'text-slate-300' : 'text-slate-400'
+                    }`} />
+                    <span>{item.label}</span>
                   </div>
-
-                  {isLocked && (
-                    <span className="text-[9px] px-1.5 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 rounded font-bold flex items-center gap-0.5">
-                      <Lock className="w-2.5 h-2.5" />
-                      Locked
-                    </span>
-                  )}
+                  {isLocked && <Lock className="w-3 h-3 text-slate-400 shrink-0" />}
                 </button>
               );
             })}
           </div>
-
-          {/* Front Desk Security Notice */}
-          {isReceptionist && (
-            <div className="mt-3 p-2.5 bg-amber-50/70 border border-amber-200/80 rounded-xl text-[10px] text-amber-900/90 leading-tight">
-              <div className="font-bold flex items-center gap-1 text-amber-900">
-                <Lock className="w-3 h-3 text-amber-700" />
-                <span>Clinical DB & Totality Protected</span>
-              </div>
-              <p className="mt-1 text-amber-800">
-                178k Rubrics Repertory, Consultation Case Papers, and Daily Sheets require attending Doctor login.
-              </p>
-            </div>
-          )}
         </div>
       </div>
 
-      {/* Quick Action Box */}
-      <div className="p-3 border-t border-slate-100 space-y-2">
+      {/* Quick Action */}
+      <div className="p-3 border-t border-slate-100">
         <button
+          type="button"
           onClick={() => setActiveTab('patients')}
-          className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-teal-700 hover:bg-teal-800 active:scale-[0.98] text-white rounded-xl text-xs font-bold shadow-md shadow-teal-700/20 transition-all cursor-pointer"
+          className="w-full flex items-center justify-center gap-2 py-2.5 px-3 bg-teal-800 hover:bg-teal-900 active:scale-[0.99] text-white rounded-lg text-xs font-semibold shadow-xs transition-colors cursor-pointer"
         >
-          <PlusCircle className="w-4 h-4" />
-          <span>New Patient (Form22)</span>
+          <UserPlus className="w-4 h-4" />
+          <span>New Patient Registration</span>
         </button>
-
-        {isReceptionist && (
-          <button
-            type="button"
-            onClick={() => setIsLoginModalOpen(true)}
-            className="w-full flex items-center justify-center gap-1.5 py-2 px-3 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 rounded-xl text-xs font-bold cursor-pointer transition-all"
-          >
-            <Key className="w-3.5 h-3.5 text-amber-600" />
-            <span>Doctor Sign-In / Key</span>
-          </button>
-        )}
       </div>
     </aside>
   );

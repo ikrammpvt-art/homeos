@@ -317,43 +317,43 @@ export const RadarRepertoryDesk: React.FC = () => {
     <div className="p-6 max-w-[1750px] mx-auto space-y-6">
       {/* Toast Notification */}
       {appliedRemedyToast && (
-        <div className="bg-emerald-600 text-white px-4 py-3 rounded-xl shadow-lg flex items-center justify-between animate-bounce">
+        <div className="bg-teal-800 text-white px-4 py-2.5 rounded-lg shadow-sm flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Check className="w-5 h-5" />
-            <span className="font-semibold text-sm">{appliedRemedyToast}</span>
+            <Check className="w-4 h-4 text-teal-200" />
+            <span className="font-semibold text-xs">{appliedRemedyToast}</span>
           </div>
         </div>
       )}
 
       {/* Header Banner */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-700 via-purple-700 to-teal-700 flex items-center justify-center text-white font-bold shadow-md shadow-indigo-600/20">
-            <Layers className="w-6 h-6" />
+          <div className="w-10 h-10 rounded-lg bg-teal-800 flex items-center justify-center text-white font-bold shadow-xs">
+            <Layers className="w-5 h-5 text-teal-100" />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-lg font-extrabold text-slate-900 tracking-tight">
-                RADAR SYNTHESIS REPERTORY & MULTI-CLIPBOARD MATRIX
+              <h2 className="text-base font-bold text-slate-900 tracking-tight">
+                Synthesis Repertory & Multi-Clipboard Matrix
               </h2>
-              <span className="text-[10px] bg-gradient-to-r from-purple-100 to-indigo-100 text-purple-950 font-bold px-2.5 py-0.5 rounded-full border border-purple-200">
-                100% Classical Parity • Multi-Clipboard • Tree Book Engine
+              <span className="text-[11px] text-slate-500 font-medium px-2 py-0.5 rounded border border-slate-200 bg-slate-50">
+                Classical Repertory Engine
               </span>
             </div>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 mt-0.5">
               Comparative Analysis for:{' '}
-              <strong className="text-slate-800">
+              <strong className="text-slate-800 font-semibold">
                 {selectedPatient ? `${selectedPatient.title} ${selectedPatient.firstName} ${selectedPatient.surname}` : 'Patient'}
               </strong>{' '}
-              (PRN: {currentVisit?.prn || selectedPatient?.prn || '---'})
+              <span className="text-slate-400 font-mono text-[11px]">(PRN: {currentVisit?.prn || selectedPatient?.prn || '---'})</span>
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          {/* Live Super Database Pill */}
-          <div className="flex items-center gap-2 px-3 py-1.5 bg-emerald-50 border border-emerald-300 rounded-xl text-xs font-extrabold text-emerald-900 shadow-2xs">
-            <Database className="w-4 h-4 text-emerald-600 animate-pulse" />
+        <div className="flex items-center gap-2.5">
+          {/* Database stats pill */}
+          <div className="flex items-center gap-2 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700">
+            <Database className="w-3.5 h-3.5 text-teal-700" />
             <span>
               {dbStats.rubrics.toLocaleString()} Rubrics • {dbStats.remedies.toLocaleString()} Remedies • {dbStats.chapters} Chapters
             </span>
@@ -361,9 +361,9 @@ export const RadarRepertoryDesk: React.FC = () => {
 
           <button
             onClick={() => window.print()}
-            className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-2xs"
+            className="px-3.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg text-xs font-medium flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
           >
-            <Printer className="w-4 h-4" />
+            <Printer className="w-3.5 h-3.5 text-slate-500" />
             <span>Print Analysis</span>
           </button>
         </div>
@@ -372,7 +372,7 @@ export const RadarRepertoryDesk: React.FC = () => {
       {/* Main Grid: Left = Tree / Search Explorer, Right = Radar Multi-Clipboard Matrix */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left 4 Cols: Book Tree / Search Explorer */}
-        <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3 flex flex-col h-[820px]">
+        <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-3 flex flex-col h-[820px]">
           {/* Explorer Header & Mode Toggle */}
           <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
             <div className="flex items-center gap-2">
@@ -382,12 +382,12 @@ export const RadarRepertoryDesk: React.FC = () => {
             </div>
 
             {/* Tree vs Search Toggle Button */}
-            <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+            <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
               <button
                 onClick={() => setExplorerMode('TREE')}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-all ${
+                className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-all ${
                   explorerMode === 'TREE'
-                    ? 'bg-indigo-700 text-white shadow-xs'
+                    ? 'bg-teal-800 text-white shadow-xs font-semibold'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -396,9 +396,9 @@ export const RadarRepertoryDesk: React.FC = () => {
               </button>
               <button
                 onClick={() => setExplorerMode('SEARCH')}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-all ${
+                className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-all ${
                   explorerMode === 'SEARCH'
-                    ? 'bg-indigo-700 text-white shadow-xs'
+                    ? 'bg-teal-800 text-white shadow-xs font-semibold'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -409,14 +409,14 @@ export const RadarRepertoryDesk: React.FC = () => {
           </div>
 
           {/* Chapter Selector Dropdown */}
-          <div className="flex items-center gap-1 overflow-x-auto pb-1 scrollbar-thin">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
             {chapters.slice(0, 14).map(ch => (
               <button
                 key={ch.name}
                 onClick={() => setSelectedChapter(ch.name)}
-                className={`text-[10px] px-2.5 py-1 rounded-md font-bold whitespace-nowrap transition-all cursor-pointer ${
+                className={`text-[11px] px-2.5 py-1 rounded-md font-medium whitespace-nowrap transition-colors cursor-pointer ${
                   selectedChapter === ch.name
-                    ? 'bg-indigo-800 text-white shadow-xs'
+                    ? 'bg-teal-800 text-white font-semibold shadow-xs'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                 }`}
               >
@@ -429,45 +429,45 @@ export const RadarRepertoryDesk: React.FC = () => {
           {explorerMode === 'TREE' && (
             <div className="flex-1 overflow-y-auto space-y-2 pr-1">
               <div className="text-[11px] text-slate-500 font-medium px-1 flex items-center justify-between">
-                <span>Chapter: <strong className="text-indigo-900 font-bold">{selectedChapter}</strong></span>
-                <span>{treeTopics.length} Main Topics</span>
+                <span>Chapter: <strong className="text-teal-900 font-semibold">{selectedChapter}</strong></span>
+                <span>{treeTopics.length} Topics</span>
               </div>
 
               {loadingTree && treeTopics.length === 0 && (
-                <div className="p-8 text-center text-xs text-slate-400 animate-pulse">
-                  Loading {selectedChapter} tree hierarchy...
+                <div className="p-8 text-center text-xs text-slate-400">
+                  Loading {selectedChapter} hierarchy...
                 </div>
               )}
 
               {treeTopics.map(item => {
                 const isExpanded = expandedTopic === item.topic;
                 return (
-                  <div key={item.topic} className="border border-slate-200 rounded-xl overflow-hidden bg-slate-50/50">
+                  <div key={item.topic} className="border border-slate-200 rounded-lg overflow-hidden bg-slate-50/50">
                     {/* Topic Header Node */}
                     <div
                       onClick={() => handleSelectTopic(item.topic)}
                       className={`p-2.5 flex items-center justify-between cursor-pointer transition-colors ${
-                        isExpanded ? 'bg-indigo-50 border-b border-indigo-200' : 'hover:bg-slate-100'
+                        isExpanded ? 'bg-teal-50/70 border-b border-teal-200' : 'hover:bg-slate-100/70'
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         {isExpanded ? (
-                          <ChevronDown className="w-4 h-4 text-indigo-700 shrink-0" />
+                          <ChevronDown className="w-4 h-4 text-teal-800 shrink-0" />
                         ) : (
                           <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
                         )}
-                        <span className="text-xs font-bold text-slate-900 uppercase truncate">
+                        <span className="text-xs font-semibold text-slate-900 uppercase truncate">
                           {item.topic}
                         </span>
                       </div>
-                      <span className="text-[10px] bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-full font-bold">
-                        {item.sub_count} rubrics
+                      <span className="text-[10px] bg-slate-200/80 text-slate-700 px-2 py-0.5 rounded font-mono font-medium">
+                        {item.sub_count}
                       </span>
                     </div>
 
                     {/* Sub-Rubrics Branch */}
                     {isExpanded && (
-                      <div className="p-2 space-y-1.5 bg-white divide-y divide-slate-100 max-h-72 overflow-y-auto">
+                      <div className="p-2 space-y-1 bg-white divide-y divide-slate-100 max-h-72 overflow-y-auto">
                         {treeSubrubrics.length === 0 && (
                           <div className="p-4 text-center text-[11px] text-slate-400">
                             Loading sub-rubrics...
@@ -481,37 +481,37 @@ export const RadarRepertoryDesk: React.FC = () => {
                                 <div className="text-xs font-medium text-slate-800 truncate" title={sub.full_path}>
                                   {sub.rubric_name}
                                 </div>
-                                <span className="text-[10px] text-slate-400">
-                                  {sub.remedy_count} remedies listed
+                                <span className="text-[10px] text-slate-400 font-mono">
+                                  {sub.remedy_count} remedies
                                 </span>
                               </div>
 
                               {!isAdded ? (
-                                <div className="flex items-center gap-1 shrink-0">
+                                <div className="flex items-center gap-1 shrink-0 font-mono">
                                   <button
                                     onClick={() => handleAddRubricToClipboard(sub.id, 1)}
-                                    className="px-1.5 py-0.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded text-[10px] font-bold cursor-pointer"
+                                    className="px-1.5 py-0.5 bg-slate-100 hover:bg-teal-50 text-slate-700 hover:text-teal-800 border border-slate-200 rounded text-[10px] font-medium cursor-pointer transition-colors"
                                     title="Add to Clipboard 1 (Mentals)"
                                   >
                                     +CB1
                                   </button>
                                   <button
                                     onClick={() => handleAddRubricToClipboard(sub.id, 2)}
-                                    className="px-1.5 py-0.5 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 rounded text-[10px] font-bold cursor-pointer"
+                                    className="px-1.5 py-0.5 bg-slate-100 hover:bg-teal-50 text-slate-700 hover:text-teal-800 border border-slate-200 rounded text-[10px] font-medium cursor-pointer transition-colors"
                                     title="Add to Clipboard 2 (Generals)"
                                   >
                                     +CB2
                                   </button>
                                   <button
                                     onClick={() => handleAddRubricToClipboard(sub.id, 3)}
-                                    className="px-1.5 py-0.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded text-[10px] font-bold cursor-pointer"
+                                    className="px-1.5 py-0.5 bg-slate-100 hover:bg-teal-50 text-slate-700 hover:text-teal-800 border border-slate-200 rounded text-[10px] font-medium cursor-pointer transition-colors"
                                     title="Add to Clipboard 3 (Particulars)"
                                   >
                                     +CB3
                                   </button>
                                 </div>
                               ) : (
-                                <span className="text-[10px] text-indigo-700 font-bold px-2 py-0.5 bg-indigo-100 rounded-md shrink-0">
+                                <span className="text-[10px] text-teal-800 font-mono font-medium px-2 py-0.5 bg-teal-50 border border-teal-200 rounded shrink-0">
                                   In CB{selectedRubricMeta[sub.id]?.clipboardId || 1}
                                 </span>
                               )}
@@ -533,13 +533,13 @@ export const RadarRepertoryDesk: React.FC = () => {
                 <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
-                  placeholder="Search 146,201 rubrics (e.g. distension evening, anxiety, fear)..."
+                  placeholder="Search rubrics (e.g. distension evening, anxiety, fear)..."
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
-                  className="w-full pl-8 pr-3 py-2 bg-slate-50 text-xs rounded-lg border border-slate-300 focus:bg-white focus:ring-2 focus:ring-indigo-500 font-medium"
+                  className="w-full pl-8 pr-3 py-2 bg-slate-50 text-xs rounded-lg border border-slate-300 focus:bg-white focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700 font-medium"
                 />
                 {isSearching && (
-                  <div className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-indigo-600 animate-pulse">
+                  <div className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-medium text-teal-700">
                     searching...
                   </div>
                 )}
@@ -557,48 +557,48 @@ export const RadarRepertoryDesk: React.FC = () => {
                   return (
                     <div
                       key={rubric.id}
-                      className={`p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 ${
-                        isAdded ? 'bg-indigo-50/70 border-indigo-200' : 'bg-slate-50/50 border-slate-200 hover:bg-slate-100/60'
+                      className={`p-2.5 rounded-lg border transition-all flex items-center justify-between gap-2 ${
+                        isAdded ? 'bg-teal-50/60 border-teal-200' : 'bg-white border-slate-200 hover:bg-slate-50'
                       }`}
                     >
                       <div className="flex-1 min-w-0">
-                        <span className="text-[9px] font-bold text-indigo-700 uppercase block">
+                        <span className="text-[9px] font-semibold text-teal-800 uppercase block font-mono">
                           {rubric.chapter}
                         </span>
-                        <div className="text-xs font-semibold text-slate-900 truncate" title={rubric.full_path}>
+                        <div className="text-xs font-medium text-slate-900 truncate" title={rubric.full_path}>
                           {rubric.rubric_name}
                         </div>
-                        <span className="text-[10px] text-slate-400">
-                          {rubric.remedy_count} remedies listed
+                        <span className="text-[10px] text-slate-400 font-mono">
+                          {rubric.remedy_count} remedies
                         </span>
                       </div>
 
                       {!isAdded ? (
-                        <div className="flex items-center gap-1 shrink-0">
+                        <div className="flex items-center gap-1 shrink-0 font-mono">
                           <button
                             onClick={() => handleAddRubricToClipboard(rubric.id, 1)}
-                            className="px-1.5 py-0.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded text-[10px] font-bold cursor-pointer"
+                            className="px-1.5 py-0.5 bg-slate-100 hover:bg-teal-50 text-slate-700 hover:text-teal-800 border border-slate-200 rounded text-[10px] font-medium cursor-pointer transition-colors"
                             title="Add to Clipboard 1 (Mentals)"
                           >
                             +CB1
                           </button>
                           <button
                             onClick={() => handleAddRubricToClipboard(rubric.id, 2)}
-                            className="px-1.5 py-0.5 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 rounded text-[10px] font-bold cursor-pointer"
+                            className="px-1.5 py-0.5 bg-slate-100 hover:bg-teal-50 text-slate-700 hover:text-teal-800 border border-slate-200 rounded text-[10px] font-medium cursor-pointer transition-colors"
                             title="Add to Clipboard 2 (Generals)"
                           >
                             +CB2
                           </button>
                           <button
                             onClick={() => handleAddRubricToClipboard(rubric.id, 3)}
-                            className="px-1.5 py-0.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded text-[10px] font-bold cursor-pointer"
+                            className="px-1.5 py-0.5 bg-slate-100 hover:bg-teal-50 text-slate-700 hover:text-teal-800 border border-slate-200 rounded text-[10px] font-medium cursor-pointer transition-colors"
                             title="Add to Clipboard 3 (Particulars)"
                           >
                             +CB3
                           </button>
                         </div>
                       ) : (
-                        <span className="text-[10px] text-indigo-700 font-bold px-2 py-0.5 bg-indigo-100 rounded-md shrink-0">
+                        <span className="text-[10px] text-teal-800 font-mono font-medium px-2 py-0.5 bg-teal-50 border border-teal-200 rounded shrink-0">
                           In CB{selectedRubricMeta[rubric.id]?.clipboardId || 1}
                         </span>
                       )}
@@ -611,22 +611,22 @@ export const RadarRepertoryDesk: React.FC = () => {
         </div>
 
         {/* Right 8 Cols: The Radar Multi-Clipboard Matrix Table */}
-        <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4 flex flex-col h-[820px]">
+        <div className="lg:col-span-8 bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-4 flex flex-col h-[820px]">
           {/* Radar Multi-Clipboard Tabs */}
           <div className="flex flex-wrap items-center justify-between border-b border-slate-200 pb-3 gap-2">
             <div className="flex items-center gap-1.5 flex-wrap">
               {/* Tab 0: Master Combined Totality */}
               <button
                 onClick={() => setActiveClipboardTab(0)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-all ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-all ${
                   activeClipboardTab === 0
-                    ? 'bg-slate-900 text-white shadow-sm'
+                    ? 'bg-teal-800 text-white shadow-xs font-semibold'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                 }`}
               >
                 <span>Master Totality</span>
-                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                  activeClipboardTab === 0 ? 'bg-slate-700 text-white' : 'bg-slate-200 text-slate-700'
+                <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono ${
+                  activeClipboardTab === 0 ? 'bg-teal-950 text-white' : 'bg-slate-200 text-slate-700'
                 }`}>
                   {activeRubrics.length}
                 </span>
@@ -640,15 +640,15 @@ export const RadarRepertoryDesk: React.FC = () => {
                   <button
                     key={cb.id}
                     onClick={() => setActiveClipboardTab(cb.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-all ${
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-all ${
                       isActive
-                        ? 'bg-indigo-700 text-white shadow-sm'
+                        ? 'bg-teal-800 text-white shadow-xs font-semibold'
                         : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                     }`}
                   >
                     <span>CB{cb.id}: {cb.name}</span>
-                    <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                      isActive ? 'bg-indigo-900 text-white' : 'bg-slate-200 text-slate-700'
+                    <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono ${
+                      isActive ? 'bg-teal-950 text-white' : 'bg-slate-200 text-slate-700'
                     }`}>
                       {count}
                     </span>
@@ -659,12 +659,12 @@ export const RadarRepertoryDesk: React.FC = () => {
 
             <div className="flex items-center gap-2">
               {eliminativeRubricIds.length > 0 && (
-                <span className="text-xs font-extrabold bg-rose-100 text-rose-800 px-2.5 py-1 rounded-lg border border-rose-200">
+                <span className="text-xs font-medium bg-rose-50 text-rose-800 px-2.5 py-1 rounded-lg border border-rose-200">
                   {eliminativeRubricIds.length} Eliminative Filter Active
                 </span>
               )}
               {sortedRemedies.length > 0 && (
-                <span className="text-xs font-bold bg-emerald-100 text-emerald-800 px-3 py-1 rounded-lg border border-emerald-200">
+                <span className="text-xs font-mono font-medium bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg border border-slate-200">
                   {sortedRemedies.filter(r => !r.eliminated).length} Valid Remedies
                 </span>
               )}
@@ -672,9 +672,9 @@ export const RadarRepertoryDesk: React.FC = () => {
           </div>
 
           {/* Active Rubrics Chips (with Weight and Eliminative Toggles) */}
-          <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 flex flex-wrap items-center gap-2 min-h-[48px]">
-            <span className="text-[10px] font-extrabold uppercase text-slate-400 mr-1">
-              Active Clipboard Rubrics:
+          <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200 flex flex-wrap items-center gap-2 min-h-[48px]">
+            <span className="text-[10px] font-semibold uppercase text-slate-400 mr-1">
+              Active Rubrics:
             </span>
             {displayRubrics.length === 0 ? (
               <span className="text-xs text-slate-400 italic">
@@ -686,13 +686,13 @@ export const RadarRepertoryDesk: React.FC = () => {
                 return (
                   <div
                     key={r.id}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold shadow-2xs border ${
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border ${
                       meta.isEliminative
                         ? 'bg-rose-50 border-rose-300 text-rose-950 underline decoration-rose-600 decoration-2'
-                        : 'bg-white border-slate-200 text-slate-900'
+                        : 'bg-white border-slate-200 text-slate-900 shadow-2xs'
                     }`}
                   >
-                    <span className="text-indigo-600 font-extrabold">{idx + 1}.</span>
+                    <span className="text-teal-800 font-mono font-bold">{idx + 1}.</span>
                     <span className="truncate max-w-[160px]" title={r.full_path}>
                       {r.chapter}: {r.rubric_name}
                     </span>
@@ -700,17 +700,17 @@ export const RadarRepertoryDesk: React.FC = () => {
                     {/* Weight Selector */}
                     <button
                       onClick={() => handleChangeWeight(r.id, meta.weight === 3 ? 1 : meta.weight + 1)}
-                      className="px-1 bg-slate-100 hover:bg-slate-200 text-[10px] font-black rounded text-indigo-700 cursor-pointer"
+                      className="px-1 bg-slate-100 hover:bg-slate-200 text-[10px] font-mono font-semibold rounded text-teal-800 cursor-pointer"
                       title="Toggle Rubric Weight (1x, 2x, 3x)"
                     >
                       {meta.weight}x
                     </button>
 
-                    {/* Eliminative Toggle (Underline in Radar) */}
+                    {/* Eliminative Toggle */}
                     <button
                       onClick={() => handleToggleEliminative(r.id)}
                       className={`p-0.5 rounded cursor-pointer ${
-                        meta.isEliminative ? 'text-rose-600 font-black' : 'text-slate-400 hover:text-slate-600'
+                        meta.isEliminative ? 'text-rose-600 font-bold' : 'text-slate-400 hover:text-slate-600'
                       }`}
                       title={meta.isEliminative ? 'Eliminative: remedies without this are excluded' : 'Click to make Eliminative (Underline)'}
                     >
@@ -732,17 +732,17 @@ export const RadarRepertoryDesk: React.FC = () => {
           </div>
 
           {/* Scoring Grid Table */}
-          <div className="flex-1 overflow-x-auto overflow-y-auto border border-slate-200 rounded-xl bg-white">
+          <div className="flex-1 overflow-x-auto overflow-y-auto border border-slate-200 rounded-lg bg-white">
             <table className="w-full text-left text-xs border-collapse">
-              <thead className="bg-slate-900 text-white sticky top-0 z-10 text-[11px] font-bold">
+              <thead className="bg-slate-900 text-white sticky top-0 z-10 text-[11px] font-semibold">
                 <tr>
-                  <th className="p-2.5 border-r border-slate-800 w-10 text-center">#</th>
+                  <th className="p-2.5 border-r border-slate-800 w-10 text-center font-mono">#</th>
                   <th className="p-2.5 border-r border-slate-800 min-w-[140px]">Remedy</th>
-                  <th className="p-2.5 border-r border-slate-800 text-center bg-indigo-950/90 text-indigo-200 w-24">
+                  <th className="p-2.5 border-r border-slate-800 text-center bg-slate-800 text-slate-200 w-24 font-mono">
                     Symptoms ({displayRubrics.length})
                   </th>
-                  <th className="p-2.5 border-r border-slate-800 text-center bg-purple-950/90 text-purple-200 w-20">
-                    Sum Points
+                  <th className="p-2.5 border-r border-slate-800 text-center bg-slate-800 text-slate-200 w-20 font-mono">
+                    Points
                   </th>
                   {/* Dynamic Columns for Selected Rubrics */}
                   {displayRubrics.map((rubric, idx) => {
@@ -755,7 +755,7 @@ export const RadarRepertoryDesk: React.FC = () => {
                         }`}
                         title={`${rubric.chapter}: ${rubric.rubric_name}`}
                       >
-                        <span className="block text-[9px] text-slate-400">
+                        <span className="block text-[9px] text-slate-400 font-mono">
                           R{idx + 1} {meta?.weight > 1 ? `(${meta.weight}x)` : ''}
                         </span>
                         <span className="text-[10px] text-slate-200 truncate block">
@@ -767,20 +767,20 @@ export const RadarRepertoryDesk: React.FC = () => {
                   <th className="p-2.5 text-center min-w-[130px]">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 font-medium text-slate-800">
+              <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
                 {sortedRemedies.slice(0, 60).map((scored, index) => {
                   const isTopMatch = index === 0 && !scored.eliminated;
                   return (
                     <tr
                       key={scored.abbrev}
-                      className={`hover:bg-indigo-50/40 transition-colors ${
-                        scored.eliminated ? 'opacity-30 bg-slate-100 line-through' : (isTopMatch ? 'bg-amber-50/50 font-semibold' : '')
+                      className={`hover:bg-slate-50 transition-colors ${
+                        scored.eliminated ? 'opacity-30 bg-slate-50 line-through' : (isTopMatch ? 'bg-teal-50/40 font-medium' : '')
                       }`}
                     >
                       {/* Rank */}
-                      <td className="p-2.5 border-r border-slate-200 text-center">
+                      <td className="p-2.5 border-r border-slate-200 text-center font-mono">
                         {isTopMatch ? (
-                          <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-500 text-white text-[10px] font-extrabold shadow-xs">
+                          <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-teal-800 text-white text-[10px] font-bold">
                             1
                           </span>
                         ) : (
@@ -792,20 +792,20 @@ export const RadarRepertoryDesk: React.FC = () => {
                       <td className="p-2.5 border-r border-slate-200">
                         <div className="flex items-center justify-between">
                           <div>
-                            <span className="font-extrabold text-slate-900 block text-xs">
+                            <span className="font-semibold text-slate-900 block text-xs">
                               {scored.name}
                             </span>
-                            <span className="text-[10px] text-slate-500 font-mono">
+                            <span className="text-[10px] text-slate-400 font-mono">
                               {scored.abbrev}
                             </span>
                           </div>
                           {isTopMatch && (
-                            <span className="text-[9px] bg-amber-200 text-amber-900 font-bold px-1.5 py-0.5 rounded-sm">
+                            <span className="text-[9px] bg-teal-50 text-teal-800 border border-teal-200 font-medium px-1.5 py-0.5 rounded">
                               Simillimum
                             </span>
                           )}
                           {scored.eliminated && (
-                            <span className="text-[9px] bg-rose-200 text-rose-900 font-bold px-1.5 py-0.5 rounded-sm">
+                            <span className="text-[9px] bg-rose-50 text-rose-700 border border-rose-200 font-medium px-1.5 py-0.5 rounded">
                               Eliminated
                             </span>
                           )}
@@ -813,12 +813,12 @@ export const RadarRepertoryDesk: React.FC = () => {
                       </td>
 
                       {/* Symptoms Covered */}
-                      <td className="p-2.5 border-r border-slate-200 text-center font-extrabold text-indigo-700 bg-indigo-50/30">
+                      <td className="p-2.5 border-r border-slate-200 text-center font-mono font-semibold text-teal-900">
                         {scored.symptomsCovered}/{displayRubrics.length}
                       </td>
 
                       {/* Total Points */}
-                      <td className="p-2.5 border-r border-slate-200 text-center font-black text-purple-700 bg-purple-50/30 text-sm">
+                      <td className="p-2.5 border-r border-slate-200 text-center font-mono font-bold text-slate-900 text-sm">
                         {scored.totalPoints}
                       </td>
 
@@ -831,22 +831,22 @@ export const RadarRepertoryDesk: React.FC = () => {
                             className="p-2 border-r border-slate-200 text-center"
                           >
                             {grade === 4 && (
-                              <span className="inline-block px-1.5 py-0.5 rounded-md bg-purple-600 text-white font-black text-xs shadow-2xs">
+                              <span className="inline-block px-1.5 py-0.5 rounded bg-teal-900 text-white font-bold text-xs">
                                 4
                               </span>
                             )}
                             {grade === 3 && (
-                              <span className="inline-block px-1.5 py-0.5 rounded-md bg-rose-600 text-white font-black text-xs shadow-2xs">
+                              <span className="inline-block px-1.5 py-0.5 rounded bg-teal-700 text-white font-bold text-xs">
                                 3
                               </span>
                             )}
                             {grade === 2 && (
-                              <span className="inline-block px-1.5 py-0.5 rounded-md bg-blue-600 text-white font-bold text-xs shadow-2xs">
+                              <span className="inline-block px-1.5 py-0.5 rounded bg-slate-200 text-slate-800 font-semibold text-xs">
                                 2
                               </span>
                             )}
                             {grade === 1 && (
-                              <span className="inline-block px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 font-medium text-xs">
+                              <span className="inline-block px-1.5 py-0.5 rounded text-slate-600 font-normal text-xs">
                                 1
                               </span>
                             )}
@@ -862,15 +862,15 @@ export const RadarRepertoryDesk: React.FC = () => {
                         <div className="flex items-center justify-center gap-1.5">
                           <button
                             onClick={() => handleOpenMonograph(scored)}
-                            className="p-1 px-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md text-[11px] font-bold cursor-pointer transition-colors"
+                            className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] font-medium cursor-pointer transition-colors"
                             title="Open Boericke Materia Medica"
                           >
-                            Materia Medica
+                            Monograph
                           </button>
                           <button
                             onClick={() => handlePrescribeRemedy(scored)}
                             disabled={scored.eliminated}
-                            className="p-1 px-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white rounded-md text-[11px] font-bold cursor-pointer transition-colors"
+                            className="px-2.5 py-1 bg-teal-800 hover:bg-teal-900 disabled:bg-slate-200 text-white rounded text-[11px] font-medium cursor-pointer transition-colors"
                             title="Add to Patient Prescription"
                           >
                             Rx
@@ -886,17 +886,17 @@ export const RadarRepertoryDesk: React.FC = () => {
 
           {/* Top Recommendation Highlight Card */}
           {sortedRemedies.length > 0 && !sortedRemedies[0].eliminated && (
-            <div className="bg-gradient-to-r from-teal-50 to-indigo-50 rounded-xl p-3 border border-teal-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <div className="bg-slate-50 rounded-lg p-3 border border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-teal-600 text-white flex items-center justify-center font-black">
-                  <Award className="w-4 h-4" />
+                <div className="w-8 h-8 rounded-md bg-teal-800 text-white flex items-center justify-center">
+                  <Award className="w-4 h-4 text-teal-100" />
                 </div>
                 <div>
-                  <div className="text-xs font-bold text-slate-900">
-                    Highest Ranking Simillimum: <strong className="text-teal-900">{sortedRemedies[0].name}</strong>
+                  <div className="text-xs font-semibold text-slate-900">
+                    Highest Ranking Remedy: <strong className="text-teal-900 font-bold">{sortedRemedies[0].name}</strong>
                   </div>
-                  <div className="text-[11px] text-slate-600">
-                    Covers <strong>{sortedRemedies[0].symptomsCovered}/{displayRubrics.length}</strong> patient symptoms with a total score of <strong>{sortedRemedies[0].totalPoints}</strong> points.
+                  <div className="text-[11px] text-slate-500">
+                    Covers <strong className="text-slate-700 font-semibold">{sortedRemedies[0].symptomsCovered}/{displayRubrics.length}</strong> rubrics with <strong className="text-slate-700 font-semibold">{sortedRemedies[0].totalPoints}</strong> points.
                   </div>
                 </div>
               </div>
@@ -904,15 +904,15 @@ export const RadarRepertoryDesk: React.FC = () => {
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => handleOpenMonograph(sortedRemedies[0])}
-                  className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-teal-300 text-teal-900 rounded-lg text-xs font-bold cursor-pointer"
+                  className="px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 rounded-lg text-xs font-medium cursor-pointer transition-colors"
                 >
-                  View Boericke Monograph
+                  Boericke Monograph
                 </button>
                 <button
                   onClick={() => handlePrescribeRemedy(sortedRemedies[0])}
-                  className="px-4 py-1.5 bg-teal-700 hover:bg-teal-800 text-white rounded-lg text-xs font-bold shadow-xs cursor-pointer flex items-center gap-1.5"
+                  className="px-3.5 py-1.5 bg-teal-800 hover:bg-teal-900 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer flex items-center gap-1.5 transition-colors"
                 >
-                  <span>1-Click Prescribe</span>
+                  <span>Prescribe</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -928,18 +928,18 @@ export const RadarRepertoryDesk: React.FC = () => {
             {/* Drawer Header */}
             <div className="bg-slate-900 text-white p-5 flex items-center justify-between">
               <div>
-                <div className="text-xs font-bold text-teal-400 uppercase tracking-widest flex items-center gap-1.5">
+                <div className="text-[11px] font-semibold text-teal-300 uppercase tracking-wider flex items-center gap-1.5">
                   <BookOpen className="w-3.5 h-3.5" />
-                  Boericke Classical Materia Medica
+                  Boericke Materia Medica
                 </div>
-                <h3 className="text-lg font-black">{inspectRemedy.heading || inspectRemedy.name}</h3>
+                <h3 className="text-base font-bold text-white mt-0.5">{inspectRemedy.heading || inspectRemedy.name}</h3>
                 <div className="text-xs text-slate-400">
-                  Abbreviation: <span className="text-teal-200 font-semibold">{inspectRemedy.abbrev}</span>
+                  Abbreviation: <span className="text-teal-200 font-mono font-semibold">{inspectRemedy.abbrev}</span>
                 </div>
               </div>
               <button
                 onClick={() => setInspectRemedy(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white cursor-pointer transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -949,8 +949,8 @@ export const RadarRepertoryDesk: React.FC = () => {
             <div className="p-6 overflow-y-auto space-y-4 text-xs">
               {inspectRemedy.sections && inspectRemedy.sections.length > 0 ? (
                 inspectRemedy.sections.map((sec, idx) => (
-                  <div key={idx} className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-1.5">
-                    <span className="font-extrabold uppercase text-indigo-950 block text-[11px] border-b border-slate-200 pb-1">
+                  <div key={idx} className="bg-slate-50 p-4 rounded-lg border border-slate-200 space-y-1.5">
+                    <span className="font-bold uppercase text-slate-900 block text-[11px] border-b border-slate-200 pb-1">
                       {sec.heading}
                     </span>
                     <div className="text-slate-700 leading-relaxed whitespace-pre-line">
@@ -959,7 +959,7 @@ export const RadarRepertoryDesk: React.FC = () => {
                   </div>
                 ))
               ) : (
-                <div className="p-4 bg-slate-50 rounded-xl text-slate-600">
+                <div className="p-4 bg-slate-50 rounded-lg text-slate-600">
                   No additional monograph sections available for this remedy.
                 </div>
               )}
@@ -969,7 +969,7 @@ export const RadarRepertoryDesk: React.FC = () => {
             <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
               <button
                 onClick={() => setInspectRemedy(null)}
-                className="px-4 py-2 border border-slate-300 rounded-xl font-bold text-slate-700 cursor-pointer"
+                className="px-4 py-2 border border-slate-300 rounded-lg font-medium text-slate-700 hover:bg-white cursor-pointer transition-colors text-xs"
               >
                 Close
               </button>
@@ -978,7 +978,7 @@ export const RadarRepertoryDesk: React.FC = () => {
                   handlePrescribeRemedy(inspectRemedy);
                   setInspectRemedy(null);
                 }}
-                className="px-5 py-2 bg-teal-700 hover:bg-teal-800 text-white rounded-xl font-bold cursor-pointer flex items-center gap-1.5"
+                className="px-4 py-2 bg-teal-800 hover:bg-teal-900 text-white rounded-lg font-semibold text-xs cursor-pointer flex items-center gap-1.5 transition-colors"
               >
                 <span>Add to Prescription</span>
                 <Check className="w-4 h-4" />
@@ -991,8 +991,8 @@ export const RadarRepertoryDesk: React.FC = () => {
       {/* Loading Monograph Modal */}
       {loadingMonograph && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40">
-          <div className="bg-white p-4 rounded-xl shadow-xl flex items-center gap-3 text-xs font-bold text-slate-800">
-            <div className="w-4 h-4 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
+          <div className="bg-white p-4 rounded-lg shadow-lg flex items-center gap-3 text-xs font-semibold text-slate-800 border border-slate-200">
+            <div className="w-4 h-4 border-2 border-teal-700 border-t-transparent rounded-full animate-spin"></div>
             <span>Fetching Boericke Materia Medica...</span>
           </div>
         </div>
