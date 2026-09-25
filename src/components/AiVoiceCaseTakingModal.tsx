@@ -331,6 +331,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
       remediesAndReviewCase: analysisResult.caseHistory.remediesAndReviewCase,
       summaryOfTheCase: analysisResult.caseHistory.summaryOfTheCase,
       feesSpecialInstructionSos: analysisResult.caseHistory.feesSpecialInstructionSos,
+      audioTranscript: (transcript || analysisResult.rawTranscript || '').slice(0, 5000),
     });
 
     // 2. Update Physical Generals
