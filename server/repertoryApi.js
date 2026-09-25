@@ -7,6 +7,7 @@ import { signToken, verifyToken } from './tokenService.js';
 import { getRateLimitStatus, recordFailedAttempt, recordSuccessfulAttempt } from './rateLimiter.js';
 import { getAuditLogs, appendAuditLog } from './auditService.js';
 import { loadClinicData, loadClinicDataAsync, saveClinicData, getClinics, updateClinicStaff, registerOrUpdateDoctor } from './clinicDataService.js';
+import { ensureSheetStructure, syncClinicEvent } from './googleSheetsService.js';
 
 let db = null;
 
@@ -1010,6 +1011,50 @@ export async function handleRepertoryApi(req, res, next) {
         }
         return;
       }
+
+    // 10. Google Sheets CRM - Verify connection and ensure tabs
+    if (pathname === '/api/sheets/verify' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        if (!body.spreadsheetId) {
+          res.statusCode = 400;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ success: false, error: 'Spreadsheet ID is required' }));
+          return;
+        }
+        const result = await ensureSheetStructure(body.spreadsheetId);
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(result));
+      } catch (err) {
+        console.error('[Google Sheets Verify Error]:', err.message);
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, error: err.message || 'Failed to verify Google Sheet' }));
+      }
+      return;
+    }
+
+    // 11. Google Sheets CRM - Sync clinical event (login, patient, consultation, transcript)
+    if (pathname === '/api/sheets/sync-event' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req, 1024 * 1024);
+        if (!body.spreadsheetId || !body.eventType || !body.payload) {
+          res.statusCode = 400;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ success: false, error: 'Missing spreadsheetId, eventType, or payload' }));
+          return;
+        }
+        const result = await syncClinicEvent(body.spreadsheetId, body.eventType, body.payload);
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true, result }));
+      } catch (err) {
+        console.error('[Google Sheets Sync Error]:', err.message);
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, error: err.message || 'Failed to sync event' }));
+      }
+      return;
+    }
 
     next();
   } catch (err) {

@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { UserRole, AuthUser, RegisteredClinic } from '../types';
+import { pushEventToGoogleSheet } from '../services/googleSheetsSyncService';
 
 export interface AuthContextType {
   user: AuthUser | null;
@@ -260,6 +261,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       if (t) newUser.token = t;
     });
 
+    pushEventToGoogleSheet('login', {
+      doctorName: newUser.name,
+      email: newUser.email,
+      clinicCode: newUser.clinicCode,
+      loginType: 'Google Auth'
+    });
+
     setUser(newUser);
     setIsLoginModalOpen(false);
   };
@@ -367,6 +375,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       });
     }
 
+    pushEventToGoogleSheet('login', {
+      doctorName: newUser.name,
+      email: newUser.email,
+      clinicCode: newUser.clinicCode,
+      loginType: 'OTP Verification'
+    });
+
     setUser(newUser);
     setIsLoginModalOpen(false);
     return newUser;
@@ -394,6 +409,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
       issueServerJwtToken(newUser).then(t => {
         if (t) newUser.token = t;
+      });
+
+      pushEventToGoogleSheet('login', {
+        doctorName: newUser.name,
+        email: newUser.email,
+        clinicCode: newUser.clinicCode,
+        loginType: `Master Security Key (${cleanKey})`
       });
 
       setUser(newUser);
@@ -659,6 +681,15 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
       setUser(newUser);
       setIsLoginModalOpen(false);
+
+      if (role === 'doctor') {
+        pushEventToGoogleSheet('login', {
+          doctorName: newUser.name,
+          email: newUser.email,
+          clinicCode: newUser.clinicCode,
+          loginType: 'Doctor Portal Login'
+        });
+      }
 
       const clinic = registeredClinics.find(c => c.clinicCode?.toUpperCase() === (data.clinicCode || '').toUpperCase());
 

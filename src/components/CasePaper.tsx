@@ -27,6 +27,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { analyzeCaseForTimeline } from '../services/caseTimelineSynthesizer';
+import { pushEventToGoogleSheet } from '../services/googleSheetsSyncService';
 
 export const CasePaper: React.FC = () => {
   const { 
@@ -179,6 +180,24 @@ export const CasePaper: React.FC = () => {
         feesSpecialInstructionSos: `Consultation Fee: ₹${feeToCharge}`
       }
     });
+
+    // Auto-sync consultation to personal Google Sheets CRM
+    const rxSummary = (currentVisit.prescriptions || []).map(r => `${r.medicineName} ${r.potency} (${r.prescription})`).join(', ');
+    const vitalsSummary = currentVisit.vitals ? `BP: ${currentVisit.vitals.bpSys || '--'}/${currentVisit.vitals.bpDia || '--'} | Wt: ${currentVisit.vitals.weightKg || '--'}kg | Pulse: ${currentVisit.vitals.pulseBpm || '--'}` : '';
+
+    pushEventToGoogleSheet('consultation', {
+      dateTime: `${currentVisit.date} ${currentVisit.time}`,
+      visitNo: currentVisit.visitNo || 1,
+      opdNo: currentVisit.opdNo || '',
+      prn: selectedPatient?.prn || currentVisit.prn,
+      patientName: selectedPatient ? `${selectedPatient.title || ''} ${selectedPatient.firstName} ${selectedPatient.surname}`.trim() : currentVisit.prn,
+      chiefComplaints: currentVisit.caseHistory?.chiefComplaints || '',
+      prescriptions: rxSummary,
+      vitals: vitalsSummary,
+      feesCharged: feeToCharge,
+      doctorNotes: currentVisit.doctorNotes || currentVisit.caseHistory?.remediesAndReviewCase || ''
+    });
+
     // Immediately redirect to Daily OPD Register as requested
     setActiveTab('sheet');
   };
