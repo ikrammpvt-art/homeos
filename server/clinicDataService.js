@@ -3,109 +3,15 @@ import path from 'path';
 import { 
   isSupabaseConfigured, 
   fetchClinicDataFromSupabase, 
-  saveClinicDataToSupabase 
+  saveClinicDataToSupabase,
+  getSupabaseClient
 } from './supabaseClient.js';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
+const TENANTS_DIR = path.join(DATA_DIR, 'tenants');
 const CLINIC_DATA_FILE = path.join(DATA_DIR, 'clinic_data.json');
+const CLINICS_FILE = path.join(DATA_DIR, 'clinics.json');
 const BACKUPS_DIR = path.join(DATA_DIR, 'backups');
-
-/**
- * Loads clinic patients and historical visits.
- * Tries Supabase cloud database first; falls back gracefully to local clinic_data.json.
- * @returns {Object|null}
- */
-export async function loadClinicDataAsync() {
-  if (isSupabaseConfigured()) {
-    try {
-      const cloudData = await fetchClinicDataFromSupabase();
-      if (cloudData && cloudData.patients && cloudData.patients.length > 0) {
-        return cloudData;
-      }
-    } catch (err) {
-      console.warn('[ClinicDataService] Cloud fetch failed, falling back to local storage:', err.message);
-    }
-  }
-  return loadClinicDataSync();
-}
-
-/**
- * Synchronous local reader for backwards-compatibility.
- */
-export function loadClinicData() {
-  return loadClinicDataSync();
-}
-
-function loadClinicDataSync() {
-  try {
-    if (!fs.existsSync(CLINIC_DATA_FILE)) {
-      return null;
-    }
-    const raw = fs.readFileSync(CLINIC_DATA_FILE, 'utf-8');
-    return JSON.parse(raw);
-  } catch (err) {
-    console.error('Error reading clinic_data.json:', err);
-    return null;
-  }
-}
-
-/**
- * Persists clinic data to both local disk (with rolling backups)
- * and Supabase cloud PostgreSQL (when configured).
- * @param {Object} data 
- * @returns {Object}
- */
-export function saveClinicData(data) {
-  try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-
-    const payload = {
-      ...data,
-      lastSavedAt: new Date().toISOString(),
-      version: '1.0'
-    };
-
-    // 1. Atomic local file save
-    const tempFile = `${CLINIC_DATA_FILE}.tmp`;
-    fs.writeFileSync(tempFile, JSON.stringify(payload, null, 2), 'utf-8');
-    fs.renameSync(tempFile, CLINIC_DATA_FILE);
-
-    // 2. Rolling local backups (keep last 5 backups)
-    try {
-      if (!fs.existsSync(BACKUPS_DIR)) {
-        fs.mkdirSync(BACKUPS_DIR, { recursive: true });
-      }
-      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const backupFile = path.join(BACKUPS_DIR, `clinic_data_${timestamp}.json`);
-      fs.copyFileSync(CLINIC_DATA_FILE, backupFile);
-
-      const files = fs.readdirSync(BACKUPS_DIR)
-        .filter(f => f.startsWith('clinic_data_') && f.endsWith('.json'))
-        .sort();
-      if (files.length > 5) {
-        for (let i = 0; i < files.length - 5; i++) {
-          fs.unlinkSync(path.join(BACKUPS_DIR, files[i]));
-        }
-      }
-    } catch (bErr) {
-      // Ignore backup error
-    }
-
-    // 3. Asynchronous sync to Supabase Cloud PostgreSQL
-    if (isSupabaseConfigured()) {
-      saveClinicDataToSupabase(payload).catch(err => {
-        console.warn('[Supabase Cloud Sync Warning]:', err.message);
-      });
-    }
-
-    return { success: true, savedAt: payload.lastSavedAt };
-  } catch (err) {
-    console.error('Failed to save clinic_data.json:', err);
-    throw err;
-  }
-}
 
 const DEFAULT_CLINICS = [
   {
@@ -120,7 +26,8 @@ const DEFAULT_CLINICS = [
     receptionPassword: 'peace123',
     receptionStaffName: 'Pooja (Front Desk)',
     doctorPin: 'DR-2026',
-    doctorPassword: ''
+    doctorPassword: '',
+    authMethod: 'google'
   },
   {
     id: 'clinic-default-2',
@@ -134,23 +41,273 @@ const DEFAULT_CLINICS = [
     receptionPassword: 'sanjeevani123',
     receptionStaffName: 'Front Desk Staff',
     doctorPin: 'DOCTOR77',
-    doctorPassword: ''
+    doctorPassword: '',
+    authMethod: 'google'
   }
 ];
 
 export function getClinics() {
-  const data = loadClinicDataSync() || {};
-  if (Array.isArray(data.clinics) && data.clinics.length > 0) {
-    return data.clinics;
+  try {
+    if (fs.existsSync(CLINICS_FILE)) {
+      const raw = fs.readFileSync(CLINICS_FILE, 'utf-8');
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch (err) {
+    console.warn('[ClinicDataService] Failed to read clinics.json, falling back:', err.message);
   }
+
+  // Fallback to clinic_data.json
+  try {
+    if (fs.existsSync(CLINIC_DATA_FILE)) {
+      const raw = fs.readFileSync(CLINIC_DATA_FILE, 'utf-8');
+      const data = JSON.parse(raw);
+      if (Array.isArray(data.clinics) && data.clinics.length > 0) {
+        return data.clinics;
+      }
+    }
+  } catch (err) {
+    // Ignore
+  }
+
   return DEFAULT_CLINICS;
 }
 
-export function updateClinicStaff(clinicCode, staffData = {}) {
-  const data = loadClinicDataSync() || { patients: [], visits: [], certificates: [] };
-  const clinics = Array.isArray(data.clinics) && data.clinics.length > 0 ? [...data.clinics] : [...DEFAULT_CLINICS];
+export function saveClinicsList(clinics) {
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    fs.writeFileSync(CLINICS_FILE, JSON.stringify(clinics, null, 2), 'utf-8');
+  } catch (err) {
+    console.error('[ClinicDataService] Failed to save clinics.json:', err);
+  }
+}
 
-  const cleanCode = (clinicCode || '').trim().toUpperCase();
+/**
+ * Resolves a normalized clinic code from clinicCode or doctor email.
+ * @param {string} [clinicCode]
+ * @param {string} [userEmail]
+ * @returns {string}
+ */
+export function resolveClinicCode(clinicCode, userEmail) {
+  if (clinicCode && clinicCode.trim() && clinicCode.trim().toUpperCase() !== 'DEFAULT') {
+    return clinicCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  }
+
+  if (userEmail && userEmail.trim()) {
+    const cleanEmail = userEmail.trim().toLowerCase();
+    const clinics = getClinics();
+    const matched = clinics.find(c => c.email && c.email.toLowerCase() === cleanEmail);
+    if (matched && matched.clinicCode) {
+      return matched.clinicCode.toUpperCase();
+    }
+    // Generate from email prefix
+    const prefix = cleanEmail.split('@')[0].toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+    return prefix || 'CLINIC';
+  }
+
+  return 'PEACE';
+}
+
+function getTenantFilePath(clinicCode) {
+  const code = (clinicCode || 'PEACE').toLowerCase();
+  return path.join(TENANTS_DIR, `${code}.json`);
+}
+
+/**
+ * Loads clinic patients and historical visits for a specific tenant/doctor.
+ * Tries Supabase cloud database first (filtered by clinic_code); falls back gracefully to tenant json file.
+ * @param {string} [clinicCode='PEACE']
+ * @param {string} [userEmail='']
+ * @returns {Promise<Object>}
+ */
+export async function loadClinicDataAsync(clinicCode = 'PEACE', userEmail = '') {
+  const cleanCode = resolveClinicCode(clinicCode, userEmail);
+
+  // 1. Try Supabase cloud database if configured
+  if (isSupabaseConfigured()) {
+    try {
+      const cloudData = await fetchClinicDataFromSupabase(cleanCode);
+      if (cloudData && cloudData.patients && cloudData.patients.length > 0) {
+        return cloudData;
+      }
+    } catch (err) {
+      console.warn(`[ClinicDataService] Supabase fetch for ${cleanCode} failed, falling back to local:`, err.message);
+    }
+  }
+
+  // 2. Read local tenant file
+  return loadClinicDataSync(cleanCode, userEmail);
+}
+
+export function loadClinicData(clinicCode = 'PEACE', userEmail = '') {
+  return loadClinicDataSync(clinicCode, userEmail);
+}
+
+export function loadClinicDataSync(clinicCode = 'PEACE', userEmail = '') {
+  const cleanCode = resolveClinicCode(clinicCode, userEmail);
+  const tenantFile = getTenantFilePath(cleanCode);
+
+  try {
+    if (!fs.existsSync(TENANTS_DIR)) {
+      fs.mkdirSync(TENANTS_DIR, { recursive: true });
+    }
+
+    if (fs.existsSync(tenantFile)) {
+      const raw = fs.readFileSync(tenantFile, 'utf-8');
+      const data = JSON.parse(raw);
+      return {
+        clinicCode: cleanCode,
+        patients: Array.isArray(data.patients) ? data.patients : [],
+        visits: Array.isArray(data.visits) ? data.visits : [],
+        certificates: Array.isArray(data.certificates) ? data.certificates : [],
+        lastSavedAt: data.lastSavedAt || new Date().toISOString(),
+        version: '1.0'
+      };
+    }
+
+    // Tenant file does not exist yet. Check if we should migrate from clinic_data.json
+    if (cleanCode === 'PEACE' && fs.existsSync(CLINIC_DATA_FILE)) {
+      try {
+        const legacyRaw = fs.readFileSync(CLINIC_DATA_FILE, 'utf-8');
+        const legacyData = JSON.parse(legacyRaw);
+        const peaceData = {
+          clinicCode: 'PEACE',
+          patients: (legacyData.patients || []).filter(p => !p.clinicCode || p.clinicCode === 'PEACE'),
+          visits: legacyData.visits || [],
+          certificates: legacyData.certificates || [],
+          lastSavedAt: legacyData.lastSavedAt || new Date().toISOString(),
+          version: '1.0'
+        };
+        // Persist to tenant file
+        fs.writeFileSync(tenantFile, JSON.stringify(peaceData, null, 2), 'utf-8');
+        return peaceData;
+      } catch (mErr) {
+        console.warn('[ClinicDataService] Legacy migration error:', mErr.message);
+      }
+    }
+
+    if (cleanCode === 'SANJEEVANI') {
+      const sanjeevaniData = {
+        clinicCode: 'SANJEEVANI',
+        patients: [],
+        visits: [],
+        certificates: [],
+        lastSavedAt: new Date().toISOString(),
+        version: '1.0'
+      };
+      fs.writeFileSync(tenantFile, JSON.stringify(sanjeevaniData, null, 2), 'utf-8');
+      return sanjeevaniData;
+    }
+
+    // Brand new clinic / doctor account: Initialize clean empty tenant vault
+    const freshTenant = {
+      clinicCode: cleanCode,
+      email: userEmail || '',
+      patients: [],
+      visits: [],
+      certificates: [],
+      createdAt: new Date().toISOString(),
+      lastSavedAt: new Date().toISOString(),
+      version: '1.0'
+    };
+    fs.writeFileSync(tenantFile, JSON.stringify(freshTenant, null, 2), 'utf-8');
+    return freshTenant;
+
+  } catch (err) {
+    console.error(`[ClinicDataService] Error reading tenant file ${tenantFile}:`, err);
+    return {
+      clinicCode: cleanCode,
+      patients: [],
+      visits: [],
+      certificates: [],
+      lastSavedAt: new Date().toISOString(),
+      version: '1.0'
+    };
+  }
+}
+
+/**
+ * Persists clinic data into the isolated tenant partition.
+ * @param {Object} data 
+ * @param {string} [clinicCode]
+ * @param {string} [userEmail]
+ * @returns {Object}
+ */
+export function saveClinicData(data, clinicCode, userEmail) {
+  const cleanCode = resolveClinicCode(clinicCode || data.clinicCode, userEmail || data.email);
+  const tenantFile = getTenantFilePath(cleanCode);
+
+  try {
+    if (!fs.existsSync(TENANTS_DIR)) {
+      fs.mkdirSync(TENANTS_DIR, { recursive: true });
+    }
+
+    const payload = {
+      clinicCode: cleanCode,
+      email: userEmail || data.email || '',
+      patients: Array.isArray(data.patients) ? data.patients : [],
+      visits: Array.isArray(data.visits) ? data.visits : [],
+      certificates: Array.isArray(data.certificates) ? data.certificates : [],
+      lastSavedAt: new Date().toISOString(),
+      version: '1.0'
+    };
+
+    // 1. Atomic local file save for this tenant
+    const tempFile = `${tenantFile}.tmp`;
+    fs.writeFileSync(tempFile, JSON.stringify(payload, null, 2), 'utf-8');
+    fs.renameSync(tempFile, tenantFile);
+
+    // 2. Rolling local backups per tenant (keep last 5 backups)
+    try {
+      const tenantBackupDir = path.join(BACKUPS_DIR, cleanCode.toLowerCase());
+      if (!fs.existsSync(tenantBackupDir)) {
+        fs.mkdirSync(tenantBackupDir, { recursive: true });
+      }
+      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const backupFile = path.join(tenantBackupDir, `clinic_data_${timestamp}.json`);
+      fs.copyFileSync(tenantFile, backupFile);
+
+      const files = fs.readdirSync(tenantBackupDir)
+        .filter(f => f.startsWith('clinic_data_') && f.endsWith('.json'))
+        .sort();
+      if (files.length > 5) {
+        for (let i = 0; i < files.length - 5; i++) {
+          fs.unlinkSync(path.join(tenantBackupDir, files[i]));
+        }
+      }
+    } catch (bErr) {
+      // Ignore backup error
+    }
+
+    // 3. Keep legacy clinic_data.json updated if PEACE clinic for fallback compatibility
+    if (cleanCode === 'PEACE') {
+      try {
+        fs.writeFileSync(`${CLINIC_DATA_FILE}.tmp`, JSON.stringify(payload, null, 2), 'utf-8');
+        fs.renameSync(`${CLINIC_DATA_FILE}.tmp`, CLINIC_DATA_FILE);
+      } catch (lErr) {
+        // Ignore legacy sync warning
+      }
+    }
+
+    // 4. Asynchronous sync to Supabase Cloud PostgreSQL with clinic_code filter
+    if (isSupabaseConfigured()) {
+      saveClinicDataToSupabase(payload, cleanCode).catch(err => {
+        console.warn(`[Supabase Cloud Sync Warning for ${cleanCode}]:`, err.message);
+      });
+    }
+
+    return { success: true, clinicCode: cleanCode, savedAt: payload.lastSavedAt };
+  } catch (err) {
+    console.error(`[ClinicDataService] Failed to save tenant data for ${cleanCode}:`, err);
+    throw err;
+  }
+}
+
+export function updateClinicStaff(clinicCode, staffData = {}) {
+  const cleanCode = resolveClinicCode(clinicCode);
+  const clinics = getClinics();
   const idx = clinics.findIndex(c => c.clinicCode?.toUpperCase() === cleanCode);
 
   const updatedStaff = {
@@ -179,16 +336,13 @@ export function updateClinicStaff(clinicCode, staffData = {}) {
     });
   }
 
-  data.clinics = clinics;
-  saveClinicData(data);
+  saveClinicsList(clinics);
   return clinics.find(c => c.clinicCode?.toUpperCase() === cleanCode);
 }
 
-export function registerOrUpdateDoctor(email, password = '', doctorName = '', clinicName = '') {
-  const data = loadClinicDataSync() || { patients: [], visits: [], certificates: [] };
-  const clinics = Array.isArray(data.clinics) && data.clinics.length > 0 ? [...data.clinics] : [...DEFAULT_CLINICS];
-
+export function registerOrUpdateDoctor(email, password = '', doctorName = '', clinicName = '', clinicCode = '') {
   const cleanEmail = (email || '').trim().toLowerCase();
+  const clinics = getClinics();
   const idx = clinics.findIndex(c => c.email?.toLowerCase() === cleanEmail);
 
   if (idx >= 0) {
@@ -198,12 +352,17 @@ export function registerOrUpdateDoctor(email, password = '', doctorName = '', cl
     if (doctorName && doctorName.trim()) {
       clinics[idx].doctorName = doctorName.trim();
     }
+    if (clinicName && clinicName.trim()) {
+      clinics[idx].clinicName = clinicName.trim();
+    }
+    if (clinicCode && clinicCode.trim()) {
+      clinics[idx].clinicCode = clinicCode.trim().toUpperCase();
+    }
     clinics[idx].updatedAt = new Date().toISOString();
-    data.clinics = clinics;
-    saveClinicData(data);
+    saveClinicsList(clinics);
     return clinics[idx];
   } else {
-    const rawPrefix = cleanEmail.split('@')[0].replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 10) || 'CLINIC';
+    const rawPrefix = (clinicCode || cleanEmail.split('@')[0]).replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 10) || 'CLINIC';
     const newClinic = {
       id: `clinic-${Date.now()}`,
       clinicCode: rawPrefix,
@@ -217,12 +376,37 @@ export function registerOrUpdateDoctor(email, password = '', doctorName = '', cl
       receptionStaffName: 'Front Desk Staff',
       doctorPin: 'DR-2026',
       doctorPassword: password ? password.trim() : '',
+      authMethod: 'google',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
     clinics.push(newClinic);
-    data.clinics = clinics;
-    saveClinicData(data);
+    saveClinicsList(clinics);
+
+    // Sync to Supabase if available
+    if (isSupabaseConfigured()) {
+      const client = getSupabaseClient();
+      if (client) {
+        client.from('clinics').upsert([{
+          id: newClinic.id,
+          clinic_code: newClinic.clinicCode,
+          clinic_name: newClinic.clinicName,
+          doctor_name: newClinic.doctorName,
+          email: newClinic.email,
+          reception_pin: newClinic.receptionPin,
+          reception_login_id: newClinic.receptionLoginId,
+          reception_password: newClinic.receptionPassword,
+          reception_staff_name: newClinic.receptionStaffName,
+          doctor_pin: newClinic.doctorPin,
+          doctor_password: newClinic.doctorPassword,
+          auth_method: 'google',
+          updated_at: new Date().toISOString()
+        }], { onConflict: 'clinic_code' }).then(({ error }) => {
+          if (error) console.warn('[Supabase Clinic Upsert Warning]:', error.message);
+        }).catch(() => {});
+      }
+    }
+
     return newClinic;
   }
 }

@@ -577,20 +577,40 @@ export async function handleRepertoryApi(req, res, next) {
       return;
     }
 
-    // 0f. Clinic Cases & Consultations Persistence in data/clinic_data.json & Supabase
+    // 0c-5. Register or update clinic on server
+    if (pathname === '/api/clinics/register' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const { email, doctorName, clinicName, clinicCode, password } = body;
+        const clinic = registerOrUpdateDoctor(email, password, doctorName, clinicName, clinicCode);
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true, clinic }));
+      } catch (err) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, error: err.message || 'Failed to register clinic' }));
+      }
+      return;
+    }
+
+    // 0f. Multi-Tenant Clinic Cases & Consultations Persistence (Isolated by clinicCode / email)
     if (pathname === '/api/clinic-data' && req.method === 'GET') {
-      const data = await loadClinicDataAsync();
+      const clinicCode = url.searchParams.get('clinicCode') || req.headers['x-clinic-code'] || req.auth?.clinicCode || '';
+      const userEmail = url.searchParams.get('email') || req.headers['x-user-email'] || req.auth?.email || '';
+      const data = await loadClinicDataAsync(clinicCode, userEmail);
       res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ success: true, data }));
+      res.end(JSON.stringify({ success: true, clinicCode: data.clinicCode || clinicCode, data }));
       return;
     }
 
     if (pathname === '/api/clinic-data' && req.method === 'POST') {
       try {
         const body = await readJsonBody(req, 15 * 1024 * 1024);
-        const result = saveClinicData(body);
+        const clinicCode = body.clinicCode || url.searchParams.get('clinicCode') || req.headers['x-clinic-code'] || req.auth?.clinicCode || '';
+        const userEmail = body.email || url.searchParams.get('email') || req.headers['x-user-email'] || req.auth?.email || '';
+        const result = saveClinicData(body, clinicCode, userEmail);
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ success: true, savedAt: result.savedAt }));
+        res.end(JSON.stringify({ success: true, clinicCode: result.clinicCode, savedAt: result.savedAt }));
       } catch (err) {
         res.statusCode = 500;
         res.setHeader('Content-Type', 'application/json');

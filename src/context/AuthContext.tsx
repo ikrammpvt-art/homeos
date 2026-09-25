@@ -199,7 +199,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
 
     const matched = registeredClinics.find(c => c.email.toLowerCase() === email.toLowerCase());
-    const clinicName = details?.clinicName || matched?.clinicName || 'PEACE Clinical Homeopathy & Research Center';
+    const defaultClinicName = name.startsWith('Dr.') ? `${name}'s Homeopathy Clinic` : `Dr. ${name}'s Homeopathy Clinic`;
+    const clinicName = details?.clinicName || matched?.clinicName || defaultClinicName;
     const registrationNo = details?.registrationNo || matched?.registrationNo;
     const avatar = details?.avatar || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}&backgroundColor=0f766e`;
 
@@ -227,6 +228,18 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         localStorage.setItem('homoeo_registered_clinics', JSON.stringify(updated));
         return updated;
       });
+
+      // Sync new clinic to backend
+      fetch('/api/clinics/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email,
+          doctorName: name,
+          clinicName,
+          clinicCode,
+        })
+      }).catch(err => console.warn('Failed to sync registered clinic to server:', err));
     }
 
     const newUser: AuthUser = {

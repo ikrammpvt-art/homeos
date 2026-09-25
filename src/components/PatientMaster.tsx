@@ -745,7 +745,14 @@ export const PatientMaster: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {patients.map(p => (
+              {patients.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="p-8 text-center text-slate-400 dark:text-slate-500 text-xs">
+                    No patients registered yet in this clinic vault. Complete the Form22 intake above to register your first patient.
+                  </td>
+                </tr>
+              ) : (
+                patients.map(p => (
                 <tr key={p.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
                   <td className="p-2.5 font-mono font-bold text-teal-800 dark:text-teal-400">{p.prn}</td>
                   <td className="p-2.5 font-medium text-slate-900 dark:text-slate-100">
@@ -788,7 +795,7 @@ export const PatientMaster: React.FC = () => {
                     )}
                   </td>
                 </tr>
-              ))}
+              )))}
             </tbody>
           </table>
         </div>

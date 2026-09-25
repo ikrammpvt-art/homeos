@@ -45,25 +45,42 @@ export function getSupabaseClient() {
 }
 
 /**
- * Fetches all clinic patients, historical visits, and certificates from Supabase.
- * @returns {Promise<{ patients: any[], visits: any[], certificates: any[] } | null>}
+ * Fetches clinic patients, historical visits, and certificates from Supabase for a specific clinic.
+ * @param {string} [clinicCode='PEACE']
+ * @returns {Promise<{ patients: any[], visits: any[], certificates: any[], clinicCode: string } | null>}
  */
-export async function fetchClinicDataFromSupabase() {
+export async function fetchClinicDataFromSupabase(clinicCode = 'PEACE') {
   const client = getSupabaseClient();
   if (!client) return null;
 
+  const cleanCode = (clinicCode || 'PEACE').trim().toUpperCase();
+
   try {
-    const [patientsRes, visitsRes, certsRes] = await Promise.all([
-      client.from('patients').select('*').order('created_at', { ascending: true }),
-      client.from('visits').select('*').order('visit_no', { ascending: true }),
-      client.from('certificates').select('*')
-    ]);
+    const patientsRes = await client
+      .from('patients')
+      .select('*')
+      .eq('clinic_code', cleanCode)
+      .order('created_at', { ascending: true });
 
     if (patientsRes.error) throw patientsRes.error;
-    if (visitsRes.error) throw visitsRes.error;
+
+    const patientRows = patientsRes.data || [];
+    const patientIds = patientRows.map(p => p.id);
+
+    let visitRows = [];
+    let certRows = [];
+
+    if (patientIds.length > 0) {
+      const [visitsRes, certsRes] = await Promise.all([
+        client.from('visits').select('*').in('patient_id', patientIds).order('visit_no', { ascending: true }),
+        client.from('certificates').select('*').in('patient_id', patientIds)
+      ]);
+      if (!visitsRes.error) visitRows = visitsRes.data || [];
+      if (!certsRes.error) certRows = certsRes.data || [];
+    }
 
     // Map database rows back to the frontend EMR object schema
-    const patients = (patientsRes.data || []).map(row => {
+    const patients = patientRows.map(row => {
       const raw = row.raw_data || {};
       return {
         id: row.id,
@@ -98,7 +115,7 @@ export async function fetchClinicDataFromSupabase() {
       };
     });
 
-    const visits = (visitsRes.data || []).map(row => ({
+    const visits = visitRows.map(row => ({
       id: row.id,
       patientId: row.patient_id,
       prn: row.prn,
@@ -121,10 +138,11 @@ export async function fetchClinicDataFromSupabase() {
       feesCharged: row.fees_charged || 0
     }));
 
-    const certificates = certsRes.data || [];
+    const certificates = certRows;
 
-    console.log(`[Supabase Sync] Fetched ${patients.length} patients and ${visits.length} consultations from Supabase.`);
+    console.log(`[Supabase Sync] Fetched ${patients.length} patients and ${visits.length} consultations for clinic: ${cleanCode}.`);
     return {
+      clinicCode: cleanCode,
       patients,
       visits,
       certificates,
@@ -132,21 +150,24 @@ export async function fetchClinicDataFromSupabase() {
       lastSavedAt: new Date().toISOString()
     };
   } catch (err) {
-    console.error('[Supabase Fetch Error]:', err.message);
+    console.error(`[Supabase Fetch Error for ${cleanCode}]:`, err.message);
     return null;
   }
 }
 
 /**
- * Persists all clinic patients and visits to Supabase PostgreSQL using upsert.
+ * Persists clinic patients and visits to Supabase PostgreSQL using upsert with clinic_code.
  * @param {Object} data 
+ * @param {string} [clinicCode='PEACE']
  * @returns {Promise<{ success: boolean, count?: number, error?: string }>}
  */
-export async function saveClinicDataToSupabase(data) {
+export async function saveClinicDataToSupabase(data, clinicCode = 'PEACE') {
   const client = getSupabaseClient();
   if (!client) {
     return { success: false, error: 'Supabase client not configured' };
   }
+
+  const cleanCode = (clinicCode || data.clinicCode || 'PEACE').trim().toUpperCase();
 
   try {
     const { patients = [], visits = [], certificates = [] } = data;
@@ -156,8 +177,8 @@ export async function saveClinicDataToSupabase(data) {
       const patientRows = patients.map(p => ({
         id: p.id,
         prn: p.prn,
-        clinic_code: p.clinicCode || 'PEACE',
-        clinic_id: p.clinicId || 'clinic-default-1',
+        clinic_code: cleanCode,
+        clinic_id: p.clinicId || `clinic-${cleanCode.toLowerCase()}`,
         title: p.title || '',
         first_name: p.firstName || '',
         middle_name: p.middleName || '',
@@ -224,13 +245,14 @@ export async function saveClinicDataToSupabase(data) {
       if (vErr) throw vErr;
     }
 
-    console.log(`[Supabase Sync] ✅ Successfully upserted ${patients.length} patients and ${visits.length} visits into Supabase.`);
+    console.log(`[Supabase Sync] ✅ Successfully upserted ${patients.length} patients and ${visits.length} visits for clinic: ${cleanCode}.`);
     return { success: true };
   } catch (err) {
-    console.error('[Supabase Save Error]:', err.message);
+    console.error(`[Supabase Save Error for ${cleanCode}]:`, err.message);
     return { success: false, error: err.message };
   }
 }
+
 
 /**
  * Appends an audit log entry to Supabase audit_logs table.
