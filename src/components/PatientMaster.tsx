@@ -268,15 +268,15 @@ export const PatientMaster: React.FC = () => {
       )}
 
       {/* Main Card replicating Form22 / Patient Master */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
         {/* Form22 Header Banner */}
-        <div className="bg-teal-800 text-white px-5 py-3 flex items-center justify-between">
+        <div className="bg-teal-800 dark:bg-slate-900/90 text-white px-5 py-3 flex items-center justify-between border-b border-teal-700/50 dark:border-slate-800">
           <div className="flex items-center gap-2.5">
-            <span className="bg-teal-950/60 px-2 py-0.5 rounded text-[11px] font-mono text-teal-200">Form22</span>
+            <span className="bg-teal-950/60 dark:bg-slate-950 px-2 py-0.5 rounded text-[11px] font-mono text-teal-200 dark:text-teal-400">Form22</span>
             <h2 className="text-base font-bold tracking-wide">Patient Master Registration</h2>
           </div>
 
-          <div className="flex items-center gap-3 text-xs text-teal-100 font-mono">
+          <div className="flex items-center gap-3 text-xs text-teal-100 dark:text-teal-300 font-mono">
             <span>Date: 10-09-26</span>
             <span>•</span>
             <span>07:55 PM</span>
@@ -285,32 +285,32 @@ export const PatientMaster: React.FC = () => {
 
         <div className="p-6 grid grid-cols-1 lg:grid-cols-12 gap-8">
           {/* Left Column: Photo, Camera, Barcode, ATS Logo */}
-          <div className="lg:col-span-4 flex flex-col items-center bg-slate-50 p-5 rounded-xl border border-slate-200 space-y-4">
+          <div className="lg:col-span-4 flex flex-col items-center bg-slate-50 dark:bg-slate-950 p-5 rounded-xl border border-slate-200 dark:border-slate-800 space-y-4">
             {/* PRN Display */}
-            <div className="w-full bg-white border border-slate-200 rounded-lg p-3 flex items-center justify-between shadow-2xs">
-              <span className="text-xs font-semibold text-slate-600">PRN NO:</span>
-              <span className="font-mono font-bold text-teal-900 text-base">{prn}</span>
+            <div className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 flex items-center justify-between shadow-2xs">
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">PRN NO:</span>
+              <span className="font-mono font-bold text-teal-900 dark:text-teal-400 text-base">{prn}</span>
               <button
                 type="button"
                 onClick={() => setPrn(generateNextPrn())}
                 title="Generate new PRN"
-                className="text-slate-400 hover:text-teal-800 p-1 hover:bg-slate-100 rounded transition-colors cursor-pointer"
+                className="text-slate-400 hover:text-teal-800 dark:hover:text-teal-400 p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors cursor-pointer"
               >
                 <RefreshCw className="w-4 h-4" />
               </button>
             </div>
 
             {/* Photo Preview / Webcam Box */}
-            <div className="w-64 h-64 bg-slate-100 rounded-lg border border-dashed border-slate-300 overflow-hidden relative flex items-center justify-center">
+            <div className="w-64 h-64 bg-slate-100 dark:bg-slate-900 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 overflow-hidden relative flex items-center justify-center">
               {isCameraActive ? (
                 <video ref={videoRef} autoPlay playsInline className="w-full h-full object-cover" />
               ) : photoUrl ? (
                 <img src={photoUrl} alt="Patient" className="w-full h-full object-cover" />
               ) : (
                 <div className="text-center p-4">
-                  <Camera className="w-10 h-10 text-slate-400 mx-auto mb-2" />
-                  <p className="text-xs text-slate-500 font-medium">No photo available</p>
-                  <p className="text-[11px] text-slate-400">Capture or browse to upload</p>
+                  <Camera className="w-10 h-10 text-slate-400 dark:text-slate-600 mx-auto mb-2" />
+                  <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">No photo available</p>
+                  <p className="text-[11px] text-slate-400 dark:text-slate-500">Capture or browse to upload</p>
                 </div>
               )}
             </div>
@@ -321,7 +321,7 @@ export const PatientMaster: React.FC = () => {
                 <button
                   type="button"
                   onClick={startCamera}
-                  className="px-2 py-2 bg-teal-800 hover:bg-teal-900 text-white rounded-lg text-xs flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer"
+                  className="px-2 py-2 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-lg text-xs flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5" />
                   <span>Start</span>
@@ -330,7 +330,7 @@ export const PatientMaster: React.FC = () => {
                 <button
                   type="button"
                   onClick={capturePhoto}
-                  className="px-2 py-2 bg-teal-700 hover:bg-teal-800 text-white rounded-lg text-xs flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer"
+                  className="px-2 py-2 bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white rounded-lg text-xs flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer"
                 >
                   <Camera className="w-3.5 h-3.5" />
                   <span>Capture</span>
@@ -340,27 +340,27 @@ export const PatientMaster: React.FC = () => {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="px-2 py-2 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 rounded-lg text-xs flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer"
+                className="px-2 py-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer"
               >
-                <Upload className="w-3.5 h-3.5 text-slate-500" />
+                <Upload className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                 <span>Browse</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleClearPhoto}
-                className="px-2 py-2 bg-white hover:bg-rose-50 border border-slate-300 text-slate-700 hover:text-rose-700 rounded-lg text-xs flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer"
+                className="px-2 py-2 bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:text-rose-700 dark:hover:text-rose-400 rounded-lg text-xs flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer"
               >
-                <Trash2 className="w-3.5 h-3.5 text-slate-500" />
+                <Trash2 className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                 <span>Clear</span>
               </button>
 
               <button
                 type="button"
                 onClick={resetForm}
-                className="px-2 py-2 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 rounded-lg text-xs flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer"
+                className="px-2 py-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer"
               >
-                <RefreshCw className="w-3.5 h-3.5 text-slate-500" />
+                <RefreshCw className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                 <span>Reset</span>
               </button>
             </div>
@@ -378,8 +378,8 @@ export const PatientMaster: React.FC = () => {
             </div>
 
             {/* ATS Brand Emblem */}
-            <div className="pt-2 flex items-center gap-2 text-slate-400">
-              <div className="w-8 h-8 rounded-full bg-teal-100 text-teal-800 flex items-center justify-center font-black text-xs">
+            <div className="pt-2 flex items-center gap-2 text-slate-400 dark:text-slate-500">
+              <div className="w-8 h-8 rounded-full bg-teal-100 dark:bg-teal-950/80 text-teal-800 dark:text-teal-400 flex items-center justify-center font-black text-xs">
                 ats
               </div>
               <span className="text-[10px] font-semibold tracking-wider">ATS HEALTHCARE MATRIX</span>
@@ -389,22 +389,22 @@ export const PatientMaster: React.FC = () => {
           {/* Right Column: Demographics, Contact, and Doctor details */}
           <div className="lg:col-span-8 space-y-6">
             {/* BASIC DETAILS Section */}
-            <div className="bg-slate-50/60 p-4 rounded-xl border border-slate-200 space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-teal-800">
+            <div className="bg-slate-50/60 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-teal-800 dark:text-teal-400">
                   Basic Patient Details
                 </span>
-                <span className="text-[11px] text-slate-400">* Required for OPD Card</span>
+                <span className="text-[11px] text-slate-400 dark:text-slate-500">* Required for OPD Card</span>
               </div>
 
               {/* Name Row: Prefix, First, Middle, Surname */}
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-2">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Title</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Title</label>
                   <select
                     value={title}
                     onChange={e => setTitle(e.target.value)}
-                    className="w-full p-2 bg-white text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-teal-500"
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
                   >
                     <option>Mr.</option>
                     <option>Mrs.</option>
@@ -415,33 +415,33 @@ export const PatientMaster: React.FC = () => {
                   </select>
                 </div>
                 <div className="sm:col-span-3">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">F.Name *</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">F.Name *</label>
                   <input
                     type="text"
                     placeholder="First Name"
                     value={firstName}
                     onChange={e => setFirstName(e.target.value)}
-                    className="w-full p-2 bg-white text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-teal-500"
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
                   />
                 </div>
                 <div className="sm:col-span-3">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">M.Name</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">M.Name</label>
                   <input
                     type="text"
                     placeholder="Middle Name"
                     value={middleName}
                     onChange={e => setMiddleName(e.target.value)}
-                    className="w-full p-2 bg-white text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-teal-500"
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
                   />
                 </div>
                 <div className="sm:col-span-4">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">S.Name (Surname) *</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">S.Name (Surname) *</label>
                   <input
                     type="text"
                     placeholder="Surname"
                     value={surname}
                     onChange={e => setSurname(e.target.value)}
-                    className="w-full p-2 bg-white text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-teal-500"
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
                   />
                 </div>
               </div>
@@ -449,11 +449,11 @@ export const PatientMaster: React.FC = () => {
               {/* Guardian & Mother's Name */}
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-3">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Guardian Relation</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Guardian Relation</label>
                   <select
                     value={guardianPrefix}
                     onChange={e => setGuardianPrefix(e.target.value)}
-                    className="w-full p-2 bg-white text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-teal-500"
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
                   >
                     <option>Father</option>
                     <option>Husband</option>
@@ -463,23 +463,23 @@ export const PatientMaster: React.FC = () => {
                   </select>
                 </div>
                 <div className="sm:col-span-5">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Guardian Name</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Guardian Name</label>
                   <input
                     type="text"
                     placeholder="Guardian full name"
                     value={guardianName}
                     onChange={e => setGuardianName(e.target.value)}
-                    className="w-full p-2 bg-white text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-teal-500"
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
                   />
                 </div>
                 <div className="sm:col-span-4">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Mother's Name</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Mother's Name</label>
                   <input
                     type="text"
                     placeholder="Mother's name"
                     value={mothersName}
                     onChange={e => setMothersName(e.target.value)}
-                    className="w-full p-2 bg-white text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-teal-500"
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
                   />
                 </div>
               </div>
@@ -488,8 +488,8 @@ export const PatientMaster: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
                 {/* Sex Radios */}
                 <div className="sm:col-span-3">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Sex</label>
-                  <div className="flex items-center gap-3 p-2 bg-white rounded-lg border border-slate-300 text-xs">
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Sex</label>
+                  <div className="flex items-center gap-3 p-2 bg-white dark:bg-slate-900 rounded-lg border border-slate-300 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-200">
                     <label className="flex items-center gap-1 cursor-pointer">
                       <input
                         type="radio"
@@ -515,19 +515,19 @@ export const PatientMaster: React.FC = () => {
 
                 {/* Age */}
                 <div className="sm:col-span-3">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Age</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Age</label>
                   <div className="flex gap-1">
                     <input
                       type="number"
                       value={age}
                       onChange={e => setAge(e.target.value ? Number(e.target.value) : '')}
                       placeholder="Age"
-                      className="w-20 p-2 bg-white text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-teal-500"
+                      className="w-20 p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
                     />
                     <select
                       value={ageUnit}
                       onChange={e => setAgeUnit(e.target.value as AgeUnit)}
-                      className="p-2 bg-white text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-teal-500"
+                      className="p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
                     >
                       <option>Years</option>
                       <option>Months</option>
@@ -538,87 +538,87 @@ export const PatientMaster: React.FC = () => {
 
                 {/* Date of Birth */}
                 <div className="sm:col-span-3">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Date of Birth</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Date of Birth</label>
                   <input
                     type="date"
                     value={dob}
                     onChange={handleDobChange}
-                    className="w-full p-2 bg-white text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-teal-500"
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
                   />
                 </div>
 
                 {/* Phone */}
                 <div className="sm:col-span-3">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Phone / Mobile</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Phone / Mobile</label>
                   <input
                     type="tel"
                     placeholder="+91 98234 56789"
                     value={phone}
                     onChange={e => setPhone(e.target.value)}
-                    className="w-full p-2 bg-white text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-teal-500 font-mono"
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500 font-mono"
                   />
                 </div>
               </div>
 
               {/* Email */}
               <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Email Id :-</label>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Email Id :-</label>
                 <input
                   type="email"
                   placeholder="patient@example.com"
                   value={email}
                   onChange={e => setEmail(e.target.value)}
-                  className="w-full p-2 bg-white text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-teal-500"
+                  className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
                 />
               </div>
             </div>
 
             {/* CONTACT ADDRESS Section */}
-            <div className="bg-slate-50/60 p-4 rounded-xl border border-slate-200 space-y-3">
-              <span className="text-xs font-bold uppercase tracking-wider text-teal-800 block border-b border-slate-200 pb-2">
+            <div className="bg-slate-50/60 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+              <span className="text-xs font-bold uppercase tracking-wider text-teal-800 dark:text-teal-400 block border-b border-slate-200 dark:border-slate-800 pb-2">
                 Contact Address
               </span>
 
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-4">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">House No</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">House No</label>
                   <input
                     type="text"
                     placeholder="Flat / House No"
                     value={houseNo}
                     onChange={e => setHouseNo(e.target.value)}
-                    className="w-full p-2 bg-white text-xs rounded-lg border border-slate-300"
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
                   />
                 </div>
                 <div className="sm:col-span-8">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Street / Building</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Street / Building</label>
                   <input
                     type="text"
                     placeholder="Building name, Street, Landmark"
                     value={streetBuilding}
                     onChange={e => setStreetBuilding(e.target.value)}
-                    className="w-full p-2 bg-white text-xs rounded-lg border border-slate-300"
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-4">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Village / Area</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Village / Area</label>
                   <input
                     type="text"
                     placeholder="Area / Locality"
                     value={villageArea}
                     onChange={e => setVillageArea(e.target.value)}
-                    className="w-full p-2 bg-white text-xs rounded-lg border border-slate-300"
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
                   />
                 </div>
                 <div className="sm:col-span-3">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">City</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">City</label>
                   <select
                     value={city}
                     onChange={e => setCity(e.target.value)}
-                    className="w-full p-2 bg-white text-xs rounded-lg border border-slate-300"
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
                   >
                     <option>Pune</option>
                     <option>Mumbai</option>
@@ -630,11 +630,11 @@ export const PatientMaster: React.FC = () => {
                   </select>
                 </div>
                 <div className="sm:col-span-3">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">State</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">State</label>
                   <select
                     value={state}
                     onChange={e => setState(e.target.value)}
-                    className="w-full p-2 bg-white text-xs rounded-lg border border-slate-300"
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
                   >
                     <option>Maharashtra</option>
                     <option>Karnataka</option>
@@ -644,11 +644,11 @@ export const PatientMaster: React.FC = () => {
                   </select>
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Country</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Country</label>
                   <select
                     value={country}
                     onChange={e => setCountry(e.target.value)}
-                    className="w-full p-2 bg-white text-xs rounded-lg border border-slate-300"
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
                   >
                     <option>India</option>
                     <option>UAE</option>
@@ -660,30 +660,30 @@ export const PatientMaster: React.FC = () => {
             </div>
 
             {/* DOCTOR DETAILS Section */}
-            <div className="bg-slate-50/60 p-4 rounded-xl border border-slate-200 space-y-3">
-              <span className="text-xs font-bold uppercase tracking-wider text-teal-800 block border-b border-slate-200 pb-2">
+            <div className="bg-slate-50/60 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+              <span className="text-xs font-bold uppercase tracking-wider text-teal-800 dark:text-teal-400 block border-b border-slate-200 dark:border-slate-800 pb-2">
                 Doctor Details & Referral
               </span>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Ref. By . Dr.</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Ref. By . Dr.</label>
                   <input
                     type="text"
                     value={refByDoctor}
                     onChange={e => setRefByDoctor(e.target.value)}
                     placeholder="Doctor who referred (or SELF)"
-                    className="w-full p-2 bg-white text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-teal-500 font-semibold"
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500 font-semibold"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Ref. To Dr.</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Ref. To Dr.</label>
                   <input
                     type="text"
                     value={refToDoctor}
                     onChange={e => setRefToDoctor(e.target.value)}
                     placeholder="Consultant Doctor Name"
-                    className="w-full p-2 bg-white text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-teal-500 font-semibold"
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500 font-semibold"
                   />
                 </div>
               </div>
@@ -694,7 +694,7 @@ export const PatientMaster: React.FC = () => {
               <button
                 type="button"
                 onClick={resetForm}
-                className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-medium transition-colors cursor-pointer"
+                className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium transition-colors cursor-pointer"
               >
                 Cancel
               </button>
@@ -702,7 +702,7 @@ export const PatientMaster: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleSavePatient(false)}
-                className="px-5 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer flex items-center gap-2"
+                className="px-5 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer flex items-center gap-2"
               >
                 <UserPlus className="w-4 h-4" />
                 <span>Save Record</span>
@@ -711,7 +711,7 @@ export const PatientMaster: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleSavePatient(true)}
-                className="px-5 py-2 rounded-lg bg-teal-800 hover:bg-teal-900 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer flex items-center gap-2"
+                className="px-5 py-2 rounded-lg bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer flex items-center gap-2"
               >
                 <span>Proceed to OPD</span>
                 <ArrowRight className="w-4 h-4" />
@@ -722,19 +722,19 @@ export const PatientMaster: React.FC = () => {
       </div>
 
       {/* Directory of registered patients */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-5">
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs p-5">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
-            <UserPlus className="w-4 h-4 text-teal-700" />
-            <h3 className="font-semibold text-slate-800 text-sm">Recent Registered Patients ({patients.length})</h3>
+            <UserPlus className="w-4 h-4 text-teal-700 dark:text-teal-400" />
+            <h3 className="font-semibold text-slate-800 dark:text-slate-100 text-sm">Recent Registered Patients ({patients.length})</h3>
           </div>
-          <span className="text-xs text-slate-400">Click any patient to edit or load</span>
+          <span className="text-xs text-slate-400 dark:text-slate-500">Click any patient to edit or load</span>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="bg-slate-50 text-slate-700 border-b border-slate-200">
+              <tr className="bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
                 <th className="p-2.5 font-semibold font-mono">PRN</th>
                 <th className="p-2.5 font-semibold">Full Name</th>
                 <th className="p-2.5 font-semibold">Age / Gender</th>
@@ -744,23 +744,23 @@ export const PatientMaster: React.FC = () => {
                 <th className="p-2.5 font-semibold text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {patients.map(p => (
-                <tr key={p.id} className="hover:bg-slate-50/80 transition-colors">
-                  <td className="p-2.5 font-mono font-bold text-teal-800">{p.prn}</td>
-                  <td className="p-2.5 font-medium text-slate-900">
+                <tr key={p.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+                  <td className="p-2.5 font-mono font-bold text-teal-800 dark:text-teal-400">{p.prn}</td>
+                  <td className="p-2.5 font-medium text-slate-900 dark:text-slate-100">
                     {p.title} {p.firstName} {p.middleName} {p.surname}
                   </td>
-                  <td className="p-2.5 text-slate-600">
+                  <td className="p-2.5 text-slate-600 dark:text-slate-400">
                     {p.age} {p.ageUnit} • {p.gender}
                   </td>
-                  <td className="p-2.5 font-mono text-slate-600">{p.phone}</td>
-                  <td className="p-2.5 text-slate-600">{p.city}</td>
-                  <td className="p-2.5 text-slate-600">{p.refByDoctor}</td>
+                  <td className="p-2.5 font-mono text-slate-600 dark:text-slate-400">{p.phone}</td>
+                  <td className="p-2.5 text-slate-600 dark:text-slate-400">{p.city}</td>
+                  <td className="p-2.5 text-slate-600 dark:text-slate-400">{p.refByDoctor}</td>
                   <td className="p-2.5 text-right space-x-2">
                     <button
                       onClick={() => loadPatientForEditing(p)}
-                      className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded font-medium cursor-pointer transition-colors"
+                      className="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded font-medium cursor-pointer transition-colors"
                     >
                       Edit
                     </button>
@@ -770,7 +770,7 @@ export const PatientMaster: React.FC = () => {
                           createOpdVisit(p.id);
                           setActiveTab('casepaper');
                         }}
-                        className="px-2.5 py-1 bg-teal-800 hover:bg-teal-900 text-white rounded font-medium cursor-pointer transition-colors"
+                        className="px-2.5 py-1 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded font-medium cursor-pointer transition-colors"
                       >
                         Open Case
                       </button>

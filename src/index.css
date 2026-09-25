@@ -1,8 +1,13 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @layer base {
   * {
     border-color: #e2e8f0;
+  }
+  .dark * {
+    border-color: #1e293b;
   }
 }
 
@@ -25,11 +30,30 @@
   background: #94a3b8;
 }
 
+/* Dark mode scrollbar */
+.dark ::-webkit-scrollbar-track {
+  background: #090d16;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: #1e293b;
+  border-radius: 9999px;
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #334155;
+}
+
 /* Print Stylesheet for A4 Clinical Letterhead & Prescriptions */
 @media print {
-  body {
+  html, body, * {
     background: white !important;
     color: black !important;
+    border-color: #e2e8f0 !important;
+    box-shadow: none !important;
+  }
+
+  body {
     font-size: 12pt;
   }
 

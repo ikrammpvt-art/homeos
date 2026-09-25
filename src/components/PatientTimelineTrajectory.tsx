@@ -190,54 +190,54 @@ export const PatientTimelineTrajectory: React.FC = () => {
   const getBadgeStyle = (category: UnifiedTimelineItem['category']) => {
     switch (category) {
       case 'Trigger':
-        return 'bg-rose-100 text-rose-800 border-rose-200';
+        return 'bg-rose-100 dark:bg-rose-950/40 text-rose-800 dark:text-rose-400 border-rose-200 dark:border-rose-900/60';
       case 'Illness':
-        return 'bg-amber-100 text-amber-800 border-amber-200';
+        return 'bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-400 border-amber-200 dark:border-amber-900/60';
       case 'Initial Visit':
-        return 'bg-blue-100 text-blue-900 border-blue-200';
+        return 'bg-blue-100 dark:bg-blue-950/40 text-blue-900 dark:text-blue-400 border-blue-200 dark:border-blue-900/60';
       case 'Follow-up':
-        return 'bg-emerald-100 text-emerald-900 border-emerald-200';
+        return 'bg-emerald-100 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/60';
       case 'Current':
-        return 'bg-teal-100 text-teal-900 border-teal-300 ring-1 ring-teal-400';
+        return 'bg-teal-100 dark:bg-teal-950/40 text-teal-900 dark:text-teal-300 border-teal-300 dark:border-teal-700/60 ring-1 ring-teal-400 dark:ring-teal-500';
       default:
-        return 'bg-purple-100 text-purple-800 border-purple-200';
+        return 'bg-purple-100 dark:bg-purple-950/40 text-purple-800 dark:text-purple-400 border-purple-200 dark:border-purple-900/60';
     }
   };
 
   const getNodeDotColor = (category: UnifiedTimelineItem['category'], isCur?: boolean) => {
-    if (isCur) return 'bg-teal-500 ring-4 ring-teal-200 scale-125';
+    if (isCur) return 'bg-teal-500 ring-4 ring-teal-200 dark:ring-teal-900 scale-125';
     switch (category) {
       case 'Trigger':
-        return 'bg-rose-500 ring-2 ring-rose-200';
+        return 'bg-rose-500 ring-2 ring-rose-200 dark:ring-rose-900';
       case 'Illness':
-        return 'bg-amber-500 ring-2 ring-amber-200';
+        return 'bg-amber-500 ring-2 ring-amber-200 dark:ring-amber-900';
       case 'Initial Visit':
-        return 'bg-blue-600 ring-2 ring-blue-200';
+        return 'bg-blue-600 ring-2 ring-blue-200 dark:ring-blue-900';
       case 'Follow-up':
-        return 'bg-emerald-500 ring-2 ring-emerald-200';
+        return 'bg-emerald-500 ring-2 ring-emerald-200 dark:ring-emerald-900';
       default:
-        return 'bg-purple-500 ring-2 ring-purple-200';
+        return 'bg-purple-500 ring-2 ring-purple-200 dark:ring-purple-900';
     }
   };
 
   return (
-    <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-col h-full space-y-3">
+    <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col h-full space-y-3 transition-colors">
       {/* Header with Title and View Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2.5">
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-700">
+          <div className="w-7 h-7 rounded-lg bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800/60 flex items-center justify-center text-teal-700 dark:text-teal-400">
             <History className="w-4 h-4" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-xs font-black uppercase text-teal-950 tracking-wide">
+              <span className="text-xs font-black uppercase text-teal-950 dark:text-teal-200 tracking-wide">
                 PATIENT ILLNESS TRAJECTORY & TIMELINE
               </span>
-              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
                 {unifiedItems.length} Events
               </span>
             </div>
-            <p className="text-[10px] text-slate-500">
+            <p className="text-[10px] text-slate-500 dark:text-slate-400">
               Root Causation / Base Triggers ➔ Follow-up Consultations
             </p>
           </div>
@@ -245,14 +245,14 @@ export const PatientTimelineTrajectory: React.FC = () => {
 
         {/* View Switcher & Action Buttons */}
         <div className="flex items-center gap-1.5 text-xs">
-          <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+          <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
             <button
               type="button"
               onClick={() => setActiveView('timeline')}
-              className={`px-2 py-1 rounded text-[11px] font-bold transition-all flex items-center gap-1 ${
+              className={`px-2 py-1 rounded text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer ${
                 activeView === 'timeline'
-                  ? 'bg-white text-teal-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white dark:bg-slate-900 text-teal-900 dark:text-teal-300 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               <Clock className="w-3 h-3" />
@@ -261,10 +261,10 @@ export const PatientTimelineTrajectory: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveView('graph')}
-              className={`px-2 py-1 rounded text-[11px] font-bold transition-all flex items-center gap-1 ${
+              className={`px-2 py-1 rounded text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer ${
                 activeView === 'graph'
-                  ? 'bg-white text-teal-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white dark:bg-slate-900 text-teal-900 dark:text-teal-300 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               <TrendingUp className="w-3 h-3" />
@@ -320,10 +320,10 @@ export const PatientTimelineTrajectory: React.FC = () => {
           <button
             type="button"
             onClick={() => setFilter('all')}
-            className={`px-2 py-0.5 rounded-md font-semibold ${
+            className={`px-2 py-0.5 rounded-md font-semibold cursor-pointer ${
               filter === 'all'
                 ? 'bg-teal-600 text-white'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
             }`}
           >
             All Journey ({unifiedItems.length})
@@ -331,10 +331,10 @@ export const PatientTimelineTrajectory: React.FC = () => {
           <button
             type="button"
             onClick={() => setFilter('triggers')}
-            className={`px-2 py-0.5 rounded-md font-semibold ${
+            className={`px-2 py-0.5 rounded-md font-semibold cursor-pointer ${
               filter === 'triggers'
                 ? 'bg-rose-600 text-white'
-                : 'bg-rose-50 text-rose-700 hover:bg-rose-100'
+                : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/60'
             }`}
           >
             Base Triggers ({unifiedItems.filter(i => i.category === 'Trigger' || i.category === 'Milestone').length})
@@ -342,10 +342,10 @@ export const PatientTimelineTrajectory: React.FC = () => {
           <button
             type="button"
             onClick={() => setFilter('followups')}
-            className={`px-2 py-0.5 rounded-md font-semibold ${
+            className={`px-2 py-0.5 rounded-md font-semibold cursor-pointer ${
               filter === 'followups'
                 ? 'bg-emerald-600 text-white'
-                : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/60'
             }`}
           >
             Follow-ups & Remedies ({patientVisits.length})
@@ -359,10 +359,10 @@ export const PatientTimelineTrajectory: React.FC = () => {
 
       {/* Quick Add Form Dropdown */}
       {isAdding && (
-        <form onSubmit={handleAddMilestone} className="p-2.5 bg-teal-50/70 border border-teal-200 rounded-xl space-y-2 animate-in fade-in duration-150">
+        <form onSubmit={handleAddMilestone} className="p-2.5 bg-teal-50/70 dark:bg-slate-800/80 border border-teal-200 dark:border-slate-700 rounded-xl space-y-2 animate-in fade-in duration-150">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-teal-950 flex items-center gap-1">
-              <Plus className="w-3.5 h-3.5 text-teal-700" />
+            <span className="text-[11px] font-bold text-teal-950 dark:text-teal-200 flex items-center gap-1">
+              <Plus className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
               Add Incident, Trigger, or Life Event
             </span>
             <button
@@ -375,33 +375,33 @@ export const PatientTimelineTrajectory: React.FC = () => {
           </div>
           <div className="grid grid-cols-12 gap-2 text-xs">
             <div className="col-span-3">
-              <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Age</label>
+              <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block mb-0.5">Age</label>
               <input
                 type="text"
                 placeholder="Age (e.g. 19)"
                 value={formAge}
                 onChange={e => setFormAge(e.target.value)}
-                className="w-full p-1.5 bg-white rounded border border-slate-300 font-mono text-xs"
+                className="w-full p-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded border border-slate-300 dark:border-slate-700 font-mono text-xs"
                 required
               />
             </div>
             <div className="col-span-4">
-              <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Year</label>
+              <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block mb-0.5">Year</label>
               <input
                 type="text"
                 placeholder="Year (e.g. 2020)"
                 value={formYear}
                 onChange={e => setFormYear(e.target.value)}
-                className="w-full p-1.5 bg-white rounded border border-slate-300 font-mono text-xs"
+                className="w-full p-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded border border-slate-300 dark:border-slate-700 font-mono text-xs"
                 required
               />
             </div>
             <div className="col-span-5">
-              <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Category</label>
+              <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block mb-0.5">Category</label>
               <select
                 value={formStage}
                 onChange={e => setFormStage(e.target.value as any)}
-                className="w-full p-1.5 bg-white rounded border border-slate-300 text-xs font-medium"
+                className="w-full p-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded border border-slate-300 dark:border-slate-700 text-xs font-medium cursor-pointer"
               >
                 <option value="Trigger">⚡ Trigger / Causation</option>
                 <option value="Milestone">🟣 Life Milestone / Illness</option>
@@ -410,13 +410,13 @@ export const PatientTimelineTrajectory: React.FC = () => {
               </select>
             </div>
             <div className="col-span-12">
-              <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Clinical Incident / Narrative</label>
+              <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block mb-0.5">Clinical Incident / Narrative</label>
               <textarea
                 rows={2}
                 placeholder="e.g. Severe emotional shock after death of grandfather; began withholding feelings and suppressed grief..."
                 value={formHistory}
                 onChange={e => setFormHistory(e.target.value)}
-                className="w-full p-2 bg-white rounded border border-slate-300 text-xs"
+                className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded border border-slate-300 dark:border-slate-700 text-xs"
                 required
               />
             </div>
@@ -425,13 +425,13 @@ export const PatientTimelineTrajectory: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsAdding(false)}
-              className="px-2.5 py-1 text-slate-600 hover:bg-slate-100 rounded text-xs"
+              className="px-2.5 py-1 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded text-xs cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-3 py-1 bg-teal-700 hover:bg-teal-800 text-white rounded font-bold text-xs shadow-xs"
+              className="px-3 py-1 bg-teal-700 hover:bg-teal-800 text-white rounded font-bold text-xs shadow-xs cursor-pointer"
             >
               Save Event
             </button>
@@ -443,9 +443,9 @@ export const PatientTimelineTrajectory: React.FC = () => {
       <div className="flex-1 overflow-y-auto max-h-56 pr-1 relative">
         {activeView === 'timeline' ? (
           /* Vertical Connected Stream */
-          <div className="relative pl-6 space-y-3.5 before:content-[''] before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
+          <div className="relative pl-6 space-y-3.5 before:content-[''] before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200 dark:before:bg-slate-700">
             {filteredItems.length === 0 ? (
-              <div className="p-4 text-center text-slate-400 text-xs">
+              <div className="p-4 text-center text-slate-400 dark:text-slate-500 text-xs">
                 No events recorded for this filter.
               </div>
             ) : (
@@ -455,8 +455,8 @@ export const PatientTimelineTrajectory: React.FC = () => {
                   onClick={() => setSelectedItem(item)}
                   className={`relative group p-2.5 rounded-xl border transition-all cursor-pointer ${
                     item.isCurrent
-                      ? 'bg-teal-50/50 border-teal-300 shadow-xs'
-                      : 'bg-white border-slate-200 hover:border-teal-200 hover:bg-slate-50/80'
+                      ? 'bg-teal-50/50 dark:bg-teal-950/40 border-teal-300 dark:border-teal-700/60 shadow-xs'
+                      : 'bg-white dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 hover:border-teal-200 dark:hover:border-teal-700 hover:bg-slate-50/80 dark:hover:bg-slate-800'
                   }`}
                 >
                   {/* Node Dot on Connected Line */}
@@ -470,13 +470,13 @@ export const PatientTimelineTrajectory: React.FC = () => {
                   {/* Header Row */}
                   <div className="flex items-center justify-between gap-1.5 mb-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-mono text-[10px] font-bold text-slate-500">
+                      <span className="font-mono text-[10px] font-bold text-slate-500 dark:text-slate-400">
                         {item.dateLabel}
                       </span>
                       <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold border ${getBadgeStyle(item.category)}`}>
                         {item.category}
                       </span>
-                      <span className="font-bold text-xs text-slate-900">
+                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100">
                         {item.title}
                       </span>
                     </div>
@@ -487,7 +487,7 @@ export const PatientTimelineTrajectory: React.FC = () => {
                         <button
                           type="button"
                           onClick={(e) => handleDeleteMilestone(item.id, e)}
-                          className="p-1 text-slate-400 hover:text-rose-600 transition-colors"
+                          className="p-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
                           title="Delete Milestone"
                         >
                           <Trash2 className="w-3 h-3" />
@@ -497,7 +497,7 @@ export const PatientTimelineTrajectory: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setCurrentVisitId(item.id)}
-                          className="text-[10px] text-teal-700 font-bold hover:underline flex items-center"
+                          className="text-[10px] text-teal-700 dark:text-teal-400 font-bold hover:underline flex items-center cursor-pointer"
                           title="Open Case Paper for this Visit"
                         >
                           Open ➔
@@ -507,19 +507,19 @@ export const PatientTimelineTrajectory: React.FC = () => {
                   </div>
 
                   {/* Incident Narrative / Chief Complaint */}
-                  <p className="text-[11px] text-slate-700 line-clamp-2 leading-relaxed">
+                  <p className="text-[11px] text-slate-700 dark:text-slate-300 line-clamp-2 leading-relaxed">
                     {item.description}
                   </p>
 
                   {/* Follow-up Remedy / Outcome Pill */}
                   {item.remedy && (
-                    <div className="mt-1.5 pt-1.5 border-t border-slate-100 flex items-center justify-between gap-2 text-[10px]">
-                      <div className="flex items-center gap-1 text-emerald-800 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 truncate">
-                        <Pill className="w-3 h-3 text-emerald-600 shrink-0" />
+                    <div className="mt-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-700/60 flex items-center justify-between gap-2 text-[10px]">
+                      <div className="flex items-center gap-1 text-emerald-800 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800/60 truncate">
+                        <Pill className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
                         <span>Rx: {item.remedy}</span>
                       </div>
                       {item.outcome && (
-                        <span className="text-slate-500 truncate max-w-[150px] font-medium italic">
+                        <span className="text-slate-500 dark:text-slate-400 truncate max-w-[150px] font-medium italic">
                           {item.outcome}
                         </span>
                       )}
@@ -528,7 +528,7 @@ export const PatientTimelineTrajectory: React.FC = () => {
 
                   {/* Vitals snapshot */}
                   {item.vitals && (
-                    <div className="mt-1 text-[10px] font-mono text-slate-400">
+                    <div className="mt-1 text-[10px] font-mono text-slate-400 dark:text-slate-500">
                       {item.vitals}
                     </div>
                   )}
@@ -680,18 +680,18 @@ export const PatientTimelineTrajectory: React.FC = () => {
             </div>
 
             {/* Modal Body */}
-            <div className="p-6 overflow-y-auto space-y-6 flex-1 bg-slate-50/50">
+            <div className="p-6 overflow-y-auto space-y-6 flex-1 bg-slate-50/50 dark:bg-slate-950">
               {/* Chronological Table View */}
-              <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-                <div className="p-3 bg-slate-100 border-b border-slate-200 font-extrabold text-xs text-slate-800 uppercase flex items-center justify-between">
+              <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+                <div className="p-3 bg-slate-100 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 font-extrabold text-xs text-slate-800 dark:text-slate-200 uppercase flex items-center justify-between">
                   <span>Complete Chronological Timeline (Base ➔ Current Follow-up)</span>
-                  <span className="text-[11px] text-slate-500 font-normal">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 font-normal">
                     {unifiedItems.length} Milestones Recorded
                   </span>
                 </div>
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
-                    <tr className="bg-slate-50 text-slate-600 border-b border-slate-200 font-bold text-[11px]">
+                    <tr className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700 font-bold text-[11px]">
                       <th className="p-3">Timeline Point</th>
                       <th className="p-3">Category</th>
                       <th className="p-3">Clinical Event / Chief Complaints</th>
@@ -700,32 +700,32 @@ export const PatientTimelineTrajectory: React.FC = () => {
                       <th className="p-3 text-right">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {unifiedItems.map((item) => (
-                      <tr key={item.id} className={item.isCurrent ? 'bg-teal-50/40 font-semibold' : 'hover:bg-slate-50'}>
+                      <tr key={item.id} className={item.isCurrent ? 'bg-teal-50/40 dark:bg-teal-950/30 font-semibold' : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'}>
                         <td className="p-3 font-mono text-[11px]">
-                          <div className="font-bold text-slate-900">{item.year}</div>
-                          <div className="text-slate-500">Age {item.age} Y</div>
+                          <div className="font-bold text-slate-900 dark:text-slate-100">{item.year}</div>
+                          <div className="text-slate-500 dark:text-slate-400">Age {item.age} Y</div>
                         </td>
                         <td className="p-3">
                           <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${getBadgeStyle(item.category)}`}>
                             {item.category}
                           </span>
                         </td>
-                        <td className="p-3 text-slate-800 max-w-sm">
+                        <td className="p-3 text-slate-800 dark:text-slate-200 max-w-sm">
                           <div className="font-bold text-xs">{item.title}</div>
-                          <div className="text-[11px] text-slate-600 mt-0.5">{item.description}</div>
+                          <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">{item.description}</div>
                         </td>
                         <td className="p-3">
                           {item.remedy ? (
-                            <span className="font-bold text-emerald-800 bg-emerald-50 px-2 py-1 rounded border border-emerald-200 inline-block text-[11px]">
+                            <span className="font-bold text-emerald-800 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-1 rounded border border-emerald-200 dark:border-emerald-800/60 inline-block text-[11px]">
                               💊 {item.remedy}
                             </span>
                           ) : (
-                            <span className="text-slate-400 italic">—</span>
+                            <span className="text-slate-400 dark:text-slate-600 italic">—</span>
                           )}
                         </td>
-                        <td className="p-3 text-slate-600 text-[11px]">
+                        <td className="p-3 text-slate-600 dark:text-slate-400 text-[11px]">
                           {item.outcome || '—'}
                         </td>
                         <td className="p-3 text-right">
@@ -736,7 +736,7 @@ export const PatientTimelineTrajectory: React.FC = () => {
                                 setCurrentVisitId(item.id);
                                 setIsModalOpen(false);
                               }}
-                              className="px-2.5 py-1 bg-teal-600 text-white rounded text-[11px] font-bold hover:bg-teal-700"
+                              className="px-2.5 py-1 bg-teal-600 text-white rounded text-[11px] font-bold hover:bg-teal-700 cursor-pointer"
                             >
                               Open Visit
                             </button>
@@ -744,7 +744,7 @@ export const PatientTimelineTrajectory: React.FC = () => {
                             <button
                               type="button"
                               onClick={(e) => handleDeleteMilestone(item.id, e)}
-                              className="text-slate-400 hover:text-rose-600 p-1"
+                              className="text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 p-1 cursor-pointer"
                               title="Delete"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -759,14 +759,14 @@ export const PatientTimelineTrajectory: React.FC = () => {
             </div>
 
             {/* Modal Footer */}
-            <div className="p-4 bg-white border-t border-slate-200 flex items-center justify-between">
-              <span className="text-xs text-slate-500">
+            <div className="p-4 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <span className="text-xs text-slate-500 dark:text-slate-400">
                 Organon §83–§104: Complete longitudinal totality and dynamic follow-up response tracking.
               </span>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                className="px-4 py-2 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-xl text-xs font-bold transition-all cursor-pointer"
               >
                 Close View
               </button>

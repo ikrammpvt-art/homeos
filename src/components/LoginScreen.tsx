@@ -182,41 +182,41 @@ export const LoginScreen: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col justify-between selection:bg-teal-700 selection:text-white">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col justify-between selection:bg-teal-700 selection:text-white">
       {/* Top Clinical Header */}
-      <header className="px-6 py-4 bg-white border-b border-slate-200 flex items-center justify-between">
+      <header className="px-6 py-4 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-teal-800 text-white flex items-center justify-center font-bold text-base shadow-xs">
             🌿
           </div>
           <div>
-            <h1 className="font-bold text-sm tracking-tight text-slate-900">
+            <h1 className="font-bold text-sm tracking-tight text-slate-900 dark:text-slate-100">
               HomeoOS Clinical Suite
             </h1>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Homeopathic Practice & OPD Management
             </p>
           </div>
         </div>
 
-        <div className="text-xs text-slate-500 font-medium">
+        <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
           Physician & Staff Portal
         </div>
       </header>
 
       {/* Main Login Card */}
       <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
-        <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl p-8 shadow-xs space-y-6">
+        <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 shadow-xs space-y-6">
           
           {/* Card Header */}
           <div className="space-y-1 text-center">
-            <div className="w-12 h-12 rounded-xl bg-teal-50 border border-teal-200 text-teal-800 flex items-center justify-center mx-auto mb-3">
-              <Stethoscope className="w-6 h-6 text-teal-800" />
+            <div className="w-12 h-12 rounded-xl bg-teal-50 dark:bg-teal-950/80 border border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-300 flex items-center justify-center mx-auto mb-3">
+              <Stethoscope className="w-6 h-6 text-teal-800 dark:text-teal-300" />
             </div>
-            <h2 className="text-xl font-bold tracking-tight text-slate-900">
+            <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
               Sign In to Your Clinic
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Sign in with Google to access patient records, consultations, and repertory.
             </p>
           </div>
@@ -227,7 +227,7 @@ export const LoginScreen: React.FC = () => {
               type="button"
               onClick={() => triggerGoogleAuth()}
               disabled={isConnectingGoogle}
-              className="w-full py-2.5 px-4 bg-white hover:bg-slate-50 active:scale-[0.99] border border-slate-300 hover:border-slate-400 rounded-lg shadow-2xs text-slate-800 text-xs font-semibold flex items-center justify-center gap-3 transition-colors cursor-pointer"
+              className="w-full py-2.5 px-4 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 active:scale-[0.99] border border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600 rounded-lg shadow-2xs text-slate-800 dark:text-slate-200 text-xs font-semibold flex items-center justify-center gap-3 transition-colors cursor-pointer"
             >
               <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
                 <path
@@ -258,8 +258,8 @@ export const LoginScreen: React.FC = () => {
 
           {/* Quick Doctor Profiles on Device */}
           {registeredClinics && registeredClinics.length > 0 && (
-            <div className="pt-2 border-t border-slate-100 space-y-2">
-              <div className="text-[11px] font-semibold text-slate-500 flex items-center justify-between">
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+              <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex items-center justify-between">
                 <span>Recent Clinicians</span>
               </div>
               <div className="space-y-1.5">
@@ -268,17 +268,17 @@ export const LoginScreen: React.FC = () => {
                     key={c.id}
                     type="button"
                     onClick={() => loginWithGoogle({ email: c.email, name: c.doctorName, clinicName: c.clinicName })}
-                    className="w-full text-left p-2.5 rounded-lg border border-slate-200 hover:border-teal-600 hover:bg-slate-50/80 transition-colors cursor-pointer flex items-center justify-between text-xs"
+                    className="w-full text-left p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-teal-600 dark:hover:border-teal-500 hover:bg-slate-50/80 dark:hover:bg-slate-800/80 transition-colors cursor-pointer flex items-center justify-between text-xs"
                   >
                     <div className="truncate pr-2">
-                      <div className="font-semibold text-slate-900 truncate">
+                      <div className="font-semibold text-slate-900 dark:text-slate-100 truncate">
                         {c.doctorName}
                       </div>
-                      <div className="text-[11px] text-slate-500 truncate">
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                         {c.clinicName}
                       </div>
                     </div>
-                    <span className="text-[11px] text-teal-800 font-semibold shrink-0">
+                    <span className="text-[11px] text-teal-800 dark:text-teal-400 font-semibold shrink-0">
                       Sign in →
                     </span>
                   </button>
@@ -288,19 +288,19 @@ export const LoginScreen: React.FC = () => {
           )}
 
           {/* Emergency / Offline Security Key */}
-          <div className="pt-2 border-t border-slate-100">
+          <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
               onClick={() => setShowMasterKeyForm(!showMasterKeyForm)}
-              className="text-[11px] text-slate-500 hover:text-slate-800 flex items-center gap-1.5 cursor-pointer transition-colors"
+              className="text-[11px] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 flex items-center gap-1.5 cursor-pointer transition-colors"
             >
-              <Key className="w-3.5 h-3.5 text-slate-400" />
+              <Key className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
               <span>Offline Clinic Key Access</span>
               {showMasterKeyForm ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
             </button>
 
             {showMasterKeyForm && (
-              <form onSubmit={handleKeySubmit} className="mt-2.5 p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-2">
+              <form onSubmit={handleKeySubmit} className="mt-2.5 p-3 bg-slate-50 dark:bg-slate-950 rounded-lg border border-slate-200 dark:border-slate-800 space-y-2">
                 <div className="flex gap-2">
                   <div className="relative flex-1">
                     <input
@@ -311,19 +311,19 @@ export const LoginScreen: React.FC = () => {
                         setDoctorKey(e.target.value);
                         setKeyError('');
                       }}
-                      className="w-full pl-8 pr-3 py-1.5 bg-white text-xs rounded-md border border-slate-300 font-mono outline-hidden focus:border-teal-700"
+                      className="w-full pl-8 pr-3 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-md border border-slate-300 dark:border-slate-700 font-mono outline-hidden focus:border-teal-700"
                     />
-                    <Lock className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                    <Lock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-2" />
                   </div>
                   <button
                     type="submit"
-                    className="px-3 py-1.5 bg-teal-800 hover:bg-teal-900 text-white rounded-md text-xs font-semibold cursor-pointer"
+                    className="px-3 py-1.5 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-md text-xs font-semibold cursor-pointer"
                   >
                     Verify
                   </button>
                 </div>
                 {keyError && (
-                  <div className="text-[11px] text-rose-600 font-medium">{keyError}</div>
+                  <div className="text-[11px] text-rose-600 dark:text-rose-400 font-medium">{keyError}</div>
                 )}
               </form>
             )}
@@ -334,10 +334,10 @@ export const LoginScreen: React.FC = () => {
 
       {/* Account Verification Modal */}
       {isGoogleModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="bg-white rounded-xl shadow-lg max-w-md w-full overflow-hidden border border-slate-200 text-slate-900 flex flex-col">
-            <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="font-bold text-sm text-slate-900">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-xl shadow-lg max-w-md w-full overflow-hidden border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 flex flex-col">
+            <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100">
                 Select Google Profile
               </h3>
               <button
@@ -346,7 +346,7 @@ export const LoginScreen: React.FC = () => {
                   setIsGoogleModalOpen(false);
                   setIsConnectingGoogle(false);
                 }}
-                className="p-1 rounded text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="p-1 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
               >
                 ✕
               </button>
@@ -366,27 +366,27 @@ export const LoginScreen: React.FC = () => {
                         clinicName: c.clinicName,
                       });
                     }}
-                    className="w-full p-2.5 rounded-lg border border-slate-200 hover:border-teal-600 hover:bg-slate-50 bg-white text-left transition-colors cursor-pointer flex items-center justify-between"
+                    className="w-full p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-teal-600 dark:hover:border-teal-500 hover:bg-slate-50 dark:hover:bg-slate-800/80 bg-white dark:bg-slate-900 text-left transition-colors cursor-pointer flex items-center justify-between"
                   >
                     <div className="truncate">
-                      <div className="text-xs font-semibold text-slate-900 truncate">
+                      <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
                         {c.doctorName}
                       </div>
-                      <div className="text-[11px] text-slate-500 truncate">
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                         {c.email}
                       </div>
                     </div>
-                    <UserCheck className="w-4 h-4 text-teal-700 shrink-0" />
+                    <UserCheck className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" />
                   </button>
                 ))}
               </div>
 
               {/* Custom manual login fallback */}
-              <div className="pt-2 border-t border-slate-100">
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setIsCustomGoogleFormOpen(!isCustomGoogleFormOpen)}
-                  className="text-[11px] font-semibold text-teal-800 hover:underline cursor-pointer"
+                  className="text-[11px] font-semibold text-teal-800 dark:text-teal-400 hover:underline cursor-pointer"
                 >
                   {isCustomGoogleFormOpen ? 'Hide Manual Entry' : '+ Sign in with another Gmail address'}
                 </button>
@@ -411,25 +411,25 @@ export const LoginScreen: React.FC = () => {
                       placeholder="Doctor Gmail (e.g. doctor@gmail.com)"
                       value={googleCustomEmail}
                       onChange={e => setGoogleCustomEmail(e.target.value)}
-                      className="w-full px-3 py-1.5 bg-white text-xs rounded-md border border-slate-300 focus:outline-teal-700"
+                      className="w-full px-3 py-1.5 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-md border border-slate-300 dark:border-slate-700 focus:outline-teal-700"
                     />
                     <input
                       type="text"
                       placeholder="Full Name (e.g. Dr. Jane Doe)"
                       value={googleCustomDocName}
                       onChange={e => setGoogleCustomDocName(e.target.value)}
-                      className="w-full px-3 py-1.5 bg-white text-xs rounded-md border border-slate-300 focus:outline-teal-700"
+                      className="w-full px-3 py-1.5 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-md border border-slate-300 dark:border-slate-700 focus:outline-teal-700"
                     />
                     <input
                       type="text"
                       placeholder="Clinic Name (e.g. City Homeo Clinic)"
                       value={googleCustomClinicName}
                       onChange={e => setGoogleCustomClinicName(e.target.value)}
-                      className="w-full px-3 py-1.5 bg-white text-xs rounded-md border border-slate-300 focus:outline-teal-700"
+                      className="w-full px-3 py-1.5 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-md border border-slate-300 dark:border-slate-700 focus:outline-teal-700"
                     />
                     <button
                       type="submit"
-                      className="w-full py-2 bg-teal-800 hover:bg-teal-900 text-white rounded-md text-xs font-semibold cursor-pointer"
+                      className="w-full py-2 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-md text-xs font-semibold cursor-pointer"
                     >
                       Authenticate Account
                     </button>
@@ -438,14 +438,14 @@ export const LoginScreen: React.FC = () => {
               </div>
             </div>
 
-            <div className="p-3 bg-slate-50 border-t border-slate-100 flex justify-end">
+            <div className="p-3 bg-slate-50 dark:bg-slate-950 border-t border-slate-100 dark:border-slate-800 flex justify-end">
               <button
                 type="button"
                 onClick={() => {
                   setIsGoogleModalOpen(false);
                   setIsConnectingGoogle(false);
                 }}
-                className="text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                className="text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 cursor-pointer"
               >
                 Cancel
               </button>
@@ -455,7 +455,7 @@ export const LoginScreen: React.FC = () => {
       )}
 
       {/* Footer */}
-      <footer className="px-6 py-3 border-t border-slate-200 text-center text-[11px] text-slate-400 bg-white">
+      <footer className="px-6 py-3 border-t border-slate-200 dark:border-slate-800 text-center text-[11px] text-slate-400 dark:text-slate-500 bg-white dark:bg-slate-900">
         HomeoOS Clinical Practice Suite
       </footer>
     </div>
