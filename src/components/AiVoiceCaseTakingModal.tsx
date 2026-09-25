@@ -51,7 +51,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const [isRecording, setIsRecording] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0); // in seconds, up to 3600 (1 hr)
-  const [transcript, setTranscript] = useState('');
+  const [transcript, setTranscript] = useState(() => currentVisit?.caseHistory?.audioTranscript || '');
   const [liveInterimText, setLiveInterimText] = useState('');
   const [analysisResult, setAnalysisResult] = useState<HindiCaseAnalysisResult | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -234,6 +234,8 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   // Real Dynamic AI Voice Consultation Synthesizer (Kent / Boericke 178,000 Rubrics DB)
   const handleSynthesize = async (textToAnalyze: string) => {
     setIsAnalyzing(true);
+    let finalResult: HindiCaseAnalysisResult | null = null;
+
     try {
       const resp = await fetch('/api/ai-voice-analyze', {
         method: 'POST',
@@ -244,10 +246,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
       if (resp.ok) {
         const data = await resp.json();
         if (data.success && data.result) {
-          setAnalysisResult(data.result);
-          setIsAnalyzing(false);
-          setActiveTab('analysis');
-          return;
+          finalResult = data.result;
         }
       }
     } catch (err) {
@@ -255,10 +254,58 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     }
 
     // Client-side fallback if offline
-    const fallbackResult = analyzeHindiConsultation(textToAnalyze);
-    setAnalysisResult(fallbackResult);
+    if (!finalResult) {
+      finalResult = analyzeHindiConsultation(textToAnalyze);
+    }
+
+    setAnalysisResult(finalResult);
     setIsAnalyzing(false);
     setActiveTab('analysis');
+
+    // Auto-save transcript immediately to case history & auto-sync to Google Sheets Column AF
+    updateCurrentVisitCaseHistory({
+      audioTranscript: textToAnalyze
+    });
+
+    const patientAddress = selectedPatient 
+      ? [selectedPatient.houseNo, selectedPatient.streetBuilding, selectedPatient.villageArea, selectedPatient.city, selectedPatient.state].filter(Boolean).join(', ') || selectedPatient.address || '-' 
+      : '-';
+
+    const resolvedPrn = selectedPatient?.prn || currentVisit?.prn || '';
+    const resolvedName = selectedPatient 
+      ? `${selectedPatient.title || ''} ${selectedPatient.firstName} ${selectedPatient.surname}`.trim() 
+      : (currentVisit?.prn || 'Patient');
+    const visitNum = currentVisit?.visitNo || 1;
+    const isNew = visitNum <= 1;
+    const visitTypeStr = isNew ? 'New Client' : `Follow-up (Visit #${visitNum})`;
+
+    pushEventToGoogleSheet('transcript', {
+      dateTime: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+      visitType: visitTypeStr,
+      isNewClient: isNew,
+      visitNo: visitNum,
+      opdNo: currentVisit?.opdNo || '',
+      prn: resolvedPrn,
+      patientName: resolvedName,
+      age: selectedPatient?.age || '-',
+      gender: selectedPatient?.gender || '-',
+      phone: selectedPatient?.phone || '-',
+      city: selectedPatient?.city || '-',
+      address: patientAddress,
+      bloodGroup: selectedPatient?.bloodGroup || '-',
+      occupation: selectedPatient?.occupation || '-',
+      maritalStatus: selectedPatient?.maritalStatus || '-',
+      refBy: selectedPatient?.refByDoctor || 'SELF',
+      chiefComplaints: (finalResult.chiefComplaints ? [finalResult.chiefComplaints.location, finalResult.chiefComplaints.sensation, finalResult.chiefComplaints.modalities].filter(Boolean).join('; ') : '') || finalResult.englishSummary || '-',
+      associatedComplaints: finalResult.chiefComplaints?.concomitant || '-',
+      physicalGenerals: finalResult.physicalGenerals || currentVisit?.physicalGenerals,
+      mindLanguages: finalResult.mindLanguages || currentVisit?.mindLanguages,
+      prescriptions: (finalResult.topRemedies || []).map((r: any) => `${r.name} (${r.potency})`).join(', '),
+      summaryOfTheCase: finalResult.englishSummary || '',
+      audioTranscript: textToAnalyze,
+      transcript: textToAnalyze,
+      feesCharged: currentVisit?.feesCharged || 500
+    });
   };
 
   // Apply all extracted rubrics to Radar Repertory Desk and Case Paper

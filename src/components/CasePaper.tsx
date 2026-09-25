@@ -229,7 +229,7 @@ export const CasePaper: React.FC = () => {
       doctorNotes: currentVisit.doctorNotes || currentVisit.caseHistory?.remediesAndReviewCase || '-',
       summaryOfTheCase: currentVisit.caseHistory?.summaryOfTheCase || (currentVisit.symptoms || []).map(s => s.rubricName || s.symptom).join(', ') || '-',
       feesCharged: feeToCharge,
-      audioTranscript: currentVisit.audioTranscript || currentVisit.caseHistory?.audioTranscript || '-'
+      audioTranscript: caseHistory?.audioTranscript || currentVisit.audioTranscript || currentVisit.caseHistory?.audioTranscript || '-'
     });
 
     // Immediately redirect to Daily OPD Register as requested
@@ -775,6 +775,38 @@ export const CasePaper: React.FC = () => {
               className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
             />
           </div>
+        </div>
+
+        {/* Voice Audio Transcript & Totality Card (Direct Sync with Google Sheets Column AF) */}
+        <div className="bg-teal-50/50 dark:bg-slate-800/40 p-3 rounded-md border border-teal-200 dark:border-teal-800/60 space-y-2 mt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Mic className="w-4 h-4 text-teal-700 dark:text-teal-400" />
+              <span className="font-bold text-xs text-teal-950 dark:text-teal-200">
+                Voice Audio Transcript & Totality (Google Sheets Column AF)
+              </span>
+              {caseHistory.audioTranscript && caseHistory.audioTranscript !== '-' && (
+                <span className="bg-teal-100 dark:bg-teal-900/60 text-teal-900 dark:text-teal-300 text-[10px] px-2 py-0.5 rounded font-mono font-medium">
+                  {caseHistory.audioTranscript.length} chars
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsAiVoiceModalOpen(true)}
+              className="px-2.5 py-1 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors shadow-2xs"
+            >
+              <Mic className="w-3.5 h-3.5" />
+              <span>Voice Case Taking / Dictation</span>
+            </button>
+          </div>
+          <textarea
+            rows={3}
+            placeholder="Spoken doctor-patient dialogue, speech transcription, or dictated clinical totality (auto-syncs to Google Sheets Column AF)..."
+            value={caseHistory.audioTranscript || ''}
+            onChange={e => updateHistory('audioTranscript', e.target.value)}
+            className="w-full p-2.5 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
+          />
         </div>
       </div>
 
