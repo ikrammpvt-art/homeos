@@ -1,26 +1,53 @@
 import React, { useState, useEffect } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
-import { Patient, Gender, AgeUnit } from '../types';
+import { Patient, Gender, AgeUnit, Vitals } from '../types';
 import { BarcodeView } from './BarcodeView';
 import { 
   Check, 
   UserPlus, 
   ArrowRight, 
-  RefreshCw
+  RefreshCw,
+  Search,
+  RotateCw,
+  Activity,
+  Scale,
+  Stethoscope,
+  CheckCircle2,
+  UserCheck,
+  Calendar,
+  Phone,
+  MapPin,
+  Clock,
+  Heart
 } from 'lucide-react';
 
 export const PatientMaster: React.FC = () => {
   const { 
     patients, 
+    visits,
     addPatient, 
     generateNextPrn, 
     createOpdVisit, 
+    updateVisit,
     setActiveTab, 
     setSelectedPatientId
   } = useClinic();
-  const { isDoctor } = useAuth();
+  const { isDoctor, isReceptionist } = useAuth();
 
+  // Intake Mode: 'new' = New Patient Registration, 'followup' = Follow-up Patient Triage
+  const [intakeMode, setIntakeMode] = useState<'new' | 'followup'>('new');
+
+  // Follow-up specific state
+  const [followUpSearch, setFollowUpSearch] = useState('');
+  const [selectedFollowUpPatient, setSelectedFollowUpPatient] = useState<Patient | null>(null);
+  const [followUpWeight, setFollowUpWeight] = useState('');
+  const [followUpPulse, setFollowUpPulse] = useState('');
+  const [followUpBpSys, setFollowUpBpSys] = useState('');
+  const [followUpBpDia, setFollowUpBpDia] = useState('');
+  const [followUpDispatchToast, setFollowUpDispatchToast] = useState<string | null>(null);
+
+  // New Patient Form State
   const [prn, setPrn] = useState<string>(generateNextPrn());
   const [title, setTitle] = useState('Mr.');
   const [firstName, setFirstName] = useState('');
@@ -182,309 +209,694 @@ export const PatientMaster: React.FC = () => {
     setRefToDoctor(p.refToDoctor || 'SELF');
     setPhotoUrl(p.photoUrl || '');
     setSelectedPatientId(p.id);
+    setIntakeMode('new');
+  };
+
+  // Follow-up search matching
+  const matchingFollowUpPatients = followUpSearch.trim()
+    ? patients.filter(p =>
+        p.prn.toLowerCase().includes(followUpSearch.toLowerCase()) ||
+        `${p.firstName} ${p.middleName || ''} ${p.surname}`.toLowerCase().includes(followUpSearch.toLowerCase()) ||
+        p.phone.includes(followUpSearch)
+      )
+    : [];
+
+  // When patient is selected for follow-up, get previous visit vitals
+  const selectedPatientVisits = selectedFollowUpPatient
+    ? visits.filter(v => v.patientId === selectedFollowUpPatient.id)
+    : [];
+  const latestPastVisit = selectedPatientVisits[0];
+
+  const handleSelectFollowUpPatient = (p: Patient) => {
+    setSelectedFollowUpPatient(p);
+    setFollowUpSearch('');
+    // Preload previous vitals or leave blank for fresh check-in
+    setFollowUpWeight('');
+    setFollowUpPulse('');
+    setFollowUpBpSys('');
+    setFollowUpBpDia('');
+  };
+
+  const handleProceedFollowUp = () => {
+    if (!selectedFollowUpPatient) {
+      alert('Please search and select a patient first.');
+      return;
+    }
+
+    const initialVitals: Partial<Vitals> = {
+      weightKg: followUpWeight ? Number(followUpWeight) : '',
+      pulseBpm: followUpPulse ? Number(followUpPulse) : '',
+      bpSys: followUpBpSys ? Number(followUpBpSys) : '',
+      bpDia: followUpBpDia ? Number(followUpBpDia) : '',
+    };
+
+    const newVisit = createOpdVisit(selectedFollowUpPatient.id, false, initialVitals);
+
+    if (isDoctor) {
+      updateVisit(newVisit.id, { status: 'In Consultation' });
+      setActiveTab('casepaper');
+    } else {
+      updateVisit(newVisit.id, { status: 'Waiting' });
+      const patName = `${selectedFollowUpPatient.title} ${selectedFollowUpPatient.firstName} ${selectedFollowUpPatient.surname}`;
+      setFollowUpDispatchToast(
+        `Token #${newVisit.opdNo} (${patName}) sent to Doctor queue with Weight: ${followUpWeight || '--'} kg, Pulse: ${followUpPulse || '--'} bpm.`
+      );
+      setSelectedFollowUpPatient(null);
+      setFollowUpWeight('');
+      setFollowUpPulse('');
+      setFollowUpBpSys('');
+      setFollowUpBpDia('');
+      setTimeout(() => setFollowUpDispatchToast(null), 4500);
+    }
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      {/* Toast Notification */}
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-5">
+      {/* Toast Notifications */}
       {saveNotification && (
-        <div className="bg-teal-800 text-white px-4 py-2.5 rounded-lg shadow-sm flex items-center justify-between">
+        <div className="bg-teal-800 text-white px-4 py-2.5 rounded-lg shadow-sm flex items-center justify-between text-xs font-semibold">
           <div className="flex items-center gap-2">
             <Check className="w-4 h-4 text-teal-200" />
-            <span className="font-semibold text-xs">{saveNotification}</span>
+            <span>{saveNotification}</span>
           </div>
         </div>
       )}
 
-      {/* Main Card replicating Form22 / Patient Master */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
-        {/* Form22 Header Banner */}
-        <div className="bg-teal-800 dark:bg-slate-900/90 text-white px-5 py-3 flex items-center justify-between border-b border-teal-700/50 dark:border-slate-800">
+      {followUpDispatchToast && (
+        <div className="bg-teal-900 dark:bg-teal-800 text-white px-4 py-3 rounded-xl shadow-md flex items-center justify-between text-xs font-medium border border-teal-700">
           <div className="flex items-center gap-2.5">
-            <span className="bg-teal-950/60 dark:bg-slate-950 px-2 py-0.5 rounded text-[11px] font-mono text-teal-200 dark:text-teal-400">Form22</span>
-            <h2 className="text-base font-bold tracking-wide">Patient Master Registration</h2>
+            <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+            <span>{followUpDispatchToast}</span>
           </div>
+          <button
+            type="button"
+            onClick={() => setFollowUpDispatchToast(null)}
+            className="text-teal-200 hover:text-white px-2 py-0.5 rounded cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
-          <div className="flex items-center gap-3 text-xs text-teal-100 dark:text-teal-300 font-mono">
-            <span>Date: {nowDateStr || 'Today'}</span>
-            <span>•</span>
-            <span>{nowTimeStr || 'Now'}</span>
+      {/* TOP HEADER: Patient Intake Choice (New Patient vs Follow-Up Patient) */}
+      <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <UserPlus className="w-4 h-4 text-teal-800 dark:text-teal-400" />
+            <h1 className="text-base font-bold text-slate-900 dark:text-slate-100">
+              Front Desk Patient Intake
+            </h1>
           </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            Choose whether to register a first-time patient or triage an existing follow-up
+          </p>
         </div>
 
-        <div className="p-6 space-y-6">
-          {/* PRN & Barcode Top Bar */}
-          <div className="bg-slate-50 dark:bg-slate-950 p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <span className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">PRN NO:</span>
-              <span className="font-mono font-bold text-teal-900 dark:text-teal-400 text-base sm:text-lg">{prn}</span>
-              <button
-                type="button"
-                onClick={() => setPrn(generateNextPrn())}
-                title="Generate new PRN"
-                className="text-slate-400 hover:text-teal-800 dark:hover:text-teal-400 p-1.5 hover:bg-white dark:hover:bg-slate-800 rounded-lg border border-transparent hover:border-slate-200 dark:hover:border-slate-700 transition-colors cursor-pointer"
-              >
-                <RefreshCw className="w-4 h-4" />
-              </button>
-            </div>
+        {/* Primary Option Switcher */}
+        <div className="flex items-center bg-slate-100 dark:bg-slate-800/90 p-1 rounded-xl border border-slate-200 dark:border-slate-700/80">
+          <button
+            type="button"
+            onClick={() => setIntakeMode('new')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+              intakeMode === 'new'
+                ? 'bg-white dark:bg-slate-900 text-teal-900 dark:text-teal-300 shadow-xs border border-slate-200/80 dark:border-slate-700'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            <span>New Patient</span>
+          </button>
 
-            <div className="w-56">
-              <BarcodeView value={prn} />
-            </div>
-          </div>
-
-          {/* BASIC DETAILS Section */}
-          <div className="bg-slate-50/60 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-teal-800 dark:text-teal-400">
-                Basic Patient Details
-              </span>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">* Required for OPD Card</span>
-            </div>
-
-            {/* Name Row: Title, First, Middle, Surname */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-              <div className="sm:col-span-2">
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Title</label>
-                <select
-                  value={title}
-                  onChange={e => setTitle(e.target.value)}
-                  className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
-                >
-                  <option>Mr.</option>
-                  <option>Mrs.</option>
-                  <option>Miss</option>
-                  <option>Master</option>
-                  <option>Dr.</option>
-                  <option>Baby</option>
-                </select>
-              </div>
-              <div className="sm:col-span-3">
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">F.Name *</label>
-                <input
-                  type="text"
-                  value={firstName}
-                  onChange={e => setFirstName(e.target.value)}
-                  className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
-                />
-              </div>
-              <div className="sm:col-span-3">
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">M.Name</label>
-                <input
-                  type="text"
-                  value={middleName}
-                  onChange={e => setMiddleName(e.target.value)}
-                  className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
-                />
-              </div>
-              <div className="sm:col-span-4">
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">S.Name (Surname) *</label>
-                <input
-                  type="text"
-                  value={surname}
-                  onChange={e => setSurname(e.target.value)}
-                  className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
-                />
-              </div>
-            </div>
-
-            {/* Guardian & Mother's Name */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-              <div className="sm:col-span-3">
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Guardian Relation</label>
-                <select
-                  value={guardianPrefix}
-                  onChange={e => setGuardianPrefix(e.target.value)}
-                  className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
-                >
-                  <option>Father</option>
-                  <option>Husband</option>
-                  <option>Mother</option>
-                  <option>Guardian</option>
-                  <option>Self</option>
-                </select>
-              </div>
-              <div className="sm:col-span-5">
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Guardian Name</label>
-                <input
-                  type="text"
-                  value={guardianName}
-                  onChange={e => setGuardianName(e.target.value)}
-                  className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
-                />
-              </div>
-              <div className="sm:col-span-4">
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Mother's Name</label>
-                <input
-                  type="text"
-                  value={mothersName}
-                  onChange={e => setMothersName(e.target.value)}
-                  className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
-                />
-              </div>
-            </div>
-
-            {/* Sex, Age, DOB, Phone */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-              {/* Sex Radios */}
-              <div className="sm:col-span-3">
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Sex</label>
-                <div className="flex items-center gap-3 p-2 bg-white dark:bg-slate-900 rounded-lg border border-slate-300 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-200">
-                  <label className="flex items-center gap-1 cursor-pointer">
-                    <input
-                      type="radio"
-                      name="gender"
-                      checked={gender === 'Male'}
-                      onChange={() => setGender('Male')}
-                      className="text-teal-600"
-                    />
-                    <span>Male</span>
-                  </label>
-                  <label className="flex items-center gap-1 cursor-pointer">
-                    <input
-                      type="radio"
-                      name="gender"
-                      checked={gender === 'Female'}
-                      onChange={() => setGender('Female')}
-                      className="text-teal-600"
-                    />
-                    <span>Female</span>
-                  </label>
-                </div>
-              </div>
-
-              {/* Age */}
-              <div className="sm:col-span-3">
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Age</label>
-                <div className="flex gap-1">
-                  <input
-                    type="number"
-                    value={age}
-                    onChange={e => setAge(e.target.value ? Number(e.target.value) : '')}
-                    className="w-20 p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
-                  />
-                  <select
-                    value={ageUnit}
-                    onChange={e => setAgeUnit(e.target.value as AgeUnit)}
-                    className="p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
-                  >
-                    <option>Years</option>
-                    <option>Months</option>
-                    <option>Days</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Date of Birth */}
-              <div className="sm:col-span-3">
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Date of Birth</label>
-                <input
-                  type="date"
-                  value={dob}
-                  onChange={handleDobChange}
-                  className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
-                />
-              </div>
-
-              {/* Phone */}
-              <div className="sm:col-span-3">
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Phone / Mobile</label>
-                <input
-                  type="tel"
-                  value={phone}
-                  onChange={e => setPhone(e.target.value)}
-                  className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500 font-mono"
-                />
-              </div>
-            </div>
-
-            {/* Email */}
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Email Id :-</label>
-              <input
-                type="email"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
-              />
-            </div>
-          </div>
-
-          {/* CONTACT ADDRESS Section: Single Address & Single City Text Box */}
-          <div className="bg-slate-50/60 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
-            <span className="text-xs font-bold uppercase tracking-wider text-teal-800 dark:text-teal-400 block border-b border-slate-200 dark:border-slate-800 pb-2">
-              Contact Address
-            </span>
-
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-              <div className="sm:col-span-8">
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Address</label>
-                <input
-                  type="text"
-                  value={address}
-                  onChange={e => setAddress(e.target.value)}
-                  className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
-                />
-              </div>
-              <div className="sm:col-span-4">
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">City</label>
-                <input
-                  type="text"
-                  value={city}
-                  onChange={e => setCity(e.target.value)}
-                  className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* REFERRAL Section: Single Referral Box */}
-          <div className="bg-slate-50/60 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
-            <span className="text-xs font-bold uppercase tracking-wider text-teal-800 dark:text-teal-400 block border-b border-slate-200 dark:border-slate-800 pb-2">
-              Referral
-            </span>
-
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Referred By</label>
-              <input
-                type="text"
-                value={refByDoctor}
-                onChange={e => setRefByDoctor(e.target.value)}
-                className="w-full sm:w-1/2 p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500 font-semibold"
-              />
-            </div>
-          </div>
-
-          {/* Main Action Buttons */}
-          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
-            <button
-              type="button"
-              onClick={resetForm}
-              className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium transition-colors cursor-pointer"
-            >
-              Cancel / Reset
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleSavePatient(false)}
-              className="px-5 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer flex items-center gap-2"
-            >
-              <UserPlus className="w-4 h-4" />
-              <span>Save Record</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleSavePatient(true)}
-              className="px-5 py-2 rounded-lg bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer flex items-center gap-2"
-            >
-              <span>Proceed to OPD</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setIntakeMode('followup')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+              intakeMode === 'followup'
+                ? 'bg-white dark:bg-slate-900 text-teal-900 dark:text-teal-300 shadow-xs border border-slate-200/80 dark:border-slate-700'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            <RotateCw className="w-3.5 h-3.5" />
+            <span>Follow-Up Patient</span>
+          </button>
         </div>
       </div>
+
+      {/* ========================================================================= */}
+      {/* MODE 1: FOLLOW-UP PATIENT INTAKE (Quick search -> Weight & Pulse -> Consultant) */}
+      {/* ========================================================================= */}
+      {intakeMode === 'followup' && (
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+          {/* Banner */}
+          <div className="bg-slate-800 dark:bg-slate-900/95 text-white px-5 py-3 flex items-center justify-between border-b border-slate-700 dark:border-slate-800">
+            <div className="flex items-center gap-2.5">
+              <span className="bg-teal-900/80 text-teal-200 px-2 py-0.5 rounded text-[11px] font-mono">Follow-Up</span>
+              <h2 className="text-sm font-bold tracking-wide">Quick Follow-Up Triage & Vitals</h2>
+            </div>
+            <div className="flex items-center gap-3 text-xs text-slate-300 font-mono">
+              <span>{nowDateStr || 'Today'}</span>
+              <span>•</span>
+              <span>{nowTimeStr || 'Now'}</span>
+            </div>
+          </div>
+
+          <div className="p-6 space-y-6">
+            {/* Step 1: Select / Search Existing Patient */}
+            <div className="space-y-2">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                1. Select Patient
+              </label>
+
+              {!selectedFollowUpPatient ? (
+                <div className="relative">
+                  <div className="relative">
+                    <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+                    <input
+                      type="text"
+                      value={followUpSearch}
+                      onChange={e => setFollowUpSearch(e.target.value)}
+                      placeholder="Type patient name, phone number, or PRN..."
+                      className="w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500 focus:bg-white dark:focus:bg-slate-900 font-medium"
+                    />
+                  </div>
+
+                  {/* Autocomplete Dropdown */}
+                  {followUpSearch.trim() && (
+                    <div className="absolute top-full left-0 right-0 mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-lg z-30 max-h-60 overflow-y-auto">
+                      {matchingFollowUpPatients.length === 0 ? (
+                        <div className="p-4 text-center text-xs text-slate-400">
+                          No matching registered patient found. You can switch to "New Patient" above.
+                        </div>
+                      ) : (
+                        matchingFollowUpPatients.map(p => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => handleSelectFollowUpPatient(p)}
+                            className="w-full p-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between cursor-pointer transition-colors"
+                          >
+                            <div>
+                              <div className="font-semibold text-xs text-slate-900 dark:text-slate-100">
+                                {p.title} {p.firstName} {p.middleName || ''} {p.surname}
+                              </div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                {p.age}y / {p.gender} • {p.phone} • {p.city}
+                              </div>
+                            </div>
+                            <span className="font-mono font-bold text-teal-800 dark:text-teal-400 text-xs bg-teal-50 dark:bg-teal-950/60 px-2 py-1 rounded border border-teal-200 dark:border-teal-800/60">
+                              {p.prn}
+                            </span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  )}
+
+                  {/* Quick Select from Recent Patients if search is empty */}
+                  {!followUpSearch.trim() && patients.length > 0 && (
+                    <div className="pt-2">
+                      <span className="text-[11px] text-slate-400 dark:text-slate-500 font-medium block mb-1.5">
+                        Or select recent registered patient:
+                      </span>
+                      <div className="flex flex-wrap gap-2">
+                        {patients.slice(0, 5).map(p => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => handleSelectFollowUpPatient(p)}
+                            className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-teal-50 dark:hover:bg-teal-950/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-300 hover:text-teal-900 dark:hover:text-teal-300 font-medium cursor-pointer transition-colors flex items-center gap-1.5"
+                          >
+                            <span>{p.title} {p.firstName} {p.surname}</span>
+                            <span className="font-mono text-[10px] text-slate-400 dark:text-slate-500">({p.prn})</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                /* Selected Patient Dossier Banner */
+                <div className="bg-teal-50/70 dark:bg-slate-950 p-4 rounded-xl border border-teal-200 dark:border-teal-900/40 flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-3.5">
+                    <div className="w-10 h-10 rounded-full bg-teal-800 text-white flex items-center justify-center font-bold text-xs">
+                      {selectedFollowUpPatient.firstName[0]}{selectedFollowUpPatient.surname[0]}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-sm text-slate-900 dark:text-slate-100">
+                          {selectedFollowUpPatient.title} {selectedFollowUpPatient.firstName} {selectedFollowUpPatient.middleName || ''} {selectedFollowUpPatient.surname}
+                        </span>
+                        <span className="font-mono font-bold text-xs text-teal-800 dark:text-teal-400 bg-white dark:bg-slate-900 px-2 py-0.5 rounded border border-teal-200 dark:border-teal-800/80">
+                          {selectedFollowUpPatient.prn}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-400 mt-1">
+                        <span>{selectedFollowUpPatient.age}y • {selectedFollowUpPatient.gender}</span>
+                        <span>•</span>
+                        <span>{selectedFollowUpPatient.phone || 'No phone'}</span>
+                        <span>•</span>
+                        <span>{selectedFollowUpPatient.city || 'Pune'}</span>
+                        {selectedPatientVisits.length > 0 && (
+                          <>
+                            <span>•</span>
+                            <span className="text-teal-800 dark:text-teal-400 font-medium">
+                              Visit #{selectedPatientVisits.length + 1} (Last: {latestPastVisit?.date})
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedFollowUpPatient(null)}
+                    className="px-3 py-1.5 text-xs text-slate-600 dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-400 hover:bg-white dark:hover:bg-slate-900 rounded-lg border border-slate-300 dark:border-slate-700 transition-colors cursor-pointer"
+                  >
+                    Change Patient
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Step 2: Ask Weight & Pulse Rate (The core requirement) */}
+            {selectedFollowUpPatient && (
+              <div className="bg-slate-50/70 dark:bg-slate-950/70 p-5 rounded-xl border border-slate-200 dark:border-slate-800 space-y-4">
+                <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
+                  <div className="flex items-center gap-2">
+                    <Activity className="w-4 h-4 text-teal-700 dark:text-teal-400" />
+                    <span className="text-xs font-bold uppercase tracking-wider text-teal-900 dark:text-teal-400">
+                      2. Follow-Up Vitals
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                    Just ask Weight & Pulse Rate
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {/* Weight (kg) */}
+                  <div className="bg-white dark:bg-slate-900 p-3.5 rounded-lg border border-slate-200 dark:border-slate-700">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                        <Scale className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+                        <span>Weight (kg) *</span>
+                      </label>
+                      {latestPastVisit?.vitals?.weightKg ? (
+                        <span className="text-[10px] text-slate-400 font-mono">
+                          Last: {latestPastVisit.vitals.weightKg} kg
+                        </span>
+                      ) : null}
+                    </div>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={followUpWeight}
+                      onChange={e => setFollowUpWeight(e.target.value)}
+                      autoFocus
+                      className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm font-bold rounded-md border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
+                    />
+                  </div>
+
+                  {/* Pulse Rate (bpm) */}
+                  <div className="bg-white dark:bg-slate-900 p-3.5 rounded-lg border border-slate-200 dark:border-slate-700">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                        <Heart className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                        <span>Pulse Rate (bpm) *</span>
+                      </label>
+                      {latestPastVisit?.vitals?.pulseBpm ? (
+                        <span className="text-[10px] text-slate-400 font-mono">
+                          Last: {latestPastVisit.vitals.pulseBpm} bpm
+                        </span>
+                      ) : null}
+                    </div>
+                    <input
+                      type="number"
+                      value={followUpPulse}
+                      onChange={e => setFollowUpPulse(e.target.value)}
+                      className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm font-bold rounded-md border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
+                    />
+                  </div>
+
+                  {/* Optional BP: Systolic */}
+                  <div className="bg-white dark:bg-slate-900 p-3.5 rounded-lg border border-slate-200 dark:border-slate-700">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                        BP Systolic (mmHg)
+                      </label>
+                      <span className="text-[10px] text-slate-400">Optional</span>
+                    </div>
+                    <input
+                      type="number"
+                      value={followUpBpSys}
+                      onChange={e => setFollowUpBpSys(e.target.value)}
+                      className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm rounded-md border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
+                    />
+                  </div>
+
+                  {/* Optional BP: Diastolic */}
+                  <div className="bg-white dark:bg-slate-900 p-3.5 rounded-lg border border-slate-200 dark:border-slate-700">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                        BP Diastolic (mmHg)
+                      </label>
+                      <span className="text-[10px] text-slate-400">Optional</span>
+                    </div>
+                    <input
+                      type="number"
+                      value={followUpBpDia}
+                      onChange={e => setFollowUpBpDia(e.target.value)}
+                      className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm rounded-md border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
+                    />
+                  </div>
+                </div>
+
+                {/* Step 3: Proceed to Consultant Button */}
+                <div className="pt-2 flex items-center justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedFollowUpPatient(null);
+                      setFollowUpWeight('');
+                      setFollowUpPulse('');
+                      setFollowUpBpSys('');
+                      setFollowUpBpDia('');
+                    }}
+                    className="px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium cursor-pointer transition-colors"
+                  >
+                    Clear
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleProceedFollowUp}
+                    className="px-6 py-2.5 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 active:scale-[0.99] text-white rounded-lg text-xs font-bold shadow-sm transition-all cursor-pointer flex items-center gap-2"
+                  >
+                    <Stethoscope className="w-4 h-4" />
+                    <span>Proceed to Consultant</span>
+                    <ArrowRight className="w-4 h-4 ml-1" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODE 2: NEW PATIENT REGISTRATION (Form22 Clean Intake) */}
+      {/* ========================================================================= */}
+      {intakeMode === 'new' && (
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+          {/* Form22 Header Banner */}
+          <div className="bg-teal-800 dark:bg-slate-900/90 text-white px-5 py-3 flex items-center justify-between border-b border-teal-700/50 dark:border-slate-800">
+            <div className="flex items-center gap-2.5">
+              <span className="bg-teal-950/60 dark:bg-slate-950 px-2 py-0.5 rounded text-[11px] font-mono text-teal-200 dark:text-teal-400">Form22</span>
+              <h2 className="text-base font-bold tracking-wide">New Patient Master Registration</h2>
+            </div>
+
+            <div className="flex items-center gap-3 text-xs text-teal-100 dark:text-teal-300 font-mono">
+              <span>Date: {nowDateStr || 'Today'}</span>
+              <span>•</span>
+              <span>{nowTimeStr || 'Now'}</span>
+            </div>
+          </div>
+
+          <div className="p-6 space-y-6">
+            {/* PRN & Barcode Top Bar */}
+            <div className="bg-slate-50 dark:bg-slate-950 p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">PRN NO:</span>
+                <span className="font-mono font-bold text-teal-900 dark:text-teal-400 text-base sm:text-lg">{prn}</span>
+                <button
+                  type="button"
+                  onClick={() => setPrn(generateNextPrn())}
+                  title="Generate new PRN"
+                  className="text-slate-400 hover:text-teal-800 dark:hover:text-teal-400 p-1.5 hover:bg-white dark:hover:bg-slate-800 rounded-lg border border-transparent hover:border-slate-200 dark:hover:border-slate-700 transition-colors cursor-pointer"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="w-56">
+                <BarcodeView value={prn} />
+              </div>
+            </div>
+
+            {/* BASIC DETAILS Section */}
+            <div className="bg-slate-50/60 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-teal-800 dark:text-teal-400">
+                  Basic Patient Details
+                </span>
+                <span className="text-[11px] text-slate-400 dark:text-slate-500">* Required for OPD Card</span>
+              </div>
+
+              {/* Name Row: Title, First, Middle, Surname */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Title</label>
+                  <select
+                    value={title}
+                    onChange={e => setTitle(e.target.value)}
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
+                  >
+                    <option>Mr.</option>
+                    <option>Mrs.</option>
+                    <option>Miss</option>
+                    <option>Master</option>
+                    <option>Dr.</option>
+                    <option>Baby</option>
+                  </select>
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">F.Name *</label>
+                  <input
+                    type="text"
+                    value={firstName}
+                    onChange={e => setFirstName(e.target.value)}
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">M.Name</label>
+                  <input
+                    type="text"
+                    value={middleName}
+                    onChange={e => setMiddleName(e.target.value)}
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
+                  />
+                </div>
+                <div className="sm:col-span-4">
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">S.Name (Surname) *</label>
+                  <input
+                    type="text"
+                    value={surname}
+                    onChange={e => setSurname(e.target.value)}
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
+                  />
+                </div>
+              </div>
+
+              {/* Guardian & Mother's Name */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div className="sm:col-span-3">
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Guardian Relation</label>
+                  <select
+                    value={guardianPrefix}
+                    onChange={e => setGuardianPrefix(e.target.value)}
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
+                  >
+                    <option>Father</option>
+                    <option>Husband</option>
+                    <option>Mother</option>
+                    <option>Guardian</option>
+                    <option>Self</option>
+                  </select>
+                </div>
+                <div className="sm:col-span-5">
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Guardian Name</label>
+                  <input
+                    type="text"
+                    value={guardianName}
+                    onChange={e => setGuardianName(e.target.value)}
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
+                  />
+                </div>
+                <div className="sm:col-span-4">
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Mother's Name</label>
+                  <input
+                    type="text"
+                    value={mothersName}
+                    onChange={e => setMothersName(e.target.value)}
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
+                  />
+                </div>
+              </div>
+
+              {/* Sex, Age, DOB, Phone */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                {/* Sex Radios */}
+                <div className="sm:col-span-3">
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Sex</label>
+                  <div className="flex items-center gap-3 p-2 bg-white dark:bg-slate-900 rounded-lg border border-slate-300 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-200">
+                    <label className="flex items-center gap-1 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="gender"
+                        checked={gender === 'Male'}
+                        onChange={() => setGender('Male')}
+                        className="text-teal-600"
+                      />
+                      <span>Male</span>
+                    </label>
+                    <label className="flex items-center gap-1 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="gender"
+                        checked={gender === 'Female'}
+                        onChange={() => setGender('Female')}
+                        className="text-teal-600"
+                      />
+                      <span>Female</span>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Age */}
+                <div className="sm:col-span-3">
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Age</label>
+                  <div className="flex gap-1">
+                    <input
+                      type="number"
+                      value={age}
+                      onChange={e => setAge(e.target.value ? Number(e.target.value) : '')}
+                      className="w-20 p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
+                    />
+                    <select
+                      value={ageUnit}
+                      onChange={e => setAgeUnit(e.target.value as AgeUnit)}
+                      className="p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
+                    >
+                      <option>Years</option>
+                      <option>Months</option>
+                      <option>Days</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Date of Birth */}
+                <div className="sm:col-span-3">
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Date of Birth</label>
+                  <input
+                    type="date"
+                    value={dob}
+                    onChange={handleDobChange}
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
+                  />
+                </div>
+
+                {/* Phone */}
+                <div className="sm:col-span-3">
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Phone / Mobile</label>
+                  <input
+                    type="tel"
+                    value={phone}
+                    onChange={e => setPhone(e.target.value)}
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500 font-mono"
+                  />
+                </div>
+              </div>
+
+              {/* Email */}
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Email Id :-</label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
+                />
+              </div>
+            </div>
+
+            {/* CONTACT ADDRESS Section: Single Address & Single City Text Box */}
+            <div className="bg-slate-50/60 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+              <span className="text-xs font-bold uppercase tracking-wider text-teal-800 dark:text-teal-400 block border-b border-slate-200 dark:border-slate-800 pb-2">
+                Contact Address
+              </span>
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div className="sm:col-span-8">
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Address</label>
+                  <input
+                    type="text"
+                    value={address}
+                    onChange={e => setAddress(e.target.value)}
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
+                  />
+                </div>
+                <div className="sm:col-span-4">
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">City</label>
+                  <input
+                    type="text"
+                    value={city}
+                    onChange={e => setCity(e.target.value)}
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* REFERRAL Section: Single Referral Box */}
+            <div className="bg-slate-50/60 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+              <span className="text-xs font-bold uppercase tracking-wider text-teal-800 dark:text-teal-400 block border-b border-slate-200 dark:border-slate-800 pb-2">
+                Referral
+              </span>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Referred By</label>
+                <input
+                  type="text"
+                  value={refByDoctor}
+                  onChange={e => setRefByDoctor(e.target.value)}
+                  className="w-full sm:w-1/2 p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500 font-semibold"
+                />
+              </div>
+            </div>
+
+            {/* Main Action Buttons */}
+            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={resetForm}
+                className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium transition-colors cursor-pointer"
+              >
+                Cancel / Reset
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSavePatient(false)}
+                className="px-5 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer flex items-center gap-2"
+              >
+                <UserPlus className="w-4 h-4" />
+                <span>Save Record</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSavePatient(true)}
+                className="px-5 py-2 rounded-lg bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer flex items-center gap-2"
+              >
+                <span>Proceed to OPD</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Directory of registered patients */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs p-5">
@@ -493,7 +905,7 @@ export const PatientMaster: React.FC = () => {
             <UserPlus className="w-4 h-4 text-teal-700 dark:text-teal-400" />
             <h3 className="font-semibold text-slate-800 dark:text-slate-100 text-sm">Recent Registered Patients ({patients.length})</h3>
           </div>
-          <span className="text-xs text-slate-400 dark:text-slate-500">Click any patient to edit or load</span>
+          <span className="text-xs text-slate-400 dark:text-slate-500">Click any patient for Follow-up or Edit</span>
         </div>
 
         <div className="overflow-x-auto">
@@ -530,12 +942,27 @@ export const PatientMaster: React.FC = () => {
                   <td className="p-2.5 text-slate-600 dark:text-slate-400">{p.city}</td>
                   <td className="p-2.5 text-slate-600 dark:text-slate-400">{p.refByDoctor}</td>
                   <td className="p-2.5 text-right space-x-2">
+                    {/* Quick Follow-Up Button */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleSelectFollowUpPatient(p);
+                        setIntakeMode('followup');
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="px-2.5 py-1 bg-teal-50 dark:bg-teal-950/60 hover:bg-teal-100 dark:hover:bg-teal-900/60 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800/60 rounded font-medium cursor-pointer transition-colors"
+                      title="Quick follow-up intake for this patient"
+                    >
+                      Follow-up
+                    </button>
+
                     <button
                       onClick={() => loadPatientForEditing(p)}
                       className="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded font-medium cursor-pointer transition-colors"
                     >
                       Edit
                     </button>
+
                     {isDoctor ? (
                       <button
                         onClick={() => {
