@@ -1,3 +1,12 @@
+export interface ExtractedRubricItem {
+  id: number;
+  chapter: string;
+  rubric_name: string;
+  full_path: string;
+  remedy_count: number;
+  source?: string;
+}
+
 export interface HindiCaseAnalysisResult {
   rawTranscript: string;
   hindiSummary: string;
@@ -52,6 +61,7 @@ export interface HindiCaseAnalysisResult {
     englishRationale: string;
     rubricsMatched: string[];
   }>;
+  extractedRubrics?: ExtractedRubricItem[];
 }
 
 export const SAMPLE_HINDI_CONSULTATIONS = [

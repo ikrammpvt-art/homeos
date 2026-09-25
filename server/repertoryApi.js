@@ -8,6 +8,7 @@ import { getRateLimitStatus, recordFailedAttempt, recordSuccessfulAttempt } from
 import { getAuditLogs, appendAuditLog } from './auditService.js';
 import { loadClinicData, loadClinicDataAsync, saveClinicData, getClinics, updateClinicStaff, registerOrUpdateDoctor } from './clinicDataService.js';
 import { ensureSheetStructure, syncClinicEvent } from './googleSheetsService.js';
+import { analyzeVoiceConsultationDynamically } from './aiVoiceSynthesizer.js';
 
 let db = null;
 
@@ -1052,6 +1053,24 @@ export async function handleRepertoryApi(req, res, next) {
         res.statusCode = 500;
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ success: false, error: err.message || 'Failed to sync event' }));
+      }
+      return;
+    }
+
+    // 12. Dynamic AI Voice Clinical Synthesis (Kent / Boenninghausen 178,000 Rubrics Database)
+    if (pathname === '/api/ai-voice-analyze' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req, 1024 * 1024);
+        const transcript = body.transcript || '';
+        const database = getDatabase();
+        const result = analyzeVoiceConsultationDynamically(database, transcript);
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true, result }));
+      } catch (err) {
+        console.error('[AI Voice Analyze Error]:', err.message);
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, error: err.message || 'Failed to analyze consultation' }));
       }
       return;
     }

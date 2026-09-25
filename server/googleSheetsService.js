@@ -169,6 +169,70 @@ export async function appendRow(spreadsheetId, sheetName, rowValues) {
   return data;
 }
 
+/**
+ * Updates an existing row of values in a specific sheet tab (1-indexed rowIndex)
+ */
+export async function updateRow(spreadsheetId, sheetName, rowIndex, rowValues) {
+  const token = await getGoogleAccessToken();
+  const endCol = getColumnLetter(rowValues.length);
+  const range = `${encodeURIComponent(sheetName)}!A${rowIndex}:${endCol}${rowIndex}`;
+  const sanitizedValues = (rowValues || []).map(safeCell);
+
+  const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${range}?valueInputOption=USER_ENTERED`, {
+    method: 'PUT',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      values: [sanitizedValues]
+    })
+  });
+
+  const data = await res.json();
+  if (data.error) {
+    throw new Error(data.error.message || 'Failed to update row in Google Sheet');
+  }
+  return data;
+}
+
+/**
+ * Deletes rows in a sheet tab (1-indexed start and end, inclusive)
+ */
+export async function deleteRows(spreadsheetId, sheetName, startRowIndex, endRowIndex) {
+  const token = await getGoogleAccessToken();
+  const getRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  const ssData = await getRes.json();
+  const sheetObj = (ssData.sheets || []).find(s => s.properties.title === sheetName);
+  if (!sheetObj) return null;
+
+  const sheetId = sheetObj.properties.sheetId;
+  const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}:batchUpdate`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      requests: [
+        {
+          deleteDimension: {
+            range: {
+              sheetId: sheetId,
+              dimension: 'ROWS',
+              startIndex: startRowIndex - 1, // 0-indexed
+              endIndex: endRowIndex           // exclusive
+            }
+          }
+        }
+      ]
+    })
+  });
+  return await res.json();
+}
+
 export function formatDoctorTabName(doctorName) {
   if (!doctorName) return null;
   let cleaned = doctorName
@@ -184,7 +248,7 @@ export function formatDoctorTabName(doctorName) {
 
 export const DOCTOR_TAB_HEADERS = [
   'Date & Time (IST)',
-  'Record Type',
+  'Visit Type (New / Follow-up)',
   'PRN',
   'Client Full Name',
   'Age',
@@ -334,6 +398,11 @@ export async function ensureDoctorTab(spreadsheetId, doctorName) {
 /**
  * Dispatches a clinical event to the appropriate Google Sheet tab and doctor's personal tab
  */
+/**
+ * Dispatches a clinical event to the appropriate Google Sheet tab and doctor's personal tab.
+ * Performs smart in-place upsert: If this patient and visit already exist, it updates the existing row in place
+ * (preventing duplicate rows for intermediate edits or voice intakes). If it's a new client or follow-up visit, it appends a new row.
+ */
 export async function syncClinicEvent(spreadsheetId, eventType, payload) {
   if (!spreadsheetId) return { error: 'Spreadsheet ID not configured' };
 
@@ -352,115 +421,102 @@ export async function syncClinicEvent(spreadsheetId, eventType, payload) {
     ]);
   }
 
-  if (eventType === 'patient') {
-    return await appendRow(spreadsheetId, docTabName, [
-      payload.registeredDate || timestamp,
-      'New Client Registration',
-      payload.prn || '',
-      payload.fullName || '',
-      payload.age || '',
-      payload.gender || '',
-      payload.phone || '',
-      payload.city || '',
-      payload.address || '',
-      payload.bloodGroup || '',
-      payload.occupation || '',
-      payload.maritalStatus || '',
-      payload.refBy || 'Self Registration',
-      '1 (Initial)',
-      '-',
-      '-',
-      '-',
-      '-',
-      '-',
-      '-',
-      '-',
-      '-',
-      '-',
-      '-',
-      '-',
-      '-',
-      '-',
-      '-',
-      payload.notes || (payload.refBy ? `Ref By: ${payload.refBy}` : 'Self Registration'),
-      '-',
-      '-',
-      '-'
-    ]);
-  }
+  // Clinical events: 'patient', 'consultation', 'transcript'
+  if (eventType === 'patient' || eventType === 'consultation' || eventType === 'transcript') {
+    const token = await getGoogleAccessToken();
 
-  if (eventType === 'consultation') {
-    return await appendRow(spreadsheetId, docTabName, [
-      payload.dateTime || timestamp,
-      'Consultation & Prescription',
-      payload.prn || '',
-      payload.patientName || '',
-      payload.age || '-',
-      payload.gender || '-',
-      payload.phone || '-',
-      payload.city || '-',
-      payload.address || '-',
-      payload.bloodGroup || '-',
-      payload.occupation || '-',
-      payload.maritalStatus || '-',
-      payload.refBy || 'SELF',
-      payload.visitNo || 1,
-      payload.opdNo || '',
-      payload.chiefComplaints || '-',
-      payload.associatedComplaints || '-',
-      payload.familyHistory || '-',
-      payload.diseaseHistoryAndPattern || '-',
-      payload.ongoingMedicine || '-',
-      payload.sexualAndSurgicalHistory || '-',
-      payload.turningAndTriggeringPoints || '-',
-      typeof payload.physicalGenerals === 'string' ? payload.physicalGenerals : formatPhysicalGenerals(payload.physicalGenerals),
-      typeof payload.mindLanguages === 'string' ? payload.mindLanguages : formatMindLanguages(payload.mindLanguages),
-      payload.prescriptions || '-',
-      payload.dosageInstructions || '-',
-      typeof payload.vitals === 'string' ? payload.vitals : formatVitals(payload.vitals),
-      payload.investigationDietAdvised || '-',
-      payload.doctorNotes || '-',
-      payload.summaryOfTheCase || payload.rubrics || '-',
-      payload.feesCharged !== undefined ? payload.feesCharged : 600,
-      payload.audioTranscript || '-'
-    ]);
-  }
+    // 1. Fetch existing rows from doctor's tab to find if this client/visit already exists
+    const checkRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(docTabName)}!A2:AF500`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    const checkData = await checkRes.json();
+    const existingRows = checkData.values || [];
 
-  if (eventType === 'transcript') {
-    return await appendRow(spreadsheetId, docTabName, [
-      payload.dateTime || timestamp,
-      'AI Voice Consultation Intake',
-      payload.prn || '',
-      payload.patientName || '',
-      payload.age || '-',
-      payload.gender || '-',
-      payload.phone || '-',
-      payload.city || '-',
-      payload.address || '-',
-      payload.bloodGroup || '-',
-      payload.occupation || '-',
-      payload.maritalStatus || '-',
-      payload.refBy || 'SELF',
-      payload.visitNo || 1,
-      payload.opdNo || '',
-      payload.chiefComplaints || payload.summary || '-',
-      payload.associatedComplaints || '-',
-      payload.familyHistory || '-',
-      payload.diseaseHistoryAndPattern || '-',
-      payload.ongoingMedicine || '-',
-      payload.sexualAndSurgicalHistory || '-',
-      payload.turningAndTriggeringPoints || '-',
-      typeof payload.physicalGenerals === 'string' ? payload.physicalGenerals : formatPhysicalGenerals(payload.physicalGenerals),
-      typeof payload.mindLanguages === 'string' ? payload.mindLanguages : formatMindLanguages(payload.mindLanguages),
-      payload.topRemedies || '-',
-      payload.dosageInstructions || '-',
-      typeof payload.vitals === 'string' ? payload.vitals : formatVitals(payload.vitals),
-      payload.investigationDietAdvised || '-',
-      `Duration: ${payload.duration || 'N/A'} | AI Synthesis`,
-      payload.summary || '-',
-      payload.feesCharged !== undefined ? payload.feesCharged : '-',
-      payload.transcript || '-'
-    ]);
+    const targetPrn = (payload.prn || '').trim();
+    const targetName = (payload.fullName || payload.patientName || '').trim();
+    const visitNum = parseInt(payload.visitNo, 10) || 1;
+    const isNew = visitNum <= 1 || payload.isNewClient === true;
+    const visitTypeStr = isNew ? 'New Client' : (payload.visitType || `Follow-up (Visit #${visitNum})`);
+
+    // Match criteria:
+    // A row matches if PRN matches and Visit # matches
+    // Or if Client Name matches and Visit # matches
+    let matchedRowIndex = -1;
+    let existingRowData = null;
+
+    for (let i = 0; i < existingRows.length; i++) {
+      const r = existingRows[i];
+      const rPrn = (r[2] || '').trim().toLowerCase();
+      const rName = (r[3] || '').trim().toLowerCase();
+      const rVisitRaw = (r[13] || '').trim(); // Col N is Visit #
+      const rVisitNum = parseInt(rVisitRaw, 10) || 1;
+
+      const isSameVisit = (rVisitNum === visitNum);
+      const isPrnMatch = targetPrn && rPrn && (targetPrn.toLowerCase() === rPrn);
+      const isNameMatch = targetName && rName && (targetName.toLowerCase() === rName);
+
+      if ((isPrnMatch || isNameMatch) && isSameVisit) {
+        matchedRowIndex = i + 2; // +2 for 1-based index and header row A1
+        existingRowData = r;
+        break;
+      }
+    }
+
+    // Helper to merge existing row cell with incoming payload value
+    const mergeVal = (colIndex, newVal, fallbackVal = '-') => {
+      const v = (newVal !== undefined && newVal !== null && String(newVal).trim() !== '' && String(newVal).trim() !== '-') 
+        ? String(newVal).trim() 
+        : null;
+      if (v !== null) return v;
+      if (existingRowData && existingRowData[colIndex] !== undefined && String(existingRowData[colIndex]).trim() !== '' && String(existingRowData[colIndex]).trim() !== '-') {
+        return existingRowData[colIndex];
+      }
+      return fallbackVal;
+    };
+
+    // Construct the canonical 32-column row
+    const rowValues = [
+      payload.dateTime || payload.registeredDate || timestamp,                                      // 0: Date & Time (IST)
+      visitTypeStr,                                                                                 // 1: Visit Type (New / Follow-up)
+      mergeVal(2, payload.prn, ''),                                                                // 2: PRN
+      mergeVal(3, payload.fullName || payload.patientName, 'Patient'),                              // 3: Client Full Name
+      mergeVal(4, payload.age, '-'),                                                                // 4: Age
+      mergeVal(5, payload.gender, '-'),                                                             // 5: Gender
+      mergeVal(6, payload.phone, '-'),                                                              // 6: Phone
+      mergeVal(7, payload.city, '-'),                                                               // 7: City
+      mergeVal(8, payload.address, '-'),                                                            // 8: Address
+      mergeVal(9, payload.bloodGroup, '-'),                                                         // 9: Blood Group
+      mergeVal(10, payload.occupation, '-'),                                                        // 10: Occupation
+      mergeVal(11, payload.maritalStatus, '-'),                                                     // 11: Marital Status
+      mergeVal(12, payload.refBy, 'SELF'),                                                          // 12: Referred By
+      isNew ? '1 (Initial)' : String(visitNum),                                                     // 13: Visit #
+      mergeVal(14, payload.opdNo, '-'),                                                             // 14: OPD Token
+      mergeVal(15, payload.chiefComplaints, '-'),                                                   // 15: Chief Complaints
+      mergeVal(16, payload.associatedComplaints, '-'),                                              // 16: Associated Complaints
+      mergeVal(17, payload.familyHistory, '-'),                                                     // 17: Family History
+      mergeVal(18, payload.diseaseHistoryAndPattern, '-'),                                          // 18: Past Disease History & Pattern
+      mergeVal(19, payload.ongoingMedicine, '-'),                                                   // 19: Ongoing Medicine
+      mergeVal(20, payload.sexualAndSurgicalHistory, '-'),                                          // 20: Sexual & Surgical History
+      mergeVal(21, payload.turningAndTriggeringPoints, '-'),                                         // 21: Turning & Triggering Points
+      mergeVal(22, typeof payload.physicalGenerals === 'string' ? payload.physicalGenerals : formatPhysicalGenerals(payload.physicalGenerals), '-'), // 22: Physical Generals
+      mergeVal(23, typeof payload.mindLanguages === 'string' ? payload.mindLanguages : formatMindLanguages(payload.mindLanguages), '-'),           // 23: Mind & Emotional Dispositions
+      mergeVal(24, payload.prescriptions || payload.topRemedies, '-'),                                                                               // 24: Prescribed Medicines & Potency
+      mergeVal(25, payload.dosageInstructions, '-'),                                                                                                // 25: Dosage & Instructions
+      mergeVal(26, typeof payload.vitals === 'string' ? payload.vitals : formatVitals(payload.vitals), '-'),                                        // 26: Vitals
+      mergeVal(27, payload.investigationDietAdvised, '-'),                                                                                          // 27: Investigation & Diet Advised
+      mergeVal(28, payload.doctorNotes || (payload.duration ? `Duration: ${payload.duration}` : null), '-'),                                       // 28: Doctor Notes & Case Review
+      mergeVal(29, payload.summaryOfTheCase || payload.rubrics || payload.summary, '-'),                                                            // 29: Summary of Case & Rubrics
+      mergeVal(30, payload.feesCharged, 600),                                                                                                       // 30: Fees Charged (INR)
+      mergeVal(31, payload.audioTranscript || payload.transcript, '-')                                                                              // 31: Voice Audio Transcript & Totality
+    ];
+
+    if (matchedRowIndex > 0) {
+      console.log(`[Google Sheets Smart Sync] 🔄 Updating existing row ${matchedRowIndex} for ${payload.patientName || payload.fullName || targetPrn} (Visit ${visitNum}) in ${docTabName}`);
+      return await updateRow(spreadsheetId, docTabName, matchedRowIndex, rowValues);
+    } else {
+      console.log(`[Google Sheets Smart Sync] ➕ Appending new row for ${payload.patientName || payload.fullName || targetPrn} (${visitTypeStr}) in ${docTabName}`);
+      return await appendRow(spreadsheetId, docTabName, rowValues);
+    }
   }
 
   throw new Error(`Unknown eventType: ${eventType}`);
