@@ -155,6 +155,7 @@ export interface CaseHistoryNotes {
   remediesAndReviewCase: string;
   summaryOfTheCase: string;
   feesSpecialInstructionSos: string;
+  audioTranscript?: string;
 }
 
 export interface PrescriptionItem {
@@ -192,6 +193,7 @@ export interface OpdVisit {
   followUpDate: string;
   doctorNotes: string;
   feesCharged: number;
+  audioTranscript?: string;
   
   // Multi-Tenant Isolation
   clinicCode?: string;

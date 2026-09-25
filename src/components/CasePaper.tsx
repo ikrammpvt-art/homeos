@@ -228,7 +228,8 @@ export const CasePaper: React.FC = () => {
       investigationDietAdvised: currentVisit.caseHistory?.investigationDietAdvised || '-',
       doctorNotes: currentVisit.doctorNotes || currentVisit.caseHistory?.remediesAndReviewCase || '-',
       summaryOfTheCase: currentVisit.caseHistory?.summaryOfTheCase || (currentVisit.symptoms || []).map(s => s.rubricName || s.symptom).join(', ') || '-',
-      feesCharged: feeToCharge
+      feesCharged: feeToCharge,
+      audioTranscript: currentVisit.audioTranscript || currentVisit.caseHistory?.audioTranscript || '-'
     });
 
     // Immediately redirect to Daily OPD Register as requested
