@@ -85,12 +85,46 @@ export const RadarRepertoryDesk: React.FC = () => {
   const [activeClipboardTab, setActiveClipboardTab] = useState<number>(0);
 
   // Selected Rubrics and their metadata (Clipboard ID, Weight, Eliminative)
-  const [selectedRubricMeta, setSelectedRubricMeta] = useState<Record<string | number, ClipboardRubricMeta>>({
-    46109: { clipboardId: 1, weight: 2, isEliminative: false }, // Mind, anxiety
-    47908: { clipboardId: 1, weight: 1, isEliminative: false }, // Mind, fear
-    200: { clipboardId: 3, weight: 2, isEliminative: true }, // Abdomen, distension, evening (Eliminative)
-    61: { clipboardId: 2, weight: 1, isEliminative: false }, // Abdomen, coldness
+  const [selectedRubricMeta, setSelectedRubricMeta] = useState<Record<string | number, ClipboardRubricMeta>>(() => {
+    try {
+      const saved = localStorage.getItem('homoeo_selected_rubrics');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Object.keys(parsed).length > 0) return parsed;
+      }
+    } catch (e) {}
+    return {
+      46109: { clipboardId: 1, weight: 2, isEliminative: false }, // Mind, anxiety
+      47908: { clipboardId: 1, weight: 1, isEliminative: false }, // Mind, fear
+      200: { clipboardId: 3, weight: 2, isEliminative: true }, // Abdomen, distension, evening (Eliminative)
+      61: { clipboardId: 2, weight: 1, isEliminative: false }, // Abdomen, coldness
+    };
   });
+
+  // Sync to localStorage and listen for updates from AI Voice Intake
+  useEffect(() => {
+    try {
+      localStorage.setItem('homoeo_selected_rubrics', JSON.stringify(selectedRubricMeta));
+    } catch (e) {}
+  }, [selectedRubricMeta]);
+
+  useEffect(() => {
+    const handleStorageUpdate = () => {
+      try {
+        const saved = localStorage.getItem('homoeo_selected_rubrics');
+        if (saved) {
+          setSelectedRubricMeta(JSON.parse(saved));
+        }
+      } catch (e) {}
+    };
+
+    window.addEventListener('homoeo_rubrics_updated', handleStorageUpdate);
+    window.addEventListener('storage', handleStorageUpdate);
+    return () => {
+      window.removeEventListener('homoeo_rubrics_updated', handleStorageUpdate);
+      window.removeEventListener('storage', handleStorageUpdate);
+    };
+  }, []);
 
   // Full detailed rubrics data with remedies
   const [activeRubrics, setActiveRubrics] = useState<RubricFullDetail[]>([]);

@@ -188,12 +188,22 @@ export const CasePaper: React.FC = () => {
       ? [selectedPatient.houseNo, selectedPatient.streetBuilding, selectedPatient.villageArea, selectedPatient.city, selectedPatient.state].filter(Boolean).join(', ') || selectedPatient.address || '-' 
       : '-';
 
+    const resolvedPrn = selectedPatient?.prn || currentVisit?.prn || '';
+    const resolvedName = selectedPatient 
+      ? `${selectedPatient.title || ''} ${selectedPatient.firstName} ${selectedPatient.surname}`.trim() 
+      : (currentVisit?.prn || 'Patient');
+    const visitNum = currentVisit?.visitNo || 1;
+    const isNew = visitNum <= 1;
+    const visitTypeStr = isNew ? 'New Client' : `Follow-up (Visit #${visitNum})`;
+
     pushEventToGoogleSheet('consultation', {
       dateTime: `${currentVisit.date} ${currentVisit.time}`,
-      visitNo: currentVisit.visitNo || 1,
+      visitType: visitTypeStr,
+      isNewClient: isNew,
+      visitNo: visitNum,
       opdNo: currentVisit.opdNo || '',
-      prn: selectedPatient?.prn || currentVisit.prn,
-      patientName: selectedPatient ? `${selectedPatient.title || ''} ${selectedPatient.firstName} ${selectedPatient.surname}`.trim() : currentVisit.prn,
+      prn: resolvedPrn,
+      patientName: resolvedName,
       age: selectedPatient?.age || '-',
       gender: selectedPatient?.gender || '-',
       phone: selectedPatient?.phone || '-',

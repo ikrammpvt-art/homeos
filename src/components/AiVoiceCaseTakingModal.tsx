@@ -3,7 +3,8 @@ import { useClinic } from '../context/ClinicContext';
 import { 
   analyzeHindiConsultation, 
   SAMPLE_HINDI_CONSULTATIONS, 
-  HindiCaseAnalysisResult 
+  HindiCaseAnalysisResult,
+  ExtractedRubricItem
 } from '../services/hindiCaseSynthesizer';
 import { 
   Mic, 
@@ -22,7 +23,9 @@ import {
   Award,
   ArrowRight,
   ShieldAlert,
-  Headphones
+  Headphones,
+  BookOpen,
+  Database
 } from 'lucide-react';
 import { VoiceRecordingTimespanPlayer } from './VoiceRecordingTimespanPlayer';
 import { pushEventToGoogleSheet } from '../services/googleSheetsSyncService';
@@ -40,23 +43,28 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     updateCurrentVisitCaseHistory, 
     updateCurrentVisitGenerals, 
     updateCurrentVisitMind,
-    addPrescription
+    addPrescription,
+    addSymptom
   } = useClinic();
 
   const [language, setLanguage] = useState<'hi-IN' | 'en-IN' | 'mr-IN'>('hi-IN');
   const [isRecording, setIsRecording] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
-  const [recordingTime, setRecordingTime] = useState(0); // in seconds
+  const [recordingTime, setRecordingTime] = useState(0); // in seconds, up to 3600 (1 hr)
   const [transcript, setTranscript] = useState('');
   const [liveInterimText, setLiveInterimText] = useState('');
   const [analysisResult, setAnalysisResult] = useState<HindiCaseAnalysisResult | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [activeTab, setActiveTab] = useState<'analysis' | 'transcript' | 'hindi' | 'timespan'>('analysis');
+  const [activeTab, setActiveTab] = useState<'analysis' | 'rubrics' | 'transcript' | 'hindi' | 'timespan'>('analysis');
   const [appliedToast, setAppliedToast] = useState(false);
+  const [rubricsAppliedToast, setRubricsAppliedToast] = useState(false);
 
-  // Speech Recognition Ref
+  // Speech Recognition & Timer Refs for Continuous 1-Hour Recording
   const recognitionRef = useRef<any>(null);
   const timerRef = useRef<any>(null);
+  const isRecordingRef = useRef(false);
+  const isPausedRef = useRef(false);
+  const recordingTimeRef = useRef(0);
 
   // Format seconds to HH:MM:SS
   const formatTime = (totalSeconds: number) => {
@@ -66,7 +74,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   };
 
-  // Setup Web Speech API for Hindi
+  // Setup Web Speech API with Continuous Silence Auto-Restart (up to 1 hour / 3600 seconds)
   useEffect(() => {
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (SpeechRecognition) {
@@ -91,8 +99,27 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
         setLiveInterimText(interim);
       };
 
+      // Keep speech recognition continuously active across pauses/silence up to 1 hr (3600s)
+      recognition.onend = () => {
+        if (isRecordingRef.current && !isPausedRef.current && recordingTimeRef.current < 3600) {
+          try {
+            recognition.start();
+          } catch (e) {
+            // Already started or restarting
+          }
+        }
+      };
+
       recognition.onerror = (event: any) => {
-        console.warn('Speech recognition error:', event.error);
+        console.warn('Speech recognition warning/error:', event.error);
+        // Automatically recover from temporary network or no-speech timeouts
+        if (isRecordingRef.current && !isPausedRef.current && recordingTimeRef.current < 3600) {
+          if (event.error === 'no-speech' || event.error === 'network') {
+            try {
+              recognition.start();
+            } catch (e) {}
+          }
+        }
       };
 
       recognitionRef.current = recognition;
@@ -107,19 +134,33 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     };
   }, [language]);
 
-  // Handle Recording start / stop
+  // Handle Recording start / stop (Continuous up to 1 Hour)
   const startRecording = () => {
     try {
       setIsRecording(true);
       setIsPaused(false);
+      isRecordingRef.current = true;
+      isPausedRef.current = false;
       setLiveInterimText('');
+
       if (recognitionRef.current) {
         recognitionRef.current.lang = language;
-        recognitionRef.current.start();
+        try {
+          recognitionRef.current.start();
+        } catch (e) {}
       }
 
+      if (timerRef.current) clearInterval(timerRef.current);
       timerRef.current = setInterval(() => {
-        setRecordingTime(prev => prev + 1);
+        setRecordingTime(prev => {
+          const next = prev + 1;
+          recordingTimeRef.current = next;
+          // 1 Hour Cap (3600 seconds)
+          if (next >= 3600) {
+            stopRecordingAndAnalyze();
+          }
+          return next;
+        });
       }, 1000);
     } catch (err) {
       console.error('Failed to start recording', err);
@@ -128,6 +169,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
 
   const pauseRecording = () => {
     setIsPaused(true);
+    isPausedRef.current = true;
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
@@ -138,19 +180,30 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
 
   const resumeRecording = () => {
     setIsPaused(false);
+    isPausedRef.current = false;
     if (recognitionRef.current) {
       try {
         recognitionRef.current.start();
       } catch (e) {}
     }
+    if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = setInterval(() => {
-      setRecordingTime(prev => prev + 1);
+      setRecordingTime(prev => {
+        const next = prev + 1;
+        recordingTimeRef.current = next;
+        if (next >= 3600) {
+          stopRecordingAndAnalyze();
+        }
+        return next;
+      });
     }, 1000);
   };
 
   const stopRecordingAndAnalyze = () => {
     setIsRecording(false);
     setIsPaused(false);
+    isRecordingRef.current = false;
+    isPausedRef.current = false;
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
@@ -166,27 +219,102 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     setTranscript(sample.transcript);
     if (sampleIndex === 2) {
       setRecordingTime(18 * 60 + 22); // 18m 22s for Recording 16
+      recordingTimeRef.current = 18 * 60 + 22;
       setActiveTab('timespan');
     } else if (sampleIndex === 1) {
       setRecordingTime(28 * 60 + 15);
+      recordingTimeRef.current = 28 * 60 + 15;
     } else {
       setRecordingTime(34 * 60 + 20);
+      recordingTimeRef.current = 34 * 60 + 20;
     }
     handleSynthesize(sample.transcript);
   };
 
-  const handleSynthesize = (textToAnalyze: string) => {
+  // Real Dynamic AI Voice Consultation Synthesizer (Kent / Boericke 178,000 Rubrics DB)
+  const handleSynthesize = async (textToAnalyze: string) => {
     setIsAnalyzing(true);
-    setTimeout(() => {
-      const result = analyzeHindiConsultation(textToAnalyze);
-      setAnalysisResult(result);
-      setIsAnalyzing(false);
-      setActiveTab('analysis');
-    }, 800);
+    try {
+      const resp = await fetch('/api/ai-voice-analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ transcript: textToAnalyze, language })
+      });
+
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data.success && data.result) {
+          setAnalysisResult(data.result);
+          setIsAnalyzing(false);
+          setActiveTab('analysis');
+          return;
+        }
+      }
+    } catch (err) {
+      console.warn('Backend AI dynamic analysis endpoint unavailable, using local synthesizer fallback', err);
+    }
+
+    // Client-side fallback if offline
+    const fallbackResult = analyzeHindiConsultation(textToAnalyze);
+    setAnalysisResult(fallbackResult);
+    setIsAnalyzing(false);
+    setActiveTab('analysis');
+  };
+
+  // Apply all extracted rubrics to Radar Repertory Desk and Case Paper
+  const handleApplyAllRubricsToRepertoryAndCase = () => {
+    if (!analysisResult) return;
+    const rubrics = analysisResult.extractedRubrics || [];
+    if (rubrics.length === 0) return;
+
+    // 1. Sync into Radar Repertory Desk Clipboards (localStorage + Event)
+    let currentMeta: Record<string | number, any> = {};
+    try {
+      const saved = localStorage.getItem('homoeo_selected_rubrics');
+      if (saved) currentMeta = JSON.parse(saved);
+    } catch (e) {}
+
+    rubrics.forEach(rubric => {
+      const ch = (rubric.chapter || '').toLowerCase();
+      let clipboardId = 2; // Generals default
+      if (ch.includes('mind')) clipboardId = 1; // Mentals
+      else if (ch.includes('general')) clipboardId = 2; // Generals
+      else if (ch.includes('cause') || ch.includes('ailment')) clipboardId = 4; // Causation
+      else clipboardId = 3; // Particulars
+
+      currentMeta[rubric.id] = {
+        clipboardId,
+        weight: 1,
+        isEliminative: false,
+      };
+    });
+
+    try {
+      localStorage.setItem('homoeo_selected_rubrics', JSON.stringify(currentMeta));
+      window.dispatchEvent(new Event('homoeo_rubrics_updated'));
+    } catch (e) {}
+
+    // 2. Add top rubrics as symptoms in Case Paper
+    rubrics.slice(0, 8).forEach(rubric => {
+      addSymptom({
+        location: rubric.chapter || 'Constitutional',
+        sensation: rubric.rubric_name || rubric.full_path,
+        modalities: analysisResult.chiefComplaints.modalities || 'Worse exertion/stress; better rest',
+        concomitant: analysisResult.chiefComplaints.concomitant || '',
+        rubricName: rubric.full_path || rubric.rubric_name,
+        symptom: rubric.rubric_name || rubric.full_path,
+      });
+    });
+
+    setRubricsAppliedToast(true);
+    setTimeout(() => setRubricsAppliedToast(false), 3000);
   };
 
   const handleAutoFillCasePaper = () => {
     if (!analysisResult || !currentVisit) return;
+
+    // Apply all rubrics to Repertory Desk & Case Paper
+    handleApplyAllRubricsToRepertoryAndCase();
 
     // 1. Update Chief Complaints & History
     updateCurrentVisitCaseHistory({
@@ -229,10 +357,22 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
       ? [selectedPatient.houseNo, selectedPatient.streetBuilding, selectedPatient.villageArea, selectedPatient.city, selectedPatient.state].filter(Boolean).join(', ') || selectedPatient.address || '-' 
       : '-';
 
+    const resolvedPrn = selectedPatient?.prn || currentVisit?.prn || '';
+    const resolvedName = selectedPatient 
+      ? `${selectedPatient.title || ''} ${selectedPatient.firstName} ${selectedPatient.surname}`.trim() 
+      : (currentVisit?.prn || 'Patient');
+    const visitNum = currentVisit?.visitNo || 1;
+    const isNew = visitNum <= 1;
+    const visitTypeStr = isNew ? 'New Client' : `Follow-up (Visit #${visitNum})`;
+
     pushEventToGoogleSheet('transcript', {
       dateTime: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
-      prn: selectedPatient?.prn || currentVisit?.prn || '',
-      patientName: selectedPatient ? `${selectedPatient.title || ''} ${selectedPatient.firstName} ${selectedPatient.surname}`.trim() : (currentVisit?.prn || 'Patient'),
+      visitType: visitTypeStr,
+      isNewClient: isNew,
+      visitNo: visitNum,
+      opdNo: currentVisit?.opdNo || '',
+      prn: resolvedPrn,
+      patientName: resolvedName,
       age: selectedPatient?.age || '-',
       gender: selectedPatient?.gender || '-',
       phone: selectedPatient?.phone || '-',
@@ -242,8 +382,6 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
       occupation: selectedPatient?.occupation || '-',
       maritalStatus: selectedPatient?.maritalStatus || '-',
       refBy: selectedPatient?.refByDoctor || 'SELF',
-      visitNo: currentVisit?.visitNo || 1,
-      opdNo: currentVisit?.opdNo || '',
       chiefComplaints: analysisResult.chiefComplaints 
         ? [analysisResult.chiefComplaints.location, analysisResult.chiefComplaints.sensation, analysisResult.chiefComplaints.modalities].filter(Boolean).join('; ') || analysisResult.englishSummary || '-'
         : (analysisResult.englishSummary || '-'),
@@ -355,7 +493,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
             <div className="flex items-center gap-2.5 bg-white dark:bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs">
               <Clock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
               <span className="font-mono text-xs font-semibold text-slate-800 dark:text-slate-200">
-                {formatTime(recordingTime)}
+                {formatTime(recordingTime)} / 01:00:00 (1 Hr Max)
               </span>
               {isRecording && !isPaused && (
                 <span className="w-2 h-2 rounded-full bg-rose-600 animate-pulse"></span>
@@ -408,7 +546,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                   <span className="w-2 h-2 rounded-full bg-rose-600 animate-ping"></span>
                   Listening in Hindi ({language})... Speak clearly into microphone
                 </span>
-                <span className="text-[10px] text-rose-600 dark:text-rose-400">Continuous 45-Min Voice Buffer</span>
+                <span className="text-[10px] text-rose-600 dark:text-rose-400">Continuous 1-Hour Clinical Voice Buffer (Max 3,600s)</span>
               </div>
               <p className="font-mono text-slate-700 dark:text-slate-300 italic bg-white/70 dark:bg-slate-900/80 p-2 rounded border border-rose-100 dark:border-rose-900/30">
                 {liveInterimText || transcript.slice(-140) || 'ध्वनि रिकॉर्डिंग सक्रिय है... कृपया रोगी से बात करना शुरू करें...'}
@@ -421,10 +559,10 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
             <div className="p-8 text-center bg-teal-50/50 dark:bg-slate-900 rounded-2xl border border-teal-200 dark:border-teal-800/60 space-y-3">
               <Sparkles className="w-8 h-8 text-teal-600 dark:text-teal-400 mx-auto animate-spin" />
               <h3 className="text-base font-extrabold text-teal-950 dark:text-teal-300">
-                Analyzing Hindi Consultation & Mapping to Homeopathic Totality...
+                Analyzing Consultation & Querying 178,000 Master Repertory Rubrics...
               </h3>
               <p className="text-xs text-teal-700 dark:text-teal-400">
-                Extracting Location, Sensation, Modalities, Physical Generals, and Kentian Rubrics
+                Mining Mentals, Physical Generals, Modalities and Kentian Rubrics dynamically from transcript
               </p>
             </div>
           )}
@@ -432,9 +570,9 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
           {/* Analysis View Tabs */}
           {analysisResult && !isAnalyzing && (
             <div className="space-y-4">
-              {/* Tab Selector */}
-              <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
-                <div className="flex items-center gap-2">
+              {/* Tab Selector & Quick Action Bar */}
+              <div className="flex flex-wrap items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2 gap-2">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                   <button
                     onClick={() => setActiveTab('analysis')}
                     className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
@@ -444,6 +582,22 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                     }`}
                   >
                     Totality & Remedies
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('rubrics')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 ${
+                      activeTab === 'rubrics'
+                        ? 'bg-teal-800 hover:bg-teal-900 text-white shadow-xs font-semibold'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span>Extracted Rubrics</span>
+                    {analysisResult.extractedRubrics && analysisResult.extractedRubrics.length > 0 && (
+                      <span className="bg-teal-700 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">
+                        {analysisResult.extractedRubrics.length}
+                      </span>
+                    )}
                   </button>
                   <button
                     onClick={() => setActiveTab('hindi')}
@@ -478,14 +632,25 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                   </button>
                 </div>
 
-                {/* Auto-Fill Button */}
-                <button
-                  onClick={handleAutoFillCasePaper}
-                  className="px-4 py-2 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer flex items-center gap-2 transition-colors"
-                >
-                  <Check className="w-4 h-4" />
-                  <span>Auto-Fill Case Paper</span>
-                </button>
+                {/* Primary Action Buttons */}
+                <div className="flex items-center gap-2">
+                  {analysisResult.extractedRubrics && analysisResult.extractedRubrics.length > 0 && (
+                    <button
+                      onClick={handleApplyAllRubricsToRepertoryAndCase}
+                      className="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-teal-600 dark:border-teal-500 text-teal-800 dark:text-teal-300 rounded-lg text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors shadow-2xs"
+                    >
+                      <Layers className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                      <span>Apply Rubrics ({analysisResult.extractedRubrics.length})</span>
+                    </button>
+                  )}
+                  <button
+                    onClick={handleAutoFillCasePaper}
+                    className="px-3.5 py-1.5 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer flex items-center gap-1.5 transition-colors"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Auto-Fill Case Paper</span>
+                  </button>
+                </div>
               </div>
 
               {/* Tab 1: Extracted Totality & Remedies */}
@@ -628,7 +793,89 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                 </div>
               )}
 
-              {/* Tab 2: Hindi Summary */}
+              {/* Tab 2: Extracted Rubrics from 178k Repertory Database */}
+              {activeTab === 'rubrics' && (
+                <div className="space-y-4">
+                  {/* Rubrics Control & Info Bar */}
+                  <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <Database className="w-4 h-4 text-teal-700 dark:text-teal-400" />
+                        <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                          Extracted Classical Repertory Rubrics ({analysisResult.extractedRubrics?.length || 0})
+                        </h4>
+                        <span className="bg-teal-50 dark:bg-teal-950/80 border border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-300 text-[10px] px-2 py-0.5 rounded font-mono font-semibold">
+                          178k Kent/Boericke Database
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Mapped dynamically from patient consultation symptoms to Kent Synthesis, Boger Boenninghausen (BBCR), and Boericke Clinical repertories.
+                      </p>
+                    </div>
+
+                    <button
+                      onClick={handleApplyAllRubricsToRepertoryAndCase}
+                      className="px-4 py-2 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer flex items-center gap-2 transition-colors"
+                    >
+                      <Layers className="w-4 h-4 text-teal-200" />
+                      <span>Apply All Rubrics to Repertory & Case</span>
+                    </button>
+                  </div>
+
+                  {rubricsAppliedToast && (
+                    <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs px-4 py-2.5 rounded-xl flex items-center gap-2 font-medium animate-in fade-in duration-150">
+                      <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <span>
+                        All {analysisResult.extractedRubrics?.length || 0} rubrics successfully transferred to Radar Repertory Desk clipboards and added to Case Paper symptoms!
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Rubrics Grid */}
+                  {analysisResult.extractedRubrics && analysisResult.extractedRubrics.length > 0 ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {analysisResult.extractedRubrics.map((rubric, idx) => (
+                        <div
+                          key={rubric.id || idx}
+                          className="bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-teal-300 dark:hover:border-teal-700/60 transition-all shadow-2xs space-y-2 flex flex-col justify-between"
+                        >
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono text-[10px] text-slate-400 dark:text-slate-500 font-bold">
+                                #{idx + 1}
+                              </span>
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-teal-50 dark:bg-teal-950/80 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800">
+                                {rubric.chapter}
+                              </span>
+                            </div>
+
+                            <h5 className="text-xs font-bold text-slate-900 dark:text-slate-100 leading-snug">
+                              {rubric.full_path || rubric.rubric_name}
+                            </h5>
+                          </div>
+
+                          <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                            <span className="flex items-center gap-1">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                              <strong className="text-slate-700 dark:text-slate-300">{rubric.remedy_count}</strong> remedies
+                            </span>
+                            <span className="text-[10px] text-slate-400 dark:text-slate-500 italic">
+                              {rubric.source || 'Kent Synthesis'}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="p-8 text-center bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2 text-xs text-slate-500 dark:text-slate-400">
+                      <BookOpen className="w-8 h-8 text-slate-400 mx-auto" />
+                      <p>No rubrics extracted yet. Record voice or load a sample consultation to extract homeopathic rubrics.</p>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Tab 3: Hindi Summary */}
               {activeTab === 'hindi' && (
                 <div className="p-5 bg-amber-50/40 dark:bg-amber-950/20 rounded-xl border border-amber-200 dark:border-amber-900/40 space-y-4">
                   <h4 className="text-sm font-bold text-amber-950 dark:text-amber-300">

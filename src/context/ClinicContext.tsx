@@ -271,6 +271,9 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     const fullAddress = [newPatient.houseNo, newPatient.streetBuilding, newPatient.villageArea, newPatient.city, newPatient.state].filter(Boolean).join(', ') || newPatient.address || '-';
     pushEventToGoogleSheet('patient', {
       registeredDate: `${newPatient.registeredDate || new Date().toISOString().split('T')[0]} ${newPatient.registeredTime || ''}`.trim(),
+      visitType: 'New Client',
+      isNewClient: true,
+      visitNo: 1,
       prn: newPrn,
       fullName: `${newPatient.title || ''} ${newPatient.firstName} ${newPatient.middleName || ''} ${newPatient.surname}`.trim(),
       age: newPatient.age || '-',
