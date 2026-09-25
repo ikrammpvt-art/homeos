@@ -2,13 +2,15 @@ import React, { useState } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { Search, LogOut, Moon, Sun, Menu } from 'lucide-react';
+import { Search, LogOut, Moon, Sun, Menu, FileSpreadsheet } from 'lucide-react';
+import { GoogleSheetsCrmModal } from './GoogleSheetsCrmModal';
 
 export const Header: React.FC = () => {
   const { searchQuery, setSearchQuery, patients, setSelectedPatientId, setCurrentVisitId, visits, setActiveTab } = useClinic();
   const { user, isDoctor, isReceptionist, logout } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isSheetsModalOpen, setIsSheetsModalOpen] = useState(false);
 
   const filteredPatients = searchQuery.trim()
     ? patients.filter(
@@ -87,6 +89,19 @@ export const Header: React.FC = () => {
 
         {/* Right Section: Theme Toggle + User Identity & Actions */}
         <div className="flex items-center gap-3">
+          {/* Personal Google Sheets Master CRM Cloud Backup */}
+          {isDoctor && (
+            <button
+              type="button"
+              onClick={() => setIsSheetsModalOpen(true)}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 shadow-2xs"
+              title="Personal Google Sheets Master CRM Cloud Backup"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span className="hidden xl:inline text-[11px]">Google Sheets CRM</span>
+            </button>
+          )}
+
           {/* Evening Clinic Eye-Comfort Mode Toggle */}
           <button
             type="button"
@@ -170,6 +185,12 @@ export const Header: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Google Sheets Personal Master CRM Modal */}
+      <GoogleSheetsCrmModal
+        isOpen={isSheetsModalOpen}
+        onClose={() => setIsSheetsModalOpen(false)}
+      />
     </header>
   );
 };

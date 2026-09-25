@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, ReactNode, useRe
 import { Patient, OpdVisit, CertificateRecord, SymptomEntry, PrescriptionItem, Vitals } from '../types';
 import { INITIAL_PATIENTS, INITIAL_VISITS, INITIAL_CERTIFICATES } from '../data/mockData';
 import { useAuth } from './AuthContext';
+import { pushEventToGoogleSheet } from '../services/googleSheetsSyncService';
 
 interface ClinicContextType {
   patients: Patient[];
@@ -265,6 +266,19 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       newPrn,
       `${newPatient.firstName} ${newPatient.surname}`
     );
+
+    // Auto-sync to personal Google Sheet CRM
+    pushEventToGoogleSheet('patient', {
+      registeredDate: `${newPatient.registeredDate || new Date().toISOString().split('T')[0]} ${newPatient.registeredTime || ''}`.trim(),
+      prn: newPrn,
+      fullName: `${newPatient.title || ''} ${newPatient.firstName} ${newPatient.middleName || ''} ${newPatient.surname}`.trim(),
+      age: newPatient.age,
+      gender: newPatient.gender,
+      phone: newPatient.phone,
+      city: newPatient.city,
+      address: newPatient.address || newPatient.houseNo || '',
+      refBy: newPatient.refByDoctor || 'SELF'
+    });
 
     return newPatient;
   };

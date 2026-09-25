@@ -25,6 +25,7 @@ import {
   Headphones
 } from 'lucide-react';
 import { VoiceRecordingTimespanPlayer } from './VoiceRecordingTimespanPlayer';
+import { pushEventToGoogleSheet } from '../services/googleSheetsSyncService';
 
 interface Props {
   isOpen: boolean;
@@ -221,6 +222,17 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
         yesGenericName: best.name,
       });
     }
+
+    // Auto-sync audio transcript and clinical extraction to Google Sheets CRM
+    pushEventToGoogleSheet('transcript', {
+      dateTime: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+      prn: currentVisit?.prn || '',
+      patientName: currentVisit?.prn || 'Patient',
+      duration: formatTime(recordingTime),
+      transcript: (transcript || analysisResult.rawTranscript || '').slice(0, 5000),
+      summary: analysisResult.englishSummary || '',
+      topRemedies: analysisResult.topRemedies.map(r => `${r.name} (${r.potency})`).join(', ')
+    });
 
     setAppliedToast(true);
     setTimeout(() => {
