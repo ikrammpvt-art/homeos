@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, ReactNode, useRef } from 'react';
 import { Patient, OpdVisit, CertificateRecord, SymptomEntry, PrescriptionItem } from '../types';
 import { INITIAL_PATIENTS, INITIAL_VISITS, INITIAL_CERTIFICATES } from '../data/mockData';
 import { useAuth } from './AuthContext';
@@ -57,99 +57,167 @@ interface ClinicContextType {
 const ClinicContext = createContext<ClinicContextType | undefined>(undefined);
 
 export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  const { user } = useAuth();
+  
+  // Normalized multi-tenant clinic code
+  const activeClinicCode = (
+    user?.clinicCode || 
+    (user?.email ? user.email.split('@')[0].toUpperCase().slice(0, 10) : 'PEACE')
+  ).replace(/[^A-Z0-9_-]/g, '') || 'PEACE';
+
+  const patientsStorageKey = `homoeo_${activeClinicCode}_patients`;
+  const visitsStorageKey = `homoeo_${activeClinicCode}_visits`;
+  const certsStorageKey = `homoeo_${activeClinicCode}_certificates`;
+
   const [patients, setPatients] = useState<Patient[]>(() => {
     try {
-      const saved = localStorage.getItem('homoeo_patients');
-      return saved ? JSON.parse(saved) : INITIAL_PATIENTS;
-    } catch (e) {
-      console.warn('Corrupted homoeo_patients in localStorage, resetting to initial', e);
-      return INITIAL_PATIENTS;
-    }
+      const saved = localStorage.getItem(`homoeo_${activeClinicCode}_patients`);
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return activeClinicCode === 'PEACE' ? INITIAL_PATIENTS : [];
   });
 
   const [visits, setVisits] = useState<OpdVisit[]>(() => {
-    const saved = localStorage.getItem('homoeo_visits');
-    if (!saved) return INITIAL_VISITS;
     try {
-      const parsed: OpdVisit[] = JSON.parse(saved);
-      const existingIds = new Set(parsed.map(v => v.id));
-      const missing = INITIAL_VISITS.filter(v => !existingIds.has(v.id));
-      const updatedList = parsed.map(v => {
-        if (v.id === 'visit-001' && (!v.functionalMatrix?.timeline || v.functionalMatrix.timeline.length < 6)) {
-          const initV1 = INITIAL_VISITS.find(iv => iv.id === 'visit-001');
-          return initV1 || v;
-        }
-        return v;
-      });
-      return missing.length > 0 ? [...missing, ...updatedList] : updatedList;
-    } catch {
-      return INITIAL_VISITS;
-    }
+      const saved = localStorage.getItem(`homoeo_${activeClinicCode}_visits`);
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return activeClinicCode === 'PEACE' ? INITIAL_VISITS : [];
   });
 
   const [certificates, setCertificates] = useState<CertificateRecord[]>(() => {
     try {
-      const saved = localStorage.getItem('homoeo_certificates');
-      return saved ? JSON.parse(saved) : INITIAL_CERTIFICATES;
-    } catch (e) {
-      console.warn('Corrupted homoeo_certificates in localStorage, resetting to initial', e);
-      return INITIAL_CERTIFICATES;
-    }
+      const saved = localStorage.getItem(`homoeo_${activeClinicCode}_certificates`);
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return activeClinicCode === 'PEACE' ? INITIAL_CERTIFICATES : [];
   });
 
   const [activeTab, setActiveTab] = useState<'opd' | 'patients' | 'casepaper' | 'repertory' | 'sheet'>('sheet');
-  const [selectedPatientId, setSelectedPatientId] = useState<string | null>('pat-001');
-  const [currentVisitId, setCurrentVisitId] = useState<string | null>('visit-001');
+  const [selectedPatientId, setSelectedPatientId] = useState<string | null>(() => patients[0]?.id || null);
+  const [currentVisitId, setCurrentVisitId] = useState<string | null>(() => visits[0]?.id || null);
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Hydrate from local file data/clinic_data.json on server startup
+  // Track the clinic code we currently have in state to prevent save-before-load race conditions
+  const loadedClinicCodeRef = useRef<string>(activeClinicCode);
+
+  // Reactively hydrate when active clinic / user changes
   useEffect(() => {
-    fetch('/api/clinic-data')
+    loadedClinicCodeRef.current = activeClinicCode;
+
+    // 1. Instant local cache load
+    let localPatients: Patient[] = [];
+    let localVisits: OpdVisit[] = [];
+    let localCerts: CertificateRecord[] = [];
+
+    try {
+      const p = localStorage.getItem(`homoeo_${activeClinicCode}_patients`);
+      if (p) localPatients = JSON.parse(p);
+      const v = localStorage.getItem(`homoeo_${activeClinicCode}_visits`);
+      if (v) localVisits = JSON.parse(v);
+      const c = localStorage.getItem(`homoeo_${activeClinicCode}_certificates`);
+      if (c) localCerts = JSON.parse(c);
+    } catch (e) {}
+
+    if (localPatients.length > 0 || localVisits.length > 0) {
+      setPatients(localPatients);
+      setVisits(localVisits);
+      setCertificates(localCerts);
+      setSelectedPatientId(localPatients[0]?.id || null);
+      setCurrentVisitId(localVisits[0]?.id || null);
+    } else if (activeClinicCode === 'PEACE') {
+      setPatients(INITIAL_PATIENTS);
+      setVisits(INITIAL_VISITS);
+      setCertificates(INITIAL_CERTIFICATES);
+      setSelectedPatientId(INITIAL_PATIENTS[0]?.id || null);
+      setCurrentVisitId(INITIAL_VISITS[0]?.id || null);
+    } else {
+      // New / clean doctor account starts fresh
+      setPatients([]);
+      setVisits([]);
+      setCertificates([]);
+      setSelectedPatientId(null);
+      setCurrentVisitId(null);
+    }
+
+    // 2. Fetch latest server/cloud state for this specific clinic & email
+    const headers: Record<string, string> = {
+      'x-clinic-code': activeClinicCode,
+      'x-user-email': user?.email || '',
+    };
+    if (user?.token) {
+      headers['Authorization'] = `Bearer ${user.token}`;
+    }
+
+    fetch(`/api/clinic-data?clinicCode=${encodeURIComponent(activeClinicCode)}&email=${encodeURIComponent(user?.email || '')}`, {
+      headers
+    })
       .then(res => res.json())
       .then(result => {
-        if (result?.success && result?.data) {
-          if (Array.isArray(result.data.patients) && result.data.patients.length > 0) {
-            setPatients(result.data.patients);
-          }
-          if (Array.isArray(result.data.visits) && result.data.visits.length > 0) {
-            setVisits(result.data.visits);
-          }
-          if (Array.isArray(result.data.certificates) && result.data.certificates.length > 0) {
-            setCertificates(result.data.certificates);
+        if (result?.success && result?.data && loadedClinicCodeRef.current === activeClinicCode) {
+          const sPatients = Array.isArray(result.data.patients) ? result.data.patients : [];
+          const sVisits = Array.isArray(result.data.visits) ? result.data.visits : [];
+          const sCerts = Array.isArray(result.data.certificates) ? result.data.certificates : [];
+
+          // If server has data or if this is a fresh clinic with no local cache
+          if (sPatients.length > 0 || sVisits.length > 0 || (activeClinicCode !== 'PEACE' && localPatients.length === 0)) {
+            setPatients(sPatients);
+            setVisits(sVisits);
+            setCertificates(sCerts);
+
+            setSelectedPatientId(prev => (sPatients.some((p: Patient) => p.id === prev) ? prev : (sPatients[0]?.id || null)));
+            setCurrentVisitId(prev => (sVisits.some((v: OpdVisit) => v.id === prev) ? prev : (sVisits[0]?.id || null)));
           }
         }
       })
       .catch(err => {
-        console.warn('Local clinic file hydration skipped:', err);
+        console.warn(`[ClinicContext] Cloud hydration for ${activeClinicCode} skipped:`, err);
       });
-  }, []);
+  }, [activeClinicCode, user?.email]);
 
-  // Persist to both browser localStorage and local folder data/clinic_data.json
+  // Persist strictly to active clinic's scoped storage and tenant backend
   useEffect(() => {
-    localStorage.setItem('homoeo_patients', JSON.stringify(patients));
-    localStorage.setItem('homoeo_visits', JSON.stringify(visits));
-    localStorage.setItem('homoeo_certificates', JSON.stringify(certificates));
+    if (loadedClinicCodeRef.current !== activeClinicCode) return;
+
+    localStorage.setItem(patientsStorageKey, JSON.stringify(patients));
+    localStorage.setItem(visitsStorageKey, JSON.stringify(visits));
+    localStorage.setItem(certsStorageKey, JSON.stringify(certificates));
 
     const timeout = setTimeout(() => {
-      fetch('/api/clinic-data', {
+      const headers: Record<string, string> = { 
+        'Content-Type': 'application/json',
+        'x-clinic-code': activeClinicCode,
+        'x-user-email': user?.email || ''
+      };
+      if (user?.token) {
+        headers['Authorization'] = `Bearer ${user.token}`;
+      }
+
+      fetch(`/api/clinic-data?clinicCode=${encodeURIComponent(activeClinicCode)}&email=${encodeURIComponent(user?.email || '')}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ patients, visits, certificates })
-      }).catch(e => console.warn('Local file auto-save skipped:', e));
+        headers,
+        body: JSON.stringify({ 
+          clinicCode: activeClinicCode,
+          email: user?.email || '',
+          patients, 
+          visits, 
+          certificates 
+        })
+      }).catch(e => console.warn(`[ClinicContext] Auto-save for ${activeClinicCode} skipped:`, e));
     }, 1500);
 
     return () => clearTimeout(timeout);
-  }, [patients, visits, certificates]);
-
-  const { user } = useAuth();
-  const activeClinicCode = (user?.clinicCode || 'PEACE').toUpperCase();
+  }, [patients, visits, certificates, activeClinicCode, patientsStorageKey, visitsStorageKey, certsStorageKey, user?.token, user?.email]);
 
   // Helper to record medical audit trail
   const logClinicalEvent = async (action: string, details: string, prn?: string, patientName?: string) => {
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (user?.token) headers['Authorization'] = `Bearer ${user.token}`;
+
       await fetch('/api/audit-logs', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           actorName: user?.name || 'Attending Staff',
           role: user?.role || 'receptionist',
@@ -164,29 +232,18 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     } catch {}
   };
 
-  // Multi-Tenant Row-Level Scoping
-  const clinicPatients = patients.filter(p => {
-    const code = (p.clinicCode || 'PEACE').toUpperCase();
-    return code === activeClinicCode;
-  });
-
-  const clinicVisits = visits.filter(v => {
-    const code = (v.clinicCode || 'PEACE').toUpperCase();
-    return code === activeClinicCode;
-  });
-
-  const currentVisit = clinicVisits.find(v => v.id === currentVisitId) || clinicVisits[0];
-  const selectedPatient = clinicPatients.find(p => p.id === (currentVisit?.patientId || selectedPatientId)) || clinicPatients[0];
+  const currentVisit = visits.find(v => v.id === currentVisitId) || visits[0];
+  const selectedPatient = patients.find(p => p.id === (currentVisit?.patientId || selectedPatientId)) || patients[0];
 
   const generateNextPrn = () => {
     const dateStr = '2609';
-    const count = clinicPatients.length + 1;
+    const count = patients.length + 1;
     return `${activeClinicCode}${dateStr}/${String(count).padStart(5, '0')}`;
   };
 
   const generateNextOpdNo = () => {
-    const count = clinicVisits.length + 7361;
-    return `OPDNo9/${count}/1`;
+    const count = visits.length + 1;
+    return `${activeClinicCode}-OPD-${String(count).padStart(3, '0')}`;
   };
 
   const addPatient = (patientData: Omit<Patient, 'id'>): Patient => {
@@ -197,7 +254,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       id: newId,
       prn: newPrn,
       clinicCode: activeClinicCode,
-      clinicId: user?.clinicId || 'clinic-default-1',
+      clinicId: user?.clinicId || `clinic-${activeClinicCode.toLowerCase()}`,
     };
     setPatients(prev => [newPatient, ...prev]);
     setSelectedPatientId(newId);
@@ -217,12 +274,12 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   };
 
   const findPatientByPrn = (prn: string) => {
-    return clinicPatients.find(p => p.prn.trim().toLowerCase() === prn.trim().toLowerCase());
+    return patients.find(p => p.prn.trim().toLowerCase() === prn.trim().toLowerCase());
   };
 
   const createOpdVisit = (patientId: string, isNewPatient = false): OpdVisit => {
-    const patient = clinicPatients.find(p => p.id === patientId) || patients.find(p => p.id === patientId);
-    const existingVisits = clinicVisits.filter(v => v.patientId === patientId);
+    const patient = patients.find(p => p.id === patientId);
+    const existingVisits = visits.filter(v => v.patientId === patientId);
     const newVisitId = `visit-${Date.now()}`;
     const now = new Date();
     const dateStr = now.toISOString().split('T')[0];
@@ -234,7 +291,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       patientId,
       prn: patient?.prn || '',
       clinicCode: activeClinicCode,
-      clinicId: user?.clinicId || 'clinic-default-1',
+      clinicId: user?.clinicId || `clinic-${activeClinicCode.toLowerCase()}`,
       visitNo: existingVisits.length + 1,
       date: dateStr,
       time: timeStr,
@@ -446,13 +503,13 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   };
 
   // Stats computation (Scoped strictly to active clinic)
-  const visitedCount = clinicVisits.filter(v => v.status === 'Completed' || v.status === 'In Consultation').length;
-  const pendingCount = clinicVisits.filter(v => v.status === 'Waiting').length;
-  const newPatientsCount = clinicVisits.filter(v => v.isNewPatient).length;
-  const followUpCount = clinicVisits.filter(v => !v.isNewPatient).length;
+  const visitedCount = visits.filter(v => v.status === 'Completed' || v.status === 'In Consultation').length;
+  const pendingCount = visits.filter(v => v.status === 'Waiting').length;
+  const newPatientsCount = visits.filter(v => v.isNewPatient).length;
+  const followUpCount = visits.filter(v => !v.isNewPatient).length;
 
   const stats = {
-    totalPatients: clinicVisits.length || clinicPatients.length,
+    totalPatients: visits.length || patients.length,
     visitedPatients: visitedCount,
     pendingPatients: pendingCount,
     newPatients: newPatientsCount,
@@ -462,8 +519,8 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   return (
     <ClinicContext.Provider
       value={{
-        patients: clinicPatients,
-        visits: clinicVisits,
+        patients,
+        visits,
         certificates,
         activeTab,
         setActiveTab,

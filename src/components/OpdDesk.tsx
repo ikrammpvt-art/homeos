@@ -427,7 +427,14 @@ export const OpdDesk: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {visits.map(v => {
+              {visits.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-8 text-center text-slate-400 dark:text-slate-500 text-xs">
+                    No active patients in today's queue. Select a registered patient or click "New Patient Registration" to begin.
+                  </td>
+                </tr>
+              ) : (
+                visits.map(v => {
                 const pat = patients.find(p => p.id === v.patientId);
                 const isSelected = v.id === activeVisit?.id;
 
@@ -488,7 +495,7 @@ export const OpdDesk: React.FC = () => {
                     </td>
                   </tr>
                 );
-              })}
+              }))}
             </tbody>
           </table>
         </div>
