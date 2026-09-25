@@ -268,16 +268,20 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     );
 
     // Auto-sync to personal Google Sheet CRM
+    const fullAddress = [newPatient.houseNo, newPatient.streetBuilding, newPatient.villageArea, newPatient.city, newPatient.state].filter(Boolean).join(', ') || newPatient.address || '-';
     pushEventToGoogleSheet('patient', {
       registeredDate: `${newPatient.registeredDate || new Date().toISOString().split('T')[0]} ${newPatient.registeredTime || ''}`.trim(),
       prn: newPrn,
       fullName: `${newPatient.title || ''} ${newPatient.firstName} ${newPatient.middleName || ''} ${newPatient.surname}`.trim(),
-      age: newPatient.age,
-      gender: newPatient.gender,
-      phone: newPatient.phone,
-      city: newPatient.city,
-      address: newPatient.address || newPatient.houseNo || '',
-      refBy: newPatient.refByDoctor || 'SELF'
+      age: newPatient.age || '-',
+      gender: newPatient.gender || '-',
+      phone: newPatient.phone || '-',
+      city: newPatient.city || '-',
+      address: fullAddress,
+      bloodGroup: newPatient.bloodGroup || '-',
+      occupation: newPatient.occupation || '-',
+      maritalStatus: newPatient.maritalStatus || '-',
+      refBy: newPatient.refByDoctor || 'Self Registration'
     });
 
     return newPatient;

@@ -115,6 +115,7 @@ export async function syncAllDataToGoogleSheet(
 
     // 1. Sync Patients
     for (const p of patients) {
+      const address = [p.houseNo, p.streetBuilding, p.villageArea, p.city, p.state].filter(Boolean).join(', ') || p.address || '';
       await fetch('/api/sheets/sync-event', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -130,8 +131,11 @@ export async function syncAllDataToGoogleSheet(
             gender: p.gender,
             phone: p.phone,
             city: p.city,
-            address: p.address || p.houseNo || '',
-            refBy: p.refByDoctor || 'SELF'
+            address,
+            bloodGroup: p.bloodGroup || '-',
+            occupation: p.occupation || '-',
+            maritalStatus: p.maritalStatus || '-',
+            refBy: p.refByDoctor || 'Self Registration'
           }
         })
       });
@@ -141,8 +145,11 @@ export async function syncAllDataToGoogleSheet(
     // 2. Sync Consultations
     for (const v of visits) {
       const patient = patients.find(p => p.id === v.patientId);
-      const rxSummary = (v.prescriptions || []).map(r => `${r.medicineName} ${r.potency} (${r.prescription})`).join(', ');
-      const vitalsSummary = v.vitals ? `BP: ${v.vitals.bpSys || '--'}/${v.vitals.bpDia || '--'} | Wt: ${v.vitals.weightKg || '--'}kg | Pulse: ${v.vitals.pulseBpm || '--'}` : '';
+      const rxSummary = (v.prescriptions || []).map(r => `${r.medicineName} ${r.potency || ''}`.trim()).filter(Boolean).join(', ');
+      const dosageSummary = (v.prescriptions || []).map(r => `${r.medicineName}: ${r.dosage || r.prescription || ''}`.trim()).filter(Boolean).join(' | ');
+      const patientAddress = patient 
+        ? [patient.houseNo, patient.streetBuilding, patient.villageArea, patient.city, patient.state].filter(Boolean).join(', ') || patient.address || '-' 
+        : '-';
 
       await fetch('/api/sheets/sync-event', {
         method: 'POST',
@@ -156,12 +163,32 @@ export async function syncAllDataToGoogleSheet(
             visitNo: v.visitNo || 1,
             opdNo: v.opdNo || '',
             prn: v.prn,
-            patientName: patient ? `${patient.firstName} ${patient.surname}` : v.prn,
-            chiefComplaints: v.caseHistory?.chiefComplaints || '',
-            prescriptions: rxSummary,
-            vitals: vitalsSummary,
-            feesCharged: v.feesCharged || 600,
-            doctorNotes: v.doctorNotes || v.caseHistory?.remediesAndReviewCase || ''
+            patientName: patient ? `${patient.title || ''} ${patient.firstName} ${patient.surname}`.trim() : v.prn,
+            age: patient?.age || '-',
+            gender: patient?.gender || '-',
+            phone: patient?.phone || '-',
+            city: patient?.city || '-',
+            address: patientAddress,
+            bloodGroup: patient?.bloodGroup || '-',
+            occupation: patient?.occupation || '-',
+            maritalStatus: patient?.maritalStatus || '-',
+            refBy: patient?.refByDoctor || 'SELF',
+            chiefComplaints: v.caseHistory?.chiefComplaints || '-',
+            associatedComplaints: v.caseHistory?.associatedComplaints || '-',
+            familyHistory: v.caseHistory?.familyHistory || '-',
+            diseaseHistoryAndPattern: v.caseHistory?.diseaseHistoryAndPattern || '-',
+            ongoingMedicine: v.caseHistory?.ongoingMedicine || '-',
+            sexualAndSurgicalHistory: v.caseHistory?.sexualAndSurgicalHistory || '-',
+            turningAndTriggeringPoints: v.caseHistory?.turningAndTriggeringPoints || '-',
+            physicalGenerals: v.physicalGenerals,
+            mindLanguages: v.mindLanguages,
+            prescriptions: rxSummary || '-',
+            dosageInstructions: dosageSummary || v.caseHistory?.feesSpecialInstructionSos || '-',
+            vitals: v.vitals,
+            investigationDietAdvised: v.caseHistory?.investigationDietAdvised || '-',
+            doctorNotes: v.doctorNotes || v.caseHistory?.remediesAndReviewCase || '-',
+            summaryOfTheCase: v.caseHistory?.summaryOfTheCase || (v.symptoms || []).map(s => s.rubricName || s.symptom).join(', ') || '-',
+            feesCharged: v.feesCharged !== undefined ? v.feesCharged : 600
           }
         })
       });

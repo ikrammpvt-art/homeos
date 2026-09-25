@@ -35,6 +35,7 @@ interface Props {
 export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const { 
     currentVisit, 
+    selectedPatient,
     updateCurrentVisit, 
     updateCurrentVisitCaseHistory, 
     updateCurrentVisitGenerals, 
@@ -224,14 +225,43 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     }
 
     // Auto-sync audio transcript and clinical extraction to Google Sheets CRM
+    const patientAddress = selectedPatient 
+      ? [selectedPatient.houseNo, selectedPatient.streetBuilding, selectedPatient.villageArea, selectedPatient.city, selectedPatient.state].filter(Boolean).join(', ') || selectedPatient.address || '-' 
+      : '-';
+
     pushEventToGoogleSheet('transcript', {
       dateTime: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
-      prn: currentVisit?.prn || '',
-      patientName: currentVisit?.prn || 'Patient',
+      prn: selectedPatient?.prn || currentVisit?.prn || '',
+      patientName: selectedPatient ? `${selectedPatient.title || ''} ${selectedPatient.firstName} ${selectedPatient.surname}`.trim() : (currentVisit?.prn || 'Patient'),
+      age: selectedPatient?.age || '-',
+      gender: selectedPatient?.gender || '-',
+      phone: selectedPatient?.phone || '-',
+      city: selectedPatient?.city || '-',
+      address: patientAddress,
+      bloodGroup: selectedPatient?.bloodGroup || '-',
+      occupation: selectedPatient?.occupation || '-',
+      maritalStatus: selectedPatient?.maritalStatus || '-',
+      refBy: selectedPatient?.refByDoctor || 'SELF',
+      visitNo: currentVisit?.visitNo || 1,
+      opdNo: currentVisit?.opdNo || '',
+      chiefComplaints: analysisResult.chiefComplaints 
+        ? [analysisResult.chiefComplaints.location, analysisResult.chiefComplaints.sensation, analysisResult.chiefComplaints.modalities].filter(Boolean).join('; ') || analysisResult.englishSummary || '-'
+        : (analysisResult.englishSummary || '-'),
+      associatedComplaints: analysisResult.chiefComplaints?.concomitant || (analysisResult.caseHistory as any)?.associatedComplaints || '-',
+      familyHistory: analysisResult.caseHistory?.familyHistory || '-',
+      diseaseHistoryAndPattern: analysisResult.caseHistory?.diseaseHistoryAndPattern || '-',
+      ongoingMedicine: analysisResult.caseHistory?.ongoingMedicine || '-',
+      sexualAndSurgicalHistory: analysisResult.caseHistory?.sexualAndSurgicalHistory || '-',
+      turningAndTriggeringPoints: analysisResult.caseHistory?.turningAndTriggeringPoints || '-',
+      physicalGenerals: analysisResult.physicalGenerals || currentVisit?.physicalGenerals,
+      mindLanguages: analysisResult.mindLanguages || currentVisit?.mindLanguages,
+      topRemedies: analysisResult.topRemedies.map(r => `${r.name} (${r.potency})`).join(', '),
+      dosageInstructions: analysisResult.topRemedies[0] ? `${analysisResult.topRemedies[0].name} ${analysisResult.topRemedies[0].potency}: 4 globules in morning on empty stomach` : '-',
+      vitals: currentVisit?.vitals,
+      investigationDietAdvised: analysisResult.caseHistory?.investigationDietAdvised || '-',
       duration: formatTime(recordingTime),
       transcript: (transcript || analysisResult.rawTranscript || '').slice(0, 5000),
-      summary: analysisResult.englishSummary || '',
-      topRemedies: analysisResult.topRemedies.map(r => `${r.name} (${r.potency})`).join(', ')
+      summary: analysisResult.englishSummary || ''
     });
 
     setAppliedToast(true);
