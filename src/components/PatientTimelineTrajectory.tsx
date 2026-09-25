@@ -1,61 +1,182 @@
 import React, { useState, useMemo } from 'react';
 import { useClinic } from '../context/ClinicContext';
-import { TimelineNode, OpdVisit } from '../types';
+import { TimelineNode, LifePhaseStage } from '../types';
 import { 
   History, 
-  TrendingUp, 
   Plus, 
   Trash2, 
-  Maximize2, 
   Calendar, 
-  AlertCircle, 
-  CheckCircle2, 
   Pill, 
-  Sparkles, 
+  Check, 
   Clock, 
-  Activity,
-  Layers,
-  X,
-  ChevronRight,
+  ChevronRight, 
+  X, 
+  AlertCircle, 
+  Activity, 
   Filter,
-  Headphones
+  Stethoscope,
+  Sparkles
 } from 'lucide-react';
-import { VoiceRecordingTimespanPlayer } from './VoiceRecordingTimespanPlayer';
 
-interface UnifiedTimelineItem {
+interface LifePhaseConfig {
+  id: LifePhaseStage;
+  label: string;
+  icon: string;
+  defaultAge: string;
+  badgeColor: string;
+  dotColor: string;
+  hint: string;
+}
+
+const LIFE_PHASES: LifePhaseConfig[] = [
+  { 
+    id: 'Prenatal', 
+    label: 'Prenatal / In Womb', 
+    icon: '🤰', 
+    defaultAge: '0', 
+    badgeColor: 'bg-purple-50 dark:bg-purple-950/50 text-purple-800 dark:text-purple-300 border-purple-200 dark:border-purple-800/60',
+    dotColor: 'bg-purple-600 ring-2 ring-purple-200 dark:ring-purple-900',
+    hint: 'Maternal grief, frights, shocks, or illness during pregnancy' 
+  },
+  { 
+    id: 'Birth / Infancy', 
+    label: 'Infancy (0 - 2 Y)', 
+    icon: '👶', 
+    defaultAge: '1', 
+    badgeColor: 'bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-300 border-blue-200 dark:border-blue-800/60',
+    dotColor: 'bg-blue-600 ring-2 ring-blue-200 dark:ring-blue-900',
+    hint: 'Birth trauma, delayed milestones, teething troubles, early vaccines' 
+  },
+  { 
+    id: 'Childhood', 
+    label: 'Childhood (3 - 12 Y)', 
+    icon: '🧒', 
+    defaultAge: '7', 
+    badgeColor: 'bg-sky-50 dark:bg-sky-950/50 text-sky-800 dark:text-sky-300 border-sky-200 dark:border-sky-800/60',
+    dotColor: 'bg-sky-600 ring-2 ring-sky-200 dark:ring-sky-900',
+    hint: 'School fears, suppressed skin eruptions, worms, family conflicts' 
+  },
+  { 
+    id: 'Puberty / Adolescence', 
+    label: 'Adolescence (13 - 19 Y)', 
+    icon: '🎒', 
+    defaultAge: '15', 
+    badgeColor: 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60',
+    dotColor: 'bg-amber-600 ring-2 ring-amber-200 dark:ring-amber-900',
+    hint: 'Hormonal onset, suppressed grief, heartbreak, academic anxiety' 
+  },
+  { 
+    id: 'Early Adulthood', 
+    label: 'Early Adulthood (20 - 35 Y)', 
+    icon: '💼', 
+    defaultAge: '26', 
+    badgeColor: 'bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300 border-teal-200 dark:border-teal-800/60',
+    dotColor: 'bg-teal-600 ring-2 ring-teal-200 dark:ring-teal-900',
+    hint: 'Career stress, marital conflicts, financial shock, relocations' 
+  },
+  { 
+    id: 'Middle Age', 
+    label: 'Middle Age (36 - 55 Y)', 
+    icon: '🏡', 
+    defaultAge: '45', 
+    badgeColor: 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/60',
+    dotColor: 'bg-indigo-600 ring-2 ring-indigo-200 dark:ring-indigo-900',
+    hint: 'Midlife burnout, family bereavement, menopause, physical overstrain' 
+  },
+  { 
+    id: 'Senior Years', 
+    label: 'Senior Years (56+ Y)', 
+    icon: '🧓', 
+    defaultAge: '62', 
+    badgeColor: 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-300 border-slate-300 dark:border-slate-700',
+    dotColor: 'bg-slate-600 ring-2 ring-slate-200 dark:ring-slate-800',
+    hint: 'Retirement, loneliness, chronic degenerative changes' 
+  },
+  { 
+    id: 'Trigger', 
+    label: 'Exciting Cause / Trigger', 
+    icon: '⚡', 
+    defaultAge: '', 
+    badgeColor: 'bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800/60',
+    dotColor: 'bg-rose-600 ring-2 ring-rose-200 dark:ring-rose-900',
+    hint: 'Immediate triggering incident that provoked the current chief complaint' 
+  },
+];
+
+interface FormattedTimelineItem {
   id: string;
-  type: 'milestone' | 'visit';
-  dateLabel: string;
+  type: 'life_incident' | 'visit';
+  phase: string;
+  phaseIcon: string;
+  badgeStyle: string;
+  dotColor: string;
   age: string;
   year: string;
   title: string;
-  category: 'Trigger' | 'Illness' | 'Milestone' | 'Initial Visit' | 'Follow-up' | 'Current';
-  description: string;
+  incidentText: string;
   remedy?: string;
   outcome?: string;
   vitals?: string;
-  severityLevel: number; // 1 (Well) to 5 (Severe distress)
-  isCurrent?: boolean;
+  isCurrentVisit?: boolean;
 }
 
 export const PatientTimelineTrajectory: React.FC = () => {
   const { currentVisit, selectedPatient, visits, updateCurrentVisitMatrix, setCurrentVisitId } = useClinic();
   
-  // UI states
-  const [activeView, setActiveView] = useState<'timeline' | 'graph'>('timeline');
-  const [filter, setFilter] = useState<'all' | 'triggers' | 'followups'>('all');
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isAudioTimespanOpen, setIsAudioTimespanOpen] = useState(false);
-  const [selectedItem, setSelectedItem] = useState<UnifiedTimelineItem | null>(null);
-
-  // Form states for adding custom milestone
+  // UI States
+  const [filter, setFilter] = useState<'all' | 'incidents' | 'visits'>('all');
   const [isAdding, setIsAdding] = useState(false);
-  const [formAge, setFormAge] = useState(selectedPatient?.age ? String(selectedPatient.age) : '25');
-  const [formYear, setFormYear] = useState(new Date().getFullYear().toString());
-  const [formStage, setFormStage] = useState<'Trigger' | 'Milestone' | 'Birth' | 'Current'>('Trigger');
-  const [formHistory, setFormHistory] = useState('');
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // 1. Gather all visits for the selected patient
+  // Form States
+  const patientAge = selectedPatient?.age ? Number(selectedPatient.age) : 28;
+  const currentYear = new Date().getFullYear();
+
+  const [formPhase, setFormPhase] = useState<LifePhaseStage>('Childhood');
+  const [formAge, setFormAge] = useState<string>('7');
+  const [formYear, setFormYear] = useState<string>(() => String(currentYear - (patientAge - 7)));
+  const [formIncident, setFormIncident] = useState<string>('');
+
+  // Handle phase selection in quick form
+  const handleSelectPhase = (phase: LifePhaseConfig) => {
+    setFormPhase(phase.id);
+    let targetAge = Number(phase.defaultAge) || patientAge;
+    if (phase.id === 'Trigger') {
+      targetAge = patientAge;
+    }
+    setFormAge(String(targetAge));
+    setFormYear(String(currentYear - (patientAge - targetAge)));
+  };
+
+  // Keep Age and Year synchronized
+  const handleAgeChange = (val: string) => {
+    setFormAge(val);
+    const num = Number(val);
+    if (!isNaN(num) && num >= 0 && num <= 120) {
+      setFormYear(String(currentYear - (patientAge - num)));
+    }
+  };
+
+  const handleYearChange = (val: string) => {
+    setFormYear(val);
+    const yr = Number(val);
+    if (!isNaN(yr) && yr >= 1920 && yr <= currentYear + 1) {
+      setFormAge(String(Math.max(0, patientAge - (currentYear - yr))));
+    }
+  };
+
+  // Helper to safely format vitals without empty ghosts
+  const formatVitals = (v: any) => {
+    if (!v) return undefined;
+    const parts: string[] = [];
+    if (v.bpSys && v.bpDia) parts.push(`BP ${v.bpSys}/${v.bpDia}`);
+    if (v.weightKg) parts.push(`Wt ${v.weightKg}kg`);
+    if (v.pulseBpm) parts.push(`Pulse ${v.pulseBpm}bpm`);
+    if (v.bslR) parts.push(`BSL ${v.bslR}`);
+    return parts.length > 0 ? parts.join(' • ') : undefined;
+  };
+
+  // 1. Gather patient visits
   const patientVisits = useMemo(() => {
     if (!selectedPatient) return [];
     return visits
@@ -63,717 +184,407 @@ export const PatientTimelineTrajectory: React.FC = () => {
       .sort((a, b) => (a.visitNo || 0) - (b.visitNo || 0));
   }, [visits, selectedPatient]);
 
-  // 2. Build unified chronological stream of life milestones + follow-up visits
-  const unifiedItems: UnifiedTimelineItem[] = useMemo(() => {
-    const items: UnifiedTimelineItem[] = [];
+  // 2. Build unified chronological stream: Life Incidents + Consultations
+  const unifiedStream: FormattedTimelineItem[] = useMemo(() => {
+    const items: FormattedTimelineItem[] = [];
 
-    // A. Life milestones from currentVisit.functionalMatrix.timeline
+    // A. Registered Life Incidents from currentVisit.functionalMatrix.timeline
     const rawTimeline = currentVisit?.functionalMatrix?.timeline || [];
     rawTimeline.forEach(tl => {
-      let cat: UnifiedTimelineItem['category'] = 'Milestone';
-      let sev = 2;
-
-      if (tl.stage === 'Trigger') {
-        cat = 'Trigger';
-        sev = 4;
-      } else if (tl.stage === 'Birth' || tl.stage === 'Milestone') {
-        cat = 'Milestone';
-        sev = 1;
-      } else if (tl.stage === 'Current') {
-        cat = 'Current';
-        sev = 3;
-      }
-
-      // Detect severity from text keywords
-      const lower = tl.history.toLowerCase();
-      if (lower.includes('severe') || lower.includes('stress') || lower.includes('death') || lower.includes('grief') || lower.includes('infection') || lower.includes('measles')) {
-        sev = 4;
-      }
-
+      const phaseConfig = LIFE_PHASES.find(p => p.id === tl.stage) || LIFE_PHASES[2];
       items.push({
         id: tl.id,
-        type: 'milestone',
-        dateLabel: `${tl.year} (Age ${tl.age}Y)`,
+        type: 'life_incident',
+        phase: tl.stage,
+        phaseIcon: phaseConfig.icon,
+        badgeStyle: phaseConfig.badgeColor,
+        dotColor: phaseConfig.dotColor,
         age: tl.age,
         year: tl.year,
-        title: `${tl.stage === 'Trigger' ? '⚡ Causation / Trigger' : tl.stage} • Age ${tl.age}`,
-        category: cat,
-        description: tl.history,
-        severityLevel: sev,
-        isCurrent: tl.stage === 'Current',
+        title: `${phaseConfig.icon} ${phaseConfig.label} (Age ${tl.age})`,
+        incidentText: tl.history,
       });
     });
 
-    // B. Clinical Visits (Initial & Follow-ups)
-    patientVisits.forEach((v) => {
+    // B. Clinical OPD Consultations
+    patientVisits.forEach(v => {
       const isCur = v.id === currentVisit?.id;
       const isInitial = v.visitNo === 1;
-      const isFollowUp = v.visitNo > 1;
+      const visitYear = v.date ? v.date.split('-')[0] : String(currentYear);
+      const approxAge = String(patientAge);
 
       const remediesSummary = v.prescriptions && v.prescriptions.length > 0
         ? v.prescriptions.map(p => `${p.medicineName} ${p.potency}`).join(', ')
         : undefined;
 
-      const visitYear = v.date ? v.date.split('-')[0] : '2026';
-      const approxAge = selectedPatient?.age ? String(selectedPatient.age) : '25';
-
       items.push({
         id: v.id,
         type: 'visit',
-        dateLabel: v.date,
+        phase: isInitial ? 'Initial Visit' : 'Follow-up',
+        phaseIcon: '🩺',
+        badgeStyle: isInitial 
+          ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-300 border-blue-200 dark:border-blue-800/60'
+          : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60',
+        dotColor: isCur ? 'bg-teal-500 ring-4 ring-teal-200 dark:ring-teal-900 scale-125' : 'bg-teal-700 ring-2 ring-teal-200 dark:ring-teal-900',
         age: approxAge,
         year: visitYear,
         title: isInitial ? `OPD Visit #1 (Initial Case)` : `OPD Visit #${v.visitNo} (Follow-up)`,
-        category: isInitial ? 'Initial Visit' : 'Follow-up',
-        description: v.caseHistory?.chiefComplaints || 'Consultation assessment',
+        incidentText: v.caseHistory?.chiefComplaints || 'Consultation case record',
         remedy: remediesSummary,
-        outcome: v.caseHistory?.remediesAndReviewCase || (isInitial ? 'Baseline Totality Recorded' : 'Follow-up Assessment'),
-        vitals: v.vitals ? `BP ${v.vitals.bpSys}/${v.vitals.bpDia} • Wt ${v.vitals.weightKg}kg • BSL ${v.vitals.bslR}` : undefined,
-        severityLevel: isInitial ? 5 : Math.max(2, 5 - (v.visitNo * 1)), // decreases with successful follow-ups
-        isCurrent: isCur,
+        outcome: v.caseHistory?.remediesAndReviewCase,
+        vitals: formatVitals(v.vitals),
+        isCurrentVisit: isCur,
       });
     });
 
-    // Sort chronologically: milestones with lower years first, visits in their actual years
+    // Sort chronologically: by Age / Year ascending (earliest life incidents first)
     return items.sort((a, b) => {
-      const yearDiff = parseInt(a.year || '0', 10) - parseInt(b.year || '0', 10);
-      if (yearDiff !== 0) return yearDiff;
-      const ageDiff = parseInt(a.age || '0', 10) - parseInt(b.age || '0', 10);
-      if (ageDiff !== 0) return ageDiff;
-      // Milestones before visits in same year
-      if (a.type !== b.type) return a.type === 'milestone' ? -1 : 1;
+      const ageA = parseFloat(a.age) || 0;
+      const ageB = parseFloat(b.age) || 0;
+      if (ageA !== ageB) return ageA - ageB;
+
+      const yearA = parseInt(a.year || '0', 10);
+      const yearB = parseInt(b.year || '0', 10);
+      if (yearA !== yearB) return yearA - yearB;
+
+      // Life incidents before clinical visit at same age
+      if (a.type !== b.type) return a.type === 'life_incident' ? -1 : 1;
       return 0;
     });
-  }, [currentVisit, patientVisits, selectedPatient]);
+  }, [currentVisit, patientVisits, selectedPatient, patientAge, currentYear]);
 
   // Filtered items
   const filteredItems = useMemo(() => {
-    if (filter === 'triggers') {
-      return unifiedItems.filter(i => i.category === 'Trigger' || i.category === 'Milestone');
-    }
-    if (filter === 'followups') {
-      return unifiedItems.filter(i => i.type === 'visit');
-    }
-    return unifiedItems;
-  }, [unifiedItems, filter]);
+    if (filter === 'incidents') return unifiedStream.filter(i => i.type === 'life_incident');
+    if (filter === 'visits') return unifiedStream.filter(i => i.type === 'visit');
+    return unifiedStream;
+  }, [unifiedStream, filter]);
 
-  // Add new milestone
-  const handleAddMilestone = (e: React.FormEvent) => {
+  // Save new life phase incident
+  const handleRegisterIncident = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formHistory.trim()) return;
+    if (!formIncident.trim()) return;
 
     const newMilestone: TimelineNode = {
       id: `tl-${Date.now()}`,
-      age: formAge || '0',
-      year: formYear || new Date().getFullYear().toString(),
-      stage: formStage,
-      history: formHistory.trim(),
+      age: formAge || String(patientAge),
+      year: formYear || String(currentYear),
+      stage: formPhase,
+      history: formIncident.trim(),
     };
 
     const currentTimeline = currentVisit?.functionalMatrix?.timeline || [];
     const updated = [...currentTimeline, newMilestone];
     updateCurrentVisitMatrix({ timeline: updated });
 
-    setFormHistory('');
+    setToastMessage(`Registered incident for ${formPhase} (Age ${formAge}) on timeline!`);
+    setTimeout(() => setToastMessage(null), 3000);
+
+    setFormIncident('');
     setIsAdding(false);
   };
 
-  // Delete milestone
-  const handleDeleteMilestone = (id: string, e: React.MouseEvent) => {
+  // Delete life phase incident
+  const handleDeleteIncident = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     const currentTimeline = currentVisit?.functionalMatrix?.timeline || [];
     const updated = currentTimeline.filter(m => m.id !== id);
     updateCurrentVisitMatrix({ timeline: updated });
   };
 
-  // Helper colors
-  const getBadgeStyle = (category: UnifiedTimelineItem['category']) => {
-    switch (category) {
-      case 'Trigger':
-        return 'bg-rose-100 dark:bg-rose-950/40 text-rose-800 dark:text-rose-400 border-rose-200 dark:border-rose-900/60';
-      case 'Illness':
-        return 'bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-400 border-amber-200 dark:border-amber-900/60';
-      case 'Initial Visit':
-        return 'bg-blue-100 dark:bg-blue-950/40 text-blue-900 dark:text-blue-400 border-blue-200 dark:border-blue-900/60';
-      case 'Follow-up':
-        return 'bg-emerald-100 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/60';
-      case 'Current':
-        return 'bg-teal-100 dark:bg-teal-950/40 text-teal-900 dark:text-teal-300 border-teal-300 dark:border-teal-700/60 ring-1 ring-teal-400 dark:ring-teal-500';
-      default:
-        return 'bg-purple-100 dark:bg-purple-950/40 text-purple-800 dark:text-purple-400 border-purple-200 dark:border-purple-900/60';
-    }
-  };
-
-  const getNodeDotColor = (category: UnifiedTimelineItem['category'], isCur?: boolean) => {
-    if (isCur) return 'bg-teal-500 ring-4 ring-teal-200 dark:ring-teal-900 scale-125';
-    switch (category) {
-      case 'Trigger':
-        return 'bg-rose-500 ring-2 ring-rose-200 dark:ring-rose-900';
-      case 'Illness':
-        return 'bg-amber-500 ring-2 ring-amber-200 dark:ring-amber-900';
-      case 'Initial Visit':
-        return 'bg-blue-600 ring-2 ring-blue-200 dark:ring-blue-900';
-      case 'Follow-up':
-        return 'bg-emerald-500 ring-2 ring-emerald-200 dark:ring-emerald-900';
-      default:
-        return 'bg-purple-500 ring-2 ring-purple-200 dark:ring-purple-900';
-    }
-  };
-
   return (
-    <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col h-full space-y-3 transition-colors">
-      {/* Header with Title and View Switcher */}
+    <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs flex flex-col h-full space-y-3 transition-colors">
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2.5">
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800/60 flex items-center justify-center text-teal-700 dark:text-teal-400">
+          <div className="w-7 h-7 rounded-lg bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800/60 flex items-center justify-center text-teal-800 dark:text-teal-300 font-bold">
             <History className="w-4 h-4" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-xs font-black uppercase text-teal-950 dark:text-teal-200 tracking-wide">
-                PATIENT ILLNESS TRAJECTORY & TIMELINE
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-100">
+                Life Phase & Incident Timeline
               </span>
-              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
-                {unifiedItems.length} Events
+              <span className="text-[10px] font-mono font-bold px-2 py-0.2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                {unifiedStream.length} Events
               </span>
             </div>
-            <p className="text-[10px] text-slate-500 dark:text-slate-400">
-              Root Causation / Base Triggers ➔ Follow-up Consultations
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Map which life phase the problem or emotional shock occurred
             </p>
           </div>
         </div>
 
-        {/* View Switcher & Action Buttons */}
-        <div className="flex items-center gap-1.5 text-xs">
-          <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
-            <button
-              type="button"
-              onClick={() => setActiveView('timeline')}
-              className={`px-2 py-1 rounded text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer ${
-                activeView === 'timeline'
-                  ? 'bg-white dark:bg-slate-900 text-teal-900 dark:text-teal-300 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
-            >
-              <Clock className="w-3 h-3" />
-              <span>Timeline</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveView('graph')}
-              className={`px-2 py-1 rounded text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer ${
-                activeView === 'graph'
-                  ? 'bg-white dark:bg-slate-900 text-teal-900 dark:text-teal-300 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
-            >
-              <TrendingUp className="w-3 h-3" />
-              <span>Trajectory Graph</span>
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setIsAudioTimespanOpen(!isAudioTimespanOpen)}
-            className={`px-2.5 py-1 rounded-lg text-[11px] font-black flex items-center gap-1 transition-all cursor-pointer ${
-              isAudioTimespanOpen
-                ? 'bg-gradient-to-r from-teal-700 to-emerald-700 text-white shadow-sm'
-                : 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 text-slate-950 shadow-sm shadow-amber-500/20'
-            }`}
-            title="Listen to 18:22 Voice Recording Timespan"
-          >
-            <Headphones className="w-3.5 h-3.5" />
-            <span>{isAudioTimespanOpen ? 'Close Audio' : 'Audio Timespan (18:22)'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsAdding(!isAdding)}
-            className="px-2.5 py-1 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer"
-            title="Add Milestone / Incident"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsModalOpen(true)}
-            className="p-1 hover:bg-slate-100 text-slate-600 hover:text-slate-900 rounded-lg transition-colors cursor-pointer"
-            title="Expand Fullscreen View"
-          >
-            <Maximize2 className="w-3.5 h-3.5" />
-          </button>
-        </div>
+        {/* Primary Action Button */}
+        <button
+          type="button"
+          onClick={() => setIsAdding(!isAdding)}
+          className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs ${
+            isAdding 
+              ? 'bg-slate-800 dark:bg-slate-700 text-white' 
+              : 'bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white'
+          }`}
+        >
+          {isAdding ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+          <span>{isAdding ? 'Close' : 'Register Incident'}</span>
+        </button>
       </div>
 
-      {/* Audio Timespan Player Drawer */}
-      {isAudioTimespanOpen && (
-        <div className="animate-in fade-in duration-200">
-          <VoiceRecordingTimespanPlayer />
+      {/* Toast Alert */}
+      {toastMessage && (
+        <div className="px-3 py-2 bg-emerald-700 text-white text-xs font-medium rounded-lg flex items-center gap-2 animate-in fade-in duration-150">
+          <Check className="w-3.5 h-3.5 text-emerald-200" />
+          <span>{toastMessage}</span>
         </div>
       )}
 
-      {/* Filter Tabs (All / Triggers / Follow-ups) */}
-      <div className="flex items-center justify-between text-[11px]">
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setFilter('all')}
-            className={`px-2 py-0.5 rounded-md font-semibold cursor-pointer ${
-              filter === 'all'
-                ? 'bg-teal-600 text-white'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
-            }`}
-          >
-            All Journey ({unifiedItems.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter('triggers')}
-            className={`px-2 py-0.5 rounded-md font-semibold cursor-pointer ${
-              filter === 'triggers'
-                ? 'bg-rose-600 text-white'
-                : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/60'
-            }`}
-          >
-            Base Triggers ({unifiedItems.filter(i => i.category === 'Trigger' || i.category === 'Milestone').length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter('followups')}
-            className={`px-2 py-0.5 rounded-md font-semibold cursor-pointer ${
-              filter === 'followups'
-                ? 'bg-emerald-600 text-white'
-                : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/60'
-            }`}
-          >
-            Follow-ups & Remedies ({patientVisits.length})
-          </button>
-        </div>
-
-        <span className="text-[10px] text-slate-400 hidden sm:inline">
-          {selectedPatient?.firstName} {selectedPatient?.surname}
-        </span>
-      </div>
-
-      {/* Quick Add Form Dropdown */}
+      {/* Fast Life Phase Registration Form */}
       {isAdding && (
-        <form onSubmit={handleAddMilestone} className="p-2.5 bg-teal-50/70 dark:bg-slate-800/80 border border-teal-200 dark:border-slate-700 rounded-xl space-y-2 animate-in fade-in duration-150">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-teal-950 dark:text-teal-200 flex items-center gap-1">
-              <Plus className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
-              Add Incident, Trigger, or Life Event
-            </span>
-            <button
-              type="button"
-              onClick={() => setIsAdding(false)}
-              className="text-slate-400 hover:text-slate-600 text-xs"
-            >
-              ✕
-            </button>
+        <form 
+          onSubmit={handleRegisterIncident}
+          className="p-3.5 bg-slate-50 dark:bg-slate-950/80 border border-teal-300/80 dark:border-teal-800/80 rounded-xl space-y-3 animate-in fade-in duration-150 shadow-xs"
+        >
+          <div>
+            <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
+              1. Which Life Phase did the incident or problem occur?
+            </label>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              {LIFE_PHASES.map((phase) => {
+                const isSelected = formPhase === phase.id;
+                return (
+                  <button
+                    key={phase.id}
+                    type="button"
+                    onClick={() => handleSelectPhase(phase)}
+                    className={`px-2 py-1.5 rounded-lg text-xs font-semibold text-left flex items-center gap-1.5 border transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-teal-800 dark:bg-teal-700 text-white border-teal-900 dark:border-teal-600 shadow-xs'
+                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                    }`}
+                  >
+                    <span>{phase.icon}</span>
+                    <span className="truncate text-[11px]">{phase.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 italic">
+              Tip: {LIFE_PHASES.find(p => p.id === formPhase)?.hint}
+            </p>
           </div>
-          <div className="grid grid-cols-12 gap-2 text-xs">
-            <div className="col-span-3">
-              <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block mb-0.5">Age</label>
+
+          <div className="grid grid-cols-12 gap-2 text-xs items-center">
+            <div className="col-span-6 sm:col-span-3">
+              <label className="text-[10px] font-bold text-slate-600 dark:text-slate-400 block mb-0.5">
+                Age at Incident
+              </label>
               <input
-                type="text"
-                placeholder="Age (e.g. 19)"
+                type="number"
+                min="0"
+                max="120"
                 value={formAge}
-                onChange={e => setFormAge(e.target.value)}
-                className="w-full p-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded border border-slate-300 dark:border-slate-700 font-mono text-xs"
+                onChange={e => handleAgeChange(e.target.value)}
+                placeholder="e.g. 14"
+                className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-lg border border-slate-300 dark:border-slate-700 font-mono font-bold text-xs"
                 required
               />
             </div>
-            <div className="col-span-4">
-              <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block mb-0.5">Year</label>
+
+            <div className="col-span-6 sm:col-span-3">
+              <label className="text-[10px] font-bold text-slate-600 dark:text-slate-400 block mb-0.5">
+                Calendar Year
+              </label>
               <input
-                type="text"
-                placeholder="Year (e.g. 2020)"
+                type="number"
+                min="1920"
+                max={currentYear + 1}
                 value={formYear}
-                onChange={e => setFormYear(e.target.value)}
-                className="w-full p-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded border border-slate-300 dark:border-slate-700 font-mono text-xs"
+                onChange={e => handleYearChange(e.target.value)}
+                placeholder="e.g. 2012"
+                className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-lg border border-slate-300 dark:border-slate-700 font-mono font-bold text-xs"
                 required
               />
             </div>
-            <div className="col-span-5">
-              <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block mb-0.5">Category</label>
-              <select
-                value={formStage}
-                onChange={e => setFormStage(e.target.value as any)}
-                className="w-full p-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded border border-slate-300 dark:border-slate-700 text-xs font-medium cursor-pointer"
-              >
-                <option value="Trigger">⚡ Trigger / Causation</option>
-                <option value="Milestone">🟣 Life Milestone / Illness</option>
-                <option value="Birth">👶 Birth / Early Childhood</option>
-                <option value="Current">⭐ Current Presentation</option>
-              </select>
-            </div>
-            <div className="col-span-12">
-              <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block mb-0.5">Clinical Incident / Narrative</label>
-              <textarea
-                rows={2}
-                placeholder="e.g. Severe emotional shock after death of grandfather; began withholding feelings and suppressed grief..."
-                value={formHistory}
-                onChange={e => setFormHistory(e.target.value)}
-                className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded border border-slate-300 dark:border-slate-700 text-xs"
-                required
-              />
+
+            <div className="col-span-12 sm:col-span-6 text-[11px] text-slate-500 dark:text-slate-400 pt-3">
+              <span>Patient is currently <strong>{patientAge} years old</strong>. Timeline automatically connects chronologically.</span>
             </div>
           </div>
-          <div className="flex justify-end gap-2 pt-1">
+
+          <div>
+            <label className="text-[10px] font-bold text-slate-600 dark:text-slate-400 block mb-0.5">
+              Incident, Trauma, Illness, or Problem Faced:
+            </label>
+            <textarea
+              rows={2}
+              value={formIncident}
+              onChange={e => setFormIncident(e.target.value)}
+              placeholder="e.g. Severe emotional shock after death of grandfather; began withholding feelings, suppressed grief, and migraines started shortly after..."
+              className="w-full p-2.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-lg border border-slate-300 dark:border-slate-700 text-xs focus:ring-1 focus:ring-teal-500 outline-hidden"
+              required
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-1">
             <button
               type="button"
               onClick={() => setIsAdding(false)}
-              className="px-2.5 py-1 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded text-xs cursor-pointer"
+              className="px-3 py-1.5 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-lg text-xs font-semibold cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-3 py-1 bg-teal-700 hover:bg-teal-800 text-white rounded font-bold text-xs shadow-xs cursor-pointer"
+              className="px-4 py-1.5 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-lg text-xs font-bold shadow-xs cursor-pointer flex items-center gap-1.5"
             >
-              Save Event
+              <Check className="w-3.5 h-3.5" />
+              <span>Register on Timeline</span>
             </button>
           </div>
         </form>
       )}
 
-      {/* Main Content: Timeline View vs Trajectory Graph */}
-      <div className="flex-1 overflow-y-auto max-h-56 pr-1 relative">
-        {activeView === 'timeline' ? (
-          /* Vertical Connected Stream */
-          <div className="relative pl-6 space-y-3.5 before:content-[''] before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200 dark:before:bg-slate-700">
-            {filteredItems.length === 0 ? (
-              <div className="p-4 text-center text-slate-400 dark:text-slate-500 text-xs">
-                No events recorded for this filter.
-              </div>
-            ) : (
-              filteredItems.map((item) => (
-                <div
-                  key={item.id}
-                  onClick={() => setSelectedItem(item)}
-                  className={`relative group p-2.5 rounded-xl border transition-all cursor-pointer ${
-                    item.isCurrent
-                      ? 'bg-teal-50/50 dark:bg-teal-950/40 border-teal-300 dark:border-teal-700/60 shadow-xs'
-                      : 'bg-white dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 hover:border-teal-200 dark:hover:border-teal-700 hover:bg-slate-50/80 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  {/* Node Dot on Connected Line */}
-                  <div
-                    className={`absolute -left-[1.85rem] top-3.5 w-3 h-3 rounded-full transition-transform ${getNodeDotColor(
-                      item.category,
-                      item.isCurrent
-                    )} group-hover:scale-125`}
-                  />
+      {/* Filter Tabs */}
+      <div className="flex items-center justify-between text-xs">
+        <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
+          <button
+            type="button"
+            onClick={() => setFilter('all')}
+            className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
+              filter === 'all'
+                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            All Events ({unifiedStream.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilter('incidents')}
+            className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
+              filter === 'incidents'
+                ? 'bg-white dark:bg-slate-900 text-teal-900 dark:text-teal-300 shadow-2xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            Life Incidents ({unifiedStream.filter(i => i.type === 'life_incident').length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilter('visits')}
+            className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
+              filter === 'visits'
+                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            OPD Visits ({patientVisits.length})
+          </button>
+        </div>
 
-                  {/* Header Row */}
-                  <div className="flex items-center justify-between gap-1.5 mb-1">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-mono text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                        {item.dateLabel}
-                      </span>
-                      <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold border ${getBadgeStyle(item.category)}`}>
-                        {item.category}
-                      </span>
-                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100">
-                        {item.title}
-                      </span>
-                    </div>
-
-                    {/* Actions */}
-                    <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100">
-                      {item.type === 'milestone' && (
-                        <button
-                          type="button"
-                          onClick={(e) => handleDeleteMilestone(item.id, e)}
-                          className="p-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
-                          title="Delete Milestone"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
-                      )}
-                      {item.type === 'visit' && (
-                        <button
-                          type="button"
-                          onClick={() => setCurrentVisitId(item.id)}
-                          className="text-[10px] text-teal-700 dark:text-teal-400 font-bold hover:underline flex items-center cursor-pointer"
-                          title="Open Case Paper for this Visit"
-                        >
-                          Open ➔
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Incident Narrative / Chief Complaint */}
-                  <p className="text-[11px] text-slate-700 dark:text-slate-300 line-clamp-2 leading-relaxed">
-                    {item.description}
-                  </p>
-
-                  {/* Follow-up Remedy / Outcome Pill */}
-                  {item.remedy && (
-                    <div className="mt-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-700/60 flex items-center justify-between gap-2 text-[10px]">
-                      <div className="flex items-center gap-1 text-emerald-800 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800/60 truncate">
-                        <Pill className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                        <span>Rx: {item.remedy}</span>
-                      </div>
-                      {item.outcome && (
-                        <span className="text-slate-500 dark:text-slate-400 truncate max-w-[150px] font-medium italic">
-                          {item.outcome}
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Vitals snapshot */}
-                  {item.vitals && (
-                    <div className="mt-1 text-[10px] font-mono text-slate-400 dark:text-slate-500">
-                      {item.vitals}
-                    </div>
-                  )}
-                </div>
-              ))
-            )}
-          </div>
-        ) : (
-          /* Visual Trajectory Graph Mode */
-          <div className="p-3 bg-gradient-to-b from-slate-50 to-white rounded-xl border border-slate-200">
-            <div className="flex items-center justify-between text-[11px] text-slate-500 mb-2">
-              <span className="flex items-center gap-1">
-                <Activity className="w-3.5 h-3.5 text-teal-600" />
-                Longitudinal Health & Symptom Distress Curve
-              </span>
-              <span className="text-[10px] text-slate-400">Click any node for details</span>
-            </div>
-
-            {/* SVG Visual Graph Curve */}
-            <div className="relative w-full h-36 border-b border-l border-slate-200 pl-4 pb-4">
-              <svg className="w-full h-full overflow-visible" viewBox="0 0 500 120" preserveAspectRatio="none">
-                <defs>
-                  <linearGradient id="gradPath" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stopColor="#8b5cf6" />
-                    <stop offset="35%" stopColor="#f43f5e" />
-                    <stop offset="70%" stopColor="#0284c7" />
-                    <stop offset="100%" stopColor="#10b981" />
-                  </linearGradient>
-                </defs>
-
-                {/* Grid guidelines */}
-                <line x1="0" y1="20" x2="500" y2="20" stroke="#f1f5f9" strokeDasharray="3 3" />
-                <line x1="0" y1="60" x2="500" y2="60" stroke="#f1f5f9" strokeDasharray="3 3" />
-                <line x1="0" y1="100" x2="500" y2="100" stroke="#f1f5f9" strokeDasharray="3 3" />
-
-                {/* Connecting Polyline Curve */}
-                {unifiedItems.length > 1 && (
-                  <polyline
-                    fill="none"
-                    stroke="url(#gradPath)"
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    points={unifiedItems
-                      .map((item, idx) => {
-                        const x = (idx / (unifiedItems.length - 1)) * 480 + 10;
-                        // Higher severity = lower y (higher peak on chart)
-                        const y = 110 - (item.severityLevel * 20);
-                        return `${x},${y}`;
-                      })
-                      .join(' ')}
-                  />
-                )}
-
-                {/* Node Circles */}
-                {unifiedItems.map((item, idx) => {
-                  const x = (idx / (Math.max(1, unifiedItems.length - 1))) * 480 + 10;
-                  const y = 110 - (item.severityLevel * 20);
-                  const isSelected = selectedItem?.id === item.id;
-                  const isCurrent = item.isCurrent;
-
-                  return (
-                    <g key={item.id} className="cursor-pointer" onClick={() => setSelectedItem(item)}>
-                      {isCurrent && (
-                        <circle cx={x} cy={y} r="10" fill="#0d9488" opacity="0.25" className="animate-ping" />
-                      )}
-                      <circle
-                        cx={x}
-                        cy={y}
-                        r={isSelected ? '7' : isCurrent ? '6' : '5'}
-                        fill={
-                          item.category === 'Trigger' ? '#f43f5e' :
-                          item.category === 'Initial Visit' ? '#0284c7' :
-                          item.category === 'Follow-up' ? '#10b981' :
-                          item.isCurrent ? '#0d9488' : '#8b5cf6'
-                        }
-                        stroke="#ffffff"
-                        strokeWidth="2"
-                        className="transition-all hover:scale-150"
-                      />
-                      {/* Year label below */}
-                      <text
-                        x={x}
-                        y="128"
-                        textAnchor="middle"
-                        fontSize="9"
-                        fill="#64748b"
-                        fontFamily="monospace"
-                        fontWeight="bold"
-                      >
-                        {item.year}
-                      </text>
-                    </g>
-                  );
-                })}
-              </svg>
-            </div>
-
-            {/* Selected Node Details Box */}
-            {selectedItem ? (
-              <div className="mt-3 p-2.5 bg-white rounded-lg border border-teal-200 shadow-xs text-xs space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-extrabold text-teal-900">{selectedItem.title}</span>
-                  <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold border ${getBadgeStyle(selectedItem.category)}`}>
-                    {selectedItem.category}
-                  </span>
-                </div>
-                <p className="text-slate-700 text-[11px]">{selectedItem.description}</p>
-                {selectedItem.remedy && (
-                  <p className="text-[10px] text-emerald-800 font-bold">💊 Prescribed: {selectedItem.remedy}</p>
-                )}
-                {selectedItem.outcome && (
-                  <p className="text-[10px] text-slate-500 italic">Response: {selectedItem.outcome}</p>
-                )}
-              </div>
-            ) : (
-              <div className="mt-2 text-center text-[10px] text-slate-400 italic">
-                Tip: Click any node to inspect symptoms, triggers, and remedy progression.
-              </div>
-            )}
-          </div>
-        )}
+        <span className="text-[11px] font-mono text-slate-400">
+          Patient Age: {patientAge}y
+        </span>
       </div>
 
-      {/* Expanded Consultation Modal */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
-            {/* Modal Header */}
-            <div className="p-4 bg-teal-900 text-white flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-teal-800 flex items-center justify-center text-teal-200">
-                  <History className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-base">Longitudinal Patient Journey & Clinical Trajectory</h3>
-                  <p className="text-xs text-teal-200">
-                    {selectedPatient?.firstName} {selectedPatient?.surname} (PRN: {selectedPatient?.prn}) • {selectedPatient?.age} Yrs / {selectedPatient?.gender}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="p-1.5 text-teal-200 hover:text-white hover:bg-teal-800 rounded-lg transition-colors cursor-pointer"
+      {/* Main Connected Timeline Thread */}
+      <div className="flex-1 overflow-y-auto min-h-[300px] max-h-[460px] pr-1 relative">
+        <div className="relative pl-6 space-y-3 before:content-[''] before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200 dark:before:bg-slate-800">
+          {filteredItems.length === 0 ? (
+            <div className="p-8 text-center text-slate-400 dark:text-slate-500 text-xs space-y-2">
+              <Sparkles className="w-5 h-5 mx-auto text-slate-300 dark:text-slate-600" />
+              <p className="font-semibold text-slate-600 dark:text-slate-400">No events registered for this filter.</p>
+              <p className="text-[11px]">Click <strong>"Register Incident"</strong> above to record which life phase the patient's problem or emotional turning point occurred.</p>
+            </div>
+          ) : (
+            filteredItems.map((item) => (
+              <div
+                key={item.id}
+                className={`relative group p-3 rounded-xl border transition-all ${
+                  item.isCurrentVisit
+                    ? 'bg-teal-50/60 dark:bg-teal-950/40 border-teal-300 dark:border-teal-700/80 shadow-xs'
+                    : 'bg-white dark:bg-slate-900/90 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                }`}
               >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+                {/* Node Dot on Connected Spine */}
+                <div
+                  className={`absolute -left-[1.85rem] top-3.5 w-3 h-3 rounded-full transition-transform ${item.dotColor} group-hover:scale-125`}
+                />
 
-            {/* Modal Body */}
-            <div className="p-6 overflow-y-auto space-y-6 flex-1 bg-slate-50/50 dark:bg-slate-950">
-              {/* Chronological Table View */}
-              <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
-                <div className="p-3 bg-slate-100 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 font-extrabold text-xs text-slate-800 dark:text-slate-200 uppercase flex items-center justify-between">
-                  <span>Complete Chronological Timeline (Base ➔ Current Follow-up)</span>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400 font-normal">
-                    {unifiedItems.length} Milestones Recorded
-                  </span>
+                {/* Header Row */}
+                <div className="flex items-center justify-between gap-1.5 mb-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="font-mono text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      Age {item.age} • {item.year}
+                    </span>
+
+                    <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${item.badgeStyle}`}>
+                      {item.phaseIcon} {item.phase}
+                    </span>
+
+                    {item.isCurrentVisit && (
+                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-teal-800 text-white font-bold">
+                        Current Visit
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Actions */}
+                  <div>
+                    {item.type === 'life_incident' ? (
+                      <button
+                        type="button"
+                        onClick={(e) => handleDeleteIncident(item.id, e)}
+                        className="text-slate-300 dark:text-slate-600 hover:text-rose-600 dark:hover:text-rose-400 p-1 rounded cursor-pointer transition-colors"
+                        title="Delete this incident"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setCurrentVisitId(item.id)}
+                        className="text-[11px] text-teal-800 dark:text-teal-400 font-bold hover:underline cursor-pointer flex items-center gap-0.5"
+                      >
+                        <span>Open Case</span>
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700 font-bold text-[11px]">
-                      <th className="p-3">Timeline Point</th>
-                      <th className="p-3">Category</th>
-                      <th className="p-3">Clinical Event / Chief Complaints</th>
-                      <th className="p-3">Remedy / Intervention</th>
-                      <th className="p-3">Outcome / Response</th>
-                      <th className="p-3 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {unifiedItems.map((item) => (
-                      <tr key={item.id} className={item.isCurrent ? 'bg-teal-50/40 dark:bg-teal-950/30 font-semibold' : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'}>
-                        <td className="p-3 font-mono text-[11px]">
-                          <div className="font-bold text-slate-900 dark:text-slate-100">{item.year}</div>
-                          <div className="text-slate-500 dark:text-slate-400">Age {item.age} Y</div>
-                        </td>
-                        <td className="p-3">
-                          <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${getBadgeStyle(item.category)}`}>
-                            {item.category}
-                          </span>
-                        </td>
-                        <td className="p-3 text-slate-800 dark:text-slate-200 max-w-sm">
-                          <div className="font-bold text-xs">{item.title}</div>
-                          <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">{item.description}</div>
-                        </td>
-                        <td className="p-3">
-                          {item.remedy ? (
-                            <span className="font-bold text-emerald-800 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-1 rounded border border-emerald-200 dark:border-emerald-800/60 inline-block text-[11px]">
-                              💊 {item.remedy}
-                            </span>
-                          ) : (
-                            <span className="text-slate-400 dark:text-slate-600 italic">—</span>
-                          )}
-                        </td>
-                        <td className="p-3 text-slate-600 dark:text-slate-400 text-[11px]">
-                          {item.outcome || '—'}
-                        </td>
-                        <td className="p-3 text-right">
-                          {item.type === 'visit' ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCurrentVisitId(item.id);
-                                setIsModalOpen(false);
-                              }}
-                              className="px-2.5 py-1 bg-teal-600 text-white rounded text-[11px] font-bold hover:bg-teal-700 cursor-pointer"
-                            >
-                              Open Visit
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={(e) => handleDeleteMilestone(item.id, e)}
-                              className="text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 p-1 cursor-pointer"
-                              title="Delete"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
 
-            {/* Modal Footer */}
-            <div className="p-4 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                Organon §83–§104: Complete longitudinal totality and dynamic follow-up response tracking.
-              </span>
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="px-4 py-2 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-xl text-xs font-bold transition-all cursor-pointer"
-              >
-                Close View
-              </button>
-            </div>
-          </div>
+                {/* Incident Narrative / Problem Description */}
+                <p className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed font-medium">
+                  {item.incidentText}
+                </p>
+
+                {/* Prescribed Remedy Pill (for OPD Visits) */}
+                {item.remedy && (
+                  <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="inline-flex items-center gap-1.5 text-teal-900 dark:text-teal-300 font-bold bg-teal-50 dark:bg-teal-950/50 px-2 py-0.5 rounded-md border border-teal-200 dark:border-teal-800/80 text-[11px]">
+                      <Pill className="w-3 h-3 text-teal-700 dark:text-teal-400" />
+                      <span>Prescribed: {item.remedy}</span>
+                    </div>
+
+                    {item.outcome && (
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400 italic truncate max-w-xs">
+                        Review: {item.outcome}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {/* Vitals Snapshot (ONLY when actual vitals exist, avoiding empty ghosts) */}
+                {item.vitals && (
+                  <div className="mt-1.5 text-[10px] font-mono text-slate-400 dark:text-slate-500">
+                    Vitals: {item.vitals}
+                  </div>
+                )}
+              </div>
+            ))
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 };

@@ -92,11 +92,23 @@ export interface MindLanguages {
   feeling: string;
 }
 
+export type LifePhaseStage = 
+  | 'Prenatal' 
+  | 'Birth / Infancy' 
+  | 'Childhood' 
+  | 'Puberty / Adolescence' 
+  | 'Early Adulthood' 
+  | 'Middle Age' 
+  | 'Senior Years' 
+  | 'Trigger' 
+  | 'Current'
+  | string;
+
 export interface TimelineNode {
   id: string;
   age: string;
   year: string;
-  stage: 'Preconception' | 'Prenatal' | 'Birth' | 'Milestone' | 'Trigger' | 'Current';
+  stage: LifePhaseStage;
   history: string;
 }
 

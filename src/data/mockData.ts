@@ -299,7 +299,29 @@ export const INITIAL_VISITS: OpdVisit[] = [
       diet: 'Irregular, high refined takeout',
       stress: 'Severe (9/10)',
       relationships: 'Strained due to work hours',
-      timeline: [],
+      timeline: [
+        {
+          id: 'tl-1',
+          stage: 'Childhood',
+          age: '5',
+          year: '2003',
+          history: 'Severe eczema on elbow flexures suppressed with corticosteroid ointment; bronchial wheezing began shortly thereafter.',
+        },
+        {
+          id: 'tl-2',
+          stage: 'Puberty / Adolescence',
+          age: '14',
+          year: '2012',
+          history: 'Severe academic performance pressure during board exams; developed anticipatory anxiety and recurrent tension headaches.',
+        },
+        {
+          id: 'tl-3',
+          stage: 'Trigger',
+          age: '28',
+          year: '2026',
+          history: 'Corporate promotion with high responsibility, 14-hour night shifts, and excessive coffee consumption triggering acute burning acidity.',
+        },
+      ],
     },
     prescriptions: [
       {
