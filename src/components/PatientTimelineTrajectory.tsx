@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { TimelineNode, LifePhaseStage } from '../types';
+import { analyzeCaseForTimeline, DetectedMilestone } from '../services/caseTimelineSynthesizer';
 import { 
   History, 
   Plus, 
@@ -15,7 +16,8 @@ import {
   Activity, 
   Filter,
   Stethoscope,
-  Sparkles
+  Sparkles,
+  RefreshCw
 } from 'lucide-react';
 
 interface LifePhaseConfig {
@@ -128,6 +130,12 @@ export const PatientTimelineTrajectory: React.FC = () => {
   const [isAdding, setIsAdding] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  // Case Analysis States
+  const [analyzedMilestones, setAnalyzedMilestones] = useState<DetectedMilestone[]>([]);
+  const [selectedDetectedIds, setSelectedDetectedIds] = useState<Set<string>>(new Set());
+  const [isReviewingAnalysis, setIsReviewingAnalysis] = useState(false);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+
   // Form States
   const patientAge = selectedPatient?.age ? Number(selectedPatient.age) : 28;
   const currentYear = new Date().getFullYear();
@@ -136,6 +144,96 @@ export const PatientTimelineTrajectory: React.FC = () => {
   const [formAge, setFormAge] = useState<string>('7');
   const [formYear, setFormYear] = useState<string>(() => String(currentYear - (patientAge - 7)));
   const [formIncident, setFormIncident] = useState<string>('');
+
+  // Auto-analyze case taking notes
+  const handleRunAnalysis = () => {
+    if (!currentVisit || !selectedPatient) return;
+    setIsAnalyzing(true);
+    
+    setTimeout(() => {
+      const result = analyzeCaseForTimeline({
+        patientAge,
+        chiefComplaints: currentVisit.caseHistory?.chiefComplaints,
+        associatedComplaints: currentVisit.caseHistory?.associatedComplaints,
+        diseaseHistoryAndPattern: currentVisit.caseHistory?.diseaseHistoryAndPattern,
+        turningAndTriggeringPoints: currentVisit.caseHistory?.turningAndTriggeringPoints,
+        sexualAndSurgicalHistory: currentVisit.caseHistory?.sexualAndSurgicalHistory,
+        familyHistory: currentVisit.caseHistory?.familyHistory,
+        ongoingMedicine: currentVisit.caseHistory?.ongoingMedicine,
+        mindLanguages: currentVisit.mindLanguages,
+        existingTimeline: currentVisit.functionalMatrix?.timeline || [],
+      });
+
+      setIsAnalyzing(false);
+
+      if (result.detectedMilestones.length === 0) {
+        setToastMessage('No chronological milestones detected. Enter notes in Chief Complaints, Disease History, or Turning Points first.');
+        setTimeout(() => setToastMessage(null), 4000);
+        return;
+      }
+
+      setAnalyzedMilestones(result.detectedMilestones);
+      const freshIds = new Set(
+        result.detectedMilestones.filter(m => !m.isAlreadyOnTimeline).map(m => m.id)
+      );
+      if (freshIds.size === 0) {
+        result.detectedMilestones.forEach(m => freshIds.add(m.id));
+      }
+      setSelectedDetectedIds(freshIds);
+      setIsReviewingAnalysis(true);
+      setIsAdding(false);
+    }, 200);
+  };
+
+  // Apply selected analyzed milestones to timeline
+  const handleApplyAnalyzedMilestones = (replaceWhole: boolean = false) => {
+    const toApply = analyzedMilestones.filter(m => selectedDetectedIds.has(m.id));
+    if (toApply.length === 0) {
+      setToastMessage('Please select at least one milestone to apply.');
+      setTimeout(() => setToastMessage(null), 3000);
+      return;
+    }
+
+    const currentTimeline = currentVisit?.functionalMatrix?.timeline || [];
+    let updated: TimelineNode[] = [];
+
+    if (replaceWhole) {
+      updated = toApply.map(m => ({
+        id: m.id,
+        age: m.age,
+        year: m.year,
+        stage: m.stage,
+        history: m.history,
+      }));
+    } else {
+      const existingIds = new Set(currentTimeline.map(t => t.id));
+      const freshNodes: TimelineNode[] = toApply
+        .filter(m => !existingIds.has(m.id))
+        .map(m => ({
+          id: m.id,
+          age: m.age,
+          year: m.year,
+          stage: m.stage,
+          history: m.history,
+        }));
+      updated = [...currentTimeline, ...freshNodes];
+    }
+
+    // Sort chronologically ascending
+    updated.sort((a, b) => {
+      const ageA = parseFloat(a.age) || 0;
+      const ageB = parseFloat(b.age) || 0;
+      if (ageA !== ageB) return ageA - ageB;
+      const yrA = parseInt(a.year, 10) || 0;
+      const yrB = parseInt(b.year, 10) || 0;
+      return yrA - yrB;
+    });
+
+    updateCurrentVisitMatrix({ timeline: updated });
+    setIsReviewingAnalysis(false);
+    setToastMessage(`✨ Added ${toApply.length} milestone${toApply.length > 1 ? 's' : ''} to timeline!`);
+    setTimeout(() => setToastMessage(null), 3500);
+  };
 
   // Handle phase selection in quick form
   const handleSelectPhase = (phase: LifePhaseConfig) => {
@@ -315,26 +413,151 @@ export const PatientTimelineTrajectory: React.FC = () => {
           </div>
         </div>
 
-        {/* Primary Action Button */}
-        <button
-          type="button"
-          onClick={() => setIsAdding(!isAdding)}
-          className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs ${
-            isAdding 
-              ? 'bg-slate-800 dark:bg-slate-700 text-white' 
-              : 'bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white'
-          }`}
-        >
-          {isAdding ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-          <span>{isAdding ? 'Close' : 'Register Incident'}</span>
-        </button>
+        {/* Action Buttons */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleRunAnalysis}
+            disabled={isAnalyzing}
+            className="px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer bg-teal-50 dark:bg-teal-950/70 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800 hover:bg-teal-100 dark:hover:bg-teal-900 active:scale-[0.98]"
+            title="Analyze Chief Complaints, Associated Complaints & Constitutional Modules to extract life milestones"
+          >
+            {isAnalyzing ? (
+              <RefreshCw className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 animate-spin" />
+            ) : (
+              <Sparkles className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+            )}
+            <span>{isAnalyzing ? 'Analyzing Case...' : 'Auto-Analyze Case'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setIsAdding(!isAdding);
+              setIsReviewingAnalysis(false);
+            }}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs ${
+              isAdding 
+                ? 'bg-slate-800 dark:bg-slate-700 text-white' 
+                : 'bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white'
+            }`}
+          >
+            {isAdding ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+            <span>{isAdding ? 'Close' : 'Manual Entry'}</span>
+          </button>
+        </div>
       </div>
 
       {/* Toast Alert */}
       {toastMessage && (
         <div className="px-3 py-2 bg-emerald-700 text-white text-xs font-medium rounded-lg flex items-center gap-2 animate-in fade-in duration-150">
-          <Check className="w-3.5 h-3.5 text-emerald-200" />
+          <Check className="w-3.5 h-3.5 text-emerald-200 shrink-0" />
           <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {/* Detected Milestones Analysis Review Drawer */}
+      {isReviewingAnalysis && (
+        <div className="p-3.5 bg-teal-50/80 dark:bg-slate-950 border border-teal-300 dark:border-teal-700/80 rounded-xl space-y-3 animate-in fade-in duration-150 shadow-xs">
+          <div className="flex items-center justify-between border-b border-teal-200/80 dark:border-slate-800 pb-2">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" />
+              <div>
+                <h4 className="font-bold text-xs text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                  <span>Case Analysis: {analyzedMilestones.length} Milestone{analyzedMilestones.length > 1 ? 's' : ''} Detected</span>
+                  <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-teal-100 dark:bg-teal-900/60 text-teal-800 dark:text-teal-300 font-bold">
+                    {analyzedMilestones.filter(m => !m.isAlreadyOnTimeline).length} New
+                  </span>
+                </h4>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                  Synthesized from Chief Complaints, Associated Complaints & Constitutional Case notes
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsReviewingAnalysis(false)}
+              className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* List of Detected Milestones */}
+          <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1">
+            {analyzedMilestones.map((milestone) => {
+              const phase = LIFE_PHASES.find(p => p.id === milestone.stage) || LIFE_PHASES[2];
+              const isChecked = selectedDetectedIds.has(milestone.id);
+              return (
+                <div
+                  key={milestone.id}
+                  onClick={() => {
+                    const next = new Set(selectedDetectedIds);
+                    if (next.has(milestone.id)) next.delete(milestone.id);
+                    else next.add(milestone.id);
+                    setSelectedDetectedIds(next);
+                  }}
+                  className={`p-2.5 rounded-lg border text-xs cursor-pointer transition-all flex items-start gap-2.5 ${
+                    isChecked
+                      ? 'bg-white dark:bg-slate-900 border-teal-500 shadow-2xs'
+                      : 'bg-slate-50/70 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800 opacity-60'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={isChecked}
+                    onChange={() => {}}
+                    className="mt-0.5 rounded text-teal-700 focus:ring-teal-500 cursor-pointer"
+                  />
+                  <div className="flex-1 space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className={`text-[10px] px-2 py-0.2 rounded-full font-bold border ${phase.badgeColor}`}>
+                        {phase.icon} {phase.id}
+                      </span>
+                      <span className="font-mono font-bold text-[11px] text-slate-700 dark:text-slate-300">
+                        Age {milestone.age} • {milestone.year}
+                      </span>
+                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 font-medium">
+                        {milestone.source}
+                      </span>
+                      {milestone.isAlreadyOnTimeline && (
+                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                          Already on timeline
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-800 dark:text-slate-200 font-medium leading-relaxed">
+                      {milestone.history}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Action Buttons */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-teal-200/80 dark:border-slate-800">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+              {selectedDetectedIds.size} of {analyzedMilestones.length} selected
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsReviewingAnalysis(false)}
+                className="px-2.5 py-1 text-xs text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => handleApplyAnalyzedMilestones(false)}
+                className="px-3 py-1.5 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1.5 shadow-xs"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>Add Selected ({selectedDetectedIds.size}) to Timeline</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

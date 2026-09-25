@@ -23,8 +23,10 @@ import {
   History,
   Pill,
   Copy,
-  ArrowRight
+  ArrowRight,
+  Sparkles
 } from 'lucide-react';
+import { analyzeCaseForTimeline } from '../services/caseTimelineSynthesizer';
 
 export const CasePaper: React.FC = () => {
   const { 
@@ -34,6 +36,7 @@ export const CasePaper: React.FC = () => {
     updateCurrentVisit, 
     updateCurrentVisitCaseHistory, 
     updateCurrentVisitVitals,
+    updateCurrentVisitMatrix,
     addPrescription, 
     deletePrescription, 
     setActiveTab,
@@ -43,6 +46,7 @@ export const CasePaper: React.FC = () => {
   const [isMindLanguagesOpen, setIsMindLanguagesOpen] = useState(false);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [printMode, setPrintMode] = useState<'P' | 'DR'>('P');
+  const [timelineSyncNotice, setTimelineSyncNotice] = useState<string | null>(null);
   const [isAiVoiceModalOpen, setIsAiVoiceModalOpen] = useState(false);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [saveToast, setSaveToast] = useState(false);
@@ -84,6 +88,56 @@ export const CasePaper: React.FC = () => {
 
   const updateHistory = (field: keyof typeof caseHistory, value: any) => {
     updateCurrentVisitCaseHistory({ [field]: value });
+  };
+
+  const handleAnalyzeAndSyncTimeline = () => {
+    if (!selectedPatient || !currentVisit) return;
+    const patientAge = Number(selectedPatient.age) || 28;
+    const result = analyzeCaseForTimeline({
+      patientAge,
+      chiefComplaints: caseHistory.chiefComplaints,
+      associatedComplaints: caseHistory.associatedComplaints,
+      diseaseHistoryAndPattern: caseHistory.diseaseHistoryAndPattern,
+      turningAndTriggeringPoints: caseHistory.turningAndTriggeringPoints,
+      sexualAndSurgicalHistory: caseHistory.sexualAndSurgicalHistory,
+      familyHistory: caseHistory.familyHistory,
+      ongoingMedicine: caseHistory.ongoingMedicine,
+      mindLanguages: currentVisit.mindLanguages,
+      existingTimeline: currentVisit.functionalMatrix?.timeline || [],
+    });
+
+    const newMilestones = result.detectedMilestones.filter(m => !m.isAlreadyOnTimeline);
+    if (newMilestones.length === 0) {
+      setTimelineSyncNotice('Case analyzed: Life Phase Timeline is already up to date with your case notes.');
+      setTimeout(() => setTimelineSyncNotice(null), 3500);
+      return;
+    }
+
+    const currentTimeline = currentVisit.functionalMatrix?.timeline || [];
+    const updated = [
+      ...currentTimeline,
+      ...newMilestones.map(m => ({
+        id: m.id,
+        age: m.age,
+        year: m.year,
+        stage: m.stage,
+        history: m.history,
+      }))
+    ];
+
+    // Sort chronologically ascending
+    updated.sort((a, b) => {
+      const ageA = parseFloat(a.age) || 0;
+      const ageB = parseFloat(b.age) || 0;
+      if (ageA !== ageB) return ageA - ageB;
+      const yrA = parseInt(a.year, 10) || 0;
+      const yrB = parseInt(b.year, 10) || 0;
+      return yrA - yrB;
+    });
+
+    updateCurrentVisitMatrix({ timeline: updated });
+    setTimelineSyncNotice(`✨ Analyzed notes: Added ${newMilestones.length} milestone${newMilestones.length > 1 ? 's' : ''} to Life Phase Timeline!`);
+    setTimeout(() => setTimelineSyncNotice(null), 4000);
   };
 
   const handleAddPrescription = () => {
@@ -414,13 +468,38 @@ export const CasePaper: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-6 space-y-3">
           {/* Chief Complaints Box */}
-          <div className="bg-white dark:bg-slate-900 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs space-y-1.5 transition-colors">
-            <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide">
-              Chief Complaints
+          <div className="bg-white dark:bg-slate-900 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs space-y-2 transition-colors">
+            <div className="flex items-center justify-between">
+              <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide">
+                Chief Complaints
+              </div>
+              <button
+                type="button"
+                onClick={handleAnalyzeAndSyncTimeline}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 hover:bg-teal-100 dark:hover:bg-teal-900 cursor-pointer transition-colors active:scale-95 shadow-2xs"
+                title="Analyze complaints and constitutional notes to auto-populate timeline"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+                <span>Analyze & Build Timeline</span>
+              </button>
             </div>
+
+            {timelineSyncNotice && (
+              <div className="px-2.5 py-1.5 bg-teal-800 text-white rounded-md text-[11px] font-medium flex items-center justify-between animate-in fade-in duration-150">
+                <span>{timelineSyncNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => setTimelineSyncNotice(null)}
+                  className="text-teal-200 hover:text-white ml-2 text-xs cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
+
             <textarea
               rows={4}
-              placeholder="Record presenting symptoms, duration, modalities..."
+              placeholder="Record presenting symptoms, duration, modalities (e.g. Migraine since 3 years, Acidity after night shifts)..."
               value={caseHistory.chiefComplaints}
               onChange={e => updateHistory('chiefComplaints', e.target.value)}
               className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:bg-white dark:focus:bg-slate-900 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden font-medium placeholder-slate-400 dark:placeholder-slate-500"
