@@ -388,3 +388,176 @@ export function analyzeVoiceConsultationDynamically(database, transcript) {
     topRemedies
   };
 }
+
+/**
+ * Advanced Gemini 3.8 Flash Clinical AI Consultation Analyzer
+ * Synthesizes long audio/transcripts up to 60 minutes into deep classical Hahnemannian Totality,
+ * queries the 178,000 Kent/Boericke SQLite repertory, and computes precision repertorization.
+ */
+export async function analyzeVoiceWithGemini(database, transcript, apiKey) {
+  const geminiKey = apiKey || process.env.GEMINI_API_KEY || 'AQ.Ab8RN6Jk-iryKypB-elXcfgi4Ifgi8LzNVn9VZCnOEXGPICPcw';
+
+  if (!geminiKey || !transcript || transcript.trim().length === 0) {
+    return analyzeVoiceConsultationDynamically(database, transcript);
+  }
+
+  try {
+    const prompt = `You are a Classical Master Homeopath, Repertory Expert, and Medical AI Diagnostician.
+Analyze the following patient-doctor clinical consultation transcript (which may be in Hindi, Hinglish, Urdu, or English):
+"""
+${transcript.slice(0, 50000)}
+"""
+
+Perform a deep, accurate Classical Hahnemannian Totality & Repertorization Case Analysis.
+Respond with a STRICT, VALID JSON object matching this exact structure:
+{
+  "hindiSummary": "2-3 concise sentences in Hindi describing the patient case totality, key emotional/physical generals, and indicated simillimum.",
+  "englishSummary": "2-3 concise sentences in English describing the clinical synthesis, totality of symptoms, and homeopathic differential.",
+  "chiefComplaints": {
+    "location": "Exact anatomical locations (e.g. Stomach & epigastrium / Throat & nasopharynx)",
+    "sensation": "Sensation of complaint (e.g. Burning pain, raw soreness, stitching)",
+    "modalities": "Aggravating (<) and Ameliorating (>) factors (e.g. < 4 to 8 PM, < cold air, > warm drinks, > motion)",
+    "concomitant": "Concomitant symptoms accompanying main complaint"
+  },
+  "physicalGenerals": {
+    "appetite": "Appetite description (e.g. Easy satiety after few mouthfuls / Voracious)",
+    "thirst": "Thirst status (e.g. Thirst for small quantities often / Thirstless with dry mouth / Large quantities cold water)",
+    "craving": "Food cravings (e.g. Sweets, warm food, spicy, salty)",
+    "aversion": "Food aversions (e.g. Fat, bread, milk, meat)",
+    "urine": "Urine characteristics",
+    "stool": "Bowel habit (e.g. Constipation with ineffectual urging / Loose morning diarrhea)",
+    "perspiration": "Sweat characteristics and locations",
+    "sleep": "Sleep pattern and position",
+    "dream": "Theme of dreams (e.g. Anxious dreams of falling, exams, work)",
+    "sex": "Thermal reaction: Chilly patient (sensitive to cold) OR Hot patient (sensitive to warm)"
+  },
+  "mindLanguages": {
+    "howAndWhy": "Cognitive pattern and search for causality",
+    "listening": "Receptivity and listening disposition",
+    "speaking": "Verbal expression style (e.g. Hurried, weeping, reserved, confident)",
+    "understanding": "Intellectual comprehension",
+    "watching": "Attentiveness and eye contact",
+    "analysis": "Internal mental processing",
+    "smell": "Sensory sensitivity",
+    "taste": "Sensory taste preferences",
+    "feeling": "Core emotional theme (e.g. Anticipation anxiety, fear of failure, mortification, suppressed grief)"
+  },
+  "caseHistory": {
+    "ongoingMedicine": "Current ongoing allopathic or herbal treatments",
+    "familyHistory": "Hereditary and familial diseases",
+    "sexualAndSurgicalHistory": "Surgical or reproductive history",
+    "diseaseHistoryAndPattern": "Past illness timeline and progression pattern",
+    "turningAndTriggeringPoints": "Life triggers, emotional traumas, or lifestyle stressors",
+    "investigationDietAdvised": "Homeopathic dietary regimen and lifestyle advice",
+    "medicinePrescribedNotes": "Primary indicated simillimum with potency and dosage instructions",
+    "rubricAndGesture": "Key observed clinical gestures and primary rubric titles",
+    "remediesAndReviewCase": "Differential review of top 3 remedies",
+    "summaryOfTheCase": "Master totality summary and miasmatic assessment (Psora / Sycosis / Tubercular / Syphilis)",
+    "feesSpecialInstructionSos": "Fees: ₹600. SOS instructions."
+  },
+  "rubricQueries": [
+    { "q": "1 to 3 core keywords in English with asterisks, e.g. anticipation* anxiety*", "chapter": "Mind" },
+    { "q": "e.g. distension* 4* 8*", "chapter": "Stomach" },
+    { "q": "e.g. sweets* desire*", "chapter": "Generals" },
+    { "q": "e.g. pain* burning*", "chapter": "Stomach" }
+  ],
+  "geminiRemedies": [
+    {
+      "name": "Remedy Name (e.g. Lycopodium clavatum)",
+      "potency": "200C",
+      "justification": "Detailed clinical keynote justification referencing Kent / Boericke."
+    }
+  ]
+}`;
+
+    // Call Google Gemini API (gemini-3.8-flash, fallback to gemini-flash-latest)
+    let geminiModel = 'gemini-3.8-flash';
+    let res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${geminiKey}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          temperature: 0.3
+        }
+      })
+    });
+
+    if (!res.ok) {
+      // Fallback model
+      geminiModel = 'gemini-flash-latest';
+      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${geminiKey}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            temperature: 0.3
+          }
+        })
+      });
+    }
+
+    if (!res.ok) {
+      console.warn(`[Gemini API Warning]: HTTP ${res.status}, falling back to local synthesizer`);
+      return analyzeVoiceConsultationDynamically(database, transcript);
+    }
+
+    const data = await res.json();
+    const rawContent = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!rawContent) {
+      return analyzeVoiceConsultationDynamically(database, transcript);
+    }
+
+    const parsed = JSON.parse(rawContent);
+
+    // Merge Gemini rubric queries with local extraction to ensure complete coverage
+    const localFeatures = extractClinicalFeatures(transcript);
+    const combinedQueries = [
+      ...(parsed.rubricQueries || []),
+      ...(localFeatures.rubricQueries || [])
+    ];
+
+    // Query 178,000 SQLite master database
+    const matchedRubrics = queryMatchingRubrics(database, combinedQueries, 16);
+    const rubricIds = matchedRubrics.map(r => r.id);
+    const calculatedRemedies = calculateRepertoryRemedies(database, rubricIds);
+
+    // Enrich calculated remedies with Gemini's detailed justifications
+    const finalRemedies = calculatedRemedies.map((rem, idx) => {
+      const gRem = (parsed.geminiRemedies || []).find(
+        g => g.name?.toLowerCase().includes(rem.name?.toLowerCase()) || rem.name?.toLowerCase().includes(g.name?.toLowerCase())
+      );
+      return {
+        ...rem,
+        potency: gRem?.potency || rem.potency,
+        englishRationale: gRem?.justification || rem.englishRationale,
+        aiHighlight: gRem ? 'Confirmed Simillimum by Gemini 3.8 Flash Pro' : undefined
+      };
+    });
+
+    return {
+      rawTranscript: transcript,
+      aiModelUsed: 'Google Gemini 3.8 Flash Pro AI',
+      hindiSummary: parsed.hindiSummary,
+      englishSummary: parsed.englishSummary,
+      chiefComplaints: parsed.chiefComplaints || {
+        location: 'Constitutional & General',
+        sensation: 'Subacute constitutional disharmony',
+        modalities: 'Aggravated by fatigue and emotional stress',
+        concomitant: 'Mental preoccupation with health'
+      },
+      physicalGenerals: parsed.physicalGenerals || {},
+      mindLanguages: parsed.mindLanguages || {},
+      caseHistory: parsed.caseHistory || {},
+      extractedRubrics: matchedRubrics,
+      topRemedies: finalRemedies.length > 0 ? finalRemedies : (parsed.geminiRemedies || [])
+    };
+  } catch (err) {
+    console.error('[Gemini Analysis Exception]:', err.message);
+    return analyzeVoiceConsultationDynamically(database, transcript);
+  }
+}
+

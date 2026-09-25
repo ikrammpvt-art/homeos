@@ -8,7 +8,7 @@ import { getRateLimitStatus, recordFailedAttempt, recordSuccessfulAttempt } from
 import { getAuditLogs, appendAuditLog } from './auditService.js';
 import { loadClinicData, loadClinicDataAsync, saveClinicData, getClinics, updateClinicStaff, registerOrUpdateDoctor } from './clinicDataService.js';
 import { ensureSheetStructure, syncClinicEvent } from './googleSheetsService.js';
-import { analyzeVoiceConsultationDynamically } from './aiVoiceSynthesizer.js';
+import { analyzeVoiceConsultationDynamically, analyzeVoiceWithGemini } from './aiVoiceSynthesizer.js';
 
 let db = null;
 
@@ -1057,13 +1057,14 @@ export async function handleRepertoryApi(req, res, next) {
       return;
     }
 
-    // 12. Dynamic AI Voice Clinical Synthesis (Kent / Boenninghausen 178,000 Rubrics Database)
+    // 12. Dynamic AI Voice Clinical Synthesis (Kent / Boenninghausen 178,000 Rubrics Database + Gemini 3.8 Flash Pro)
     if (pathname === '/api/ai-voice-analyze' && req.method === 'POST') {
       try {
         const body = await readJsonBody(req, 1024 * 1024);
         const transcript = body.transcript || '';
+        const apiKey = body.geminiApiKey || process.env.GEMINI_API_KEY || 'AQ.Ab8RN6Jk-iryKypB-elXcfgi4Ifgi8LzNVn9VZCnOEXGPICPcw';
         const database = getDatabase();
-        const result = analyzeVoiceConsultationDynamically(database, transcript);
+        const result = await analyzeVoiceWithGemini(database, transcript, apiKey);
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ success: true, result }));
       } catch (err) {

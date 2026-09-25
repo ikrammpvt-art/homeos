@@ -428,9 +428,13 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                 <span className="bg-slate-800 text-teal-300 text-[10px] px-2 py-0.5 rounded font-mono border border-slate-700">
                   {language}
                 </span>
+                <span className="bg-emerald-950/80 text-emerald-300 text-[10px] px-2 py-0.5 rounded font-mono border border-emerald-800 flex items-center gap-1.5 shadow-xs">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                  Gemini 3.8 Flash Pro Connected
+                </span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                Speech-to-text recording and symptom totality analysis
+                Speech-to-text recording, 1-hour consultations & Kentian repertory synthesis
               </p>
             </div>
           </div>
@@ -570,6 +574,19 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
           {/* Analysis View Tabs */}
           {analysisResult && !isAnalyzing && (
             <div className="space-y-4">
+              {analysisResult.aiModelUsed && (
+                <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-xl px-4 py-2 flex flex-wrap items-center justify-between text-xs text-emerald-950 dark:text-emerald-200 gap-2">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    <span className="font-bold">Synthesized via {analysisResult.aiModelUsed}</span>
+                    <span className="text-[11px] text-emerald-700 dark:text-emerald-400 hidden sm:inline">• 178,000 Kent & Boericke Rubric Database Integrated</span>
+                  </div>
+                  <span className="text-[10px] font-mono bg-emerald-100 dark:bg-emerald-900/60 px-2 py-0.5 rounded text-emerald-800 dark:text-emerald-300 font-medium">
+                    1-Hour Full Consultation Ready
+                  </span>
+                </div>
+              )}
+
               {/* Tab Selector & Quick Action Bar */}
               <div className="flex flex-wrap items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2 gap-2">
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">

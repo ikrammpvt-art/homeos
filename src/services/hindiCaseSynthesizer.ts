@@ -60,8 +60,10 @@ export interface HindiCaseAnalysisResult {
     hindiRationale: string;
     englishRationale: string;
     rubricsMatched: string[];
+    aiHighlight?: string;
   }>;
   extractedRubrics?: ExtractedRubricItem[];
+  aiModelUsed?: string;
 }
 
 export const SAMPLE_HINDI_CONSULTATIONS = [
