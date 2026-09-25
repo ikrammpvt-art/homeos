@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { Search, LogOut, Moon, Sun } from 'lucide-react';
+import { Search, LogOut, Moon, Sun, Menu } from 'lucide-react';
 
 export const Header: React.FC = () => {
   const { searchQuery, setSearchQuery, patients, setSelectedPatientId, setCurrentVisitId, visits, setActiveTab } = useClinic();
@@ -36,9 +36,9 @@ export const Header: React.FC = () => {
 
   return (
     <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-40 transition-colors duration-150">
-      <div className="px-6 py-2.5 flex flex-wrap items-center justify-between gap-4">
+      <div className="px-3 sm:px-6 py-2 sm:py-2.5 flex items-center justify-between gap-2 sm:gap-4">
         {/* Quick Search */}
-        <div className="relative flex-1 max-w-md">
+        <div className="relative flex-1 max-w-md min-w-0">
           <div className="relative">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
             <input
@@ -108,8 +108,19 @@ export const Header: React.FC = () => {
             )}
           </button>
 
+          {/* Mobile Menu Trigger Button */}
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('open-mobile-drawer'))}
+            className="md:hidden p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 cursor-pointer transition-colors"
+            title="Open Menu"
+            aria-label="Open mobile navigation menu"
+          >
+            <Menu className="w-4 h-4" />
+          </button>
+
           {/* User Identity & Actions */}
-          <div className="flex items-center gap-3 border-l border-slate-200 dark:border-slate-800 pl-3">
+          <div className="flex items-center gap-2 sm:gap-3 border-l border-slate-200 dark:border-slate-800 pl-2 sm:pl-3">
             {user ? (
               <>
                 <div className="flex items-center gap-2.5 text-left">

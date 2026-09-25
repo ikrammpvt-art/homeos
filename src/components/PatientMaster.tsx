@@ -346,9 +346,9 @@ export const PatientMaster: React.FC = () => {
       {/* MODE 1: FOLLOW-UP PATIENT INTAKE (Quick search -> Weight & Pulse -> Consultant) */}
       {/* ========================================================================= */}
       {intakeMode === 'followup' && (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs relative">
           {/* Banner */}
-          <div className="bg-slate-800 dark:bg-slate-900/95 text-white px-5 py-3 flex items-center justify-between border-b border-slate-700 dark:border-slate-800">
+          <div className="bg-slate-800 dark:bg-slate-900/95 text-white px-5 py-3 flex items-center justify-between border-b border-slate-700 dark:border-slate-800 rounded-t-xl">
             <div className="flex items-center gap-2.5">
               <span className="bg-teal-900/80 text-teal-200 px-2 py-0.5 rounded text-[11px] font-mono">Follow-Up</span>
               <h2 className="text-sm font-bold tracking-wide">Quick Follow-Up Triage & Vitals</h2>
@@ -360,7 +360,7 @@ export const PatientMaster: React.FC = () => {
             </div>
           </div>
 
-          <div className="p-6 space-y-6">
+          <div className="p-4 sm:p-6 space-y-5 sm:space-y-6">
             {/* Step 1: Select / Search Existing Patient */}
             <div className="space-y-2">
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
@@ -375,14 +375,13 @@ export const PatientMaster: React.FC = () => {
                       type="text"
                       value={followUpSearch}
                       onChange={e => setFollowUpSearch(e.target.value)}
-                      placeholder="Type patient name, phone number, or PRN..."
-                      className="w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500 focus:bg-white dark:focus:bg-slate-900 font-medium"
+                      className="w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-base sm:text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500 focus:bg-white dark:focus:bg-slate-900 font-medium"
                     />
                   </div>
 
-                  {/* Autocomplete Dropdown */}
+                  {/* Autocomplete Dropdown - floats outside card without clipping */}
                   {followUpSearch.trim() && (
-                    <div className="absolute top-full left-0 right-0 mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-lg z-30 max-h-60 overflow-y-auto">
+                    <div className="absolute top-full left-0 right-0 mt-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl shadow-2xl z-50 max-h-72 overflow-y-auto">
                       {matchingFollowUpPatients.length === 0 ? (
                         <div className="p-4 text-center text-xs text-slate-400">
                           No matching registered patient found. You can switch to "New Patient" above.
@@ -608,12 +607,12 @@ export const PatientMaster: React.FC = () => {
       {/* MODE 2: NEW PATIENT REGISTRATION (Form22 Clean Intake) */}
       {/* ========================================================================= */}
       {intakeMode === 'new' && (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs relative">
           {/* Form22 Header Banner */}
-          <div className="bg-teal-800 dark:bg-slate-900/90 text-white px-5 py-3 flex items-center justify-between border-b border-teal-700/50 dark:border-slate-800">
+          <div className="bg-teal-800 dark:bg-slate-900/90 text-white px-4 sm:px-5 py-3 flex items-center justify-between border-b border-teal-700/50 dark:border-slate-800 rounded-t-xl">
             <div className="flex items-center gap-2.5">
               <span className="bg-teal-950/60 dark:bg-slate-950 px-2 py-0.5 rounded text-[11px] font-mono text-teal-200 dark:text-teal-400">Form22</span>
-              <h2 className="text-base font-bold tracking-wide">New Patient Master Registration</h2>
+              <h2 className="text-sm sm:text-base font-bold tracking-wide">New Patient Master Registration</h2>
             </div>
 
             <div className="flex items-center gap-3 text-xs text-teal-100 dark:text-teal-300 font-mono">
@@ -867,11 +866,11 @@ export const PatientMaster: React.FC = () => {
             </div>
 
             {/* Main Action Buttons */}
-            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={resetForm}
-                className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium transition-colors cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium transition-colors cursor-pointer text-center"
               >
                 Cancel / Reset
               </button>
@@ -879,7 +878,7 @@ export const PatientMaster: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleSavePatient(false)}
-                className="px-5 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer flex items-center gap-2"
+                className="min-h-[44px] px-5 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer flex items-center justify-center gap-2"
               >
                 <UserPlus className="w-4 h-4" />
                 <span>Save Record</span>
@@ -888,7 +887,7 @@ export const PatientMaster: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleSavePatient(true)}
-                className="px-5 py-2 rounded-lg bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer flex items-center gap-2"
+                className="min-h-[44px] px-5 py-2 rounded-lg bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer flex items-center justify-center gap-2"
               >
                 <span>Proceed to OPD</span>
                 <ArrowRight className="w-4 h-4" />
@@ -900,7 +899,7 @@ export const PatientMaster: React.FC = () => {
 
       {/* Directory of registered patients */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs p-5">
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div className="flex items-center gap-2">
             <UserPlus className="w-4 h-4 text-teal-700 dark:text-teal-400" />
             <h3 className="font-semibold text-slate-800 dark:text-slate-100 text-sm">Recent Registered Patients ({patients.length})</h3>
@@ -908,8 +907,8 @@ export const PatientMaster: React.FC = () => {
           <span className="text-xs text-slate-400 dark:text-slate-500">Click any patient for Follow-up or Edit</span>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
+        <div className="overflow-x-auto -mx-5 sm:mx-0 px-5 sm:px-0">
+          <table className="w-full text-left text-xs border-collapse min-w-[700px]">
             <thead>
               <tr className="bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
                 <th className="p-2.5 font-semibold font-mono">PRN</th>

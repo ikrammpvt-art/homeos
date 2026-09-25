@@ -14,6 +14,8 @@ import { DoctorGatekeeper } from './components/DoctorGatekeeper';
 import { LoginScreen } from './components/LoginScreen';
 import { ScreenLockOverlay } from './components/ScreenLockOverlay';
 
+import { MobileNav } from './components/MobileNav';
+
 const MainLayout: React.FC = () => {
   const { activeTab, setActiveTab } = useClinic();
   const { user, isReceptionist } = useAuth();
@@ -59,10 +61,11 @@ const MainLayout: React.FC = () => {
         <div className="no-print hidden md:block">
           <Sidebar />
         </div>
-        <main className="flex-1 overflow-y-auto min-h-[calc(100vh-80px)] bg-slate-50 dark:bg-slate-950">
+        <main className="flex-1 overflow-y-auto min-h-[calc(100vh-65px)] pb-24 md:pb-8 bg-slate-50 dark:bg-slate-950">
           {renderActiveView()}
         </main>
       </div>
+      <MobileNav />
       <ScreenLockOverlay />
     </div>
   );

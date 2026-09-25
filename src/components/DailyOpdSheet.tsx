@@ -153,15 +153,15 @@ export const DailyOpdSheet: React.FC = () => {
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 transition-colors">
+      <div className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 transition-colors">
         {/* Status Filters */}
-        <div className="flex items-center gap-1 overflow-x-auto">
+        <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0">
           {(['All', 'Completed', 'Waiting', 'In Consultation'] as const).map(status => (
             <button
               key={status}
               type="button"
               onClick={() => setStatusFilter(status)}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                 statusFilter === status
                   ? 'bg-slate-900 dark:bg-teal-700 text-white'
                   : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white'
@@ -175,12 +175,12 @@ export const DailyOpdSheet: React.FC = () => {
         </div>
 
         {/* Date, Search & Export */}
-        <div className="flex items-center gap-2 flex-1 max-w-md justify-end">
+        <div className="flex items-center gap-2 w-full sm:w-auto sm:max-w-md justify-between sm:justify-end">
           {uniqueDates.length > 0 && (
             <select
               value={selectedDate}
               onChange={e => setSelectedDate(e.target.value)}
-              className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-medium text-slate-800 dark:text-slate-200 outline-hidden cursor-pointer"
+              className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-medium text-slate-800 dark:text-slate-200 outline-hidden cursor-pointer shrink-0"
             >
               <option value="All">All Dates</option>
               {uniqueDates.map(d => (
@@ -214,8 +214,8 @@ export const DailyOpdSheet: React.FC = () => {
 
       {/* Register Table */}
       <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden transition-colors">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+        <div className="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0">
+          <table className="w-full text-left border-collapse text-xs min-w-[950px]">
             <thead>
               <tr className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-800 uppercase text-[10px] tracking-wider">
                 <th className="py-2.5 px-3 w-10 text-center">#</th>

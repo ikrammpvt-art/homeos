@@ -314,7 +314,7 @@ export const RadarRepertoryDesk: React.FC = () => {
   };
 
   return (
-    <div className="p-6 max-w-[1750px] mx-auto space-y-6">
+    <div className="p-3.5 sm:p-6 max-w-[1750px] mx-auto space-y-4 sm:space-y-6">
       {/* Toast Notification */}
       {appliedRemedyToast && (
         <div className="bg-teal-800 text-white px-4 py-2.5 rounded-lg shadow-sm flex items-center justify-between">
@@ -326,17 +326,17 @@ export const RadarRepertoryDesk: React.FC = () => {
       )}
 
       {/* Header Banner */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-4 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs p-4 flex flex-wrap items-center justify-between gap-4 transition-colors">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-lg bg-teal-800 flex items-center justify-center text-white font-bold shadow-xs">
             <Layers className="w-5 h-5 text-teal-100" />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-base font-bold text-slate-900 tracking-tight">
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 tracking-tight">
                 Synthesis Repertory & Multi-Clipboard Matrix
               </h2>
-              <span className="text-[11px] text-slate-500 font-medium px-2 py-0.5 rounded border border-slate-200 bg-slate-50">
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
                 Classical Repertory Engine
               </span>
             </div>
@@ -370,9 +370,9 @@ export const RadarRepertoryDesk: React.FC = () => {
       </div>
 
       {/* Main Grid: Left = Tree / Search Explorer, Right = Radar Multi-Clipboard Matrix */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
         {/* Left 4 Cols: Book Tree / Search Explorer */}
-        <div className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs space-y-3 flex flex-col h-[820px] transition-colors">
+        <div className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs space-y-3 flex flex-col h-[520px] sm:h-[620px] lg:h-[820px] transition-colors">
           {/* Explorer Header & Mode Toggle */}
           <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
             <div className="flex items-center gap-2">
@@ -613,9 +613,9 @@ export const RadarRepertoryDesk: React.FC = () => {
         </div>
 
         {/* Right 8 Cols: The Radar Multi-Clipboard Matrix Table */}
-        <div className="lg:col-span-8 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs space-y-4 flex flex-col h-[820px] transition-colors">
+        <div className="lg:col-span-8 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs space-y-4 flex flex-col h-[560px] sm:h-[660px] lg:h-[820px] transition-colors">
           {/* Radar Multi-Clipboard Tabs */}
-          <div className="flex flex-wrap items-center justify-between border-b border-slate-200 pb-3 gap-2">
+          <div className="flex flex-wrap items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3 gap-2">
             <div className="flex items-center gap-1.5 flex-wrap">
               {/* Tab 0: Master Combined Totality */}
               <button
