@@ -140,9 +140,9 @@ export const OpdDesk: React.FC = () => {
       )}
 
       {/* Main OPD Intake Form */}
-      <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs overflow-hidden transition-colors">
+      <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs relative transition-colors">
         {/* Header */}
-        <div className="bg-slate-50 dark:bg-slate-800/80 px-6 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-slate-50 dark:bg-slate-800/80 px-4 sm:px-6 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 rounded-t-lg">
           <div className="flex items-center gap-2.5">
             <Stethoscope className="w-4 h-4 text-teal-800 dark:text-teal-400" />
             <h2 className="font-bold text-sm text-slate-900 dark:text-slate-100">
@@ -175,7 +175,7 @@ export const OpdDesk: React.FC = () => {
               </div>
 
               {patientSearch.trim() && filteredPatients.length > 0 && (
-                <div className="absolute top-full left-0 right-0 mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-lg z-30 max-h-52 overflow-y-auto">
+                <div className="absolute top-full left-0 right-0 mt-1 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg shadow-2xl z-50 max-h-56 overflow-y-auto">
                   {filteredPatients.map(p => (
                     <button
                       key={p.id}
@@ -365,16 +365,16 @@ export const OpdDesk: React.FC = () => {
           </div>
 
           {/* Action Row */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
             <div className="text-xs text-slate-500 dark:text-slate-400">
               {isReceptionist ? 'Reception Desk: Intake details will be queued for the attending doctor.' : 'Doctor Desk: Record vitals or proceed to clinical consultation.'}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               <button
                 type="button"
                 onClick={() => handleSaveOpd(false)}
-                className="px-4 py-2 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-md text-xs font-semibold transition-colors cursor-pointer"
+                className="min-h-[42px] px-4 py-2 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-md text-xs font-semibold transition-colors cursor-pointer text-center"
               >
                 Save Vitals
               </button>
@@ -383,7 +383,7 @@ export const OpdDesk: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => handleSaveOpd(true)}
-                  className="px-4 py-2 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-md text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5"
+                  className="min-h-[42px] px-4 py-2 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-md text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>Send to Doctor Queue</span>
@@ -392,7 +392,7 @@ export const OpdDesk: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => handleSaveOpd(true)}
-                  className="px-4 py-2 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-md text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5"
+                  className="min-h-[42px] px-4 py-2 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-md text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
                 >
                   <span>Proceed to Consultation</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -405,7 +405,7 @@ export const OpdDesk: React.FC = () => {
 
       {/* OPD Queue List */}
       <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden transition-colors">
-        <div className="bg-slate-50 dark:bg-slate-800/80 px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div className="bg-slate-50 dark:bg-slate-800/80 px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Clock className="w-4 h-4 text-slate-600 dark:text-slate-400" />
             <h3 className="font-bold text-slate-900 dark:text-slate-100 text-xs">Today's Patient Queue ({visits.length})</h3>
@@ -413,8 +413,8 @@ export const OpdDesk: React.FC = () => {
           <span className="text-[11px] text-slate-500 dark:text-slate-400">Active OPD Tracking</span>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
+        <div className="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0">
+          <table className="w-full text-left text-xs border-collapse min-w-[640px]">
             <thead>
               <tr className="bg-slate-50/50 dark:bg-slate-800/50 text-slate-600 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase tracking-wider">
                 <th className="py-2.5 px-3">Token</th>
