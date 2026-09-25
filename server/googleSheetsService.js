@@ -72,7 +72,7 @@ export async function getGoogleAccessToken() {
 /**
  * Ensures required tabs exist with styled headers
  */
-export async function ensureSheetStructure(spreadsheetId) {
+export async function ensureSheetStructure(spreadsheetId, doctorName) {
   const token = await getGoogleAccessToken();
 
   // 1. Get spreadsheet metadata to see which sheets exist
@@ -88,10 +88,7 @@ export async function ensureSheetStructure(spreadsheetId) {
   const existingTitles = new Set((ssData.sheets || []).map(s => s.properties.title));
 
   const requiredSheets = [
-    { title: 'Doctor_Logins', headers: ['Timestamp (IST)', 'Doctor Name', 'Google Email', 'Clinic Code', 'Login Type'] },
-    { title: 'Clients_Master', headers: ['Registered Date', 'PRN', 'Full Name', 'Age', 'Gender', 'Phone', 'City', 'Address', 'Referred By'] },
-    { title: 'Consultations_CRM', headers: ['Date & Time', 'Visit #', 'Token', 'PRN', 'Patient Name', 'Chief Complaints', 'Prescribed Remedies', 'Vitals', 'Fees (INR)', 'Doctor Notes'] },
-    { title: 'Voice_Transcripts', headers: ['Date & Time', 'PRN', 'Patient Name', 'Audio Duration', 'Hindi/English Transcript', 'Clinical Summary', 'Top Remedies'] }
+    { title: 'Doctor_Logins', headers: ['Timestamp (IST)', 'Doctor Name', 'Google Email', 'Clinic Code', 'Login Type'] }
   ];
 
   const requests = [];
@@ -118,9 +115,8 @@ export async function ensureSheetStructure(spreadsheetId) {
     });
   }
 
-  // Populate headers for each tab
+  // Populate headers for Doctor_Logins
   for (const req of requiredSheets) {
-    // Check if row 1 already has headers
     const checkHeader = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(req.title)}!A1:Z1`, {
       headers: { Authorization: `Bearer ${token}` }
     });
@@ -128,6 +124,11 @@ export async function ensureSheetStructure(spreadsheetId) {
     if (!headerData.values || headerData.values.length === 0) {
       await appendRow(spreadsheetId, req.title, req.headers);
     }
+  }
+
+  // If a doctor name is given, ensure their personal tab also exists
+  if (doctorName) {
+    await ensureDoctorTab(spreadsheetId, doctorName);
   }
 
   return { success: true, sheetTitle: ssData.properties?.title };
@@ -251,148 +252,82 @@ export async function ensureDoctorTab(spreadsheetId, doctorName) {
 export async function syncClinicEvent(spreadsheetId, eventType, payload) {
   if (!spreadsheetId) return { error: 'Spreadsheet ID not configured' };
 
-  await ensureSheetStructure(spreadsheetId);
-
   const timestamp = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
-  const doctorName = payload.doctorName;
-  const docTabName = doctorName ? await ensureDoctorTab(spreadsheetId, doctorName) : null;
-
-  let masterResult = null;
+  const doctorName = payload.doctorName || 'Dr. Ekram Qureshi';
+  await ensureSheetStructure(spreadsheetId, doctorName);
+  const docTabName = await ensureDoctorTab(spreadsheetId, doctorName);
 
   if (eventType === 'login') {
-    masterResult = await appendRow(spreadsheetId, 'Doctor_Logins', [
+    return await appendRow(spreadsheetId, 'Doctor_Logins', [
       timestamp,
       payload.doctorName || 'Attending Physician',
       payload.email || '',
       payload.clinicCode || 'PEACE',
       payload.loginType || 'Google Auth'
     ]);
-    return masterResult;
   }
 
   if (eventType === 'patient') {
-    masterResult = await appendRow(spreadsheetId, 'Clients_Master', [
+    return await appendRow(spreadsheetId, docTabName, [
       payload.registeredDate || timestamp,
+      'New Client Registration',
       payload.prn || '',
       payload.fullName || '',
       payload.age || '',
       payload.gender || '',
       payload.phone || '',
       payload.city || '',
-      payload.address || '',
-      payload.refBy || 'SELF'
+      '1 (Initial)',
+      '-',
+      '-',
+      '-',
+      '-',
+      '-',
+      payload.refBy ? `Ref By: ${payload.refBy}` : 'Self Registration',
+      ''
     ]);
-
-    // Simultaneously save to Doctor's dedicated tab
-    if (docTabName) {
-      try {
-        await appendRow(spreadsheetId, docTabName, [
-          payload.registeredDate || timestamp,
-          'New Client Registration',
-          payload.prn || '',
-          payload.fullName || '',
-          payload.age || '',
-          payload.gender || '',
-          payload.phone || '',
-          payload.city || '',
-          '1 (Initial)',
-          '-',
-          '-',
-          '-',
-          '-',
-          '-',
-          payload.refBy ? `Ref By: ${payload.refBy}` : 'Self Registration',
-          ''
-        ]);
-      } catch (err) {
-        console.warn(`[Sync Doctor Tab Warning] ${docTabName}:`, err.message);
-      }
-    }
-
-    return masterResult;
   }
 
   if (eventType === 'consultation') {
-    masterResult = await appendRow(spreadsheetId, 'Consultations_CRM', [
+    return await appendRow(spreadsheetId, docTabName, [
       payload.dateTime || timestamp,
-      payload.visitNo || 1,
-      payload.opdNo || '',
+      'Consultation & Prescription',
       payload.prn || '',
       payload.patientName || '',
+      payload.age || '-',
+      payload.gender || '-',
+      payload.phone || '-',
+      payload.city || '-',
+      payload.visitNo || 1,
+      payload.opdNo || '',
       payload.chiefComplaints || '',
       payload.prescriptions || '',
       payload.vitals || '',
       payload.feesCharged || 600,
-      payload.doctorNotes || ''
+      payload.doctorNotes || '',
+      ''
     ]);
-
-    // Simultaneously save to Doctor's dedicated tab
-    if (docTabName) {
-      try {
-        await appendRow(spreadsheetId, docTabName, [
-          payload.dateTime || timestamp,
-          'Consultation & Prescription',
-          payload.prn || '',
-          payload.patientName || '',
-          payload.age || '-',
-          payload.gender || '-',
-          payload.phone || '-',
-          payload.city || '-',
-          payload.visitNo || 1,
-          payload.opdNo || '',
-          payload.chiefComplaints || '',
-          payload.prescriptions || '',
-          payload.vitals || '',
-          payload.feesCharged || 600,
-          payload.doctorNotes || '',
-          ''
-        ]);
-      } catch (err) {
-        console.warn(`[Sync Doctor Tab Warning] ${docTabName}:`, err.message);
-      }
-    }
-
-    return masterResult;
   }
 
   if (eventType === 'transcript') {
-    masterResult = await appendRow(spreadsheetId, 'Voice_Transcripts', [
+    return await appendRow(spreadsheetId, docTabName, [
       payload.dateTime || timestamp,
+      'AI Voice Consultation Intake',
       payload.prn || '',
       payload.patientName || '',
-      payload.duration || '',
-      payload.transcript || '',
+      '-',
+      '-',
+      '-',
+      '-',
+      '-',
+      '-',
       payload.summary || '',
-      payload.topRemedies || ''
+      payload.topRemedies || '',
+      '-',
+      '-',
+      `Duration: ${payload.duration || 'N/A'}`,
+      payload.transcript || ''
     ]);
-
-    // Simultaneously save to Doctor's dedicated tab
-    if (docTabName) {
-      try {
-        await appendRow(spreadsheetId, docTabName, [
-          payload.dateTime || timestamp,
-          'AI Voice Consultation Intake',
-          payload.prn || '',
-          payload.patientName || '',
-          '-',
-          '-',
-          '-',
-          '-',
-          '-',
-          '-',
-          payload.summary || '',
-          payload.topRemedies || '',
-          '-',
-          '-',
-          `Duration: ${payload.duration || 'N/A'}`,
-          payload.transcript || ''
-        ]);
-      } catch (err) {
-        console.warn(`[Sync Doctor Tab Warning] ${docTabName}:`, err.message);
-      }
-    }
-
-    return masterResult;
   }
 
   throw new Error(`Unknown eventType: ${eventType}`);
