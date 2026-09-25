@@ -2,11 +2,11 @@ import React, { useState } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { Search, LogOut, Moon, Sun, Menu } from 'lucide-react';
+import { Search, LogOut, Moon, Sun, Menu, Share2 } from 'lucide-react';
 
 export const Header: React.FC = () => {
   const { searchQuery, setSearchQuery, patients, setSelectedPatientId, setCurrentVisitId, visits, setActiveTab } = useClinic();
-  const { user, isDoctor, isReceptionist, logout } = useAuth();
+  const { user, isDoctor, isReceptionist, logout, setIsStaffModalOpen } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
 
@@ -86,7 +86,20 @@ export const Header: React.FC = () => {
         </div>
 
         {/* Right Section: Theme Toggle + User Identity & Actions */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
+          {/* Doctor: Share Front Desk Link */}
+          {isDoctor && (
+            <button
+              type="button"
+              onClick={() => setIsStaffModalOpen(true)}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer bg-teal-50 hover:bg-teal-100/80 dark:bg-teal-950/60 dark:hover:bg-teal-900/60 text-teal-800 dark:text-teal-300 border-teal-200 dark:border-teal-800/80 shadow-2xs"
+              title="Generate & Share Front Desk Link with Receptionist"
+            >
+              <Share2 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+              <span className="hidden sm:inline">Front Desk Link</span>
+            </button>
+          )}
+
           {/* Evening Clinic Eye-Comfort Mode Toggle */}
           <button
             type="button"

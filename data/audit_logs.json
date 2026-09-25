@@ -1,5 +1,17 @@
 [
   {
+    "id": "log-1790380231180-nuhwv",
+    "timestamp": "2026-09-25T23:50:31.180Z",
+    "timeFormatted": "05:20:31 AM",
+    "dateFormatted": "26-09-2026",
+    "severity": "info",
+    "actorName": "Pooja (Front Desk)",
+    "role": "receptionist",
+    "clinicCode": "PEACE",
+    "action": "LOGIN_SUCCESS",
+    "details": "Front-desk staff verified via clinic PIN. OPD intake authorized."
+  },
+  {
     "id": "log-1790291558213-mxytq",
     "timestamp": "2026-09-24T23:12:38.213Z",
     "timeFormatted": "04:42:38 AM",

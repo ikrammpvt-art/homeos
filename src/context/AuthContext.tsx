@@ -9,8 +9,10 @@ export interface AuthContextType {
   isDoctor: boolean;
   isReceptionist: boolean;
   isLoginModalOpen: boolean;
+  isStaffModalOpen: boolean;
   registeredClinics: RegisteredClinic[];
   setIsLoginModalOpen: (open: boolean) => void;
+  setIsStaffModalOpen: (open: boolean) => void;
   loginWithGoogle: (details?: { name?: string; email?: string; avatar?: string; clinicName?: string; registrationNo?: string }) => void;
   registerDoctorWithOtp: (details: { doctorName: string; clinicName: string; email: string; phone?: string; registrationNo?: string; doctorPin?: string }) => AuthUser;
   loginWithOtp: (email: string) => AuthUser;
@@ -147,6 +149,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   });
 
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+  const [isStaffModalOpen, setIsStaffModalOpen] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -782,8 +785,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         isDoctor: user?.role === 'doctor',
         isReceptionist: user?.role === 'receptionist',
         isLoginModalOpen,
+        isStaffModalOpen,
         registeredClinics,
         setIsLoginModalOpen,
+        setIsStaffModalOpen,
         loginWithGoogle,
         registerDoctorWithOtp,
         loginWithOtp,

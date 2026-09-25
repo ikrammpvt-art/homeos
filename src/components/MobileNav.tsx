@@ -16,12 +16,14 @@ import {
   LogOut, 
   ShieldCheck,
   ChevronRight,
-  Database
+  Database,
+  Share2,
+  Key
 } from 'lucide-react';
 
 export const MobileNav: React.FC = () => {
   const { activeTab, setActiveTab } = useClinic();
-  const { user, isDoctor, isReceptionist, logout } = useAuth();
+  const { user, isDoctor, isReceptionist, logout, setIsStaffModalOpen } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
@@ -250,6 +252,24 @@ export const MobileNav: React.FC = () => {
 
         {/* Drawer Footer Actions */}
         <div className="p-4 bg-slate-50 dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+          {/* Doctor: Share Front Desk Link Button */}
+          {isDoctor && (
+            <button
+              type="button"
+              onClick={() => {
+                setIsDrawerOpen(false);
+                setIsStaffModalOpen(true);
+              }}
+              className="w-full flex items-center justify-between p-2.5 rounded-lg bg-teal-50/80 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 text-xs font-semibold text-teal-900 dark:text-teal-300 cursor-pointer shadow-2xs"
+            >
+              <div className="flex items-center gap-2.5">
+                <Key className="w-4 h-4 text-teal-700 dark:text-teal-400" />
+                <span>Front Desk PIN & Share Link</span>
+              </div>
+              <Share2 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+            </button>
+          )}
+
           {/* Eye-Comfort Mode Toggle */}
           <button
             type="button"

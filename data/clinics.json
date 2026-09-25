@@ -1,0 +1,47 @@
+[
+  {
+    "id": "clinic-default-1",
+    "clinicCode": "PEACE",
+    "clinicName": "PEACE Clinical Homeopathy & Research Center",
+    "doctorName": "Dr. Ekram Qureshi",
+    "email": "ekramqureshi@gmail.com",
+    "phone": "+91 98765 43210",
+    "receptionPin": "1234",
+    "receptionLoginId": "reception@peaceclinic.in",
+    "receptionPassword": "peace123",
+    "receptionStaffName": "Pooja (Front Desk)",
+    "doctorPin": "DR-2026",
+    "doctorPassword": "",
+    "updatedAt": "2026-09-25T23:50:00.742Z"
+  },
+  {
+    "id": "clinic-default-2",
+    "clinicCode": "SANJEEVANI",
+    "clinicName": "Sanjeevani Classical Homeo Clinic",
+    "doctorName": "Dr. A. K. Kulkarni",
+    "email": "dr.kulkarni.homoeo@gmail.com",
+    "phone": "+91 98220 12345",
+    "receptionPin": "1234",
+    "receptionLoginId": "reception@sanjeevani.in",
+    "receptionPassword": "sanjeevani123",
+    "receptionStaffName": "Front Desk Staff",
+    "doctorPin": "DOCTOR77",
+    "doctorPassword": ""
+  },
+  {
+    "id": "clinic-1790292398398",
+    "clinicCode": "PONAM",
+    "clinicName": "Ponam Homeo Clinic",
+    "doctorName": "Dr. Ponam",
+    "email": "ponam@gmail.com",
+    "phone": "",
+    "receptionPin": "1234",
+    "receptionLoginId": "reception@ponam.in",
+    "receptionPassword": "ponam123",
+    "receptionStaffName": "Front Desk Staff",
+    "doctorPin": "DR-2026",
+    "doctorPassword": "PonamSecurePass123!",
+    "createdAt": "2026-09-24T23:26:38.398Z",
+    "updatedAt": "2026-09-24T23:26:38.398Z"
+  }
+]
