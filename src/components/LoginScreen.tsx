@@ -256,36 +256,7 @@ export const LoginScreen: React.FC = () => {
             <div ref={googleBtnRef} className="flex justify-center w-full min-h-[40px]"></div>
           </div>
 
-          {/* Quick Doctor Profiles on Device */}
-          {registeredClinics && registeredClinics.length > 0 && (
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
-              <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex items-center justify-between">
-                <span>Recent Clinicians</span>
-              </div>
-              <div className="space-y-1.5">
-                {registeredClinics.slice(0, 2).map(c => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => loginWithGoogle({ email: c.email, name: c.doctorName, clinicName: c.clinicName })}
-                    className="w-full text-left p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-teal-600 dark:hover:border-teal-500 hover:bg-slate-50/80 dark:hover:bg-slate-800/80 transition-colors cursor-pointer flex items-center justify-between text-xs"
-                  >
-                    <div className="truncate pr-2">
-                      <div className="font-semibold text-slate-900 dark:text-slate-100 truncate">
-                        {c.doctorName}
-                      </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                        {c.clinicName}
-                      </div>
-                    </div>
-                    <span className="text-[11px] text-teal-800 dark:text-teal-400 font-semibold shrink-0">
-                      Sign in →
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+
 
           {/* Emergency / Offline Security Key */}
           <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
