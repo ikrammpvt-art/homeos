@@ -136,7 +136,7 @@ export const Sidebar: React.FC = () => {
           className="w-full flex items-center justify-center gap-2 py-2.5 px-3 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 active:scale-[0.99] text-white rounded-lg text-xs font-semibold shadow-xs transition-colors cursor-pointer"
         >
           <UserPlus className="w-4 h-4" />
-          <span>New Patient Registration</span>
+          <span>Patient Intake (New / Follow-up)</span>
         </button>
       </div>
     </aside>

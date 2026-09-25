@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode, useRef } from 'react';
-import { Patient, OpdVisit, CertificateRecord, SymptomEntry, PrescriptionItem } from '../types';
+import { Patient, OpdVisit, CertificateRecord, SymptomEntry, PrescriptionItem, Vitals } from '../types';
 import { INITIAL_PATIENTS, INITIAL_VISITS, INITIAL_CERTIFICATES } from '../data/mockData';
 import { useAuth } from './AuthContext';
 
@@ -21,7 +21,7 @@ interface ClinicContextType {
   updatePatient: (id: string, updates: Partial<Patient>) => void;
   findPatientByPrn: (prn: string) => Patient | undefined;
   
-  createOpdVisit: (patientId: string, isNewPatient?: boolean) => OpdVisit;
+  createOpdVisit: (patientId: string, isNewPatient?: boolean, initialVitals?: Partial<Vitals>) => OpdVisit;
   updateVisit: (visitId: string, updates: Partial<OpdVisit>) => void;
   updateCurrentVisit: (updates: Partial<OpdVisit>) => void;
   updateCurrentVisitVitals: (vitals: Partial<OpdVisit['vitals']>) => void;
@@ -277,7 +277,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     return patients.find(p => p.prn.trim().toLowerCase() === prn.trim().toLowerCase());
   };
 
-  const createOpdVisit = (patientId: string, isNewPatient = false): OpdVisit => {
+  const createOpdVisit = (patientId: string, isNewPatient = false, initialVitals?: Partial<Vitals>): OpdVisit => {
     const patient = patients.find(p => p.id === patientId);
     const existingVisits = visits.filter(v => v.patientId === patientId);
     const newVisitId = `visit-${Date.now()}`;
@@ -313,6 +313,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         video: false,
         refBy: patient?.refByDoctor || 'SELF',
         refTo: patient?.refToDoctor || 'SELF',
+        ...(initialVitals || {}),
       },
       symptoms: [],
       caseHistory: {
