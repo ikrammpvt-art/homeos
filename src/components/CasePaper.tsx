@@ -1,10 +1,6 @@
 import React, { useState } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { 
-  COMMON_LOCATIONS, 
-  COMMON_SENSATIONS, 
-  COMMON_MODALITIES, 
-  COMMON_CONCOMITANTS, 
   COMMON_HOMEOPATHIC_REMEDIES, 
   COMMON_POTENCIES 
 } from '../data/mockData';
@@ -22,8 +18,7 @@ import {
   Check,
   Mic,
   Layers,
-  Stethoscope,
-  Plus
+  Stethoscope
 } from 'lucide-react';
 
 export const CasePaper: React.FC = () => {
@@ -55,8 +50,8 @@ export const CasePaper: React.FC = () => {
 
   if (!currentVisit || !selectedPatient) {
     return (
-      <div className="p-8 text-center bg-white rounded-lg border border-slate-200 m-6">
-        <p className="text-slate-500 text-xs">Please select a patient from OPD queue or register to open the Consultation Desk.</p>
+      <div className="p-8 text-center bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 m-6 transition-colors">
+        <p className="text-slate-500 dark:text-slate-400 text-xs">Please select a patient from OPD queue or register to open the Consultation Desk.</p>
       </div>
     );
   }
@@ -95,20 +90,20 @@ export const CasePaper: React.FC = () => {
   return (
     <div className="p-4 sm:p-6 max-w-[1600px] mx-auto space-y-4">
       {saveToast && (
-        <div className="bg-emerald-800 text-white px-4 py-2.5 rounded-lg shadow-sm flex items-center gap-2 text-xs font-medium">
+        <div className="bg-emerald-800 dark:bg-emerald-700 text-white px-4 py-2.5 rounded-lg shadow-sm flex items-center gap-2 text-xs font-medium">
           <Check className="w-4 h-4" />
           <span>Consultation case record saved successfully.</span>
         </div>
       )}
 
       {/* Top Consultation Card */}
-      <div className="bg-white rounded-lg border border-slate-200 shadow-2xs overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs overflow-hidden transition-colors">
         {/* Main Header */}
-        <div className="bg-slate-50 px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-slate-50 dark:bg-slate-800/80 px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-2">
-              <Stethoscope className="w-4 h-4 text-teal-800" />
-              <h2 className="text-xs font-bold tracking-wide uppercase text-slate-900">
+              <Stethoscope className="w-4 h-4 text-teal-800 dark:text-teal-400" />
+              <h2 className="text-xs font-bold tracking-wide uppercase text-slate-900 dark:text-slate-100">
                 Consultation Case Paper
               </h2>
             </div>
@@ -116,52 +111,52 @@ export const CasePaper: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsAiVoiceModalOpen(true)}
-              className="px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 font-semibold text-xs rounded-md cursor-pointer flex items-center gap-1.5 transition-colors"
+              className="px-2.5 py-1 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-semibold text-xs rounded-md cursor-pointer flex items-center gap-1.5 transition-colors"
             >
-              <Mic className="w-3.5 h-3.5 text-teal-700" />
+              <Mic className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
               <span>Voice Case Taking</span>
             </button>
           </div>
 
-          <div className="flex items-center gap-3 text-xs font-mono text-slate-500">
-            <span>Visit: <strong className="text-slate-900">{currentVisit.visitNo}</strong></span>
-            <span>Date: <strong className="text-slate-800">{currentVisit.date}</strong></span>
-            <span>Time: <strong className="text-slate-800">{currentVisit.time}</strong></span>
+          <div className="flex items-center gap-3 text-xs font-mono text-slate-500 dark:text-slate-400">
+            <span>Visit: <strong className="text-slate-900 dark:text-slate-100">{currentVisit.visitNo}</strong></span>
+            <span>Date: <strong className="text-slate-800 dark:text-slate-200">{currentVisit.date}</strong></span>
+            <span>Time: <strong className="text-slate-800 dark:text-slate-200">{currentVisit.time}</strong></span>
           </div>
         </div>
 
         {/* Patient Summary Header Row */}
-        <div className="px-5 py-2.5 bg-slate-50/50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="px-5 py-2.5 bg-slate-50/50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-3 flex-wrap">
-            <span className="text-slate-500">Patient:</span>
-            <span className="font-bold text-slate-900">
+            <span className="text-slate-500 dark:text-slate-400">Patient:</span>
+            <span className="font-bold text-slate-900 dark:text-slate-100">
               {selectedPatient.title} {selectedPatient.firstName} {selectedPatient.middleName || ''} {selectedPatient.surname}
             </span>
 
-            <span className="text-slate-400">•</span>
-            <span className="text-slate-500">Age:</span>
-            <span className="font-semibold text-slate-800">{selectedPatient.age} {selectedPatient.ageUnit}</span>
+            <span className="text-slate-400 dark:text-slate-600">•</span>
+            <span className="text-slate-500 dark:text-slate-400">Age:</span>
+            <span className="font-semibold text-slate-800 dark:text-slate-200">{selectedPatient.age} {selectedPatient.ageUnit}</span>
 
-            <span className="text-slate-400">•</span>
-            <span className="text-slate-500">Gender:</span>
-            <span className="font-semibold text-slate-800">{selectedPatient.gender}</span>
+            <span className="text-slate-400 dark:text-slate-600">•</span>
+            <span className="text-slate-500 dark:text-slate-400">Gender:</span>
+            <span className="font-semibold text-slate-800 dark:text-slate-200">{selectedPatient.gender}</span>
 
-            <span className="text-slate-400">•</span>
-            <span className="text-slate-500">PRN:</span>
-            <span className="font-mono font-bold text-teal-900 bg-white px-2 py-0.5 rounded border border-slate-200">
+            <span className="text-slate-400 dark:text-slate-600">•</span>
+            <span className="text-slate-500 dark:text-slate-400">PRN:</span>
+            <span className="font-mono font-bold text-teal-900 dark:text-teal-300 bg-white dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">
               {currentVisit.prn}
             </span>
           </div>
 
-          <div className="text-slate-500 text-[11px] font-mono">
-            Token: <strong className="text-slate-800">{currentVisit.opdNo || 'OPD-1'}</strong>
+          <div className="text-slate-500 dark:text-slate-400 text-[11px] font-mono">
+            Token: <strong className="text-slate-800 dark:text-slate-200">{currentVisit.opdNo || 'OPD-1'}</strong>
           </div>
         </div>
 
         {/* Vitals Ribbon */}
-        <div className="px-5 py-2 bg-white border-b border-slate-200 grid grid-cols-2 sm:grid-cols-4 md:grid-cols-8 gap-2.5 text-xs items-center">
+        <div className="px-5 py-2 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 grid grid-cols-2 sm:grid-cols-4 md:grid-cols-8 gap-2.5 text-xs items-center transition-colors">
           <div>
-            <label className="text-[10px] font-bold text-slate-500 block">BP (mmHg)</label>
+            <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">BP (mmHg)</label>
             <input
               type="text"
               placeholder="120/80"
@@ -173,83 +168,83 @@ export const CasePaper: React.FC = () => {
                   bpDia: parts[1] ? Number(parts[1]) : '',
                 });
               }}
-              className="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded font-mono font-semibold text-xs focus:bg-white"
+              className="w-full px-2 py-1 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded font-mono font-semibold text-xs text-slate-800 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 outline-hidden"
             />
           </div>
 
           <div>
-            <label className="text-[10px] font-bold text-slate-500 block">Pulse (bpm)</label>
+            <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">Pulse (bpm)</label>
             <input
               type="number"
               placeholder="72"
               value={vitals.pulseBpm || ''}
               onChange={e => updateCurrentVisitVitals({ pulseBpm: e.target.value ? Number(e.target.value) : '' })}
-              className="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded font-mono font-semibold text-xs focus:bg-white"
+              className="w-full px-2 py-1 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded font-mono font-semibold text-xs text-slate-800 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 outline-hidden"
             />
           </div>
 
           <div>
-            <label className="text-[10px] font-bold text-slate-500 block">Height (cm)</label>
+            <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">Height (cm)</label>
             <input
               type="number"
               placeholder="172"
               value={vitals.heightCm || ''}
               onChange={e => updateCurrentVisitVitals({ heightCm: e.target.value ? Number(e.target.value) : '' })}
-              className="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded font-mono font-semibold text-xs focus:bg-white"
+              className="w-full px-2 py-1 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded font-mono font-semibold text-xs text-slate-800 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 outline-hidden"
             />
           </div>
 
           <div>
-            <label className="text-[10px] font-bold text-slate-500 block">Weight (kg)</label>
+            <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">Weight (kg)</label>
             <input
               type="number"
               placeholder="68"
               value={vitals.weightKg || ''}
               onChange={e => updateCurrentVisitVitals({ weightKg: e.target.value ? Number(e.target.value) : '' })}
-              className="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded font-mono font-semibold text-xs focus:bg-white"
+              className="w-full px-2 py-1 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded font-mono font-semibold text-xs text-slate-800 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 outline-hidden"
             />
           </div>
 
           <div>
-            <label className="text-[10px] font-bold text-slate-500 block">BMI</label>
+            <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">BMI</label>
             <input
               type="text"
               readOnly
               value={vitals.bmi || '—'}
-              className="w-full px-2 py-1 bg-slate-100 border border-slate-200 rounded font-mono font-semibold text-xs text-slate-800"
+              className="w-full px-2 py-1 bg-slate-100 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 rounded font-mono font-semibold text-xs text-slate-800 dark:text-slate-300"
             />
           </div>
 
           <div>
-            <label className="text-[10px] font-bold text-slate-500 block">SpO2 (%)</label>
+            <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">SpO2 (%)</label>
             <input
               type="number"
               placeholder="98"
               value={vitals.spo2Pct || ''}
               onChange={e => updateCurrentVisitVitals({ spo2Pct: e.target.value ? Number(e.target.value) : '' })}
-              className="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded font-mono font-semibold text-xs focus:bg-white"
+              className="w-full px-2 py-1 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded font-mono font-semibold text-xs text-slate-800 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 outline-hidden"
             />
           </div>
 
           <div>
-            <label className="text-[10px] font-bold text-slate-500 block">RR (/min)</label>
+            <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">RR (/min)</label>
             <input
               type="number"
               placeholder="18"
               value={vitals.rrBpm || ''}
               onChange={e => updateCurrentVisitVitals({ rrBpm: e.target.value ? Number(e.target.value) : '' })}
-              className="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded font-mono font-semibold text-xs focus:bg-white"
+              className="w-full px-2 py-1 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded font-mono font-semibold text-xs text-slate-800 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 outline-hidden"
             />
           </div>
 
           <div>
-            <label className="text-[10px] font-bold text-slate-500 block">RBS (mg/dL)</label>
+            <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">RBS (mg/dL)</label>
             <input
               type="number"
               placeholder="110"
               value={vitals.bslR || ''}
               onChange={e => updateCurrentVisitVitals({ bslR: e.target.value ? Number(e.target.value) : '' })}
-              className="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded font-mono font-semibold text-xs focus:bg-white"
+              className="w-full px-2 py-1 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded font-mono font-semibold text-xs text-slate-800 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 outline-hidden"
             />
           </div>
         </div>
@@ -259,8 +254,8 @@ export const CasePaper: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-6 space-y-3">
           {/* Chief Complaints Box */}
-          <div className="bg-white p-3.5 rounded-lg border border-slate-200 shadow-2xs space-y-1.5">
-            <div className="text-[11px] font-bold text-slate-700 uppercase tracking-wide">
+          <div className="bg-white dark:bg-slate-900 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs space-y-1.5 transition-colors">
+            <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide">
               Chief Complaints
             </div>
             <textarea
@@ -268,13 +263,13 @@ export const CasePaper: React.FC = () => {
               placeholder="Record presenting symptoms, duration, modalities..."
               value={caseHistory.chiefComplaints}
               onChange={e => updateHistory('chiefComplaints', e.target.value)}
-              className="w-full p-2.5 bg-slate-50 text-xs rounded border border-slate-300 focus:bg-white focus:border-teal-700 outline-hidden font-medium"
+              className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:bg-white dark:focus:bg-slate-900 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden font-medium placeholder-slate-400 dark:placeholder-slate-500"
             />
           </div>
 
           {/* Associated Complaint & Observations */}
-          <div className="bg-white p-3.5 rounded-lg border border-slate-200 shadow-2xs space-y-1.5">
-            <div className="text-[11px] font-bold text-slate-700 uppercase tracking-wide">
+          <div className="bg-white dark:bg-slate-900 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs space-y-1.5 transition-colors">
+            <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide">
               Associated Complaints & Physical Observations
             </div>
             <textarea
@@ -282,7 +277,7 @@ export const CasePaper: React.FC = () => {
               placeholder="Associated pathological conditions, physician clinical observations..."
               value={caseHistory.associatedComplaints}
               onChange={e => updateHistory('associatedComplaints', e.target.value)}
-              className="w-full p-2.5 bg-slate-50 text-xs rounded border border-slate-300 focus:bg-white focus:border-teal-700 outline-hidden font-medium"
+              className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:bg-white dark:focus:bg-slate-900 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden font-medium placeholder-slate-400 dark:placeholder-slate-500"
             />
           </div>
         </div>
@@ -294,22 +289,22 @@ export const CasePaper: React.FC = () => {
       </div>
 
       {/* Row 2: Constitutional Case History Modules */}
-      <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-2xs space-y-3">
-        <div className="flex flex-wrap items-center justify-between border-b border-slate-200 pb-2.5 gap-2">
+      <div className="bg-white dark:bg-slate-900 p-4 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs space-y-3 transition-colors">
+        <div className="flex flex-wrap items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5 gap-2">
           <div className="flex items-center gap-3">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-800">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
               Constitutional Case Modules
             </span>
 
-            <div className="flex items-center gap-2 bg-slate-100 px-2.5 py-1 rounded text-xs font-medium">
-              <span className="text-slate-500">Mode:</span>
+            <div className="flex items-center gap-2 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+              <span className="text-slate-500 dark:text-slate-400">Mode:</span>
               <label className="flex items-center gap-1 cursor-pointer">
                 <input
                   type="radio"
                   name="caseTakingMode"
                   checked={caseHistory.caseTakingMode === 'R'}
                   onChange={() => updateHistory('caseTakingMode', 'R')}
-                  className="text-teal-700"
+                  className="text-teal-700 dark:text-teal-500"
                 />
                 <span>Repertory</span>
               </label>
@@ -319,7 +314,7 @@ export const CasePaper: React.FC = () => {
                   name="caseTakingMode"
                   checked={caseHistory.caseTakingMode === 'D'}
                   onChange={() => updateHistory('caseTakingMode', 'D')}
-                  className="text-teal-700"
+                  className="text-teal-700 dark:text-teal-500"
                 />
                 <span>Detail</span>
               </label>
@@ -331,25 +326,25 @@ export const CasePaper: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsPhysicalGeneralsOpen(true)}
-              className="px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 rounded-md text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors"
+              className="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 rounded-md text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors"
             >
-              <HeartPulse className="w-3.5 h-3.5 text-teal-700" />
+              <HeartPulse className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
               <span>Physical Generals</span>
             </button>
 
             <button
               type="button"
               onClick={() => setIsMindLanguagesOpen(true)}
-              className="px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 rounded-md text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors"
+              className="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 rounded-md text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors"
             >
-              <Brain className="w-3.5 h-3.5 text-teal-700" />
+              <Brain className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
               <span>Mind & Disposition</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab('repertory')}
-              className="px-3 py-1.5 bg-teal-800 hover:bg-teal-900 text-white rounded-md text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors"
+              className="px-3 py-1.5 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-md text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors"
             >
               <Layers className="w-3.5 h-3.5" />
               <span>Radar Repertory ↗</span>
@@ -359,8 +354,8 @@ export const CasePaper: React.FC = () => {
 
         {/* 10 Clinical History Fields */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
-          <div className="bg-slate-50 p-2.5 rounded-md border border-slate-200 space-y-1">
-            <span className="font-bold text-[11px] text-slate-700 block truncate">
+          <div className="bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-md border border-slate-200 dark:border-slate-700/60 space-y-1">
+            <span className="font-bold text-[11px] text-slate-700 dark:text-slate-300 block truncate">
               Ongoing Regular Medications
             </span>
             <textarea
@@ -368,12 +363,12 @@ export const CasePaper: React.FC = () => {
               placeholder="Allopathic/other medications..."
               value={caseHistory.ongoingMedicine}
               onChange={e => updateHistory('ongoingMedicine', e.target.value)}
-              className="w-full p-2 bg-white text-xs rounded border border-slate-300 focus:border-teal-700 outline-hidden"
+              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
             />
           </div>
 
-          <div className="bg-slate-50 p-2.5 rounded-md border border-slate-200 space-y-1">
-            <span className="font-bold text-[11px] text-slate-700 block truncate">
+          <div className="bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-md border border-slate-200 dark:border-slate-700/60 space-y-1">
+            <span className="font-bold text-[11px] text-slate-700 dark:text-slate-300 block truncate">
               Family Medical History
             </span>
             <textarea
@@ -381,12 +376,12 @@ export const CasePaper: React.FC = () => {
               placeholder="Miasms, diabetes, HTN, asthma..."
               value={caseHistory.familyHistory}
               onChange={e => updateHistory('familyHistory', e.target.value)}
-              className="w-full p-2 bg-white text-xs rounded border border-slate-300 focus:border-teal-700 outline-hidden"
+              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
             />
           </div>
 
-          <div className="bg-slate-50 p-2.5 rounded-md border border-slate-200 space-y-1">
-            <span className="font-bold text-[11px] text-slate-700 block truncate">
+          <div className="bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-md border border-slate-200 dark:border-slate-700/60 space-y-1">
+            <span className="font-bold text-[11px] text-slate-700 dark:text-slate-300 block truncate">
               Surgical & Past History
             </span>
             <textarea
@@ -394,12 +389,12 @@ export const CasePaper: React.FC = () => {
               placeholder="Past surgeries, hospitalizations..."
               value={caseHistory.sexualAndSurgicalHistory}
               onChange={e => updateHistory('sexualAndSurgicalHistory', e.target.value)}
-              className="w-full p-2 bg-white text-xs rounded border border-slate-300 focus:border-teal-700 outline-hidden"
+              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
             />
           </div>
 
-          <div className="bg-slate-50 p-2.5 rounded-md border border-slate-200 space-y-1">
-            <span className="font-bold text-[11px] text-slate-700 block truncate">
+          <div className="bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-md border border-slate-200 dark:border-slate-700/60 space-y-1">
+            <span className="font-bold text-[11px] text-slate-700 dark:text-slate-300 block truncate">
               Disease Patterns & Relapses
             </span>
             <textarea
@@ -407,12 +402,12 @@ export const CasePaper: React.FC = () => {
               placeholder="Pattern of progression, triggers..."
               value={caseHistory.diseaseHistoryAndPattern}
               onChange={e => updateHistory('diseaseHistoryAndPattern', e.target.value)}
-              className="w-full p-2 bg-white text-xs rounded border border-slate-300 focus:border-teal-700 outline-hidden"
+              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
             />
           </div>
 
-          <div className="bg-slate-50 p-2.5 rounded-md border border-slate-200 space-y-1">
-            <span className="font-bold text-[11px] text-slate-700 block truncate">
+          <div className="bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-md border border-slate-200 dark:border-slate-700/60 space-y-1">
+            <span className="font-bold text-[11px] text-slate-700 dark:text-slate-300 block truncate">
               Emotional Triggers & Stress Factors
             </span>
             <textarea
@@ -420,12 +415,12 @@ export const CasePaper: React.FC = () => {
               placeholder="Grief, anxiety, professional stress..."
               value={caseHistory.turningAndTriggeringPoints}
               onChange={e => updateHistory('turningAndTriggeringPoints', e.target.value)}
-              className="w-full p-2 bg-white text-xs rounded border border-slate-300 focus:border-teal-700 outline-hidden"
+              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
             />
           </div>
 
-          <div className="bg-slate-50 p-2.5 rounded-md border border-slate-200 space-y-1">
-            <span className="font-bold text-[11px] text-slate-700 block truncate">
+          <div className="bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-md border border-slate-200 dark:border-slate-700/60 space-y-1">
+            <span className="font-bold text-[11px] text-slate-700 dark:text-slate-300 block truncate">
               Investigations & Diet Advised
             </span>
             <textarea
@@ -433,12 +428,12 @@ export const CasePaper: React.FC = () => {
               placeholder="Lab investigations, dietary regimen..."
               value={caseHistory.investigationDietAdvised}
               onChange={e => updateHistory('investigationDietAdvised', e.target.value)}
-              className="w-full p-2 bg-white text-xs rounded border border-slate-300 focus:border-teal-700 outline-hidden"
+              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
             />
           </div>
 
-          <div className="bg-slate-50 p-2.5 rounded-md border border-slate-200 space-y-1">
-            <span className="font-bold text-[11px] text-slate-700 block truncate">
+          <div className="bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-md border border-slate-200 dark:border-slate-700/60 space-y-1">
+            <span className="font-bold text-[11px] text-slate-700 dark:text-slate-300 block truncate">
               Prescription Rationale
             </span>
             <textarea
@@ -446,12 +441,12 @@ export const CasePaper: React.FC = () => {
               placeholder="Keynotes, totality justification..."
               value={caseHistory.medicinePrescribedNotes}
               onChange={e => updateHistory('medicinePrescribedNotes', e.target.value)}
-              className="w-full p-2 bg-white text-xs rounded border border-slate-300 focus:border-teal-700 outline-hidden"
+              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
             />
           </div>
 
-          <div className="bg-slate-50 p-2.5 rounded-md border border-slate-200 space-y-1">
-            <span className="font-bold text-[11px] text-slate-700 block truncate">
+          <div className="bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-md border border-slate-200 dark:border-slate-700/60 space-y-1">
+            <span className="font-bold text-[11px] text-slate-700 dark:text-slate-300 block truncate">
               Rubrics & Clinical Gestures
             </span>
             <textarea
@@ -459,12 +454,12 @@ export const CasePaper: React.FC = () => {
               placeholder="Repertorial rubrics, gestures, posture..."
               value={caseHistory.rubricAndGesture}
               onChange={e => updateHistory('rubricAndGesture', e.target.value)}
-              className="w-full p-2 bg-white text-xs rounded border border-slate-300 focus:border-teal-700 outline-hidden"
+              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
             />
           </div>
 
-          <div className="bg-slate-50 p-2.5 rounded-md border border-slate-200 space-y-1">
-            <span className="font-bold text-[11px] text-slate-700 block truncate">
+          <div className="bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-md border border-slate-200 dark:border-slate-700/60 space-y-1">
+            <span className="font-bold text-[11px] text-slate-700 dark:text-slate-300 block truncate">
               Differential Diagnosis & Remedies
             </span>
             <textarea
@@ -472,12 +467,12 @@ export const CasePaper: React.FC = () => {
               placeholder="Remedy comparisons and differentials..."
               value={caseHistory.remediesAndReviewCase}
               onChange={e => updateHistory('remediesAndReviewCase', e.target.value)}
-              className="w-full p-2 bg-white text-xs rounded border border-slate-300 focus:border-teal-700 outline-hidden"
+              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
             />
           </div>
 
-          <div className="bg-slate-50 p-2.5 rounded-md border border-slate-200 space-y-1">
-            <span className="font-bold text-[11px] text-slate-700 block truncate">
+          <div className="bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-md border border-slate-200 dark:border-slate-700/60 space-y-1">
+            <span className="font-bold text-[11px] text-slate-700 dark:text-slate-300 block truncate">
               Case Synthesis & Miasmatic Totality
             </span>
             <textarea
@@ -485,22 +480,22 @@ export const CasePaper: React.FC = () => {
               placeholder="Synthesis, miasmatic diagnosis, prognosis..."
               value={caseHistory.summaryOfTheCase}
               onChange={e => updateHistory('summaryOfTheCase', e.target.value)}
-              className="w-full p-2 bg-white text-xs rounded border border-slate-300 focus:border-teal-700 outline-hidden"
+              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
             />
           </div>
         </div>
       </div>
 
       {/* Row 3: Medicine Prescription & Dispensing */}
-      <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-2xs space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-2.5">
+      <div className="bg-white dark:bg-slate-900 p-4 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs space-y-3 transition-colors">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-2.5">
           <div className="flex items-center gap-3">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-900">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-100">
               Prescription & Dispensing
             </span>
 
-            <div className="flex items-center gap-2 bg-slate-50 px-2.5 py-1 rounded border border-slate-200 text-xs">
-              <label className="flex items-center gap-1 font-semibold text-slate-700 cursor-pointer">
+            <div className="flex items-center gap-2 bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-300">
+              <label className="flex items-center gap-1 font-semibold cursor-pointer">
                 <input
                   type="checkbox"
                   checked={!!currentVisit.followUpDate}
@@ -513,7 +508,7 @@ export const CasePaper: React.FC = () => {
                       updateCurrentVisit({ followUpDate: '' });
                     }
                   }}
-                  className="rounded text-teal-700"
+                  className="rounded text-teal-700 dark:text-teal-500"
                 />
                 <span>Follow-Up Date:</span>
               </label>
@@ -521,21 +516,21 @@ export const CasePaper: React.FC = () => {
                 type="date"
                 value={currentVisit.followUpDate || ''}
                 onChange={e => updateCurrentVisit({ followUpDate: e.target.value })}
-                className="p-1 bg-white text-xs rounded border border-slate-300 font-mono"
+                className="p-1 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 font-mono outline-hidden"
               />
             </div>
           </div>
 
           {/* Language selector */}
-          <div className="flex items-center gap-3 bg-slate-100 px-2.5 py-1 rounded text-xs font-medium">
-            <span className="text-slate-500">Rx Language:</span>
+          <div className="flex items-center gap-3 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+            <span className="text-slate-500 dark:text-slate-400">Rx Language:</span>
             <label className="flex items-center gap-1 cursor-pointer">
               <input
                 type="radio"
                 name="prescriptionLang"
                 checked={currentVisit.prescriptionLanguage === 'English'}
                 onChange={() => updateCurrentVisit({ prescriptionLanguage: 'English' })}
-                className="text-teal-700"
+                className="text-teal-700 dark:text-teal-500"
               />
               <span>English</span>
             </label>
@@ -545,7 +540,7 @@ export const CasePaper: React.FC = () => {
                 name="prescriptionLang"
                 checked={currentVisit.prescriptionLanguage === 'Marathi'}
                 onChange={() => updateCurrentVisit({ prescriptionLanguage: 'Marathi' })}
-                className="text-teal-700"
+                className="text-teal-700 dark:text-teal-500"
               />
               <span>मराठी</span>
             </label>
@@ -555,7 +550,7 @@ export const CasePaper: React.FC = () => {
                 name="prescriptionLang"
                 checked={currentVisit.prescriptionLanguage === 'Hindi'}
                 onChange={() => updateCurrentVisit({ prescriptionLanguage: 'Hindi' })}
-                className="text-teal-700"
+                className="text-teal-700 dark:text-teal-500"
               />
               <span>हिंदी</span>
             </label>
@@ -563,16 +558,16 @@ export const CasePaper: React.FC = () => {
         </div>
 
         {/* Quick Add Medicine Bar */}
-        <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end text-xs">
+        <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-lg border border-slate-200 dark:border-slate-700 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end text-xs transition-colors">
           <div className="sm:col-span-3">
-            <label className="block text-[11px] font-bold text-slate-700 mb-1">Remedy Name</label>
+            <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Remedy Name</label>
             <input
               type="text"
               list="remedies-list"
               value={rxMedicineName}
               onChange={e => setRxMedicineName(e.target.value)}
               placeholder="e.g. Lycopodium Clavatum"
-              className="w-full px-2.5 py-1.5 bg-white text-xs rounded border border-slate-300 font-semibold focus:border-teal-700 outline-hidden"
+              className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 font-semibold focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
             />
             <datalist id="remedies-list">
               {COMMON_HOMEOPATHIC_REMEDIES.map(r => (
@@ -582,11 +577,11 @@ export const CasePaper: React.FC = () => {
           </div>
 
           <div className="sm:col-span-2">
-            <label className="block text-[11px] font-bold text-slate-700 mb-1">Potency</label>
+            <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Potency</label>
             <select
               value={rxPotency}
               onChange={e => setRxPotency(e.target.value)}
-              className="w-full px-2.5 py-1.5 bg-white text-xs rounded border border-slate-300 font-mono font-semibold focus:border-teal-700 outline-hidden"
+              className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 font-mono font-semibold focus:border-teal-700 dark:focus:border-teal-500 outline-hidden cursor-pointer"
             >
               {COMMON_POTENCIES.map(p => (
                 <option key={p} value={p}>{p}</option>
@@ -595,34 +590,34 @@ export const CasePaper: React.FC = () => {
           </div>
 
           <div className="sm:col-span-3">
-            <label className="block text-[11px] font-bold text-slate-700 mb-1">Prescription / Dosage</label>
+            <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Prescription / Dosage</label>
             <input
               type="text"
               value={rxPrescription}
               onChange={e => setRxPrescription(e.target.value)}
               placeholder="4 globules morning & night"
-              className="w-full px-2.5 py-1.5 bg-white text-xs rounded border border-slate-300 focus:border-teal-700 outline-hidden"
+              className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
             />
           </div>
 
           <div className="sm:col-span-2">
-            <label className="block text-[11px] font-bold text-slate-700 mb-1">Regimen / Instructions</label>
+            <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Regimen / Instructions</label>
             <input
               type="text"
               value={rxTips}
               onChange={e => setRxTips(e.target.value)}
               placeholder="Take dry on tongue"
-              className="w-full px-2.5 py-1.5 bg-white text-xs rounded border border-slate-300 focus:border-teal-700 outline-hidden"
+              className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
             />
           </div>
 
           <div className="sm:col-span-1">
-            <label className="block text-[11px] font-bold text-slate-700 mb-1">Days</label>
+            <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Days</label>
             <input
               type="number"
               value={rxDays}
               onChange={e => setRxDays(Number(e.target.value))}
-              className="w-full px-2.5 py-1.5 bg-white text-xs rounded border border-slate-300 font-mono font-semibold focus:border-teal-700 outline-hidden"
+              className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 font-mono font-semibold focus:border-teal-700 dark:focus:border-teal-500 outline-hidden"
             />
           </div>
 
@@ -630,7 +625,7 @@ export const CasePaper: React.FC = () => {
             <button
               type="button"
               onClick={handleAddPrescription}
-              className="w-full py-1.5 bg-teal-800 hover:bg-teal-900 text-white rounded text-xs font-semibold cursor-pointer transition-colors"
+              className="w-full py-1.5 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded text-xs font-semibold cursor-pointer transition-colors"
             >
               Add
             </button>
@@ -638,10 +633,10 @@ export const CasePaper: React.FC = () => {
         </div>
 
         {/* Prescription Table */}
-        <div className="overflow-x-auto border border-slate-200 rounded-md">
+        <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-md">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200 text-[10px] uppercase tracking-wider">
+              <tr className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase tracking-wider">
                 <th className="py-2 px-3">Remedy & Potency</th>
                 <th className="py-2 px-3">Prescription</th>
                 <th className="py-2 px-3">Regimen</th>
@@ -650,31 +645,31 @@ export const CasePaper: React.FC = () => {
                 <th className="py-2 px-3 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {currentVisit.prescriptions.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-6 text-center text-slate-400">
+                  <td colSpan={6} className="py-6 text-center text-slate-400 dark:text-slate-500">
                     No remedies added yet. Use the bar above to prescribe remedies.
                   </td>
                 </tr>
               ) : (
                 currentVisit.prescriptions.map(rx => (
-                  <tr key={rx.id} className="hover:bg-slate-50">
-                    <td className="py-2.5 px-3 font-semibold text-slate-900">
+                  <tr key={rx.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+                    <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-slate-100">
                       <span>{rx.medicineName}</span>{' '}
-                      <span className="font-mono text-teal-800 bg-teal-50 px-1.5 py-0.2 rounded border border-teal-200 text-[10px] ml-1">
+                      <span className="font-mono text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/40 px-1.5 py-0.2 rounded border border-teal-200 dark:border-teal-800/60 text-[10px] ml-1">
                         {rx.potency}
                       </span>
                     </td>
-                    <td className="py-2.5 px-3 text-slate-800">{rx.prescription}</td>
-                    <td className="py-2.5 px-3 text-slate-600 text-[11px]">{rx.tips}</td>
-                    <td className="py-2.5 px-3 font-mono font-semibold text-slate-800">{rx.days}</td>
-                    <td className="py-2.5 px-3 text-slate-500 italic text-[11px]">{rx.yesGenericName || 'Homeopathic'}</td>
+                    <td className="py-2.5 px-3 text-slate-800 dark:text-slate-200">{rx.prescription}</td>
+                    <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400 text-[11px]">{rx.tips}</td>
+                    <td className="py-2.5 px-3 font-mono font-semibold text-slate-800 dark:text-slate-200">{rx.days}</td>
+                    <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400 italic text-[11px]">{rx.yesGenericName || 'Homeopathic'}</td>
                     <td className="py-2.5 px-3 text-right">
                       <button
                         type="button"
                         onClick={() => deletePrescription(rx.id)}
-                        className="text-slate-400 hover:text-rose-600 p-1 rounded cursor-pointer transition-colors"
+                        className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1 rounded cursor-pointer transition-colors"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -688,17 +683,17 @@ export const CasePaper: React.FC = () => {
       </div>
 
       {/* Footer Actions */}
-      <div className="bg-white p-3.5 rounded-lg border border-slate-200 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white dark:bg-slate-900 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs flex flex-wrap items-center justify-between gap-3 transition-colors">
         <div className="flex items-center gap-3 text-xs">
-          <div className="flex items-center gap-2 bg-slate-100 px-2.5 py-1 rounded text-xs font-medium">
-            <span className="text-slate-500">Print Copy:</span>
+          <div className="flex items-center gap-2 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+            <span className="text-slate-500 dark:text-slate-400">Print Copy:</span>
             <label className="flex items-center gap-1 cursor-pointer">
               <input
                 type="radio"
                 name="printModeRadio"
                 checked={printMode === 'P'}
                 onChange={() => setPrintMode('P')}
-                className="text-teal-700"
+                className="text-teal-700 dark:text-teal-500"
               />
               <span>Patient</span>
             </label>
@@ -708,7 +703,7 @@ export const CasePaper: React.FC = () => {
                 name="printModeRadio"
                 checked={printMode === 'DR'}
                 onChange={() => setPrintMode('DR')}
-                className="text-teal-700"
+                className="text-teal-700 dark:text-teal-500"
               />
               <span>Doctor</span>
             </label>
@@ -719,7 +714,7 @@ export const CasePaper: React.FC = () => {
           <button
             type="button"
             onClick={handleSave}
-            className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-md text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors"
+            className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white rounded-md text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors"
           >
             <Save className="w-3.5 h-3.5" />
             <span>Save Case Record</span>
@@ -728,7 +723,7 @@ export const CasePaper: React.FC = () => {
           <button
             type="button"
             onClick={() => handleOpenPrint(printMode)}
-            className="px-4 py-2 bg-teal-800 hover:bg-teal-900 text-white rounded-md text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors"
+            className="px-4 py-2 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-md text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors"
           >
             <Printer className="w-3.5 h-3.5" />
             <span>Print Prescription</span>

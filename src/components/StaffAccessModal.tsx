@@ -118,7 +118,7 @@ Emergency PIN: ${pin}
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
       <div 
-        className="w-full max-w-xl bg-white rounded-xl border border-slate-200 shadow-xl overflow-hidden flex flex-col max-h-[92vh]"
+        className="w-full max-w-xl bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden flex flex-col max-h-[92vh]"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
@@ -152,21 +152,21 @@ Emergency PIN: ${pin}
         {/* Body Form */}
         <div className="p-6 overflow-y-auto space-y-6">
           {/* Clinic Badge */}
-          <div className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-200 rounded-lg">
+          <div className="flex items-center justify-between p-3.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-teal-100 text-teal-800 flex items-center justify-center font-bold text-xs">
+              <div className="w-9 h-9 rounded-xl bg-teal-100 dark:bg-teal-900/50 text-teal-800 dark:text-teal-300 flex items-center justify-center font-bold text-xs">
                 <Building2 className="w-4 h-4" />
               </div>
               <div>
-                <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                <div className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
                   Attending Clinic
                 </div>
-                <div className="text-sm font-extrabold text-slate-800">
+                <div className="text-sm font-extrabold text-slate-800 dark:text-slate-100">
                   {currentClinic?.clinicName}
                 </div>
               </div>
             </div>
-            <span className="px-2.5 py-1 bg-teal-50 border border-teal-200 text-teal-800 text-xs font-mono font-bold rounded-lg">
+            <span className="px-2.5 py-1 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-300 text-xs font-mono font-bold rounded-lg">
               CODE: {clinicCode}
             </span>
           </div>
@@ -175,7 +175,7 @@ Emergency PIN: ${pin}
           <form onSubmit={handleSaveCredentials} className="space-y-4">
             {/* Staff Display Name */}
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
                 <UserCheck className="w-3.5 h-3.5 text-teal-600" />
                 Staff / Receptionist Name
               </label>
@@ -184,14 +184,14 @@ Emergency PIN: ${pin}
                 value={staffName}
                 onChange={e => setStaffName(e.target.value)}
                 placeholder="e.g. Pooja (Front Desk) or Anil Sharma"
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 focus:border-teal-600 focus:bg-white rounded-xl text-sm font-semibold text-slate-800 outline-none transition-all"
+                className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-teal-600 focus:bg-white dark:focus:bg-slate-900 rounded-xl text-sm font-semibold text-slate-800 dark:text-slate-100 outline-none transition-all"
                 required
               />
             </div>
 
             {/* Login ID / Email */}
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
                 <Mail className="w-3.5 h-3.5 text-teal-600" />
                 Staff Login ID or Email (Used on Main Page)
               </label>
@@ -200,17 +200,17 @@ Emergency PIN: ${pin}
                 value={loginId}
                 onChange={e => setLoginId(e.target.value)}
                 placeholder="e.g. reception@peaceclinic.in or reception1"
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 focus:border-teal-600 focus:bg-white rounded-xl text-sm font-mono font-semibold text-slate-800 outline-none transition-all"
+                className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-teal-600 focus:bg-white dark:focus:bg-slate-900 rounded-xl text-sm font-mono font-semibold text-slate-800 dark:text-slate-100 outline-none transition-all"
                 required
               />
-              <p className="text-[11px] text-slate-500 mt-1">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
                 Your receptionist will enter this ID in the "Email or Login ID" box on the main login screen.
               </p>
             </div>
 
             {/* Password */}
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
                 <Key className="w-3.5 h-3.5 text-teal-600" />
                 Staff Password
               </label>
@@ -220,7 +220,7 @@ Emergency PIN: ${pin}
                   value={password}
                   onChange={e => setPassword(e.target.value)}
                   placeholder="e.g. peace2026 or any secure password"
-                  className="w-full pl-3.5 pr-10 py-2.5 bg-slate-50 border border-slate-300 focus:border-teal-600 focus:bg-white rounded-xl text-sm font-mono font-semibold text-slate-800 outline-none transition-all"
+                  className="w-full pl-3.5 pr-10 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-teal-600 focus:bg-white dark:focus:bg-slate-900 rounded-xl text-sm font-mono font-semibold text-slate-800 dark:text-slate-100 outline-none transition-all"
                   required
                 />
                 <button
@@ -235,7 +235,7 @@ Emergency PIN: ${pin}
 
             {/* Quick 4-Digit PIN */}
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
                 <Smartphone className="w-3.5 h-3.5 text-teal-600" />
                 Emergency / Quick PIN (Optional)
               </label>
@@ -245,41 +245,41 @@ Emergency PIN: ${pin}
                 value={pin}
                 onChange={e => setPin(e.target.value)}
                 placeholder="1234"
-                className="w-32 px-3.5 py-2 bg-slate-50 border border-slate-300 focus:border-teal-600 focus:bg-white rounded-xl text-sm font-mono font-bold text-slate-800 outline-none transition-all text-center tracking-widest"
+                className="w-32 px-3.5 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-teal-600 focus:bg-white dark:focus:bg-slate-900 rounded-xl text-sm font-mono font-bold text-slate-800 dark:text-slate-100 outline-none transition-all text-center tracking-widest"
               />
             </div>
 
             {/* Separator: Doctor Master Account */}
-            <div className="pt-4 border-t border-slate-200">
+            <div className="pt-4 border-t border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-2 mb-3">
                 <div className="w-7 h-7 rounded-lg bg-teal-800 text-white flex items-center justify-center font-black text-xs">
                   DR
                 </div>
                 <div>
-                  <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">
+                  <h3 className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-wider">
                     Doctor Master Account (Your Login)
                   </h3>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     Use these credentials to sign in on the main page.
                   </p>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 bg-teal-50/50 rounded-2xl border border-teal-200">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 bg-teal-50/50 dark:bg-teal-950/30 rounded-2xl border border-teal-200 dark:border-teal-900">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
                     Doctor Email
                   </label>
                   <input
                     type="text"
                     readOnly
                     value={currentClinic?.email || user?.email || 'doctor@clinic.internal'}
-                    className="w-full px-3 py-2 bg-white/70 border border-slate-200 rounded-xl text-xs font-mono text-slate-700 font-medium outline-none cursor-not-allowed"
+                    className="w-full px-3 py-2 bg-white/70 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono text-slate-700 dark:text-slate-300 font-medium outline-none cursor-not-allowed"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
                     Doctor Password (Optional)
                   </label>
                   <div className="relative">
@@ -288,7 +288,7 @@ Emergency PIN: ${pin}
                       value={doctorPassword}
                       onChange={e => setDoctorPassword(e.target.value)}
                       placeholder="Set doctor password"
-                      className="w-full pl-3 pr-8 py-2 bg-white border border-slate-300 focus:border-teal-600 rounded-xl text-xs font-mono font-semibold text-slate-800 outline-none"
+                      className="w-full pl-3 pr-8 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:border-teal-600 rounded-xl text-xs font-mono font-semibold text-slate-800 dark:text-slate-100 outline-none"
                     />
                     <button
                       type="button"
@@ -303,15 +303,15 @@ Emergency PIN: ${pin}
             </div>
 
             {errorMessage && (
-              <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-semibold flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+              <div className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-200 rounded-xl text-xs font-semibold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
                 {errorMessage}
               </div>
             )}
 
             {successToast && (
-              <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-bold flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+              <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-200 rounded-xl text-xs font-bold flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                 {successToast}
               </div>
             )}
@@ -320,7 +320,7 @@ Emergency PIN: ${pin}
               <button
                 type="submit"
                 disabled={isSaving}
-                className="flex-1 py-2.5 px-4 bg-teal-800 hover:bg-teal-900 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                className="flex-1 py-2.5 px-4 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer disabled:opacity-50"
               >
                 {isSaving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
                 Save Credentials
@@ -329,22 +329,22 @@ Emergency PIN: ${pin}
               <button
                 type="button"
                 onClick={handleCopyCredentialsCard}
-                className="py-2.5 px-4 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer shadow-xs"
+                className="py-2.5 px-4 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer shadow-xs"
                 title="Copy login details formatted to send to your receptionist"
               >
-                {copiedCard ? <Check className="w-4 h-4 text-teal-700" /> : <Copy className="w-4 h-4 text-slate-500" />}
+                {copiedCard ? <Check className="w-4 h-4 text-teal-700 dark:text-teal-400" /> : <Copy className="w-4 h-4 text-slate-500 dark:text-slate-400" />}
                 {copiedCard ? 'Copied Card' : 'Copy Staff Card'}
               </button>
             </div>
           </form>
 
           {/* Role Protection Banner */}
-          <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-1.5">
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
-              <Lock className="w-3.5 h-3.5 text-teal-700" />
+          <div className="p-3.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg space-y-1.5">
+            <div className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200">
+              <Lock className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
               Automatic Role Detection
             </div>
-            <ul className="text-[11px] text-slate-600 space-y-1 list-disc pl-4 font-normal leading-relaxed">
+            <ul className="text-[11px] text-slate-600 dark:text-slate-400 space-y-1 list-disc pl-4 font-normal leading-relaxed">
               <li><strong>Receptionist Access:</strong> Form22 Patient Registration, Vitals Collection, OPD Queue Dispatch.</li>
               <li><strong>Doctor Only:</strong> Repertory Analysis, Boericke Materia Medica, and Consultation Case Paper.</li>
             </ul>

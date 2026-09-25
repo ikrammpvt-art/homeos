@@ -77,9 +77,9 @@ export const LanguagesOfMindModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in duration-150">
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in duration-150">
         {/* Header */}
-        <div className="bg-slate-900 px-6 py-4 text-white flex items-center justify-between">
+        <div className="bg-slate-900 px-6 py-4 text-white flex items-center justify-between border-b border-slate-800">
           <div className="flex items-center gap-2.5">
             <Brain className="w-5 h-5 text-teal-300" />
             <div>
@@ -100,16 +100,16 @@ export const LanguagesOfMindModal: React.FC<Props> = ({ isOpen, onClose }) => {
         </div>
 
         {/* Form Body */}
-        <div className="p-6 overflow-y-auto space-y-4 bg-slate-50">
+        <div className="p-6 overflow-y-auto space-y-4 bg-slate-50 dark:bg-slate-950">
           <div className="space-y-3">
             {fields.map(item => (
               <div
                 key={item.key}
-                className="bg-white p-3.5 rounded-lg border border-slate-200 shadow-2xs grid grid-cols-1 md:grid-cols-12 gap-3 items-center"
+                className="bg-white dark:bg-slate-900 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs grid grid-cols-1 md:grid-cols-12 gap-3 items-center"
               >
                 <div className="md:col-span-4">
-                  <label className="text-xs font-semibold text-slate-800 block">
-                    {item.label} <span className="text-slate-400">:</span>
+                  <label className="text-xs font-semibold text-slate-800 dark:text-slate-200 block">
+                    {item.label} <span className="text-slate-400 dark:text-slate-500">:</span>
                   </label>
                   <div className="flex flex-wrap gap-1 mt-1.5">
                     {item.rubrics.map(r => (
@@ -120,7 +120,7 @@ export const LanguagesOfMindModal: React.FC<Props> = ({ isOpen, onClose }) => {
                           const curr = mind[item.key] || '';
                           updateField(item.key, curr ? `${curr}; ${r}` : r);
                         }}
-                        className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 hover:bg-teal-50 hover:text-teal-800 hover:border-teal-200 font-medium transition-colors cursor-pointer"
+                        className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-teal-50 dark:hover:bg-teal-950/60 hover:text-teal-800 dark:hover:text-teal-300 hover:border-teal-200 dark:hover:border-teal-800 font-medium transition-colors cursor-pointer"
                       >
                         + {r}
                       </button>
@@ -134,7 +134,7 @@ export const LanguagesOfMindModal: React.FC<Props> = ({ isOpen, onClose }) => {
                     placeholder={item.placeholder}
                     value={mind[item.key] || ''}
                     onChange={e => updateField(item.key, e.target.value)}
-                    className="w-full p-2.5 bg-slate-50 text-xs rounded-lg border border-slate-300 font-medium focus:bg-white focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
+                    className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 font-medium focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
                   />
                 </div>
               </div>
@@ -143,13 +143,13 @@ export const LanguagesOfMindModal: React.FC<Props> = ({ isOpen, onClose }) => {
         </div>
 
         {/* Footer */}
-        <div className="p-4 bg-white border-t border-slate-200 flex items-center justify-between">
-          <span className="text-xs text-slate-500">
+        <div className="p-4 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <span className="text-xs text-slate-500 dark:text-slate-400">
             Recorded in patient's holistic constitutional profile
           </span>
           <button
             onClick={onClose}
-            className="px-5 py-2 bg-teal-800 hover:bg-teal-900 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer flex items-center gap-2 transition-colors"
+            className="px-5 py-2 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer flex items-center gap-2 transition-colors"
           >
             <Check className="w-4 h-4" />
             <span>Apply Observations</span>

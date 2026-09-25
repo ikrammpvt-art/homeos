@@ -91,29 +91,29 @@ export const CertificatesDesk: React.FC = () => {
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
       {/* Main Certificate Desk Replicating 6.jpeg */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-md overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-md overflow-hidden">
         {/* Header Ribbon */}
-        <div className="bg-gradient-to-r from-purple-900 via-indigo-900 to-teal-900 text-white px-6 py-3 flex items-center justify-between">
+        <div className="bg-slate-900 text-white px-6 py-3 flex items-center justify-between border-b border-slate-800">
           <div className="flex items-center gap-2.5">
-            <Award className="w-5 h-5 text-purple-300" />
+            <Award className="w-5 h-5 text-teal-400" />
             <h2 className="text-lg font-bold tracking-wide">
               O.P.D. BASIS CERTIFICATES & CLINICAL LETTERS
             </h2>
           </div>
-          <span className="text-xs bg-white/10 px-3 py-1 rounded font-mono">
-            ATS Forms Generator
+          <span className="text-xs bg-slate-800 text-teal-300 px-3 py-1 rounded font-mono border border-slate-700">
+            Clinical Documentation
           </span>
         </div>
 
         <div className="p-6 space-y-6">
           {/* Patient Selector Row */}
-          <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+          <div className="bg-slate-50 dark:bg-slate-950/80 p-4 rounded-xl border border-slate-200 dark:border-slate-800 grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
             <div className="md:col-span-4">
-              <label className="block text-xs font-bold text-rose-700 mb-1">Search / Select Patient</label>
+              <label className="block text-xs font-bold text-teal-800 dark:text-teal-400 mb-1">Search / Select Patient</label>
               <select
                 value={selectedPatientId}
                 onChange={e => setSelectedPatientId(e.target.value)}
-                className="w-full p-2 bg-white text-xs rounded-lg border border-slate-300 font-bold text-slate-800"
+                className="w-full p-2 bg-white dark:bg-slate-900 text-xs rounded-lg border border-slate-300 dark:border-slate-700 font-bold text-slate-800 dark:text-slate-100"
               >
                 {patients.map(p => (
                   <option key={p.id} value={p.id}>
@@ -124,48 +124,48 @@ export const CertificatesDesk: React.FC = () => {
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-[11px] font-bold text-slate-500 mb-1">PRN NO</label>
-              <div className="p-2 bg-rose-50 border border-rose-200 text-rose-950 font-mono font-bold text-xs rounded-lg">
+              <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">PRN NO</label>
+              <div className="p-2 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-rose-950 dark:text-rose-200 font-mono font-bold text-xs rounded-lg">
                 {activePatient?.prn}
               </div>
             </div>
 
             <div className="md:col-span-3">
-              <label className="block text-[11px] font-bold text-slate-500 mb-1">Name</label>
-              <div className="p-2 bg-white border border-slate-300 font-semibold text-xs rounded-lg truncate">
+              <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">Name</label>
+              <div className="p-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-semibold text-xs rounded-lg truncate text-slate-900 dark:text-slate-100">
                 {activePatient ? `${activePatient.title} ${activePatient.firstName} ${activePatient.surname}` : ''}
               </div>
             </div>
 
             <div className="md:col-span-1">
-              <label className="block text-[11px] font-bold text-slate-500 mb-1">Age</label>
-              <div className="p-2 bg-white border border-slate-300 text-xs rounded-lg">
+              <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">Age</label>
+              <div className="p-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs rounded-lg text-slate-900 dark:text-slate-100">
                 {activePatient?.age} Y
               </div>
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-[11px] font-bold text-slate-500 mb-1">Sex</label>
-              <div className="p-2 bg-white border border-slate-300 text-xs rounded-lg">
+              <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">Sex</label>
+              <div className="p-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs rounded-lg text-slate-900 dark:text-slate-100">
                 {activePatient?.gender}
               </div>
             </div>
 
             <div className="md:col-span-12">
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">Treat Doctor</label>
+              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Treat Doctor</label>
               <input
                 type="text"
                 value={treatDoctor}
                 onChange={e => setTreatDoctor(e.target.value)}
-                className="w-full p-2 bg-white text-xs rounded-lg border border-slate-300 font-medium"
+                className="w-full p-2 bg-white dark:bg-slate-900 text-xs rounded-lg border border-slate-300 dark:border-slate-700 font-medium text-slate-900 dark:text-slate-100"
               />
             </div>
           </div>
 
           {/* "Select An Option To Do ..?" Dropdown (matches exact dropdown in 6.jpeg) */}
-          <div className="bg-purple-50/50 p-5 rounded-2xl border border-purple-200 space-y-4">
+          <div className="bg-slate-100/70 dark:bg-slate-950/60 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-4">
             <div className="max-w-md mx-auto text-center space-y-1">
-              <label className="text-sm font-black text-rose-700 block">
+              <label className="text-sm font-black text-teal-800 dark:text-teal-400 block">
                 Select An Option To Do ..?
               </label>
               <select
@@ -175,7 +175,7 @@ export const CertificatesDesk: React.FC = () => {
                   setCertType(val);
                   setCustomContent(getDefaultContent(val));
                 }}
-                className="w-full p-3 bg-white text-xs font-bold rounded-xl border-2 border-purple-300 shadow-sm focus:ring-2 focus:ring-purple-500 text-purple-950 text-center"
+                className="w-full p-3 bg-white dark:bg-slate-900 text-xs font-bold rounded-xl border-2 border-teal-500/40 shadow-sm focus:ring-2 focus:ring-teal-500 text-slate-900 dark:text-slate-100 text-center"
               >
                 <option value="Fitness Certificate">Fitness Certificate</option>
                 <option value="Medical Certificate">Medical Certificate</option>
@@ -189,78 +189,78 @@ export const CertificatesDesk: React.FC = () => {
             </div>
 
             {/* Dynamic Specific Fields depending on Certificate Type */}
-            <div className="bg-white p-4 rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Weight</label>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Weight</label>
                 <input
                   type="text"
                   value={weight}
                   onChange={e => setWeight(e.target.value)}
                   placeholder="e.g. 68 KG"
-                  className="w-full p-2 bg-slate-50 text-xs rounded-lg border border-slate-300"
+                  className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Height</label>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Height</label>
                 <input
                   type="text"
                   value={height}
                   onChange={e => setHeight(e.target.value)}
                   placeholder="e.g. 172 CMS"
-                  className="w-full p-2 bg-slate-50 text-xs rounded-lg border border-slate-300"
+                  className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Blood Pressure</label>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Blood Pressure</label>
                 <input
                   type="text"
                   value={bp}
                   onChange={e => setBp(e.target.value)}
                   placeholder="e.g. 120/80 mm/Hg"
-                  className="w-full p-2 bg-slate-50 text-xs rounded-lg border border-slate-300"
+                  className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
                 />
               </div>
 
               <div className="sm:col-span-3">
-                <label className="block text-xs font-bold text-slate-700 mb-1">Diagnosis / Reason</label>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Diagnosis / Reason</label>
                 <input
                   type="text"
                   value={diagnosis}
                   onChange={e => setDiagnosis(e.target.value)}
                   placeholder="Diagnosis"
-                  className="w-full p-2 bg-slate-50 text-xs rounded-lg border border-slate-300 font-semibold"
+                  className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 font-semibold"
                 />
               </div>
 
               {certType === 'Medical Certificate' && (
                 <>
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Days of Rest Advised</label>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Days of Rest Advised</label>
                     <input
                       type="number"
                       value={daysOfRest}
                       onChange={e => setDaysOfRest(Number(e.target.value))}
-                      className="w-full p-2 bg-slate-50 text-xs rounded-lg border border-slate-300"
+                      className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Rest From Date</label>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Rest From Date</label>
                     <input
                       type="date"
                       value={fromDate}
                       onChange={e => setFromDate(e.target.value)}
-                      className="w-full p-2 bg-slate-50 text-xs rounded-lg border border-slate-300"
+                      className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Rest To Date</label>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Rest To Date</label>
                     <input
                       type="date"
                       value={toDate}
                       onChange={e => setToDate(e.target.value)}
-                      className="w-full p-2 bg-slate-50 text-xs rounded-lg border border-slate-300"
+                      className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
                     />
                   </div>
                 </>
@@ -268,36 +268,36 @@ export const CertificatesDesk: React.FC = () => {
 
               {certType === 'Reffering Letter' && (
                 <div className="sm:col-span-3">
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Referring To (Hospital / Doctor)</label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Referring To (Hospital / Doctor)</label>
                   <input
                     type="text"
                     value={referToCenter}
                     onChange={e => setReferToCenter(e.target.value)}
-                    className="w-full p-2 bg-slate-50 text-xs rounded-lg border border-slate-300"
+                    className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
                   />
                 </div>
               )}
 
               {certType === 'Thanking Letter' && (
                 <div className="sm:col-span-3">
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Referring Doctor Name</label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Referring Doctor Name</label>
                   <input
                     type="text"
                     value={referringDoctorName}
                     onChange={e => setReferringDoctorName(e.target.value)}
-                    className="w-full p-2 bg-slate-50 text-xs rounded-lg border border-slate-300"
+                    className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
                   />
                 </div>
               )}
 
               {/* Certificate Editable Body */}
               <div className="sm:col-span-3">
-                <label className="block text-xs font-bold text-slate-700 mb-1">Certificate / Letter Text</label>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Certificate / Letter Text</label>
                 <textarea
                   rows={5}
                   value={customContent || getDefaultContent(certType)}
                   onChange={e => setCustomContent(e.target.value)}
-                  className="w-full p-3 bg-slate-50 text-xs rounded-lg border border-slate-300 focus:bg-white leading-relaxed"
+                  className="w-full p-3 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:bg-white dark:focus:bg-slate-950 leading-relaxed"
                 />
               </div>
             </div>
@@ -307,7 +307,7 @@ export const CertificatesDesk: React.FC = () => {
               <button
                 type="button"
                 onClick={handleGenerate}
-                className="px-8 py-3 bg-purple-700 hover:bg-purple-800 active:scale-95 text-white font-extrabold text-sm rounded-xl shadow-lg shadow-purple-700/25 cursor-pointer flex items-center gap-2"
+                className="px-8 py-3 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 active:scale-95 text-white font-extrabold text-sm rounded-xl shadow-md cursor-pointer flex items-center gap-2 transition-colors"
               >
                 <Printer className="w-4 h-4" />
                 <span>Generate & Print Certificate</span>
@@ -317,13 +317,13 @@ export const CertificatesDesk: React.FC = () => {
 
           {/* Past Certificates Generated */}
           <div className="space-y-3">
-            <h3 className="font-bold text-slate-800 text-xs uppercase tracking-wider">
+            <h3 className="font-bold text-slate-800 dark:text-slate-200 text-xs uppercase tracking-wider">
               Recent Generated Certificates & Documents ({certificates.length})
             </h3>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="bg-slate-100 text-slate-700 border-b border-slate-200">
+                  <tr className="bg-slate-100 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
                     <th className="p-2 font-bold">Date</th>
                     <th className="p-2 font-bold">Type</th>
                     <th className="p-2 font-bold">Patient Name</th>
@@ -332,18 +332,18 @@ export const CertificatesDesk: React.FC = () => {
                     <th className="p-2 font-bold text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {certificates.map(c => (
-                    <tr key={c.id} className="hover:bg-purple-50/50">
-                      <td className="p-2 font-mono text-slate-500">{c.date}</td>
-                      <td className="p-2 font-bold text-purple-900">{c.type}</td>
-                      <td className="p-2 font-semibold text-slate-900">{c.patientName}</td>
-                      <td className="p-2 font-mono text-teal-700">{c.prn}</td>
-                      <td className="p-2 text-slate-600 truncate max-w-xs">{c.diagnosis}</td>
+                    <tr key={c.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+                      <td className="p-2 font-mono text-slate-500 dark:text-slate-400">{c.date}</td>
+                      <td className="p-2 font-bold text-teal-800 dark:text-teal-400">{c.type}</td>
+                      <td className="p-2 font-semibold text-slate-900 dark:text-slate-100">{c.patientName}</td>
+                      <td className="p-2 font-mono text-teal-700 dark:text-teal-400">{c.prn}</td>
+                      <td className="p-2 text-slate-600 dark:text-slate-400 truncate max-w-xs">{c.diagnosis}</td>
                       <td className="p-2 text-right">
                         <button
                           onClick={() => setPrintPreviewCert(c)}
-                          className="px-2.5 py-1 bg-purple-100 hover:bg-purple-200 text-purple-800 rounded font-medium cursor-pointer inline-flex items-center gap-1"
+                          className="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded font-medium cursor-pointer inline-flex items-center gap-1 transition-colors"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>View & Print</span>
@@ -361,8 +361,8 @@ export const CertificatesDesk: React.FC = () => {
       {/* Print Preview Modal for Certificate */}
       {printPreviewCert && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-3xl overflow-hidden animate-in fade-in zoom-in-95">
-            <div className="no-print bg-slate-900 text-white px-6 py-3 flex items-center justify-between">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-3xl overflow-hidden animate-in fade-in zoom-in-95">
+            <div className="no-print bg-slate-900 text-white px-6 py-3 flex items-center justify-between border-b border-slate-800">
               <span className="font-bold text-xs">Print Official Certificate</span>
               <div className="flex items-center gap-2">
                 <button
@@ -381,7 +381,7 @@ export const CertificatesDesk: React.FC = () => {
               </div>
             </div>
 
-            <div className="p-8 bg-slate-100 flex justify-center">
+            <div className="p-8 bg-slate-100 dark:bg-slate-950 flex justify-center">
               <div className="print-container bg-white w-full max-w-[650px] p-8 rounded-xl shadow-md border border-slate-300 space-y-6 text-slate-900">
                 {/* Letterhead Header */}
                 <div className="border-b-2 border-purple-900 pb-4 text-center">

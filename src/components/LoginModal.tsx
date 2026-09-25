@@ -133,9 +133,9 @@ export const LoginModal: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto animate-in fade-in duration-150">
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-lg overflow-hidden flex flex-col">
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-lg overflow-hidden flex flex-col">
         {/* Header */}
-        <div className="p-5 bg-slate-900 text-white relative">
+        <div className="p-5 bg-slate-900 text-white relative border-b border-slate-800">
           <button
             type="button"
             onClick={() => setIsLoginModalOpen(false)}
@@ -161,17 +161,17 @@ export const LoginModal: React.FC = () => {
 
         {/* Current Active User Banner */}
         {user && (
-          <div className="px-5 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">
+          <div className="px-5 py-2.5 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
             <div className="flex items-center gap-2">
-              <span className="text-slate-500">Current Session:</span>
+              <span className="text-slate-500 dark:text-slate-400">Current Session:</span>
               <span className={`px-2 py-0.5 rounded font-mono text-[10px] font-semibold uppercase ${
                 user.role === 'doctor'
-                  ? 'bg-teal-50 text-teal-800 border border-teal-200'
-                  : 'bg-amber-50 text-amber-800 border border-amber-200'
+                  ? 'bg-teal-50 dark:bg-teal-950/80 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800'
+                  : 'bg-amber-50 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
               }`}>
                 {user.role === 'doctor' ? 'Doctor' : 'Receptionist'}
               </span>
-              <span className="font-semibold text-slate-800">{user.name}</span>
+              <span className="font-semibold text-slate-800 dark:text-slate-200">{user.name}</span>
             </div>
             <button
               type="button"
@@ -179,7 +179,7 @@ export const LoginModal: React.FC = () => {
                 logout();
                 setIsLoginModalOpen(false);
               }}
-              className="text-[11px] font-medium text-rose-600 hover:text-rose-700 flex items-center gap-1 cursor-pointer"
+              className="text-[11px] font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 flex items-center gap-1 cursor-pointer"
             >
               <LogOut className="w-3 h-3" />
               <span>Sign Out</span>
@@ -188,13 +188,13 @@ export const LoginModal: React.FC = () => {
         )}
 
         {/* Mode Selector Tabs */}
-        <div className="p-6 bg-slate-50/50 space-y-4">
-          <div className="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-xs font-medium">
+        <div className="p-6 bg-slate-50/50 dark:bg-slate-950 space-y-4">
+          <div className="flex bg-slate-100 dark:bg-slate-900 p-0.5 rounded-lg border border-slate-200 dark:border-slate-800 text-xs font-medium">
             <button
               type="button"
               onClick={() => setActiveSubTab('google')}
               className={`flex-1 py-1.5 rounded-md transition-all cursor-pointer ${
-                activeSubTab === 'google' ? 'bg-white text-slate-900 shadow-2xs font-semibold' : 'text-slate-600 hover:text-slate-900'
+                activeSubTab === 'google' ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-2xs font-semibold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               Google
@@ -203,7 +203,7 @@ export const LoginModal: React.FC = () => {
               type="button"
               onClick={() => setActiveSubTab('otp')}
               className={`flex-1 py-1.5 rounded-md transition-all cursor-pointer ${
-                activeSubTab === 'otp' ? 'bg-white text-slate-900 shadow-2xs font-semibold' : 'text-slate-600 hover:text-slate-900'
+                activeSubTab === 'otp' ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-2xs font-semibold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               Email OTP
@@ -212,7 +212,7 @@ export const LoginModal: React.FC = () => {
               type="button"
               onClick={() => setActiveSubTab('key')}
               className={`flex-1 py-1.5 rounded-md transition-all cursor-pointer ${
-                activeSubTab === 'key' ? 'bg-white text-slate-900 shadow-2xs font-semibold' : 'text-slate-600 hover:text-slate-900'
+                activeSubTab === 'key' ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-2xs font-semibold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               Security Key
@@ -221,7 +221,7 @@ export const LoginModal: React.FC = () => {
               type="button"
               onClick={() => setActiveSubTab('receptionist')}
               className={`flex-1 py-1.5 rounded-md transition-all cursor-pointer ${
-                activeSubTab === 'receptionist' ? 'bg-white text-slate-900 shadow-2xs font-semibold' : 'text-slate-600 hover:text-slate-900'
+                activeSubTab === 'receptionist' ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-2xs font-semibold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               Reception
@@ -231,7 +231,7 @@ export const LoginModal: React.FC = () => {
           {/* TAB 1: GOOGLE / REGISTERED CLINICS */}
           {activeSubTab === 'google' && (
             <div className="space-y-3 animate-in fade-in duration-150">
-              <div className="text-xs text-slate-500">
+              <div className="text-xs text-slate-500 dark:text-slate-400">
                 Select your doctor profile or registered clinic to sign in immediately:
               </div>
 
@@ -242,22 +242,22 @@ export const LoginModal: React.FC = () => {
                     type="button"
                     onClick={() => handleGoogleLogin(c.email, c.doctorName, c.clinicName)}
                     disabled={isAuthenticatingGoogle}
-                    className="w-full p-2.5 rounded-xl border border-slate-200 hover:border-teal-500 hover:bg-teal-50/50 bg-white text-left transition-all cursor-pointer flex items-center justify-between group"
+                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-teal-500 dark:hover:border-teal-600 hover:bg-teal-50/50 dark:hover:bg-slate-800/80 bg-white dark:bg-slate-900 text-left transition-all cursor-pointer flex items-center justify-between group"
                   >
                     <div className="flex items-center gap-2.5">
                       <div className="w-8 h-8 rounded-full bg-teal-700 text-white font-bold text-xs flex items-center justify-center shrink-0">
                         {c.doctorName.slice(0, 2).toUpperCase()}
                       </div>
                       <div className="truncate">
-                        <div className="text-xs font-bold text-slate-800 group-hover:text-teal-900 truncate">
+                        <div className="text-xs font-bold text-slate-800 dark:text-slate-200 group-hover:text-teal-900 dark:group-hover:text-teal-400 truncate">
                           {c.doctorName}
                         </div>
-                        <div className="text-[10px] text-slate-400 truncate">
+                        <div className="text-[10px] text-slate-400 dark:text-slate-500 truncate">
                           {c.clinicName} • {c.email}
                         </div>
                       </div>
                     </div>
-                    <span className="text-[10px] text-teal-700 font-bold group-hover:underline">
+                    <span className="text-[10px] text-teal-700 dark:text-teal-400 font-bold group-hover:underline">
                       Sign In →
                     </span>
                   </button>
@@ -268,11 +268,11 @@ export const LoginModal: React.FC = () => {
 
           {/* TAB 2: GMAIL OTP */}
           {activeSubTab === 'otp' && (
-            <div className="p-4 bg-white rounded-2xl border border-slate-200 shadow-xs space-y-3 animate-in fade-in duration-150">
+            <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-3 animate-in fade-in duration-150">
               {otpStep === 'email' ? (
                 <form onSubmit={handleSendOtp} className="space-y-3">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                       Doctor Gmail Address
                     </label>
                     <input
@@ -281,18 +281,18 @@ export const LoginModal: React.FC = () => {
                       placeholder="e.g. dr.kulkarni.homoeo@gmail.com"
                       value={otpEmail}
                       onChange={e => setOtpEmail(e.target.value)}
-                      className="w-full px-3 py-2 bg-slate-50 focus:bg-white text-xs rounded-xl border border-slate-300 font-medium focus:outline-teal-600"
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-xl border border-slate-300 dark:border-slate-700 font-medium focus:outline-teal-600"
                     />
                   </div>
 
                   {otpError && (
-                    <div className="text-xs text-rose-600 font-medium">{otpError}</div>
+                    <div className="text-xs text-rose-600 dark:text-rose-400 font-medium">{otpError}</div>
                   )}
 
                   <button
                     type="submit"
                     disabled={isSendingOtp}
-                    className="w-full py-2 px-4 bg-teal-800 hover:bg-teal-900 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer flex items-center justify-center gap-2"
+                    className="w-full py-2 px-4 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer flex items-center justify-center gap-2"
                   >
                     {isSendingOtp ? (
                       <>
@@ -310,23 +310,23 @@ export const LoginModal: React.FC = () => {
               ) : (
                 <form onSubmit={handleVerifyOtp} className="space-y-3">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-slate-800">Code sent to: {otpEmail}</span>
+                    <span className="font-bold text-slate-800 dark:text-slate-200">Code sent to: {otpEmail}</span>
                     <button
                       type="button"
                       onClick={() => setOtpStep('email')}
-                      className="text-teal-700 font-bold"
+                      className="text-teal-700 dark:text-teal-400 font-bold"
                     >
                       Change
                     </button>
                   </div>
 
                   {simulatedCode && (
-                    <div className="p-2 bg-teal-50 border border-teal-200 rounded-lg text-xs flex items-center justify-between">
-                      <span className="font-mono font-bold text-teal-900">Code: {simulatedCode}</span>
+                    <div className="p-2 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-lg text-xs flex items-center justify-between">
+                      <span className="font-mono font-bold text-teal-900 dark:text-teal-300">Code: {simulatedCode}</span>
                       <button
                         type="button"
                         onClick={() => setOtpCode(simulatedCode)}
-                        className="text-[10px] text-teal-800 underline font-bold"
+                        className="text-[10px] text-teal-800 dark:text-teal-300 underline font-bold"
                       >
                         Auto-fill
                       </button>
@@ -340,17 +340,17 @@ export const LoginModal: React.FC = () => {
                     placeholder="Enter 6-digit OTP..."
                     value={otpCode}
                     onChange={e => setOtpCode(e.target.value)}
-                    className="w-full px-3 py-2 text-center text-base tracking-widest font-mono font-bold bg-slate-50 focus:bg-white rounded-xl border border-slate-300 focus:outline-teal-600"
+                    className="w-full px-3 py-2 text-center text-base tracking-widest font-mono font-bold bg-slate-50 dark:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-xl border border-slate-300 dark:border-slate-700 focus:outline-teal-600"
                   />
 
                   {otpError && (
-                    <div className="text-xs text-rose-600 font-medium">{otpError}</div>
+                    <div className="text-xs text-rose-600 dark:text-rose-400 font-medium">{otpError}</div>
                   )}
 
                   <button
                     type="submit"
                     disabled={isVerifyingOtp}
-                    className="w-full py-2 px-4 bg-teal-800 hover:bg-teal-900 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer flex items-center justify-center gap-2"
+                    className="w-full py-2 px-4 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer flex items-center justify-center gap-2"
                   >
                     {isVerifyingOtp ? 'Verifying...' : 'Verify & Sign In'}
                   </button>
@@ -361,9 +361,9 @@ export const LoginModal: React.FC = () => {
 
           {/* TAB 3: MASTER KEY */}
           {activeSubTab === 'key' && (
-            <div className="p-4 bg-white rounded-2xl border border-slate-200 shadow-xs space-y-3 animate-in fade-in duration-150">
-              <p className="text-xs text-slate-500">
-                Master Security Key (e.g. <code className="font-bold text-teal-800">DR-2026</code> or <code className="font-bold text-teal-800">DOCTOR77</code>)
+            <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-3 animate-in fade-in duration-150">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Master Security Key (e.g. <code className="font-bold text-teal-800 dark:text-teal-400">DR-2026</code> or <code className="font-bold text-teal-800 dark:text-teal-400">DOCTOR77</code>)
               </p>
               <form onSubmit={handleKeySubmit} className="flex gap-2">
                 <input
@@ -374,35 +374,35 @@ export const LoginModal: React.FC = () => {
                     setDoctorKey(e.target.value);
                     setKeyError('');
                   }}
-                  className="flex-1 px-3 py-2 bg-slate-50 focus:bg-white text-xs rounded-xl border border-slate-300 font-mono focus:outline-teal-600"
+                  className="flex-1 px-3 py-2 bg-slate-50 dark:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-xl border border-slate-300 dark:border-slate-700 font-mono focus:outline-teal-600"
                 />
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-teal-800 hover:bg-teal-900 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer"
+                  className="px-4 py-2 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer"
                 >
                   Verify Key
                 </button>
               </form>
               {keyError && (
-                <div className="text-xs text-rose-600 font-medium">{keyError}</div>
+                <div className="text-xs text-rose-600 dark:text-rose-400 font-medium">{keyError}</div>
               )}
             </div>
           )}
 
           {/* TAB 4: RECEPTIONIST */}
           {activeSubTab === 'receptionist' && (
-            <div className="p-4 bg-amber-50 rounded-2xl border border-amber-200 space-y-3 animate-in fade-in duration-150">
-              <div className="text-xs text-amber-950 font-bold flex items-center gap-1.5">
-                <Users className="w-4 h-4 text-amber-700" />
+            <div className="p-4 bg-amber-50 dark:bg-amber-950/30 rounded-2xl border border-amber-200 dark:border-amber-900/50 space-y-3 animate-in fade-in duration-150">
+              <div className="text-xs text-amber-950 dark:text-amber-300 font-bold flex items-center gap-1.5">
+                <Users className="w-4 h-4 text-amber-700 dark:text-amber-400" />
                 <span>Front-Desk Staff Access</span>
               </div>
-              <p className="text-xs text-amber-900/80 leading-relaxed">
+              <p className="text-xs text-amber-900/80 dark:text-amber-200/80 leading-relaxed">
                 Restricted to Form22 Patient Registration and OPD Queue intake. Clinical cases and prescriptions remain hidden.
               </p>
               <button
                 type="button"
                 onClick={() => loginAsReceptionist()}
-                className="w-full py-2.5 px-4 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-extrabold cursor-pointer shadow-xs flex items-center justify-center gap-2"
+                className="w-full py-2.5 px-4 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-extrabold cursor-pointer shadow-xs flex items-center justify-center gap-2"
               >
                 <UserCheck className="w-4 h-4" />
                 <span>Switch to Receptionist Front-Desk</span>
@@ -412,11 +412,11 @@ export const LoginModal: React.FC = () => {
         </div>
 
         {/* Footer */}
-        <div className="p-4 bg-white border-t border-slate-200 flex items-center justify-end text-xs">
+        <div className="p-4 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end text-xs">
           <button
             type="button"
             onClick={() => setIsLoginModalOpen(false)}
-            className="text-slate-600 hover:text-slate-900 font-bold cursor-pointer"
+            className="text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 font-bold cursor-pointer"
           >
             Close
           </button>

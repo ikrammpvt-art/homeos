@@ -6,8 +6,7 @@ import {
   CheckCircle2, 
   Clock, 
   UserCheck, 
-  ChevronRight,
-  ArrowUpDown
+  ChevronRight 
 } from 'lucide-react';
 
 export const DailyOpdSheet: React.FC = () => {
@@ -120,41 +119,41 @@ export const DailyOpdSheet: React.FC = () => {
     <div className="p-4 sm:p-6 space-y-4 max-w-7xl mx-auto">
       {/* KPI Metrics Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-white p-3 rounded-lg border border-slate-200 flex items-center justify-between">
+        <div className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800 flex items-center justify-between transition-colors">
           <div>
-            <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Total Registered</div>
-            <div className="text-xl font-bold text-slate-900 mt-0.5">{rows.length}</div>
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Total Registered</div>
+            <div className="text-xl font-bold text-slate-900 dark:text-slate-100 mt-0.5">{rows.length}</div>
           </div>
-          <div className="text-xs font-mono text-slate-400">PATIENTS</div>
+          <div className="text-xs font-mono text-slate-400 dark:text-slate-500">PATIENTS</div>
         </div>
 
-        <div className="bg-white p-3 rounded-lg border border-slate-200 flex items-center justify-between">
+        <div className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800 flex items-center justify-between transition-colors">
           <div>
-            <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Consulted</div>
-            <div className="text-xl font-bold text-emerald-700 mt-0.5">{totalCompleted}</div>
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Consulted</div>
+            <div className="text-xl font-bold text-emerald-700 dark:text-emerald-400 mt-0.5">{totalCompleted}</div>
           </div>
-          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
         </div>
 
-        <div className="bg-white p-3 rounded-lg border border-slate-200 flex items-center justify-between">
+        <div className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800 flex items-center justify-between transition-colors">
           <div>
-            <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">In Queue</div>
-            <div className="text-xl font-bold text-amber-600 mt-0.5">{totalWaiting}</div>
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">In Queue</div>
+            <div className="text-xl font-bold text-amber-600 dark:text-amber-400 mt-0.5">{totalWaiting}</div>
           </div>
-          <Clock className="w-4 h-4 text-amber-500" />
+          <Clock className="w-4 h-4 text-amber-500 dark:text-amber-400" />
         </div>
 
-        <div className="bg-white p-3 rounded-lg border border-slate-200 flex items-center justify-between">
+        <div className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800 flex items-center justify-between transition-colors">
           <div>
-            <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Day's Revenue</div>
-            <div className="text-xl font-bold text-slate-900 mt-0.5 font-mono">₹{totalRevenue.toLocaleString('en-IN')}</div>
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Day's Revenue</div>
+            <div className="text-xl font-bold text-slate-900 dark:text-slate-100 mt-0.5 font-mono">₹{totalRevenue.toLocaleString('en-IN')}</div>
           </div>
-          <div className="text-xs font-mono text-slate-400">INR</div>
+          <div className="text-xs font-mono text-slate-400 dark:text-slate-500">INR</div>
         </div>
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="bg-white p-3 rounded-lg border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 transition-colors">
         {/* Status Filters */}
         <div className="flex items-center gap-1 overflow-x-auto">
           {(['All', 'Completed', 'Waiting', 'In Consultation'] as const).map(status => (
@@ -164,8 +163,8 @@ export const DailyOpdSheet: React.FC = () => {
               onClick={() => setStatusFilter(status)}
               className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                 statusFilter === status
-                  ? 'bg-slate-900 text-white'
-                  : 'bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  ? 'bg-slate-900 dark:bg-teal-700 text-white'
+                  : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               {status === 'All' ? `All (${rows.length})` : 
@@ -181,7 +180,7 @@ export const DailyOpdSheet: React.FC = () => {
             <select
               value={selectedDate}
               onChange={e => setSelectedDate(e.target.value)}
-              className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-md text-xs font-medium text-slate-800 outline-hidden cursor-pointer"
+              className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-medium text-slate-800 dark:text-slate-200 outline-hidden cursor-pointer"
             >
               <option value="All">All Dates</option>
               {uniqueDates.map(d => (
@@ -191,20 +190,20 @@ export const DailyOpdSheet: React.FC = () => {
           )}
 
           <div className="relative flex-1">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="Search by name, PRN, or remedy..."
               value={search}
               onChange={e => setSearch(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-md text-xs outline-hidden focus:border-teal-700 focus:bg-white text-slate-800 placeholder-slate-400"
+              className="w-full pl-8 pr-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-xs outline-hidden focus:border-teal-700 dark:focus:border-teal-500 focus:bg-white dark:focus:bg-slate-800 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500"
             />
           </div>
 
           <button
             type="button"
             onClick={handleExportCSV}
-            className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-md text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors shrink-0"
+            className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 border border-transparent dark:border-slate-700 text-white rounded-md text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors shrink-0"
             title="Export patient records as CSV"
           >
             <Download className="w-3.5 h-3.5" />
@@ -214,11 +213,11 @@ export const DailyOpdSheet: React.FC = () => {
       </div>
 
       {/* Register Table */}
-      <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden transition-colors">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200 uppercase text-[10px] tracking-wider">
+              <tr className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-800 uppercase text-[10px] tracking-wider">
                 <th className="py-2.5 px-3 w-10 text-center">#</th>
                 <th className="py-2.5 px-3 w-28">Status</th>
                 <th className="py-2.5 px-3 w-24">Token</th>
@@ -232,10 +231,10 @@ export const DailyOpdSheet: React.FC = () => {
                 <th className="py-2.5 px-3 w-20 text-center">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
               {filteredRows.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="py-10 text-center text-slate-400">
+                  <td colSpan={11} className="py-10 text-center text-slate-400 dark:text-slate-500">
                     No patients match your search criteria.
                   </td>
                 </tr>
@@ -243,65 +242,65 @@ export const DailyOpdSheet: React.FC = () => {
                 filteredRows.map((r) => (
                   <tr 
                     key={r.visitId}
-                    className="hover:bg-slate-50 transition-colors group cursor-pointer"
+                    className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group cursor-pointer"
                     onClick={() => openVisit(r.visitId, r.patientId)}
                   >
-                    <td className="py-2.5 px-3 text-center text-slate-400 font-mono text-[11px]">{r.index}</td>
+                    <td className="py-2.5 px-3 text-center text-slate-400 dark:text-slate-500 font-mono text-[11px]">{r.index}</td>
                     
                     <td className="py-2.5 px-3">
                       {r.status === 'Completed' && (
-                        <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded text-[10px] font-semibold">
+                        <span className="inline-flex items-center gap-1 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 px-1.5 py-0.5 rounded text-[10px] font-semibold">
                           <CheckCircle2 className="w-2.5 h-2.5" /> Consulted
                         </span>
                       )}
                       {r.status === 'Waiting' && (
-                        <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded text-[10px] font-semibold">
+                        <span className="inline-flex items-center gap-1 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60 px-1.5 py-0.5 rounded text-[10px] font-semibold">
                           <Clock className="w-2.5 h-2.5" /> Waiting
                         </span>
                       )}
                       {r.status === 'In Consultation' && (
-                        <span className="inline-flex items-center gap-1 bg-teal-50 text-teal-800 border border-teal-200 px-1.5 py-0.5 rounded text-[10px] font-semibold">
+                        <span className="inline-flex items-center gap-1 bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-400 border border-teal-200 dark:border-teal-800/60 px-1.5 py-0.5 rounded text-[10px] font-semibold">
                           <UserCheck className="w-2.5 h-2.5" /> In Consult
                         </span>
                       )}
                     </td>
 
-                    <td className="py-2.5 px-3 font-semibold text-slate-800 font-mono">
+                    <td className="py-2.5 px-3 font-semibold text-slate-800 dark:text-slate-200 font-mono">
                       {r.token}
                     </td>
 
-                    <td className="py-2.5 px-3 font-mono font-semibold text-teal-800">
+                    <td className="py-2.5 px-3 font-mono font-semibold text-teal-800 dark:text-teal-400">
                       {r.prn}
                     </td>
 
-                    <td className="py-2.5 px-4 font-semibold text-slate-900 group-hover:text-teal-800">
+                    <td className="py-2.5 px-4 font-semibold text-slate-900 dark:text-slate-100 group-hover:text-teal-800 dark:group-hover:text-teal-400">
                       {r.name}
                     </td>
 
-                    <td className="py-2.5 px-3 text-slate-600 font-mono text-[11px]">{r.ageGender}</td>
+                    <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400 font-mono text-[11px]">{r.ageGender}</td>
 
-                    <td className="py-2.5 px-3 text-slate-600 font-mono text-[11px]">{r.phone}</td>
+                    <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400 font-mono text-[11px]">{r.phone}</td>
 
-                    <td className="py-2.5 px-4 text-slate-700 truncate max-w-xs" title={r.complaint}>
+                    <td className="py-2.5 px-4 text-slate-700 dark:text-slate-300 truncate max-w-xs" title={r.complaint}>
                       {r.complaint}
                     </td>
 
                     <td className="py-2.5 px-4">
                       {r.medicine !== '—' ? (
-                        <span className="text-teal-900 font-semibold font-mono text-[11px]">
+                        <span className="text-teal-900 dark:text-teal-300 font-semibold font-mono text-[11px]">
                           {r.medicine}
                         </span>
                       ) : (
-                        <span className="text-slate-300">—</span>
+                        <span className="text-slate-300 dark:text-slate-600">—</span>
                       )}
                     </td>
 
-                    <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-800">
+                    <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-800 dark:text-slate-200">
                       ₹{r.fees}
                     </td>
 
                     <td className="py-2.5 px-3 text-center">
-                      <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-teal-800 group-hover:translate-x-0.5 transition-transform">
+                      <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-teal-800 dark:text-teal-400 group-hover:translate-x-0.5 transition-transform">
                         <span>Open</span>
                         <ChevronRight className="w-3.5 h-3.5" />
                       </span>
@@ -314,14 +313,14 @@ export const DailyOpdSheet: React.FC = () => {
         </div>
 
         {/* Table Footer */}
-        <div className="bg-slate-50 px-4 py-2.5 border-t border-slate-200 flex flex-wrap items-center justify-between text-xs text-slate-600 font-medium">
+        <div className="bg-slate-50 dark:bg-slate-800/80 px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between text-xs text-slate-600 dark:text-slate-400 font-medium">
           <div>
-            Showing <strong className="text-slate-900">{filteredRows.length}</strong> of {rows.length} consultations
+            Showing <strong className="text-slate-900 dark:text-slate-100">{filteredRows.length}</strong> of {rows.length} consultations
           </div>
           <div className="flex items-center gap-4 text-[11px]">
-            <span>Completed: <strong className="text-emerald-700">{totalCompleted}</strong></span>
-            <span>Waiting: <strong className="text-amber-700">{totalWaiting}</strong></span>
-            <span>Total Fees: <strong className="text-slate-900 font-mono">₹{totalRevenue.toLocaleString('en-IN')}</strong></span>
+            <span>Completed: <strong className="text-emerald-700 dark:text-emerald-400">{totalCompleted}</strong></span>
+            <span>Waiting: <strong className="text-amber-700 dark:text-amber-400">{totalWaiting}</strong></span>
+            <span>Total Fees: <strong className="text-slate-900 dark:text-slate-100 font-mono">₹{totalRevenue.toLocaleString('en-IN')}</strong></span>
           </div>
         </div>
       </div>

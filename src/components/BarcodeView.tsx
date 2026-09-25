@@ -35,9 +35,9 @@ export const BarcodeView: React.FC<BarcodeViewProps> = ({
   }, [value, width, height, displayValue]);
 
   return (
-    <div className="flex flex-col items-center justify-center p-1 bg-white rounded border border-slate-200">
+    <div className="flex flex-col items-center justify-center p-1.5 bg-white rounded border border-slate-200 dark:border-slate-700 shadow-2xs">
       <svg ref={svgRef} className="max-w-full" />
-      <span className="text-[10px] font-mono text-slate-600 tracking-wider mt-0.5">{value}</span>
+      <span className="text-[10px] font-mono text-slate-700 font-semibold tracking-wider mt-0.5">{value}</span>
     </div>
   );
 };

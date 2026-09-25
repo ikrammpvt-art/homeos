@@ -27,9 +27,9 @@ export const PrescriptionPrintModal: React.FC<Props> = ({ isOpen, onClose, mode 
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95">
         {/* Modal Navigation Bar (hidden on print) */}
-        <div className="no-print bg-slate-900 text-white px-6 py-3 flex items-center justify-between">
+        <div className="no-print bg-slate-900 text-white px-6 py-3 flex items-center justify-between border-b border-slate-800">
           <div className="flex items-center gap-3">
             <Printer className="w-5 h-5 text-teal-400" />
             <h3 className="text-sm font-bold tracking-wide">
@@ -55,8 +55,8 @@ export const PrescriptionPrintModal: React.FC<Props> = ({ isOpen, onClose, mode 
         </div>
 
         {/* The Printable Letterhead Document */}
-        <div className="p-8 overflow-y-auto bg-slate-100 flex justify-center">
-          <div className="print-container bg-white w-full max-w-[760px] p-8 rounded-xl shadow-md border border-slate-200 space-y-6 text-slate-900 font-sans">
+        <div className="p-8 overflow-y-auto bg-slate-100 dark:bg-slate-950 flex justify-center">
+          <div className="print-container bg-white w-full max-w-[760px] p-8 rounded-xl shadow-md border border-slate-200 dark:border-slate-700 space-y-6 text-slate-900 font-sans">
             {/* Clinic Header Banner */}
             <div className="border-b-2 border-teal-800 pb-4 flex items-start justify-between">
               <div>

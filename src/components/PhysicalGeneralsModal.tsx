@@ -73,9 +73,9 @@ export const PhysicalGeneralsModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in duration-150">
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in duration-150">
         {/* Header */}
-        <div className="bg-slate-900 px-6 py-4 text-white flex items-center justify-between">
+        <div className="bg-slate-900 px-6 py-4 text-white flex items-center justify-between border-b border-slate-800">
           <div className="flex items-center gap-2.5">
             <HeartPulse className="w-5 h-5 text-teal-300" />
             <div>
@@ -92,19 +92,19 @@ export const PhysicalGeneralsModal: React.FC<Props> = ({ isOpen, onClose }) => {
         </div>
 
         {/* Content list */}
-        <div className="p-6 overflow-y-auto space-y-4 bg-slate-50">
+        <div className="p-6 overflow-y-auto space-y-4 bg-slate-50 dark:bg-slate-950">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {fields.map(item => (
               <div
                 key={item.key}
-                className="bg-white p-3.5 rounded-lg border border-slate-200 shadow-2xs space-y-2"
+                className="bg-white dark:bg-slate-900 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs space-y-2"
               >
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
+                  <label className="text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                     <span>{item.label}</span>
-                    <span className="text-slate-400">:</span>
+                    <span className="text-slate-400 dark:text-slate-500">:</span>
                   </label>
-                  <span className="text-[10px] text-slate-400">Click tag to append</span>
+                  <span className="text-[10px] text-slate-400 dark:text-slate-500">Click tag to append</span>
                 </div>
 
                 <input
@@ -112,7 +112,7 @@ export const PhysicalGeneralsModal: React.FC<Props> = ({ isOpen, onClose }) => {
                   placeholder={`Enter ${item.label.toLowerCase()} details...`}
                   value={generals[item.key] || ''}
                   onChange={e => updateField(item.key, e.target.value)}
-                  className="w-full p-2 bg-slate-50 text-xs rounded-lg border border-slate-300 font-medium focus:bg-white focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
+                  className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 font-medium focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
                 />
 
                 {/* Quick chip suggestions */}
@@ -126,7 +126,7 @@ export const PhysicalGeneralsModal: React.FC<Props> = ({ isOpen, onClose }) => {
                         const updated = existing ? `${existing}; ${sug}` : sug;
                         updateField(item.key, updated);
                       }}
-                      className="px-2 py-0.5 rounded text-[10px] bg-slate-100 hover:bg-teal-50 hover:text-teal-800 hover:border-teal-200 border border-slate-200 text-slate-600 transition-colors cursor-pointer font-medium"
+                      className="px-2 py-0.5 rounded text-[10px] bg-slate-100 dark:bg-slate-800 hover:bg-teal-50 dark:hover:bg-teal-950/60 hover:text-teal-800 dark:hover:text-teal-300 hover:border-teal-200 dark:hover:border-teal-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer font-medium"
                     >
                       + {sug}
                     </button>
@@ -138,13 +138,13 @@ export const PhysicalGeneralsModal: React.FC<Props> = ({ isOpen, onClose }) => {
         </div>
 
         {/* Footer */}
-        <div className="p-4 bg-white border-t border-slate-200 flex items-center justify-between">
-          <span className="text-xs text-slate-500">
+        <div className="p-4 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <span className="text-xs text-slate-500 dark:text-slate-400">
             Auto-saves directly to Patient's OPD Visit Case Paper
           </span>
           <button
             onClick={onClose}
-            className="px-5 py-2 bg-teal-800 hover:bg-teal-900 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer flex items-center gap-2 transition-colors"
+            className="px-5 py-2 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer flex items-center gap-2 transition-colors"
           >
             <Check className="w-4 h-4" />
             <span>Apply & Close</span>

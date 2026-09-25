@@ -2,6 +2,7 @@ import React from 'react';
 import { ClinicProvider, useClinic } from './context/ClinicContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SecurityProvider } from './context/SecurityContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { CasePaper } from './components/CasePaper';
@@ -52,13 +53,13 @@ const MainLayout: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 font-sans selection:bg-teal-800 selection:text-white">
+    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans selection:bg-teal-800 dark:selection:bg-teal-700 selection:text-white transition-colors duration-150">
       <Header />
       <div className="flex flex-1 overflow-hidden">
         <div className="no-print hidden md:block">
           <Sidebar />
         </div>
-        <main className="flex-1 overflow-y-auto min-h-[calc(100vh-80px)]">
+        <main className="flex-1 overflow-y-auto min-h-[calc(100vh-80px)] bg-slate-50 dark:bg-slate-950">
           {renderActiveView()}
         </main>
       </div>
@@ -69,14 +70,17 @@ const MainLayout: React.FC = () => {
 
 export const App: React.FC = () => {
   return (
-    <AuthProvider>
-      <SecurityProvider>
-        <ClinicProvider>
-          <MainLayout />
-        </ClinicProvider>
-      </SecurityProvider>
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <SecurityProvider>
+          <ClinicProvider>
+            <MainLayout />
+          </ClinicProvider>
+        </SecurityProvider>
+      </AuthProvider>
+    </ThemeProvider>
   );
 };
 
 export default App;
+
