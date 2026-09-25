@@ -18,8 +18,10 @@ export function extractSpreadsheetId(input: string): string {
   return trimmed;
 }
 
+export const DEFAULT_SPREADSHEET_ID = '1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM2828Pg';
+
 export function getSavedSpreadsheetId(): string {
-  return localStorage.getItem(STORAGE_KEY) || '';
+  return localStorage.getItem(STORAGE_KEY) || DEFAULT_SPREADSHEET_ID;
 }
 
 export function saveSpreadsheetId(id: string): void {
