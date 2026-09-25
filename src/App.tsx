@@ -10,6 +10,7 @@ import { OpdDesk } from './components/OpdDesk';
 import { PatientMaster } from './components/PatientMaster';
 import { RadarRepertoryDesk } from './components/RadarRepertoryDesk';
 import { DailyOpdSheet } from './components/DailyOpdSheet';
+import { ClientMasterData } from './components/ClientMasterData';
 import { DoctorGatekeeper } from './components/DoctorGatekeeper';
 import { LoginScreen } from './components/LoginScreen';
 import { ScreenLockOverlay } from './components/ScreenLockOverlay';
@@ -22,7 +23,7 @@ const MainLayout: React.FC = () => {
 
   // Auto-steer receptionist to OPD Triage & Queue upon session activation
   React.useEffect(() => {
-    if (isReceptionist && (activeTab === 'sheet' || activeTab === 'casepaper' || activeTab === 'repertory')) {
+    if (isReceptionist && (activeTab === 'sheet' || activeTab === 'casepaper' || activeTab === 'repertory' || activeTab === 'masterdata')) {
       setActiveTab('opd');
     }
   }, [isReceptionist]);
@@ -34,7 +35,7 @@ const MainLayout: React.FC = () => {
 
   const renderActiveView = () => {
     // If user is receptionist and tries to access doctor-only clinical modules
-    if (isReceptionist && (activeTab === 'sheet' || activeTab === 'casepaper' || activeTab === 'repertory')) {
+    if (isReceptionist && (activeTab === 'sheet' || activeTab === 'casepaper' || activeTab === 'repertory' || activeTab === 'masterdata')) {
       return <DoctorGatekeeper moduleIcon={activeTab} />;
     }
 
@@ -43,6 +44,8 @@ const MainLayout: React.FC = () => {
         return <DailyOpdSheet />;
       case 'casepaper':
         return <CasePaper />;
+      case 'masterdata':
+        return <ClientMasterData />;
       case 'repertory':
         return <RadarRepertoryDesk />;
       case 'opd':

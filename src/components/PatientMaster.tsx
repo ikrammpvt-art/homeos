@@ -808,16 +808,7 @@ export const PatientMaster: React.FC = () => {
                 </div>
               </div>
 
-              {/* Email */}
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Email Id :-</label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
-                />
-              </div>
+
             </div>
 
             {/* CONTACT ADDRESS Section: Single Address & Single City Text Box */}

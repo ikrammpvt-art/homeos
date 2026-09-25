@@ -19,6 +19,7 @@ export interface Patient {
   phone: string;
   
   // Contact Address
+  address?: string;
   houseNo: string;
   streetBuilding: string;
   villageArea: string;

@@ -16,7 +16,7 @@ import {
 
 interface DoctorGatekeeperProps {
   moduleName?: string;
-  moduleIcon?: 'sheet' | 'casepaper' | 'repertory';
+  moduleIcon?: 'sheet' | 'casepaper' | 'repertory' | 'masterdata';
 }
 
 export const DoctorGatekeeper: React.FC<DoctorGatekeeperProps> = ({ 
@@ -51,6 +51,8 @@ export const DoctorGatekeeper: React.FC<DoctorGatekeeperProps> = ({
     switch (moduleIcon) {
       case 'sheet':
         return 'Daily OPD Master Sheet';
+      case 'masterdata':
+        return 'Client Master Database (Full Records & Billing)';
       case 'repertory':
         return 'Radar Repertory & Synthesis Engine (178k Rubrics)';
       case 'casepaper':

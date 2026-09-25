@@ -8,7 +8,8 @@ import {
   UserPlus, 
   ClipboardList, 
   FileSpreadsheet, 
-  Lock 
+  Lock,
+  Database
 } from 'lucide-react';
 
 export const Sidebar: React.FC = () => {
@@ -26,6 +27,12 @@ export const Sidebar: React.FC = () => {
       id: 'casepaper' as const,
       label: 'Consultation Desk',
       icon: Stethoscope,
+      restricted: true,
+    },
+    {
+      id: 'masterdata' as const,
+      label: 'Master Client Data',
+      icon: Database,
       restricted: true,
     },
     {
