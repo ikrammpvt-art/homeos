@@ -118,41 +118,41 @@ Emergency PIN: ${pin}
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
       <div 
-        className="w-full max-w-xl bg-white rounded-3xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+        className="w-full max-w-xl bg-white rounded-xl border border-slate-200 shadow-xl overflow-hidden flex flex-col max-h-[92vh]"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="bg-gradient-to-r from-teal-900 via-slate-900 to-emerald-950 p-6 text-white relative">
+        <div className="bg-slate-900 p-5 text-white relative">
           <button
             type="button"
             onClick={onClose}
-            className="absolute top-5 right-5 p-1.5 rounded-full hover:bg-white/10 text-slate-300 hover:text-white transition-colors cursor-pointer"
+            className="absolute top-4 right-4 p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
 
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-10 h-10 rounded-xl bg-teal-500/20 border border-teal-400/30 flex items-center justify-center text-teal-300 shadow-inner">
+          <div className="flex items-center gap-3 mb-1.5">
+            <div className="w-10 h-10 rounded-lg bg-teal-800 flex items-center justify-center text-teal-100 font-bold shadow-xs">
               <Users className="w-5 h-5" />
             </div>
             <div>
-              <div className="text-[10px] font-black uppercase tracking-wider text-teal-300">
-                Staff Credential Management (Doctor Admin)
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 font-mono">
+                Staff Management (Doctor Admin)
               </div>
-              <h2 className="text-lg font-black text-white">
-                Front-Desk Receptionist Credentials
+              <h2 className="text-base font-bold text-white">
+                Front-Desk Staff Credentials
               </h2>
             </div>
           </div>
-          <p className="text-xs text-slate-300 leading-relaxed">
-            Create or change your receptionist's <strong>Login ID & Password</strong>. When your staff logs in on the main page with these details, the software <strong>automatically detects them as Receptionist</strong> and unlocks the OPD intake desk.
+          <p className="text-xs text-slate-400 leading-relaxed">
+            Manage your receptionist's Login ID and Password. When staff logs in on the main portal, the software automatically detects them as Receptionist.
           </p>
         </div>
 
         {/* Body Form */}
         <div className="p-6 overflow-y-auto space-y-6">
           {/* Clinic Badge */}
-          <div className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-200 rounded-2xl">
+          <div className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-200 rounded-lg">
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-xl bg-teal-100 text-teal-800 flex items-center justify-center font-bold text-xs">
                 <Building2 className="w-4 h-4" />
@@ -316,37 +316,37 @@ Emergency PIN: ${pin}
               </div>
             )}
 
-            <div className="flex items-center gap-3 pt-2">
+            <div className="flex items-center gap-2.5 pt-2">
               <button
                 type="submit"
                 disabled={isSaving}
-                className="flex-1 py-3 px-4 bg-teal-800 hover:bg-teal-900 active:scale-98 text-white rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-50"
+                className="flex-1 py-2.5 px-4 bg-teal-800 hover:bg-teal-900 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer disabled:opacity-50"
               >
                 {isSaving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
-                Save All Credentials
+                Save Credentials
               </button>
 
               <button
                 type="button"
                 onClick={handleCopyCredentialsCard}
-                className="py-3 px-4 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 rounded-xl text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer shadow-xs"
+                className="py-2.5 px-4 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer shadow-xs"
                 title="Copy login details formatted to send to your receptionist"
               >
-                {copiedCard ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4 text-amber-700" />}
-                {copiedCard ? 'Copied Card!' : 'Copy Staff Card'}
+                {copiedCard ? <Check className="w-4 h-4 text-teal-700" /> : <Copy className="w-4 h-4 text-slate-500" />}
+                {copiedCard ? 'Copied Card' : 'Copy Staff Card'}
               </button>
             </div>
           </form>
 
           {/* Role Protection Banner */}
-          <div className="p-4 bg-teal-50/70 border border-teal-200 rounded-2xl space-y-2">
-            <div className="flex items-center gap-2 text-xs font-bold text-teal-900">
-              <Lock className="w-4 h-4 text-teal-700" />
-              Automatic Role Detection & Security Shield
+          <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-1.5">
+            <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
+              <Lock className="w-3.5 h-3.5 text-teal-700" />
+              Automatic Role Detection
             </div>
-            <ul className="text-[11px] text-teal-800 space-y-1 list-disc pl-4 font-medium leading-relaxed">
-              <li><strong>Receptionist Access:</strong> Form22 Patient Registration, Vitals Collection, OPD Token Issuance & Queue Dispatch.</li>
-              <li><strong>Protected Doctor Sections:</strong> 178,000+ Rubrics Repertory, Mind Languages, Materia Medica, and Consultation Case Paper remain securely locked by the Doctor Gatekeeper.</li>
+            <ul className="text-[11px] text-slate-600 space-y-1 list-disc pl-4 font-normal leading-relaxed">
+              <li><strong>Receptionist Access:</strong> Form22 Patient Registration, Vitals Collection, OPD Queue Dispatch.</li>
+              <li><strong>Doctor Only:</strong> Repertory Analysis, Boericke Materia Medica, and Consultation Case Paper.</li>
             </ul>
           </div>
         </div>

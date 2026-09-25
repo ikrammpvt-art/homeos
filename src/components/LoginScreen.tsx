@@ -2,19 +2,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { 
   Stethoscope, 
-  Sparkles, 
-  ShieldCheck, 
-  Mail, 
-  ArrowRight, 
-  Building2, 
   Lock, 
   Key, 
   ChevronDown, 
   ChevronUp, 
-  RefreshCw, 
-  Check, 
-  Globe, 
-  AlertCircle 
+  Mail,
+  UserCheck
 } from 'lucide-react';
 
 export const LoginScreen: React.FC = () => {
@@ -24,10 +17,8 @@ export const LoginScreen: React.FC = () => {
     registeredClinics 
   } = useAuth();
 
-  // Official Google Client ID
   const DEFAULT_GOOGLE_CLIENT_ID = '978928352706-bils6vsc3qvml9i8odptb5trq9n0qkoj.apps.googleusercontent.com';
 
-  // Google State
   const [isConnectingGoogle, setIsConnectingGoogle] = useState(false);
   const [googleClientId, setGoogleClientId] = useState<string>(() => {
     const saved = localStorage.getItem('homoeo_google_client_id');
@@ -38,19 +29,16 @@ export const LoginScreen: React.FC = () => {
   });
   const googleBtnRef = useRef<HTMLDivElement>(null);
 
-  // Google Account Chooser & Verification Modal State
   const [isGoogleModalOpen, setIsGoogleModalOpen] = useState(false);
   const [googleCustomEmail, setGoogleCustomEmail] = useState('');
   const [googleCustomDocName, setGoogleCustomDocName] = useState('');
   const [googleCustomClinicName, setGoogleCustomClinicName] = useState('');
   const [isCustomGoogleFormOpen, setIsCustomGoogleFormOpen] = useState(false);
 
-  // Master Key Emergency State
   const [showMasterKeyForm, setShowMasterKeyForm] = useState(false);
   const [doctorKey, setDoctorKey] = useState('');
   const [keyError, setKeyError] = useState('');
 
-  // Auto-persist default client id
   useEffect(() => {
     const current = localStorage.getItem('homoeo_google_client_id');
     if (!current || current.trim() === '' || current === '978928352706-8tuqmal8jthssk7cfitmmdrmg0usc062.apps.googleusercontent.com') {
@@ -59,7 +47,6 @@ export const LoginScreen: React.FC = () => {
     }
   }, []);
 
-  // Google Identity Services (GIS) One-Tap / Standard Button
   useEffect(() => {
     if (!googleClientId) return;
     const initGis = () => {
@@ -98,7 +85,7 @@ export const LoginScreen: React.FC = () => {
               size: 'large',
               text: 'continue_with',
               shape: 'rectangular',
-              width: 340,
+              width: 320,
             });
           }
           return true;
@@ -117,11 +104,9 @@ export const LoginScreen: React.FC = () => {
     }
   }, [googleClientId]);
 
-  // Google OAuth popup trigger
   const triggerGoogleAuth = () => {
     const activeClientId = googleClientId || DEFAULT_GOOGLE_CLIENT_ID;
 
-    // Launch official Google OAuth2 accounts.google.com popup
     if (typeof window !== 'undefined' && window.google?.accounts?.oauth2) {
       try {
         setIsConnectingGoogle(true);
@@ -135,9 +120,6 @@ export const LoginScreen: React.FC = () => {
                 return;
               }
               console.warn('Google OAuth response:', tokenResponse);
-              if (tokenResponse.error === 'origin_mismatch') {
-                alert('Google Origin Notice: Ensure "' + window.location.origin + '" is in Authorized JavaScript Origins in Google Cloud Console.');
-              }
               return;
             }
             if (tokenResponse.access_token) {
@@ -172,7 +154,6 @@ export const LoginScreen: React.FC = () => {
       }
     }
 
-    // Direct OAuth2 popup fallback if GIS is still initializing
     try {
       const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(activeClientId)}&redirect_uri=${encodeURIComponent(window.location.origin)}&response_type=token&scope=email%20profile%20openid&prompt=select_account`;
       const popup = window.open(authUrl, 'GoogleLogin', 'width=500,height=650,left=200,top=100');
@@ -186,11 +167,10 @@ export const LoginScreen: React.FC = () => {
     setIsGoogleModalOpen(true);
   };
 
-  // Master Key Submit
   const handleKeySubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!doctorKey.trim()) {
-      setKeyError('Please enter doctor security key');
+      setKeyError('Please enter clinic security key');
       return;
     }
     const result = loginWithKey(doctorKey);
@@ -202,277 +182,178 @@ export const LoginScreen: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-teal-950 to-slate-900 text-slate-100 flex flex-col justify-between selection:bg-teal-500 selection:text-white">
-      {/* Top Clinic Ribbon */}
-      <header className="px-6 py-4 border-b border-teal-900/40 bg-slate-900/80 backdrop-blur-md flex items-center justify-between">
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col justify-between selection:bg-teal-700 selection:text-white">
+      {/* Top Clinical Header */}
+      <header className="px-6 py-4 bg-white border-b border-slate-200 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-teal-400 to-emerald-600 flex items-center justify-center text-white text-xl shadow-lg shadow-teal-500/20">
+          <div className="w-9 h-9 rounded-lg bg-teal-800 text-white flex items-center justify-center font-bold text-base shadow-xs">
             🌿
           </div>
           <div>
-            <h1 className="font-extrabold text-sm sm:text-base tracking-tight text-white flex items-center gap-2">
-              <span>HOMEO CLINICAL PRACTICE SUITE</span>
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-300 border border-teal-500/30 hidden sm:inline">
-                Enterprise Cloud EMR
-              </span>
+            <h1 className="font-bold text-sm tracking-tight text-slate-900">
+              HomeoOS Clinical Suite
             </h1>
-            <p className="text-xs text-slate-400 font-medium">
-              Classical Homeopathic Practice Management
+            <p className="text-xs text-slate-500">
+              Homeopathic Practice & OPD Management
             </p>
           </div>
         </div>
 
-        <div className="hidden md:flex items-center gap-2 text-xs text-teal-300/80">
-          <ShieldCheck className="w-4 h-4 text-emerald-400" />
-          <span>Google OAuth 2.0 Single Sign-On</span>
+        <div className="text-xs text-slate-500 font-medium">
+          Physician & Staff Portal
         </div>
       </header>
 
-      {/* Main Authentication Card */}
-      <main className="flex-1 flex items-center justify-center p-4 sm:p-6 lg:p-8">
-        <div className="w-full max-w-4xl bg-white text-slate-900 rounded-3xl shadow-2xl overflow-hidden border border-slate-200 grid grid-cols-1 lg:grid-cols-12 animate-in fade-in zoom-in-95 duration-200">
+      {/* Main Login Card */}
+      <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
+        <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl p-8 shadow-xs space-y-6">
           
-          {/* Left Hero Sidebar */}
-          <div className="lg:col-span-5 bg-gradient-to-br from-teal-900 via-emerald-950 to-slate-900 p-8 text-white flex flex-col justify-between relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-64 h-64 bg-teal-500/10 rounded-full blur-3xl pointer-events-none"></div>
-
-            <div className="relative z-10 space-y-6">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-500/20 text-teal-300 text-xs font-semibold border border-teal-500/30">
-                <Sparkles className="w-3.5 h-3.5 text-teal-400" />
-                <span>Doctor Portal Access</span>
-              </div>
-
-              <div>
-                <h2 className="text-2xl font-black tracking-tight leading-snug">
-                  Integrated Clinical Practice
-                </h2>
-                <p className="text-xs text-teal-100/80 mt-2 leading-relaxed">
-                  Sign in or create your clinic account instantly with Google. Access your Daily OPD Desk, Patient Master, Repertory Desk, and Case Papers.
-                </p>
-              </div>
-
-              {/* Saved Clinics / Doctors on this Device */}
-              {registeredClinics && registeredClinics.length > 0 && (
-                <div className="space-y-3 pt-2">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-teal-300/90 flex items-center gap-1.5">
-                    <Building2 className="w-3.5 h-3.5 text-teal-400" />
-                    <span>Saved Doctor Profiles</span>
-                  </div>
-                  <div className="space-y-2">
-                    {registeredClinics.slice(0, 3).map(c => (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() => loginWithGoogle({ email: c.email, name: c.doctorName, clinicName: c.clinicName })}
-                        className="w-full text-left p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition-all cursor-pointer flex items-center justify-between group"
-                      >
-                        <div className="truncate pr-2">
-                          <div className="text-xs font-bold text-white group-hover:text-teal-300 truncate">
-                            {c.clinicName}
-                          </div>
-                          <div className="text-[10px] text-teal-200/70 truncate">
-                            {c.doctorName} • {c.email}
-                          </div>
-                        </div>
-                        <span className="text-[10px] text-teal-400 font-bold group-hover:translate-x-0.5 transition-transform shrink-0">
-                          Log In →
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
+          {/* Card Header */}
+          <div className="space-y-1 text-center">
+            <div className="w-12 h-12 rounded-xl bg-teal-50 border border-teal-200 text-teal-800 flex items-center justify-center mx-auto mb-3">
+              <Stethoscope className="w-6 h-6 text-teal-800" />
             </div>
-
-            <div className="relative z-10 pt-6 border-t border-teal-800/40 text-[11px] text-teal-200/70 flex items-center justify-between">
-              <span>Organon & Kent Classical Standard</span>
-              <span className="font-mono text-emerald-400">ATS-SEC-VERIFIED</span>
-            </div>
+            <h2 className="text-xl font-bold tracking-tight text-slate-900">
+              Sign In to Your Clinic
+            </h2>
+            <p className="text-xs text-slate-500">
+              Sign in with Google to access patient records, consultations, and repertory.
+            </p>
           </div>
 
-          {/* Right Authentication Controls: GOOGLE ONLY */}
-          <div className="lg:col-span-7 p-8 sm:p-10 flex flex-col justify-between bg-slate-50/60">
-            <div className="space-y-6">
-              
-              {/* Card Header */}
-              <div className="space-y-2">
-                <div className="w-12 h-12 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-800 shadow-xs">
-                  <Stethoscope className="w-6 h-6 text-teal-700" />
-                </div>
-                <h3 className="text-2xl font-black tracking-tight text-slate-900">
-                  Doctor Sign In & Sign Up
-                </h3>
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  Authenticate securely using your Google Account. If it is your first time, a new clinic profile will be automatically created.
-                </p>
-              </div>
-
-              {/* Primary Google Auth Action Card */}
-              <div className="p-6 bg-white rounded-2xl border-2 border-teal-600/30 shadow-sm space-y-4">
-                
-                {/* Custom Big Google Button */}
-                <button
-                  type="button"
-                  onClick={() => triggerGoogleAuth()}
-                  disabled={isConnectingGoogle}
-                  className="w-full py-3.5 px-5 bg-white hover:bg-teal-50/50 active:scale-[0.99] border-2 border-slate-300 hover:border-teal-600 rounded-2xl shadow-xs text-slate-800 text-sm font-bold flex items-center justify-center gap-3.5 transition-all cursor-pointer group"
-                >
-                  <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
-                    <path
-                      fill="#4285F4"
-                      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
-                    />
-                    <path
-                      fill="#34A853"
-                      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.34 24 12 24z"
-                    />
-                    <path
-                      fill="#FBBC05"
-                      d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"
-                    />
-                    <path
-                      fill="#EA4335"
-                      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.34 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
-                    />
-                  </svg>
-                  <span>
-                    {isConnectingGoogle ? 'Connecting to Google Accounts...' : 'Continue with Google'}
-                  </span>
-                </button>
-
-                {/* GIS Native Button Container (if loaded) */}
-                <div ref={googleBtnRef} className="flex justify-center w-full min-h-[44px]"></div>
-
-                {/* Explanatory note */}
-                <div className="pt-2 border-t border-slate-100 flex items-start gap-2 text-[11px] text-slate-500 leading-relaxed">
-                  <ShieldCheck className="w-4 h-4 text-teal-600 shrink-0 mt-0.5" />
-                  <span>
-                    <strong>1-Click Google Authentication:</strong> Automatically detects your doctor credentials, configures your clinic workspace, and provides instant access.
-                  </span>
-                </div>
-              </div>
-
-              {/* Secondary Options */}
-              <div className="space-y-2">
-                <button
-                  type="button"
-                  onClick={() => setIsGoogleModalOpen(true)}
-                  className="w-full py-2.5 px-4 rounded-xl border border-dashed border-slate-300 hover:border-teal-500 text-xs font-bold text-slate-600 hover:text-teal-800 transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Mail className="w-4 h-4 text-teal-600" />
-                  <span>Choose or switch another Google account...</span>
-                </button>
-              </div>
-
-              {/* Collapsible Doctor Master PIN Accordion */}
-              <div className="pt-2 border-t border-slate-200/80">
-                <button
-                  type="button"
-                  onClick={() => setShowMasterKeyForm(!showMasterKeyForm)}
-                  className="text-[11px] font-bold text-slate-400 hover:text-slate-700 flex items-center gap-1.5 cursor-pointer transition-colors"
-                >
-                  <Key className="w-3.5 h-3.5 text-amber-600" />
-                  <span>Doctor Master Key Access (Emergency Offline)</span>
-                  {showMasterKeyForm ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                </button>
-
-                {showMasterKeyForm && (
-                  <form onSubmit={handleKeySubmit} className="mt-2.5 p-3.5 bg-white rounded-xl border border-slate-200 space-y-2 animate-in fade-in duration-150 shadow-xs">
-                    <div className="flex gap-2">
-                      <div className="relative flex-1">
-                        <input
-                          type="password"
-                          placeholder="Master security key (e.g. DR-2026)..."
-                          value={doctorKey}
-                          onChange={e => {
-                            setDoctorKey(e.target.value);
-                            setKeyError('');
-                          }}
-                          className="w-full pl-8 pr-3 py-2 bg-slate-50 focus:bg-white text-xs rounded-lg border border-slate-300 font-mono focus:outline-teal-600"
-                        />
-                        <Lock className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
-                      </div>
-                      <button
-                        type="submit"
-                        className="px-4 py-2 bg-teal-800 hover:bg-teal-900 text-white rounded-lg text-xs font-bold shadow-xs cursor-pointer"
-                      >
-                        Verify Key
-                      </button>
-                    </div>
-                    {keyError && (
-                      <div className="text-[11px] text-rose-600 font-medium">{keyError}</div>
-                    )}
-                  </form>
-                )}
-              </div>
-
-            </div>
-
-            {/* Bottom Footer Info */}
-            <div className="pt-6 mt-6 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500">
-              <span className="flex items-center gap-1">
-                <Lock className="w-3 h-3 text-slate-400" />
-                256-Bit Encrypted Healthcare Session
+          {/* Primary Google Auth Action */}
+          <div className="space-y-3">
+            <button
+              type="button"
+              onClick={() => triggerGoogleAuth()}
+              disabled={isConnectingGoogle}
+              className="w-full py-2.5 px-4 bg-white hover:bg-slate-50 active:scale-[0.99] border border-slate-300 hover:border-slate-400 rounded-lg shadow-2xs text-slate-800 text-xs font-semibold flex items-center justify-center gap-3 transition-colors cursor-pointer"
+            >
+              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                <path
+                  fill="#4285F4"
+                  d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.34 24 12 24z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.34 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
+                />
+              </svg>
+              <span>
+                {isConnectingGoogle ? 'Connecting to Google...' : 'Continue with Google'}
               </span>
-              <span>Clinical Practice Suite</span>
-            </div>
+            </button>
 
+            {/* GIS Native Button */}
+            <div ref={googleBtnRef} className="flex justify-center w-full min-h-[40px]"></div>
           </div>
+
+          {/* Quick Doctor Profiles on Device */}
+          {registeredClinics && registeredClinics.length > 0 && (
+            <div className="pt-2 border-t border-slate-100 space-y-2">
+              <div className="text-[11px] font-semibold text-slate-500 flex items-center justify-between">
+                <span>Recent Clinicians</span>
+              </div>
+              <div className="space-y-1.5">
+                {registeredClinics.slice(0, 2).map(c => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => loginWithGoogle({ email: c.email, name: c.doctorName, clinicName: c.clinicName })}
+                    className="w-full text-left p-2.5 rounded-lg border border-slate-200 hover:border-teal-600 hover:bg-slate-50/80 transition-colors cursor-pointer flex items-center justify-between text-xs"
+                  >
+                    <div className="truncate pr-2">
+                      <div className="font-semibold text-slate-900 truncate">
+                        {c.doctorName}
+                      </div>
+                      <div className="text-[11px] text-slate-500 truncate">
+                        {c.clinicName}
+                      </div>
+                    </div>
+                    <span className="text-[11px] text-teal-800 font-semibold shrink-0">
+                      Sign in →
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Emergency / Offline Security Key */}
+          <div className="pt-2 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={() => setShowMasterKeyForm(!showMasterKeyForm)}
+              className="text-[11px] text-slate-500 hover:text-slate-800 flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <Key className="w-3.5 h-3.5 text-slate-400" />
+              <span>Offline Clinic Key Access</span>
+              {showMasterKeyForm ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+            </button>
+
+            {showMasterKeyForm && (
+              <form onSubmit={handleKeySubmit} className="mt-2.5 p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-2">
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <input
+                      type="password"
+                      placeholder="Enter security key..."
+                      value={doctorKey}
+                      onChange={e => {
+                        setDoctorKey(e.target.value);
+                        setKeyError('');
+                      }}
+                      className="w-full pl-8 pr-3 py-1.5 bg-white text-xs rounded-md border border-slate-300 font-mono outline-hidden focus:border-teal-700"
+                    />
+                    <Lock className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                  </div>
+                  <button
+                    type="submit"
+                    className="px-3 py-1.5 bg-teal-800 hover:bg-teal-900 text-white rounded-md text-xs font-semibold cursor-pointer"
+                  >
+                    Verify
+                  </button>
+                </div>
+                {keyError && (
+                  <div className="text-[11px] text-rose-600 font-medium">{keyError}</div>
+                )}
+              </form>
+            )}
+          </div>
+
         </div>
       </main>
 
-      {/* Interactive Google Account Verification & Chooser Modal */}
+      {/* Account Verification Modal */}
       {isGoogleModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4 animate-in fade-in duration-200">
-          <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full overflow-hidden border border-slate-200 text-slate-900 animate-in zoom-in-95 duration-150 flex flex-col">
-            {/* Google Brand Header */}
-            <div className="p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
-              <div className="flex items-center gap-3">
-                <svg className="w-6 h-6 shrink-0" viewBox="0 0 24 24">
-                  <path
-                    fill="#4285F4"
-                    d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.34 24 12 24z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"
-                  />
-                  <path
-                    fill="#EA4335"
-                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.34 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
-                  />
-                </svg>
-                <div>
-                  <h3 className="font-extrabold text-sm text-slate-900">
-                    Sign in with Google
-                  </h3>
-                  <p className="text-[11px] text-slate-500">to continue to Clinical EMR</p>
-                </div>
-              </div>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+          <div className="bg-white rounded-xl shadow-lg max-w-md w-full overflow-hidden border border-slate-200 text-slate-900 flex flex-col">
+            <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="font-bold text-sm text-slate-900">
+                Select Google Profile
+              </h3>
               <button
                 type="button"
                 onClick={() => {
                   setIsGoogleModalOpen(false);
                   setIsConnectingGoogle(false);
                 }}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+                className="p-1 rounded text-slate-400 hover:text-slate-600 cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            {/* Modal Body */}
-            <div className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
-              <p className="text-xs text-slate-600 font-medium">
-                Choose an existing Google Account on this computer, or sign in with another Gmail:
-              </p>
-
-              {/* Account list */}
-              <div className="space-y-2">
+            <div className="p-4 space-y-3 max-h-[80vh] overflow-y-auto">
+              <div className="space-y-1.5">
                 {registeredClinics.map(c => (
                   <button
                     key={c.id}
@@ -485,110 +366,88 @@ export const LoginScreen: React.FC = () => {
                         clinicName: c.clinicName,
                       });
                     }}
-                    className="w-full p-3 rounded-2xl border border-slate-200 hover:border-teal-500 hover:bg-teal-50/50 bg-white text-left transition-all cursor-pointer flex items-center justify-between group"
+                    className="w-full p-2.5 rounded-lg border border-slate-200 hover:border-teal-600 hover:bg-slate-50 bg-white text-left transition-colors cursor-pointer flex items-center justify-between"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-teal-800 text-white font-bold text-xs flex items-center justify-center shrink-0">
-                        {c.doctorName.slice(0, 2).toUpperCase()}
+                    <div className="truncate">
+                      <div className="text-xs font-semibold text-slate-900 truncate">
+                        {c.doctorName}
                       </div>
-                      <div className="truncate">
-                        <div className="text-xs font-bold text-slate-900 group-hover:text-teal-900 truncate">
-                          {c.doctorName}
-                        </div>
-                        <div className="text-[11px] text-slate-500 truncate">
-                          {c.email}
-                        </div>
-                        <div className="text-[10px] text-teal-700 font-semibold truncate">
-                          {c.clinicName}
-                        </div>
+                      <div className="text-[11px] text-slate-500 truncate">
+                        {c.email}
                       </div>
                     </div>
-                    <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-teal-600 group-hover:translate-x-0.5 transition-transform" />
+                    <UserCheck className="w-4 h-4 text-teal-700 shrink-0" />
                   </button>
                 ))}
               </div>
 
-              {/* Use another Google account section */}
-              <div className="pt-3 border-t border-slate-100">
-                {!isCustomGoogleFormOpen ? (
-                  <button
-                    type="button"
-                    onClick={() => setIsCustomGoogleFormOpen(true)}
-                    className="w-full py-2.5 px-3 rounded-xl border border-dashed border-slate-300 hover:border-teal-500 text-xs font-bold text-slate-700 hover:text-teal-800 flex items-center justify-center gap-2 cursor-pointer transition-colors"
-                  >
-                    <Mail className="w-3.5 h-3.5 text-teal-600" />
-                    <span>Use another Google / Gmail account...</span>
-                  </button>
-                ) : (
+              {/* Custom manual login fallback */}
+              <div className="pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setIsCustomGoogleFormOpen(!isCustomGoogleFormOpen)}
+                  className="text-[11px] font-semibold text-teal-800 hover:underline cursor-pointer"
+                >
+                  {isCustomGoogleFormOpen ? 'Hide Manual Entry' : '+ Sign in with another Gmail address'}
+                </button>
+
+                {isCustomGoogleFormOpen && (
                   <form
                     onSubmit={e => {
                       e.preventDefault();
-                      if (googleCustomEmail.trim()) {
-                        setIsGoogleModalOpen(false);
-                        loginWithGoogle({
-                          email: googleCustomEmail.trim(),
-                          name: googleCustomDocName.trim() || undefined,
-                          clinicName: googleCustomClinicName.trim() || undefined,
-                        });
-                      }
+                      if (!googleCustomEmail.trim()) return;
+                      setIsGoogleModalOpen(false);
+                      loginWithGoogle({
+                        email: googleCustomEmail.trim(),
+                        name: googleCustomDocName.trim() ? `Dr. ${googleCustomDocName.replace(/^Dr\.\s*/i, '').trim()}` : undefined,
+                        clinicName: googleCustomClinicName.trim() || undefined,
+                      });
                     }}
-                    className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 space-y-2.5 animate-in fade-in duration-150"
+                    className="mt-2 space-y-2"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-800">Enter Google Account Details</span>
-                      <button
-                        type="button"
-                        onClick={() => setIsCustomGoogleFormOpen(false)}
-                        className="text-[10px] text-slate-400 hover:text-slate-600 cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                    </div>
                     <input
                       type="email"
                       required
-                      placeholder="Gmail address (e.g. yourname@gmail.com)"
+                      placeholder="Doctor Gmail (e.g. doctor@gmail.com)"
                       value={googleCustomEmail}
                       onChange={e => setGoogleCustomEmail(e.target.value)}
-                      className="w-full px-3 py-2 bg-white text-xs rounded-xl border border-slate-300 font-medium focus:outline-teal-600"
+                      className="w-full px-3 py-1.5 bg-white text-xs rounded-md border border-slate-300 focus:outline-teal-700"
                     />
                     <input
                       type="text"
-                      placeholder="Doctor Name (e.g. Dr. Name)"
+                      placeholder="Full Name (e.g. Dr. Jane Doe)"
                       value={googleCustomDocName}
                       onChange={e => setGoogleCustomDocName(e.target.value)}
-                      className="w-full px-3 py-2 bg-white text-xs rounded-xl border border-slate-300 font-medium focus:outline-teal-600"
+                      className="w-full px-3 py-1.5 bg-white text-xs rounded-md border border-slate-300 focus:outline-teal-700"
                     />
                     <input
                       type="text"
                       placeholder="Clinic Name (e.g. City Homeo Clinic)"
                       value={googleCustomClinicName}
                       onChange={e => setGoogleCustomClinicName(e.target.value)}
-                      className="w-full px-3 py-2 bg-white text-xs rounded-xl border border-slate-300 font-medium focus:outline-teal-600"
+                      className="w-full px-3 py-1.5 bg-white text-xs rounded-md border border-slate-300 focus:outline-teal-700"
                     />
                     <button
                       type="submit"
-                      className="w-full py-2 bg-teal-800 hover:bg-teal-900 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer"
+                      className="w-full py-2 bg-teal-800 hover:bg-teal-900 text-white rounded-md text-xs font-semibold cursor-pointer"
                     >
-                      Authenticate with this Google Account
+                      Authenticate Account
                     </button>
                   </form>
                 )}
               </div>
             </div>
 
-            {/* Footer */}
-            <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-              <span>HomeoOS EMR • Google Security</span>
+            <div className="p-3 bg-slate-50 border-t border-slate-100 flex justify-end">
               <button
                 type="button"
                 onClick={() => {
                   setIsGoogleModalOpen(false);
                   setIsConnectingGoogle(false);
                 }}
-                className="font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
+                className="text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
               >
-                Close
+                Cancel
               </button>
             </div>
           </div>
@@ -596,8 +455,8 @@ export const LoginScreen: React.FC = () => {
       )}
 
       {/* Footer */}
-      <footer className="px-6 py-3 border-t border-teal-900/40 text-center text-xs text-slate-400 bg-slate-900/60">
-        HomeoOS Clinical Practice Suite • All Rights Reserved
+      <footer className="px-6 py-3 border-t border-slate-200 text-center text-[11px] text-slate-400 bg-white">
+        HomeoOS Clinical Practice Suite
       </footer>
     </div>
   );

@@ -52,7 +52,7 @@ const MainLayout: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-100 text-slate-900 font-sans selection:bg-teal-500 selection:text-white">
+    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 font-sans selection:bg-teal-800 selection:text-white">
       <Header />
       <div className="flex flex-1 overflow-hidden">
         <div className="no-print hidden md:block">

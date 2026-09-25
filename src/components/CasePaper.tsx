@@ -5,7 +5,7 @@ import {
   COMMON_SENSATIONS, 
   COMMON_MODALITIES, 
   COMMON_CONCOMITANTS, 
-  COMMON_HOMEOPATHIC_REMEDIES,
+  COMMON_HOMEOPATHIC_REMEDIES, 
   COMMON_POTENCIES 
 } from '../data/mockData';
 import { PhysicalGeneralsModal } from './PhysicalGeneralsModal';
@@ -14,20 +14,16 @@ import { PrescriptionPrintModal } from './PrescriptionPrintModal';
 import { AiVoiceCaseTakingModal } from './AiVoiceCaseTakingModal';
 import { PatientTimelineTrajectory } from './PatientTimelineTrajectory';
 import { 
-  Plus, 
   Trash2, 
   Save, 
   Printer, 
-  Sparkles, 
   HeartPulse, 
   Brain, 
-  Activity, 
-  Calendar, 
   Check,
-  RotateCcw,
-  FileCheck,
   Mic,
-  Layers
+  Layers,
+  Stethoscope,
+  Plus
 } from 'lucide-react';
 
 export const CasePaper: React.FC = () => {
@@ -37,15 +33,11 @@ export const CasePaper: React.FC = () => {
     updateCurrentVisit, 
     updateCurrentVisitCaseHistory, 
     updateCurrentVisitVitals,
-    addSymptom, 
-    deleteSymptom, 
     addPrescription, 
     deletePrescription, 
     setActiveTab,
-    stats 
   } = useClinic();
 
-  // Modal controls
   const [isPhysicalGeneralsOpen, setIsPhysicalGeneralsOpen] = useState(false);
   const [isMindLanguagesOpen, setIsMindLanguagesOpen] = useState(false);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
@@ -53,14 +45,8 @@ export const CasePaper: React.FC = () => {
   const [isAiVoiceModalOpen, setIsAiVoiceModalOpen] = useState(false);
   const [saveToast, setSaveToast] = useState(false);
 
-  // Symptom Totality Builder inputs
-  const [symLocation, setSymLocation] = useState(COMMON_LOCATIONS[0]);
-  const [symSensation, setSymSensation] = useState(COMMON_SENSATIONS[0]);
-  const [symModalities, setSymModalities] = useState(COMMON_MODALITIES[0]);
-  const [symConcomitant, setSymConcomitant] = useState(COMMON_CONCOMITANTS[0]);
-
   // Prescription builder inputs
-  const [rxMedicineName, setRxMedicineName] = useState(COMMON_HOMEOPATHIC_REMEDIES[0].name);
+  const [rxMedicineName, setRxMedicineName] = useState(COMMON_HOMEOPATHIC_REMEDIES[0]?.name || '');
   const [rxPotency, setRxPotency] = useState('200C');
   const [rxPrescription, setRxPrescription] = useState('4 globules in morning on empty stomach');
   const [rxTips, setRxTips] = useState('Take dry on tongue, avoid strong smelling food 20m before/after');
@@ -69,8 +55,8 @@ export const CasePaper: React.FC = () => {
 
   if (!currentVisit || !selectedPatient) {
     return (
-      <div className="p-8 text-center bg-white rounded-2xl border border-slate-200 m-6">
-        <p className="text-slate-500">Please register or select a patient to open OPD Visit Case Paper.</p>
+      <div className="p-8 text-center bg-white rounded-lg border border-slate-200 m-6">
+        <p className="text-slate-500 text-xs">Please select a patient from OPD queue or register to open the Consultation Desk.</p>
       </div>
     );
   }
@@ -80,16 +66,6 @@ export const CasePaper: React.FC = () => {
 
   const updateHistory = (field: keyof typeof caseHistory, value: any) => {
     updateCurrentVisitCaseHistory({ [field]: value });
-  };
-
-  const handleAddSymptom = () => {
-    if (!symSensation && !symLocation) return;
-    addSymptom({
-      location: symLocation,
-      sensation: symSensation,
-      modalities: symModalities,
-      concomitant: symConcomitant,
-    });
   };
 
   const handleAddPrescription = () => {
@@ -102,7 +78,6 @@ export const CasePaper: React.FC = () => {
       days: Number(rxDays) || 7,
       yesGenericName: rxGenericName || (COMMON_HOMEOPATHIC_REMEDIES.find(r => r.name === rxMedicineName)?.indications.slice(0, 30) || ''),
     });
-    // Reset defaults
     setRxMedicineName(COMMON_HOMEOPATHIC_REMEDIES[1]?.name || '');
   };
 
@@ -118,77 +93,75 @@ export const CasePaper: React.FC = () => {
   };
 
   return (
-    <div className="p-5 max-w-[1600px] mx-auto space-y-4">
+    <div className="p-4 sm:p-6 max-w-[1600px] mx-auto space-y-4">
       {saveToast && (
-        <div className="bg-emerald-600 text-white px-4 py-3 rounded-xl shadow-lg flex items-center justify-between animate-bounce">
-          <div className="flex items-center gap-2">
-            <Check className="w-5 h-5" />
-            <span className="font-semibold text-sm">Case Paper Saved & Completed Successfully!</span>
-          </div>
+        <div className="bg-emerald-800 text-white px-4 py-2.5 rounded-lg shadow-sm flex items-center gap-2 text-xs font-medium">
+          <Check className="w-4 h-4" />
+          <span>Consultation case record saved successfully.</span>
         </div>
       )}
 
-      {/* Top Banner Replicating 3.jpeg */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        {/* Main Title Bar */}
-        <div className="bg-gradient-to-r from-teal-800 via-teal-700 to-emerald-800 text-white px-5 py-2 flex items-center justify-between">
+      {/* Top Consultation Card */}
+      <div className="bg-white rounded-lg border border-slate-200 shadow-2xs overflow-hidden">
+        {/* Main Header */}
+        <div className="bg-slate-50 px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <h2 className="text-sm font-extrabold tracking-wider uppercase">
-              O.P.D. VISIT CASE PAPER
-            </h2>
+            <div className="flex items-center gap-2">
+              <Stethoscope className="w-4 h-4 text-teal-800" />
+              <h2 className="text-xs font-bold tracking-wide uppercase text-slate-900">
+                Consultation Case Paper
+              </h2>
+            </div>
+
             <button
               type="button"
               onClick={() => setIsAiVoiceModalOpen(true)}
-              className="px-3 py-1 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-500 hover:to-amber-600 text-slate-950 font-black text-xs rounded-lg shadow-md cursor-pointer flex items-center gap-1.5 transition-all animate-pulse"
+              className="px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 font-semibold text-xs rounded-md cursor-pointer flex items-center gap-1.5 transition-colors"
             >
-              <Mic className="w-3.5 h-3.5 text-rose-700" />
-              <span>🎙️ AI Hindi Voice Case Taking</span>
+              <Mic className="w-3.5 h-3.5 text-teal-700" />
+              <span>Voice Case Taking</span>
             </button>
           </div>
-          <div className="flex items-center gap-4 text-xs font-mono">
-            <span>VISIT NO: <strong className="text-teal-200">{currentVisit.visitNo}</strong></span>
-            <span>DATE: <strong>{currentVisit.date}</strong></span>
-            <span>TIME: <strong>{currentVisit.time}</strong></span>
+
+          <div className="flex items-center gap-3 text-xs font-mono text-slate-500">
+            <span>Visit: <strong className="text-slate-900">{currentVisit.visitNo}</strong></span>
+            <span>Date: <strong className="text-slate-800">{currentVisit.date}</strong></span>
+            <span>Time: <strong className="text-slate-800">{currentVisit.time}</strong></span>
           </div>
         </div>
 
-        {/* Patient Summary Header Row (matches 3.jpeg top line) */}
-        <div className="bg-slate-100/90 px-4 py-2 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2">
-            {/* Pen. P Badge */}
-            <span className="px-2 py-0.5 bg-rose-200 text-rose-900 rounded font-bold">
-              Pen. P: {stats.pendingPatients}
+        {/* Patient Summary Header Row */}
+        <div className="px-5 py-2.5 bg-slate-50/50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-3 flex-wrap">
+            <span className="text-slate-500">Patient:</span>
+            <span className="font-bold text-slate-900">
+              {selectedPatient.title} {selectedPatient.firstName} {selectedPatient.middleName || ''} {selectedPatient.surname}
             </span>
 
-            <span className="text-slate-500">Name:</span>
-            <span className="font-extrabold text-slate-900">
-              {selectedPatient.title} {selectedPatient.firstName} {selectedPatient.middleName} {selectedPatient.surname}
-            </span>
+            <span className="text-slate-400">•</span>
+            <span className="text-slate-500">Age:</span>
+            <span className="font-semibold text-slate-800">{selectedPatient.age} {selectedPatient.ageUnit}</span>
 
-            <span className="text-slate-500 ml-2">Age:</span>
-            <span className="font-bold text-slate-800">{selectedPatient.age} {selectedPatient.ageUnit}</span>
+            <span className="text-slate-400">•</span>
+            <span className="text-slate-500">Gender:</span>
+            <span className="font-semibold text-slate-800">{selectedPatient.gender}</span>
 
-            <span className="text-slate-500 ml-2">Sex:</span>
-            <span className="font-bold text-slate-800">{selectedPatient.gender}</span>
-
-            <span className="text-slate-500 ml-2">PRN NO:</span>
-            <span className="font-mono font-extrabold text-teal-800 bg-white px-2 py-0.5 rounded border border-teal-200">
+            <span className="text-slate-400">•</span>
+            <span className="text-slate-500">PRN:</span>
+            <span className="font-mono font-bold text-teal-900 bg-white px-2 py-0.5 rounded border border-slate-200">
               {currentVisit.prn}
             </span>
           </div>
 
-          <div className="flex items-center gap-3">
-            {/* Vis. P Badge */}
-            <span className="px-2 py-0.5 bg-emerald-200 text-emerald-900 rounded font-bold">
-              Vis. P: {stats.visitedPatients}
-            </span>
+          <div className="text-slate-500 text-[11px] font-mono">
+            Token: <strong className="text-slate-800">{currentVisit.opdNo || 'OPD-1'}</strong>
           </div>
         </div>
 
-        {/* Vitals Ribbon (BP, Pulse, HT, WT, BMI, SpO2, RR, RBS from 3.jpeg) */}
-        <div className="px-4 py-2 bg-slate-50 border-b border-slate-200 grid grid-cols-2 sm:grid-cols-4 md:grid-cols-8 gap-2 text-xs items-center">
+        {/* Vitals Ribbon */}
+        <div className="px-5 py-2 bg-white border-b border-slate-200 grid grid-cols-2 sm:grid-cols-4 md:grid-cols-8 gap-2.5 text-xs items-center">
           <div>
-            <label className="text-[10px] font-bold text-slate-500 block">B.P. (mm/Hg)</label>
+            <label className="text-[10px] font-bold text-slate-500 block">BP (mmHg)</label>
             <input
               type="text"
               placeholder="120/80"
@@ -200,50 +173,50 @@ export const CasePaper: React.FC = () => {
                   bpDia: parts[1] ? Number(parts[1]) : '',
                 });
               }}
-              className="w-full p-1 bg-white border border-slate-300 rounded font-bold text-xs"
+              className="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded font-mono font-semibold text-xs focus:bg-white"
             />
           </div>
 
           <div>
-            <label className="text-[10px] font-bold text-slate-500 block">Pulse (BPM)</label>
+            <label className="text-[10px] font-bold text-slate-500 block">Pulse (bpm)</label>
             <input
               type="number"
-              placeholder="74"
-              value={vitals.pulseBpm}
+              placeholder="72"
+              value={vitals.pulseBpm || ''}
               onChange={e => updateCurrentVisitVitals({ pulseBpm: e.target.value ? Number(e.target.value) : '' })}
-              className="w-full p-1 bg-white border border-slate-300 rounded font-bold text-xs"
+              className="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded font-mono font-semibold text-xs focus:bg-white"
             />
           </div>
 
           <div>
-            <label className="text-[10px] font-bold text-slate-500 block">HT (CMS)</label>
+            <label className="text-[10px] font-bold text-slate-500 block">Height (cm)</label>
             <input
               type="number"
               placeholder="172"
-              value={vitals.heightCm}
+              value={vitals.heightCm || ''}
               onChange={e => updateCurrentVisitVitals({ heightCm: e.target.value ? Number(e.target.value) : '' })}
-              className="w-full p-1 bg-white border border-slate-300 rounded font-bold text-xs"
+              className="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded font-mono font-semibold text-xs focus:bg-white"
             />
           </div>
 
           <div>
-            <label className="text-[10px] font-bold text-slate-500 block">WT (KG)</label>
+            <label className="text-[10px] font-bold text-slate-500 block">Weight (kg)</label>
             <input
               type="number"
               placeholder="68"
-              value={vitals.weightKg}
+              value={vitals.weightKg || ''}
               onChange={e => updateCurrentVisitVitals({ weightKg: e.target.value ? Number(e.target.value) : '' })}
-              className="w-full p-1 bg-white border border-slate-300 rounded font-bold text-xs"
+              className="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded font-mono font-semibold text-xs focus:bg-white"
             />
           </div>
 
           <div>
-            <label className="text-[10px] font-bold text-rose-600 block">BMI</label>
+            <label className="text-[10px] font-bold text-slate-500 block">BMI</label>
             <input
               type="text"
               readOnly
-              value={vitals.bmi || ''}
-              className="w-full p-1 bg-rose-50 border border-rose-200 rounded font-bold text-xs text-rose-900"
+              value={vitals.bmi || '—'}
+              className="w-full px-2 py-1 bg-slate-100 border border-slate-200 rounded font-mono font-semibold text-xs text-slate-800"
             />
           </div>
 
@@ -251,21 +224,21 @@ export const CasePaper: React.FC = () => {
             <label className="text-[10px] font-bold text-slate-500 block">SpO2 (%)</label>
             <input
               type="number"
-              placeholder="99"
-              value={vitals.spo2Pct}
+              placeholder="98"
+              value={vitals.spo2Pct || ''}
               onChange={e => updateCurrentVisitVitals({ spo2Pct: e.target.value ? Number(e.target.value) : '' })}
-              className="w-full p-1 bg-white border border-slate-300 rounded font-bold text-xs"
+              className="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded font-mono font-semibold text-xs focus:bg-white"
             />
           </div>
 
           <div>
-            <label className="text-[10px] font-bold text-slate-500 block">RR</label>
+            <label className="text-[10px] font-bold text-slate-500 block">RR (/min)</label>
             <input
               type="number"
               placeholder="18"
-              value={vitals.rrBpm}
+              value={vitals.rrBpm || ''}
               onChange={e => updateCurrentVisitVitals({ rrBpm: e.target.value ? Number(e.target.value) : '' })}
-              className="w-full p-1 bg-white border border-slate-300 rounded font-bold text-xs"
+              className="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded font-mono font-semibold text-xs focus:bg-white"
             />
           </div>
 
@@ -273,64 +246,62 @@ export const CasePaper: React.FC = () => {
             <label className="text-[10px] font-bold text-slate-500 block">RBS (mg/dL)</label>
             <input
               type="number"
-              placeholder="104"
-              value={vitals.bslR}
+              placeholder="110"
+              value={vitals.bslR || ''}
               onChange={e => updateCurrentVisitVitals({ bslR: e.target.value ? Number(e.target.value) : '' })}
-              className="w-full p-1 bg-white border border-slate-300 rounded font-bold text-xs"
+              className="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded font-mono font-semibold text-xs focus:bg-white"
             />
           </div>
         </div>
       </div>
 
-      {/* Row 1: Chief Complaints, Associated Complaints & Age Bar */}
+      {/* Row 1: Complaints & Clinical Trajectory */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Left 6 cols: Chief Complaints & Associated Complaint */}
         <div className="lg:col-span-6 space-y-3">
           {/* Chief Complaints Box */}
-          <div className="bg-white p-3.5 rounded-xl border border-amber-200 shadow-xs space-y-2">
-            <div className="bg-amber-100/70 px-3 py-1.5 rounded text-xs font-extrabold text-amber-900 uppercase text-center tracking-wide">
-              CHIEF COMPLAINTS
+          <div className="bg-white p-3.5 rounded-lg border border-slate-200 shadow-2xs space-y-1.5">
+            <div className="text-[11px] font-bold text-slate-700 uppercase tracking-wide">
+              Chief Complaints
             </div>
             <textarea
               rows={4}
-              placeholder="Structured symptoms and patient's chief complaints..."
+              placeholder="Record presenting symptoms, duration, modalities..."
               value={caseHistory.chiefComplaints}
               onChange={e => updateHistory('chiefComplaints', e.target.value)}
-              className="w-full p-2.5 bg-slate-50 text-xs rounded-lg border border-slate-300 focus:bg-white"
+              className="w-full p-2.5 bg-slate-50 text-xs rounded border border-slate-300 focus:bg-white focus:border-teal-700 outline-hidden font-medium"
             />
           </div>
 
-          {/* Associated Complaint & Observation */}
-          <div className="bg-white p-3.5 rounded-xl border border-sky-200 shadow-xs space-y-2">
-            <div className="bg-sky-100/70 px-3 py-1.5 rounded text-xs font-extrabold text-sky-900 uppercase text-center tracking-wide">
-              Associated complaint and observation
+          {/* Associated Complaint & Observations */}
+          <div className="bg-white p-3.5 rounded-lg border border-slate-200 shadow-2xs space-y-1.5">
+            <div className="text-[11px] font-bold text-slate-700 uppercase tracking-wide">
+              Associated Complaints & Physical Observations
             </div>
             <textarea
               rows={3}
-              placeholder="Associated pathological conditions, clinic observations..."
+              placeholder="Associated pathological conditions, physician clinical observations..."
               value={caseHistory.associatedComplaints}
               onChange={e => updateHistory('associatedComplaints', e.target.value)}
-              className="w-full p-2.5 bg-slate-50 text-xs rounded-lg border border-slate-300 focus:bg-white"
+              className="w-full p-2.5 bg-slate-50 text-xs rounded border border-slate-300 focus:bg-white focus:border-teal-700 outline-hidden font-medium"
             />
           </div>
         </div>
 
-        {/* Right 6 cols: Patient Illness Trajectory & Follow-up Timeline */}
+        {/* Right 6 cols: Patient Illness Trajectory */}
         <div className="lg:col-span-6">
           <PatientTimelineTrajectory />
         </div>
       </div>
 
-      {/* Row 2: 12 Detailed Homeopathic Case Taking Modules (matches grid in 3.jpeg) */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs space-y-4">
-        <div className="flex flex-wrap items-center justify-between border-b border-slate-200 pb-2">
+      {/* Row 2: Constitutional Case History Modules */}
+      <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-2xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between border-b border-slate-200 pb-2.5 gap-2">
           <div className="flex items-center gap-3">
-            <span className="text-xs font-black uppercase tracking-wider text-slate-800">
-              Constitutional Case Taking Modules
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-800">
+              Constitutional Case Modules
             </span>
 
-            {/* Radio R / D (Repertory vs Detail) from 3.jpeg */}
-            <div className="flex items-center gap-2 bg-slate-100 px-2.5 py-0.5 rounded-lg text-xs font-bold">
+            <div className="flex items-center gap-2 bg-slate-100 px-2.5 py-1 rounded text-xs font-medium">
               <span className="text-slate-500">Mode:</span>
               <label className="flex items-center gap-1 cursor-pointer">
                 <input
@@ -338,9 +309,9 @@ export const CasePaper: React.FC = () => {
                   name="caseTakingMode"
                   checked={caseHistory.caseTakingMode === 'R'}
                   onChange={() => updateHistory('caseTakingMode', 'R')}
-                  className="text-teal-600"
+                  className="text-teal-700"
                 />
-                <span>R (Repertory)</span>
+                <span>Repertory</span>
               </label>
               <label className="flex items-center gap-1 cursor-pointer">
                 <input
@@ -348,209 +319,188 @@ export const CasePaper: React.FC = () => {
                   name="caseTakingMode"
                   checked={caseHistory.caseTakingMode === 'D'}
                   onChange={() => updateHistory('caseTakingMode', 'D')}
-                  className="text-teal-600"
+                  className="text-teal-700"
                 />
-                <span>D (Detail)</span>
+                <span>Detail</span>
               </label>
             </div>
           </div>
 
-          {/* Functional Modals Buttons (AI Hindi Voice, Physical Generals, Mind, Repertory) */}
+          {/* Modal Action Triggers */}
           <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
-              onClick={() => setIsAiVoiceModalOpen(true)}
-              className="px-3.5 py-1.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 rounded-lg text-xs font-black cursor-pointer flex items-center gap-1.5 shadow-sm shadow-amber-500/30"
-            >
-              <Mic className="w-3.5 h-3.5 text-slate-950" />
-              <span>🎙️ AI Hindi Voice (30-45 Min)</span>
-            </button>
-
-            <button
-              type="button"
               onClick={() => setIsPhysicalGeneralsOpen(true)}
-              className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-900 rounded-lg text-xs font-extrabold cursor-pointer flex items-center gap-1.5 shadow-2xs"
+              className="px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 rounded-md text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors"
             >
-              <HeartPulse className="w-3.5 h-3.5 text-rose-600" />
-              <span>Physical Generals (4.jpeg)</span>
+              <HeartPulse className="w-3.5 h-3.5 text-teal-700" />
+              <span>Physical Generals</span>
             </button>
 
             <button
               type="button"
               onClick={() => setIsMindLanguagesOpen(true)}
-              className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 rounded-lg text-xs font-extrabold cursor-pointer flex items-center gap-1.5 shadow-2xs"
+              className="px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 rounded-md text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors"
             >
-              <Brain className="w-3.5 h-3.5 text-amber-700" />
-              <span>Languages of Mind (5.jpeg)</span>
+              <Brain className="w-3.5 h-3.5 text-teal-700" />
+              <span>Mind & Disposition</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab('repertory')}
-              className="px-3.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 border border-indigo-300 text-indigo-950 rounded-lg text-xs font-black cursor-pointer flex items-center gap-1.5 shadow-2xs"
+              className="px-3 py-1.5 bg-teal-800 hover:bg-teal-900 text-white rounded-md text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors"
             >
-              <Layers className="w-3.5 h-3.5 text-indigo-700" />
-              <span>Radar Repertory Grid ↗</span>
+              <Layers className="w-3.5 h-3.5" />
+              <span>Radar Repertory ↗</span>
             </button>
           </div>
         </div>
 
-        {/* 10 Detailed History Grid Boxes matching 3.jpeg */}
+        {/* 10 Clinical History Fields */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
-          {/* Box 1: On Going Regular medicine continuing */}
-          <div className="bg-amber-50/50 p-2.5 rounded-lg border border-amber-200 space-y-1">
-            <span className="font-extrabold text-[11px] text-amber-950 block truncate">
-              On Going Regular medicine continuing
+          <div className="bg-slate-50 p-2.5 rounded-md border border-slate-200 space-y-1">
+            <span className="font-bold text-[11px] text-slate-700 block truncate">
+              Ongoing Regular Medications
             </span>
             <textarea
               rows={3}
-              placeholder="Allopathic/ayurvedic meds..."
+              placeholder="Allopathic/other medications..."
               value={caseHistory.ongoingMedicine}
               onChange={e => updateHistory('ongoingMedicine', e.target.value)}
-              className="w-full p-2 bg-white text-xs rounded border border-slate-300"
+              className="w-full p-2 bg-white text-xs rounded border border-slate-300 focus:border-teal-700 outline-hidden"
             />
           </div>
 
-          {/* Box 2: Family History */}
-          <div className="bg-orange-50/50 p-2.5 rounded-lg border border-orange-200 space-y-1">
-            <span className="font-extrabold text-[11px] text-orange-950 block truncate">
-              Family History
+          <div className="bg-slate-50 p-2.5 rounded-md border border-slate-200 space-y-1">
+            <span className="font-bold text-[11px] text-slate-700 block truncate">
+              Family Medical History
             </span>
             <textarea
               rows={3}
-              placeholder="Miasms, diabetes, HTN in family..."
+              placeholder="Miasms, diabetes, HTN, asthma..."
               value={caseHistory.familyHistory}
               onChange={e => updateHistory('familyHistory', e.target.value)}
-              className="w-full p-2 bg-white text-xs rounded border border-slate-300"
+              className="w-full p-2 bg-white text-xs rounded border border-slate-300 focus:border-teal-700 outline-hidden"
             />
           </div>
 
-          {/* Box 3: Sexual h/o and surgical h/o */}
-          <div className="bg-rose-50/50 p-2.5 rounded-lg border border-rose-200 space-y-1">
-            <span className="font-extrabold text-[11px] text-rose-950 block truncate">
-              Sexual h/o and surgical h/o
+          <div className="bg-slate-50 p-2.5 rounded-md border border-slate-200 space-y-1">
+            <span className="font-bold text-[11px] text-slate-700 block truncate">
+              Surgical & Past History
             </span>
             <textarea
               rows={3}
-              placeholder="Past surgeries, reproductive health..."
+              placeholder="Past surgeries, hospitalizations..."
               value={caseHistory.sexualAndSurgicalHistory}
               onChange={e => updateHistory('sexualAndSurgicalHistory', e.target.value)}
-              className="w-full p-2 bg-white text-xs rounded border border-slate-300"
+              className="w-full p-2 bg-white text-xs rounded border border-slate-300 focus:border-teal-700 outline-hidden"
             />
           </div>
 
-          {/* Box 4: Disease h/o and pattern theme */}
-          <div className="bg-amber-50/50 p-2.5 rounded-lg border border-amber-200 space-y-1">
-            <span className="font-extrabold text-[11px] text-amber-950 block truncate">
-              Disease h/o and pattern theme
+          <div className="bg-slate-50 p-2.5 rounded-md border border-slate-200 space-y-1">
+            <span className="font-bold text-[11px] text-slate-700 block truncate">
+              Disease Patterns & Relapses
             </span>
             <textarea
               rows={3}
-              placeholder="Pattern of disease, relapses..."
+              placeholder="Pattern of progression, triggers..."
               value={caseHistory.diseaseHistoryAndPattern}
               onChange={e => updateHistory('diseaseHistoryAndPattern', e.target.value)}
-              className="w-full p-2 bg-white text-xs rounded border border-slate-300"
+              className="w-full p-2 bg-white text-xs rounded border border-slate-300 focus:border-teal-700 outline-hidden"
             />
           </div>
 
-          {/* Box 5: Turning & triggering point & stress factor */}
-          <div className="bg-sky-50/50 p-2.5 rounded-lg border border-sky-200 space-y-1">
-            <span className="font-extrabold text-[11px] text-sky-950 block truncate">
-              Turning & triggering point & stress
+          <div className="bg-slate-50 p-2.5 rounded-md border border-slate-200 space-y-1">
+            <span className="font-bold text-[11px] text-slate-700 block truncate">
+              Emotional Triggers & Stress Factors
             </span>
             <textarea
               rows={3}
-              placeholder="Emotional stress, grief, mortification..."
+              placeholder="Grief, anxiety, professional stress..."
               value={caseHistory.turningAndTriggeringPoints}
               onChange={e => updateHistory('turningAndTriggeringPoints', e.target.value)}
-              className="w-full p-2 bg-white text-xs rounded border border-slate-300"
+              className="w-full p-2 bg-white text-xs rounded border border-slate-300 focus:border-teal-700 outline-hidden"
             />
           </div>
 
-          {/* Box 6: Investigation adv diet advised */}
-          <div className="bg-amber-50/50 p-2.5 rounded-lg border border-amber-200 space-y-1">
-            <span className="font-extrabold text-[11px] text-amber-950 block truncate">
-              Investigation adv diet advised
+          <div className="bg-slate-50 p-2.5 rounded-md border border-slate-200 space-y-1">
+            <span className="font-bold text-[11px] text-slate-700 block truncate">
+              Investigations & Diet Advised
             </span>
             <textarea
               rows={3}
-              placeholder="Blood tests, scans, dietary dos/donts..."
+              placeholder="Lab investigations, dietary regimen..."
               value={caseHistory.investigationDietAdvised}
               onChange={e => updateHistory('investigationDietAdvised', e.target.value)}
-              className="w-full p-2 bg-white text-xs rounded border border-slate-300"
+              className="w-full p-2 bg-white text-xs rounded border border-slate-300 focus:border-teal-700 outline-hidden"
             />
           </div>
 
-          {/* Box 7: Medicine prescribe rationale */}
-          <div className="bg-orange-50/50 p-2.5 rounded-lg border border-orange-200 space-y-1">
-            <span className="font-extrabold text-[11px] text-orange-950 block truncate">
-              Medicine prescribe
+          <div className="bg-slate-50 p-2.5 rounded-md border border-slate-200 space-y-1">
+            <span className="font-bold text-[11px] text-slate-700 block truncate">
+              Prescription Rationale
             </span>
             <textarea
               rows={3}
-              placeholder="Constitutional remedy selection notes..."
+              placeholder="Keynotes, totality justification..."
               value={caseHistory.medicinePrescribedNotes}
               onChange={e => updateHistory('medicinePrescribedNotes', e.target.value)}
-              className="w-full p-2 bg-white text-xs rounded border border-slate-300"
+              className="w-full p-2 bg-white text-xs rounded border border-slate-300 focus:border-teal-700 outline-hidden"
             />
           </div>
 
-          {/* Box 8: Rubric and Gesture */}
-          <div className="bg-sky-50/50 p-2.5 rounded-lg border border-sky-200 space-y-1">
-            <span className="font-extrabold text-[11px] text-sky-950 block truncate">
-              Rubric and Gesture
+          <div className="bg-slate-50 p-2.5 rounded-md border border-slate-200 space-y-1">
+            <span className="font-bold text-[11px] text-slate-700 block truncate">
+              Rubrics & Clinical Gestures
             </span>
             <textarea
               rows={3}
-              placeholder="Repertory rubrics, gestures, tone..."
+              placeholder="Repertorial rubrics, gestures, posture..."
               value={caseHistory.rubricAndGesture}
               onChange={e => updateHistory('rubricAndGesture', e.target.value)}
-              className="w-full p-2 bg-white text-xs rounded border border-slate-300"
+              className="w-full p-2 bg-white text-xs rounded border border-slate-300 focus:border-teal-700 outline-hidden"
             />
           </div>
 
-          {/* Box 9: Remedies and Review Case */}
-          <div className="bg-sky-50/50 p-2.5 rounded-lg border border-sky-200 space-y-1">
-            <span className="font-extrabold text-[11px] text-sky-950 block truncate">
-              Remedies and Review Case
+          <div className="bg-slate-50 p-2.5 rounded-md border border-slate-200 space-y-1">
+            <span className="font-bold text-[11px] text-slate-700 block truncate">
+              Differential Diagnosis & Remedies
             </span>
             <textarea
               rows={3}
-              placeholder="Differential diagnosis, remedy comparisons..."
+              placeholder="Remedy comparisons and differentials..."
               value={caseHistory.remediesAndReviewCase}
               onChange={e => updateHistory('remediesAndReviewCase', e.target.value)}
-              className="w-full p-2 bg-white text-xs rounded border border-slate-300"
+              className="w-full p-2 bg-white text-xs rounded border border-slate-300 focus:border-teal-700 outline-hidden"
             />
           </div>
 
-          {/* Box 10: Summary of the case */}
-          <div className="bg-sky-50/50 p-2.5 rounded-lg border border-sky-200 space-y-1">
-            <span className="font-extrabold text-[11px] text-sky-950 block truncate">
-              Summary of the case
+          <div className="bg-slate-50 p-2.5 rounded-md border border-slate-200 space-y-1">
+            <span className="font-bold text-[11px] text-slate-700 block truncate">
+              Case Synthesis & Miasmatic Totality
             </span>
             <textarea
               rows={3}
-              placeholder="Case synthesis, miasm, prognosis..."
+              placeholder="Synthesis, miasmatic diagnosis, prognosis..."
               value={caseHistory.summaryOfTheCase}
               onChange={e => updateHistory('summaryOfTheCase', e.target.value)}
-              className="w-full p-2 bg-white text-xs rounded border border-slate-300"
+              className="w-full p-2 bg-white text-xs rounded border border-slate-300 focus:border-teal-700 outline-hidden"
             />
           </div>
         </div>
       </div>
 
-      {/* Row 3: Medicine Prescription Section (matches lower half of 3.jpeg) */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs space-y-4">
-        {/* Prescription Header Controls */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+      {/* Row 3: Medicine Prescription & Dispensing */}
+      <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-2xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-2.5">
           <div className="flex items-center gap-3">
-            <span className="text-xs font-black uppercase text-teal-900">
-              Medicine Prescription & Dispenser
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-900">
+              Prescription & Dispensing
             </span>
 
-            {/* Follow Up Checkbox & Date */}
-            <div className="flex items-center gap-2 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200 text-xs">
-              <label className="flex items-center gap-1 font-bold text-slate-700 cursor-pointer">
+            <div className="flex items-center gap-2 bg-slate-50 px-2.5 py-1 rounded border border-slate-200 text-xs">
+              <label className="flex items-center gap-1 font-semibold text-slate-700 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={!!currentVisit.followUpDate}
@@ -563,9 +513,9 @@ export const CasePaper: React.FC = () => {
                       updateCurrentVisit({ followUpDate: '' });
                     }
                   }}
-                  className="rounded text-teal-600"
+                  className="rounded text-teal-700"
                 />
-                <span>Follow UP:</span>
+                <span>Follow-Up Date:</span>
               </label>
               <input
                 type="date"
@@ -576,26 +526,16 @@ export const CasePaper: React.FC = () => {
             </div>
           </div>
 
-          {/* Multilingual Selector: Marathi, English, Hindi (matches 3.jpeg radio buttons) */}
-          <div className="flex items-center gap-4 bg-slate-100 px-3 py-1 rounded-xl text-xs font-bold">
-            <span className="text-slate-500">Language:</span>
-            <label className="flex items-center gap-1 cursor-pointer">
-              <input
-                type="radio"
-                name="prescriptionLang"
-                checked={currentVisit.prescriptionLanguage === 'Marathi'}
-                onChange={() => updateCurrentVisit({ prescriptionLanguage: 'Marathi' })}
-                className="text-teal-600"
-              />
-              <span>मराठी (Marathi)</span>
-            </label>
+          {/* Language selector */}
+          <div className="flex items-center gap-3 bg-slate-100 px-2.5 py-1 rounded text-xs font-medium">
+            <span className="text-slate-500">Rx Language:</span>
             <label className="flex items-center gap-1 cursor-pointer">
               <input
                 type="radio"
                 name="prescriptionLang"
                 checked={currentVisit.prescriptionLanguage === 'English'}
                 onChange={() => updateCurrentVisit({ prescriptionLanguage: 'English' })}
-                className="text-teal-600"
+                className="text-teal-700"
               />
               <span>English</span>
             </label>
@@ -603,26 +543,36 @@ export const CasePaper: React.FC = () => {
               <input
                 type="radio"
                 name="prescriptionLang"
+                checked={currentVisit.prescriptionLanguage === 'Marathi'}
+                onChange={() => updateCurrentVisit({ prescriptionLanguage: 'Marathi' })}
+                className="text-teal-700"
+              />
+              <span>मराठी</span>
+            </label>
+            <label className="flex items-center gap-1 cursor-pointer">
+              <input
+                type="radio"
+                name="prescriptionLang"
                 checked={currentVisit.prescriptionLanguage === 'Hindi'}
                 onChange={() => updateCurrentVisit({ prescriptionLanguage: 'Hindi' })}
-                className="text-teal-600"
+                className="text-teal-700"
               />
-              <span>हिंदी (Hindi)</span>
+              <span>हिंदी</span>
             </label>
           </div>
         </div>
 
         {/* Quick Add Medicine Bar */}
-        <div className="bg-teal-50/60 p-3 rounded-xl border border-teal-200 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+        <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end text-xs">
           <div className="sm:col-span-3">
-            <label className="block text-[10px] font-bold text-teal-900 mb-1">Medicine Name</label>
+            <label className="block text-[11px] font-bold text-slate-700 mb-1">Remedy Name</label>
             <input
               type="text"
               list="remedies-list"
               value={rxMedicineName}
               onChange={e => setRxMedicineName(e.target.value)}
               placeholder="e.g. Lycopodium Clavatum"
-              className="w-full p-2 bg-white text-xs rounded border border-slate-300 font-bold"
+              className="w-full px-2.5 py-1.5 bg-white text-xs rounded border border-slate-300 font-semibold focus:border-teal-700 outline-hidden"
             />
             <datalist id="remedies-list">
               {COMMON_HOMEOPATHIC_REMEDIES.map(r => (
@@ -632,11 +582,11 @@ export const CasePaper: React.FC = () => {
           </div>
 
           <div className="sm:col-span-2">
-            <label className="block text-[10px] font-bold text-teal-900 mb-1">Potency</label>
+            <label className="block text-[11px] font-bold text-slate-700 mb-1">Potency</label>
             <select
               value={rxPotency}
               onChange={e => setRxPotency(e.target.value)}
-              className="w-full p-2 bg-white text-xs rounded border border-slate-300 font-bold font-mono"
+              className="w-full px-2.5 py-1.5 bg-white text-xs rounded border border-slate-300 font-mono font-semibold focus:border-teal-700 outline-hidden"
             >
               {COMMON_POTENCIES.map(p => (
                 <option key={p} value={p}>{p}</option>
@@ -645,34 +595,34 @@ export const CasePaper: React.FC = () => {
           </div>
 
           <div className="sm:col-span-3">
-            <label className="block text-[10px] font-bold text-teal-900 mb-1">Prescription / Directions</label>
+            <label className="block text-[11px] font-bold text-slate-700 mb-1">Prescription / Dosage</label>
             <input
               type="text"
               value={rxPrescription}
               onChange={e => setRxPrescription(e.target.value)}
               placeholder="4 globules morning & night"
-              className="w-full p-2 bg-white text-xs rounded border border-slate-300"
+              className="w-full px-2.5 py-1.5 bg-white text-xs rounded border border-slate-300 focus:border-teal-700 outline-hidden"
             />
           </div>
 
           <div className="sm:col-span-2">
-            <label className="block text-[10px] font-bold text-teal-900 mb-1">Tips / Regimen</label>
+            <label className="block text-[11px] font-bold text-slate-700 mb-1">Regimen / Instructions</label>
             <input
               type="text"
               value={rxTips}
               onChange={e => setRxTips(e.target.value)}
               placeholder="Take dry on tongue"
-              className="w-full p-2 bg-white text-xs rounded border border-slate-300"
+              className="w-full px-2.5 py-1.5 bg-white text-xs rounded border border-slate-300 focus:border-teal-700 outline-hidden"
             />
           </div>
 
           <div className="sm:col-span-1">
-            <label className="block text-[10px] font-bold text-teal-900 mb-1">Days</label>
+            <label className="block text-[11px] font-bold text-slate-700 mb-1">Days</label>
             <input
               type="number"
               value={rxDays}
               onChange={e => setRxDays(Number(e.target.value))}
-              className="w-full p-2 bg-white text-xs rounded border border-slate-300 font-mono font-bold"
+              className="w-full px-2.5 py-1.5 bg-white text-xs rounded border border-slate-300 font-mono font-semibold focus:border-teal-700 outline-hidden"
             />
           </div>
 
@@ -680,88 +630,77 @@ export const CasePaper: React.FC = () => {
             <button
               type="button"
               onClick={handleAddPrescription}
-              className="w-full py-2 bg-teal-700 hover:bg-teal-800 text-white rounded font-bold text-xs shadow-xs cursor-pointer"
+              className="w-full py-1.5 bg-teal-800 hover:bg-teal-900 text-white rounded text-xs font-semibold cursor-pointer transition-colors"
             >
-              + Add
+              Add
             </button>
           </div>
         </div>
 
-        {/* Prescription Table matching 3.jpeg */}
-        <div className="overflow-x-auto">
+        {/* Prescription Table */}
+        <div className="overflow-x-auto border border-slate-200 rounded-md">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="bg-slate-100 text-slate-700 border-b border-slate-200">
-                <th className="p-2 font-bold">Medicine Name & Potency</th>
-                <th className="p-2 font-bold">Prescription</th>
-                <th className="p-2 font-bold">Tips</th>
-                <th className="p-2 font-bold">Days</th>
-                <th className="p-2 font-bold">Generic / Botanical Name</th>
-                <th className="p-2 font-bold text-right">Remove</th>
+              <tr className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200 text-[10px] uppercase tracking-wider">
+                <th className="py-2 px-3">Remedy & Potency</th>
+                <th className="py-2 px-3">Prescription</th>
+                <th className="py-2 px-3">Regimen</th>
+                <th className="py-2 px-3">Days</th>
+                <th className="py-2 px-3">Category</th>
+                <th className="py-2 px-3 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {currentVisit.prescriptions.map(rx => (
-                <tr key={rx.id} className="hover:bg-slate-50">
-                  <td className="p-2.5 font-bold text-slate-900">
-                    <span className="text-teal-900">{rx.medicineName}</span>{' '}
-                    <span className="font-mono text-teal-700 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200 text-[11px]">
-                      {rx.potency}
-                    </span>
-                  </td>
-                  <td className="p-2.5 font-medium text-slate-800">{rx.prescription}</td>
-                  <td className="p-2.5 text-slate-600 text-[11px]">{rx.tips}</td>
-                  <td className="p-2.5 font-mono font-bold text-slate-800">{rx.days}</td>
-                  <td className="p-2.5 text-slate-500 italic">{rx.yesGenericName || 'Homeopathic'}</td>
-                  <td className="p-2.5 text-right">
-                    <button
-                      onClick={() => deletePrescription(rx.id)}
-                      className="text-rose-500 hover:text-rose-700 p-1 hover:bg-rose-50 rounded cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+              {currentVisit.prescriptions.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-6 text-center text-slate-400">
+                    No remedies added yet. Use the bar above to prescribe remedies.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                currentVisit.prescriptions.map(rx => (
+                  <tr key={rx.id} className="hover:bg-slate-50">
+                    <td className="py-2.5 px-3 font-semibold text-slate-900">
+                      <span>{rx.medicineName}</span>{' '}
+                      <span className="font-mono text-teal-800 bg-teal-50 px-1.5 py-0.2 rounded border border-teal-200 text-[10px] ml-1">
+                        {rx.potency}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 text-slate-800">{rx.prescription}</td>
+                    <td className="py-2.5 px-3 text-slate-600 text-[11px]">{rx.tips}</td>
+                    <td className="py-2.5 px-3 font-mono font-semibold text-slate-800">{rx.days}</td>
+                    <td className="py-2.5 px-3 text-slate-500 italic text-[11px]">{rx.yesGenericName || 'Homeopathic'}</td>
+                    <td className="py-2.5 px-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => deletePrescription(rx.id)}
+                        className="text-slate-400 hover:text-rose-600 p-1 rounded cursor-pointer transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* Footer Controls & Stats Strip (matches footer of 3.jpeg) */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-4">
-        {/* Patient Counters from 3.jpeg */}
-        <div className="flex items-center gap-2 flex-wrap text-xs">
-          <div className="bg-slate-100 px-2.5 py-1 rounded border border-slate-200">
-            Total Patients: <strong className="font-bold">{stats.totalPatients}</strong>
-          </div>
-          <div className="bg-slate-100 px-2.5 py-1 rounded border border-slate-200">
-            Visited: <strong className="font-bold">{stats.visitedPatients}</strong>
-          </div>
-          <div className="bg-rose-100 text-rose-900 px-2.5 py-1 rounded border border-rose-300 font-bold">
-            Pending: {stats.pendingPatients}
-          </div>
-          <div className="bg-slate-100 px-2.5 py-1 rounded border border-slate-200">
-            New: <strong className="font-bold">{stats.newPatients}</strong>
-          </div>
-          <div className="bg-slate-100 px-2.5 py-1 rounded border border-slate-200">
-            F/Up: <strong className="font-bold">{stats.followUpPatients}</strong>
-          </div>
-        </div>
-
-        {/* Action Buttons (SAVE, PRINT, P/DR Radios, CANCEL from 3.jpeg) */}
-        <div className="flex items-center gap-3 flex-wrap">
-          {/* Radio P / DR (Patient vs Doctor copy) */}
-          <div className="flex items-center gap-3 bg-slate-100 px-3 py-1.5 rounded-lg text-xs font-bold">
+      {/* Footer Actions */}
+      <div className="bg-white p-3.5 rounded-lg border border-slate-200 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 text-xs">
+          <div className="flex items-center gap-2 bg-slate-100 px-2.5 py-1 rounded text-xs font-medium">
+            <span className="text-slate-500">Print Copy:</span>
             <label className="flex items-center gap-1 cursor-pointer">
               <input
                 type="radio"
                 name="printModeRadio"
                 checked={printMode === 'P'}
                 onChange={() => setPrintMode('P')}
-                className="text-teal-600"
+                className="text-teal-700"
               />
-              <span>P (Patient)</span>
+              <span>Patient</span>
             </label>
             <label className="flex items-center gap-1 cursor-pointer">
               <input
@@ -769,40 +708,30 @@ export const CasePaper: React.FC = () => {
                 name="printModeRadio"
                 checked={printMode === 'DR'}
                 onChange={() => setPrintMode('DR')}
-                className="text-teal-600"
+                className="text-teal-700"
               />
-              <span>DR (Doctor)</span>
+              <span>Doctor</span>
             </label>
           </div>
+        </div>
 
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={handleSave}
-            className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-xl text-xs font-extrabold shadow-md shadow-emerald-600/20 cursor-pointer flex items-center gap-1.5"
+            className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-md text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors"
           >
-            <Save className="w-4 h-4" />
-            <span>SAVE CASE</span>
+            <Save className="w-3.5 h-3.5" />
+            <span>Save Case Record</span>
           </button>
 
           <button
             type="button"
             onClick={() => handleOpenPrint(printMode)}
-            className="px-5 py-2 bg-teal-700 hover:bg-teal-800 active:scale-95 text-white rounded-xl text-xs font-extrabold shadow-md shadow-teal-700/20 cursor-pointer flex items-center gap-1.5"
+            className="px-4 py-2 bg-teal-800 hover:bg-teal-900 text-white rounded-md text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors"
           >
-            <Printer className="w-4 h-4" />
-            <span>PRINT ({printMode})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              if (confirm('Clear current unsaved changes in case paper?')) {
-                // reload current visit
-              }
-            }}
-            className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl text-xs font-bold cursor-pointer"
-          >
-            CANCEL
+            <Printer className="w-3.5 h-3.5" />
+            <span>Print Prescription</span>
           </button>
         </div>
       </div>
@@ -828,8 +757,6 @@ export const CasePaper: React.FC = () => {
         isOpen={isAiVoiceModalOpen}
         onClose={() => setIsAiVoiceModalOpen(false)}
       />
-
-
     </div>
   );
 };
