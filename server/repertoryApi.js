@@ -959,6 +959,218 @@ export async function handleRepertoryApi(req, res, next) {
       return;
     }
 
+    // 7b. Search Remedies (for tagging remedies in new research rubrics)
+    if (pathname === '/api/remedies/search') {
+      const q = (url.searchParams.get('q') || '').trim();
+      if (!q) {
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true, remedies: [] }));
+        return;
+      }
+      const clean = q.replace(/[^a-zA-Z0-9_\-\s]/g, '').trim();
+      const rows = database.prepare(`
+        SELECT id, abbrev, name
+        FROM remedies
+        WHERE abbrev LIKE ? OR name LIKE ?
+        ORDER BY 
+          CASE 
+            WHEN lower(abbrev) = lower(?) THEN 1 
+            WHEN lower(abbrev) LIKE lower(?) THEN 2 
+            ELSE 3 
+          END, 
+          name ASC
+        LIMIT 30
+      `).all(`${clean}%`, `%${clean}%`, clean, `${clean}%`);
+
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ success: true, remedies: rows }));
+      return;
+    }
+
+    // 7c. Add New Clinical Research Rubric with Remedies & Grades
+    if (pathname === '/api/rubrics/add' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const { chapter, rubricName, source, remedies = [] } = body;
+        if (!chapter || !rubricName) {
+          res.statusCode = 400;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ success: false, message: 'Chapter and rubric name are required.' }));
+          return;
+        }
+
+        const trimmedChapter = chapter.trim();
+        const trimmedRubricName = rubricName.trim();
+        const fullPath = `${trimmedChapter}, ${trimmedRubricName}`;
+        const sourceLabel = source ? source.trim() : 'Modern Clinical Research';
+
+        // Insert into rubrics table
+        const insertRubric = database.prepare(`
+          INSERT INTO rubrics (chapter, rubric_name, full_path, source, remedy_count)
+          VALUES (?, ?, ?, ?, ?)
+        `);
+        const result = insertRubric.run(
+          trimmedChapter,
+          trimmedRubricName,
+          fullPath,
+          sourceLabel,
+          remedies.length
+        );
+        const newRubricId = Number(result.lastInsertRowid);
+
+        // Index in FTS5 full-text search
+        try {
+          database.prepare(`
+            INSERT INTO rubrics_fts (rowid, full_path, chapter, source)
+            VALUES (?, ?, ?, ?)
+          `).run(newRubricId, fullPath, trimmedChapter, sourceLabel);
+        } catch (ftsErr) {
+          console.warn('FTS5 index insertion warning:', ftsErr);
+        }
+
+        // Link remedies with grades (and auto-create new remedy if not exists)
+        const insLink = database.prepare(`
+          INSERT OR REPLACE INTO rubric_remedies (rubric_id, remedy_id, grade)
+          VALUES (?, ?, ?)
+        `);
+        const findRem = database.prepare('SELECT id FROM remedies WHERE lower(abbrev) = lower(?) OR lower(name) = lower(?) LIMIT 1');
+        const insRem = database.prepare('INSERT INTO remedies (abbrev, name) VALUES (?, ?)');
+
+        const linkedRemedies = {};
+        for (const rem of remedies) {
+          if (!rem.abbrev) continue;
+          const cleanAbbr = rem.abbrev.trim().toLowerCase();
+          const cleanName = rem.name ? rem.name.trim() : cleanAbbr;
+          const remRow = findRem.get(cleanAbbr, cleanName);
+          let remId;
+          if (remRow) {
+            remId = remRow.id;
+          } else {
+            const rIns = insRem.run(cleanAbbr, cleanName);
+            remId = Number(rIns.lastInsertRowid);
+          }
+          const gradeNum = Math.min(Math.max(parseInt(rem.grade || '1', 10), 1), 4);
+          insLink.run(newRubricId, remId, gradeNum);
+          linkedRemedies[cleanAbbr] = {
+            remedyId: remId,
+            remedyName: cleanName,
+            grade: gradeNum,
+          };
+        }
+
+        // Update chapter rubric count
+        database.prepare(`
+          INSERT INTO chapters (name, rubric_count) VALUES (?, 1)
+          ON CONFLICT(name) DO UPDATE SET rubric_count = rubric_count + 1
+        `).run(trimmedChapter);
+
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({
+          success: true,
+          rubric: {
+            id: newRubricId,
+            chapter: trimmedChapter,
+            rubric_name: trimmedRubricName,
+            full_path: fullPath,
+            source: sourceLabel,
+            remedy_count: remedies.length,
+            remedies: linkedRemedies
+          },
+          message: `Successfully added rubric "${trimmedRubricName}" with ${remedies.length} remedies!`
+        }));
+      } catch (err) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, message: err.message || 'Failed to add rubric' }));
+      }
+      return;
+    }
+
+    // 7d. Bulk Import Rubrics & Research (from RadarOpus export / CSV / JSON)
+    if (pathname === '/api/rubrics/bulk-import' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req, 10 * 1024 * 1024);
+        const { items = [] } = body;
+        if (!Array.isArray(items) || items.length === 0) {
+          res.statusCode = 400;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ success: false, message: 'No items provided for import.' }));
+          return;
+        }
+
+        let addedCount = 0;
+        database.exec('BEGIN TRANSACTION');
+        try {
+          const insRubric = database.prepare(`
+            INSERT INTO rubrics (chapter, rubric_name, full_path, source, remedy_count)
+            VALUES (?, ?, ?, ?, ?)
+          `);
+          const insFts = database.prepare(`
+            INSERT INTO rubrics_fts (rowid, full_path, chapter, source)
+            VALUES (?, ?, ?, ?)
+          `);
+          const insLink = database.prepare(`
+            INSERT OR REPLACE INTO rubric_remedies (rubric_id, remedy_id, grade)
+            VALUES (?, ?, ?)
+          `);
+          const findRem = database.prepare('SELECT id FROM remedies WHERE lower(abbrev) = lower(?) OR lower(name) = lower(?) LIMIT 1');
+          const insRem = database.prepare('INSERT INTO remedies (abbrev, name) VALUES (?, ?)');
+          const updChap = database.prepare(`
+            INSERT INTO chapters (name, rubric_count) VALUES (?, 1)
+            ON CONFLICT(name) DO UPDATE SET rubric_count = rubric_count + 1
+          `);
+
+          for (const item of items) {
+            if (!item.chapter || !item.rubricName) continue;
+            const chap = item.chapter.trim();
+            const rName = item.rubricName.trim();
+            const fPath = `${chap}, ${rName}`;
+            const src = item.source ? item.source.trim() : 'RadarOpus Import / Modern Proving';
+            const remList = item.remedies || [];
+
+            const rRes = insRubric.run(chap, rName, fPath, src, remList.length);
+            const rubId = Number(rRes.lastInsertRowid);
+            try {
+              insFts.run(rubId, fPath, chap, src);
+            } catch (e) {}
+
+            for (const rem of remList) {
+              if (!rem.abbrev) continue;
+              const ab = rem.abbrev.trim().toLowerCase();
+              const remRow = findRem.get(ab, rem.name || ab);
+              let rId;
+              if (remRow) {
+                rId = remRow.id;
+              } else {
+                const rIns = insRem.run(ab, rem.name || ab);
+                rId = Number(rIns.lastInsertRowid);
+              }
+              const gNum = Math.min(Math.max(parseInt(rem.grade || '1', 10), 1), 4);
+              insLink.run(rubId, rId, gNum);
+            }
+            updChap.run(chap);
+            addedCount++;
+          }
+          database.exec('COMMIT');
+        } catch (txErr) {
+          database.exec('ROLLBACK');
+          throw txErr;
+        }
+
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({
+          success: true,
+          addedCount,
+          message: `Successfully imported ${addedCount} rubrics into Master Repertory Database!`
+        }));
+      } catch (err) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, message: err.message || 'Bulk import failed' }));
+      }
+      return;
+    }
+
     // 8. Google Sheet Live Connection Configuration
     if (pathname === '/api/sheet-config' && req.method === 'GET') {
       const configPath = path.resolve(process.cwd(), 'data/sheet_config.json');
