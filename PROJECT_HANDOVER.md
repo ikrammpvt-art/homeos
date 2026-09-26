@@ -125,12 +125,27 @@ All patient cases, clinic records, and databases are stored locally in the **`da
 
 ---
 
-## 7. How to Create a Clean Zip for Transfer to Another Mac
+## 7. Recent System Updates (Sept 2026)
+* **PRN Shortened to 4-Digit Sequential (`0001`, `0002`...)**: Replaced long clinic prefixes (`PEACE.../00002`) with clean sequential numbers starting at `0001`. Form 22 PRN is now editable with auto-syncing CODE128 barcode.
+* **1-Click Front-Desk Link with PIN**: Doctor can copy reception link (`?desk=reception&code=PEACE`) and share with receptionist. Secure 4-digit PIN verification (`1234`).
+* **Hinglish Real-Time Voice Case Taking**: Transcripts are recorded in phonetic Hinglish/Marathi Latin alphabet directly without translating to English, persisting across saves and Google Sheets CRM sync.
+* **Master Repertory Engine**: 178,815 rubrics, 1.93M remedy links, and 2,477 remedies running on local SQLite + FTS5 full-text search.
 
-To make a clean, lightweight zip that excludes temporary build artifacts:
+---
 
-```bash
-# In Terminal, run:
-zip -r ../homeos_mac_ready.zip . -x "node_modules/*" ".git/*" "dist/*"
-```
-*(Or simply zip the entire folder from Finder. Because `node_modules` can be reinstalled anytime with `npm install` or by double-clicking `start_mac.command`).*
+## 8. How to Transfer / Open on Your Laptop
+
+### Method A: Instant AirDrop (Recommended for Mac to Mac)
+1. In Finder on this Mac, right-click the folder **`homopathy saas`** on your Desktop.
+2. Click **Share** > **AirDrop** and select your laptop.
+3. Accept the transfer on your laptop.
+4. On your laptop, open the folder and double-click **`start_mac.command`**.
+
+### Method B: Copy to USB Pendrive
+1. Copy the **`homopathy saas`** folder to any USB drive.
+2. Paste it on your laptop's Desktop.
+3. Double-click **`start_mac.command`**.
+
+### Method C: Open in Google Antigravity on Your Laptop
+* Open the **`homopathy saas`** folder in the Antigravity app on your laptop.
+* Antigravity reads this `PROJECT_HANDOVER.md` and `memory.md` automatically, so it immediately knows the full conversation history, project context, and credentials.
