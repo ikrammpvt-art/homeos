@@ -19,8 +19,10 @@ import {
   Phone,
   MapPin,
   Clock,
-  Heart
+  Heart,
+  FileSpreadsheet
 } from 'lucide-react';
+import { ExportDataModal } from './ExportDataModal';
 
 export const PatientMaster: React.FC = () => {
   const { 
@@ -50,6 +52,7 @@ export const PatientMaster: React.FC = () => {
 
   // Editing state (null for new patient, patient ID when editing an existing patient)
   const [editingPatientId, setEditingPatientId] = useState<string | null>(null);
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
   // New Patient Form State
   const [prn, setPrn] = useState<string>(generateNextPrn());
@@ -1023,7 +1026,18 @@ export const PatientMaster: React.FC = () => {
             <UserPlus className="w-4 h-4 text-teal-700 dark:text-teal-400" />
             <h3 className="font-semibold text-slate-800 dark:text-slate-100 text-sm">Recent Registered Patients ({patients.length})</h3>
           </div>
-          <span className="text-xs text-slate-400 dark:text-slate-500">Click any patient for Follow-up or Edit</span>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setIsExportModalOpen(true)}
+              className="px-2.5 py-1 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-teal-800 dark:text-teal-300 rounded-md font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
+              title="Export Client Data to Excel / CSV with Date Filters"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+              <span>Export Excel</span>
+            </button>
+            <span className="text-xs text-slate-400 dark:text-slate-500 hidden sm:inline">Click any patient for Follow-up or Edit</span>
+          </div>
         </div>
 
         <div className="overflow-x-auto -mx-5 sm:mx-0 px-5 sm:px-0">
@@ -1110,6 +1124,13 @@ export const PatientMaster: React.FC = () => {
           </table>
         </div>
       </div>
+
+      {/* Export Records Modal */}
+      <ExportDataModal
+        isOpen={isExportModalOpen}
+        onClose={() => setIsExportModalOpen(false)}
+        defaultPreset="today"
+      />
     </div>
   );
 };
