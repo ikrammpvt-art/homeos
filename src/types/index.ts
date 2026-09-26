@@ -3,7 +3,7 @@ export type AgeUnit = 'Years' | 'Months' | 'Days';
 
 export interface Patient {
   id: string;
-  prn: string; // e.g. PEACE2609/00019
+  prn: string; // e.g. 0001
   title: string; // Mr., Mrs., Master, Miss, Dr.
   firstName: string;
   middleName: string;

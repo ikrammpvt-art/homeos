@@ -627,18 +627,25 @@ export const PatientMaster: React.FC = () => {
             <div className="bg-slate-50 dark:bg-slate-950 p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <span className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">PRN NO:</span>
-                <span className="font-mono font-bold text-teal-900 dark:text-teal-400 text-base sm:text-lg">{prn}</span>
+                <input
+                  type="text"
+                  value={prn}
+                  onChange={e => setPrn(e.target.value.toUpperCase())}
+                  className="font-mono font-bold text-teal-900 dark:text-teal-400 text-base sm:text-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-1 w-28 text-center outline-none focus:border-teal-600 shadow-2xs"
+                  placeholder="0001"
+                  title="Patient Registration Number (Editable, defaults to 0001, 0002...)"
+                />
                 <button
                   type="button"
                   onClick={() => setPrn(generateNextPrn())}
-                  title="Generate new PRN"
+                  title="Generate next sequential PRN"
                   className="text-slate-400 hover:text-teal-800 dark:hover:text-teal-400 p-1.5 hover:bg-white dark:hover:bg-slate-800 rounded-lg border border-transparent hover:border-slate-200 dark:hover:border-slate-700 transition-colors cursor-pointer"
                 >
                   <RefreshCw className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="w-56">
+              <div className="w-40">
                 <BarcodeView value={prn} />
               </div>
             </div>

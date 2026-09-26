@@ -113,9 +113,31 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
     try {
       const p = localStorage.getItem(`homoeo_${activeClinicCode}_patients`);
-      if (p) localPatients = JSON.parse(p);
+      if (p) {
+        const parsed = JSON.parse(p);
+        localPatients = (parsed || []).map((pat: Patient) => {
+          if (pat.prn && pat.prn.includes('/')) {
+            const numPart = pat.prn.split('/')[1];
+            if (numPart && /^\d+$/.test(numPart)) {
+              pat.prn = String(parseInt(numPart, 10)).padStart(4, '0');
+            }
+          }
+          return pat;
+        });
+      }
       const v = localStorage.getItem(`homoeo_${activeClinicCode}_visits`);
-      if (v) localVisits = JSON.parse(v);
+      if (v) {
+        const parsed = JSON.parse(v);
+        localVisits = (parsed || []).map((vis: OpdVisit) => {
+          if (vis.prn && vis.prn.includes('/')) {
+            const numPart = vis.prn.split('/')[1];
+            if (numPart && /^\d+$/.test(numPart)) {
+              vis.prn = String(parseInt(numPart, 10)).padStart(4, '0');
+            }
+          }
+          return vis;
+        });
+      }
       const c = localStorage.getItem(`homoeo_${activeClinicCode}_certificates`);
       if (c) localCerts = JSON.parse(c);
     } catch (e) {}
@@ -237,9 +259,25 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const selectedPatient = patients.find(p => p.id === (currentVisit?.patientId || selectedPatientId)) || patients[0];
 
   const generateNextPrn = () => {
-    const dateStr = '2609';
-    const count = patients.length + 1;
-    return `${activeClinicCode}${dateStr}/${String(count).padStart(5, '0')}`;
+    let max = 0;
+    for (const p of patients) {
+      if (!p.prn) continue;
+      let numStr = '';
+      if (p.prn.includes('/')) {
+        const parts = p.prn.split('/');
+        numStr = parts[parts.length - 1];
+      } else if (/^\d+$/.test(p.prn.trim())) {
+        numStr = p.prn.trim();
+      }
+      if (numStr) {
+        const num = parseInt(numStr, 10);
+        if (!isNaN(num) && num > max) {
+          max = num;
+        }
+      }
+    }
+    const nextNum = max + 1;
+    return String(nextNum).padStart(4, '0');
   };
 
   const generateNextOpdNo = () => {
