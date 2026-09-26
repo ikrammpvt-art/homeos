@@ -2,10 +2,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { 
   analyzeHindiConsultation, 
-  SAMPLE_HINDI_CONSULTATIONS, 
   HindiCaseAnalysisResult,
   ExtractedRubricItem
 } from '../services/hindiCaseSynthesizer';
+import { devanagariToEnglishAlphabet, containsDevanagari } from '../services/transliteration';
 import { 
   Mic, 
   MicOff, 
@@ -23,11 +23,10 @@ import {
   Award,
   ArrowRight,
   ShieldAlert,
-  Headphones,
   BookOpen,
-  Database
+  Database,
+  Languages
 } from 'lucide-react';
-import { VoiceRecordingTimespanPlayer } from './VoiceRecordingTimespanPlayer';
 import { pushEventToGoogleSheet } from '../services/googleSheetsSyncService';
 
 interface Props {
@@ -47,7 +46,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     addSymptom
   } = useClinic();
 
-  const [language, setLanguage] = useState<'hi-IN' | 'en-IN' | 'mr-IN'>('hi-IN');
+  const [language, setLanguage] = useState<'en-IN' | 'hi-IN' | 'mr-IN'>('en-IN');
   const [isRecording, setIsRecording] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0); // in seconds, up to 3600 (1 hr)
@@ -55,9 +54,10 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const [liveInterimText, setLiveInterimText] = useState('');
   const [analysisResult, setAnalysisResult] = useState<HindiCaseAnalysisResult | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [activeTab, setActiveTab] = useState<'analysis' | 'rubrics' | 'transcript' | 'hindi' | 'timespan'>('analysis');
+  const [activeTab, setActiveTab] = useState<'analysis' | 'rubrics' | 'transcript' | 'summary'>('analysis');
   const [appliedToast, setAppliedToast] = useState(false);
   const [rubricsAppliedToast, setRubricsAppliedToast] = useState(false);
+  const [audioLevel, setAudioLevel] = useState(0);
 
   // Speech Recognition & Timer Refs for Continuous 1-Hour Recording
   const recognitionRef = useRef<any>(null);
@@ -65,6 +65,10 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const isRecordingRef = useRef(false);
   const isPausedRef = useRef(false);
   const recordingTimeRef = useRef(0);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const animFrameRef = useRef<number | null>(null);
 
   // Format seconds to HH:MM:SS
   const formatTime = (totalSeconds: number) => {
@@ -94,9 +98,12 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
           }
         }
         if (final) {
-          setTranscript(prev => prev + final);
+          // Strictly transliterate to English alphabet (Roman script)
+          const romanized = devanagariToEnglishAlphabet(final);
+          setTranscript(prev => prev + romanized);
         }
-        setLiveInterimText(interim);
+        const romanizedInterim = devanagariToEnglishAlphabet(interim);
+        setLiveInterimText(romanizedInterim);
       };
 
       // Keep speech recognition continuously active across pauses/silence up to 1 hr (3600s)
@@ -134,7 +141,32 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     };
   }, [language]);
 
-  // Handle Recording start / stop (Continuous up to 1 Hour)
+  // Clean up AudioContext & MediaStream
+  const stopAudioAnalyser = () => {
+    if (animFrameRef.current) {
+      cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = null;
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach(track => track.stop());
+      mediaStreamRef.current = null;
+    }
+    if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
+      try {
+        audioContextRef.current.close();
+      } catch (e) {}
+      audioContextRef.current = null;
+    }
+    setAudioLevel(0);
+  };
+
+  useEffect(() => {
+    return () => {
+      stopAudioAnalyser();
+    };
+  }, []);
+
+  // Handle Recording start / stop (Continuous up to 1 Hour with enhanced audio capture)
   const startRecording = () => {
     try {
       setIsRecording(true);
@@ -142,6 +174,45 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
       isRecordingRef.current = true;
       isPausedRef.current = false;
       setLiveInterimText('');
+
+      // Enhanced Web Audio API Audio Capture (Noise suppression, echo cancellation, auto gain)
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          }
+        }).then(stream => {
+          mediaStreamRef.current = stream;
+          const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+          if (AudioCtx) {
+            const ctx = new AudioCtx();
+            audioContextRef.current = ctx;
+            const analyser = ctx.createAnalyser();
+            analyser.fftSize = 128;
+            analyserRef.current = analyser;
+            const source = ctx.createMediaStreamSource(stream);
+            source.connect(analyser);
+
+            const dataArray = new Uint8Array(analyser.frequencyBinCount);
+            const checkLevel = () => {
+              if (!isRecordingRef.current) return;
+              analyser.getByteFrequencyData(dataArray);
+              let sum = 0;
+              for (let i = 0; i < dataArray.length; i++) {
+                sum += dataArray[i];
+              }
+              const avg = sum / dataArray.length;
+              setAudioLevel(Math.min(100, Math.round((avg / 128) * 100)));
+              animFrameRef.current = requestAnimationFrame(checkLevel);
+            };
+            checkLevel();
+          }
+        }).catch(err => {
+          console.warn('Microphone audio stream visualizer warning:', err);
+        });
+      }
 
       if (recognitionRef.current) {
         recognitionRef.current.lang = language;
@@ -175,6 +246,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
         recognitionRef.current.stop();
       } catch (e) {}
     }
+    stopAudioAnalyser();
     if (timerRef.current) clearInterval(timerRef.current);
   };
 
@@ -204,6 +276,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     setIsPaused(false);
     isRecordingRef.current = false;
     isPausedRef.current = false;
+    stopAudioAnalyser();
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
@@ -211,24 +284,10 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     }
     if (timerRef.current) clearInterval(timerRef.current);
 
-    handleSynthesize(transcript || SAMPLE_HINDI_CONSULTATIONS[0].transcript);
-  };
-
-  const handleLoadSample = (sampleIndex: number) => {
-    const sample = SAMPLE_HINDI_CONSULTATIONS[sampleIndex];
-    setTranscript(sample.transcript);
-    if (sampleIndex === 2) {
-      setRecordingTime(18 * 60 + 22); // 18m 22s for Recording 16
-      recordingTimeRef.current = 18 * 60 + 22;
-      setActiveTab('timespan');
-    } else if (sampleIndex === 1) {
-      setRecordingTime(28 * 60 + 15);
-      recordingTimeRef.current = 28 * 60 + 15;
-    } else {
-      setRecordingTime(34 * 60 + 20);
-      recordingTimeRef.current = 34 * 60 + 20;
+    const clean = transcript.trim();
+    if (clean) {
+      handleSynthesize(clean);
     }
-    handleSynthesize(sample.transcript);
   };
 
   // Real Dynamic AI Voice Consultation Synthesizer (Kent / Boericke 178,000 Rubrics DB)
@@ -553,38 +612,33 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
             </div>
           </div>
 
-          {/* Language & Demo Consultation Selector */}
+          {/* Language Selector & Enhanced Microphone Status */}
           <div className="flex items-center gap-2.5">
+            {isRecording && !isPaused && (
+              <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs">
+                <Volume2 className="w-3.5 h-3.5 text-teal-600 animate-pulse" />
+                <div className="w-16 h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                  <div 
+                    className="h-full bg-teal-500 rounded-full transition-all duration-75"
+                    style={{ width: `${Math.max(10, audioLevel)}%` }}
+                  />
+                </div>
+                <span className="text-[10px] font-mono text-slate-500">{audioLevel}%</span>
+              </div>
+            )}
+
             <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-xs">
-              <Globe className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+              <Languages className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
               <select
                 value={language}
                 onChange={e => setLanguage(e.target.value as any)}
-                className="bg-transparent font-medium text-slate-800 dark:text-slate-200 outline-hidden"
+                className="bg-transparent font-medium text-slate-800 dark:text-slate-200 outline-hidden cursor-pointer"
               >
-                <option value="hi-IN" className="bg-white dark:bg-slate-900">हिंदी (Hindi - hi-IN)</option>
-                <option value="en-IN" className="bg-white dark:bg-slate-900">English (India - en-IN)</option>
-                <option value="mr-IN" className="bg-white dark:bg-slate-900">मराठी (Marathi - mr-IN)</option>
+                <option value="en-IN" className="bg-white dark:bg-slate-900">English (India / Hinglish)</option>
+                <option value="hi-IN" className="bg-white dark:bg-slate-900">हिंदी (Hindi Speech to English Script)</option>
+                <option value="mr-IN" className="bg-white dark:bg-slate-900">मराठी (Marathi Speech to English Script)</option>
               </select>
             </div>
-
-            {/* Demo Pre-load Selector */}
-            <select
-              onChange={e => {
-                if (e.target.value !== '') {
-                  handleLoadSample(Number(e.target.value));
-                }
-              }}
-              defaultValue=""
-              className="px-3 py-1.5 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-medium cursor-pointer transition-colors"
-            >
-              <option value="" disabled className="bg-white dark:bg-slate-900">
-                Load Sample Clinical Consultation...
-              </option>
-              <option value="2" className="bg-white dark:bg-slate-900">Case 3: 18 min consultation (Ekram - Voice Recording 16)</option>
-              <option value="0" className="bg-white dark:bg-slate-900">Case 1: 35 min - Gastric acidity, morning sneezing (Rajesh)</option>
-              <option value="1" className="bg-white dark:bg-slate-900">Case 2: 28 min - Joint stiffness, damp weather agg (Pooja)</option>
-            </select>
           </div>
         </div>
 
@@ -596,12 +650,12 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
               <div className="flex items-center justify-between font-bold">
                 <span className="flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-rose-600 animate-ping"></span>
-                  Listening in Hindi ({language})... Speak clearly into microphone
+                  Listening ({language})... Speak clearly into microphone
                 </span>
                 <span className="text-[10px] text-rose-600 dark:text-rose-400">Continuous 1-Hour Clinical Voice Buffer (Max 3,600s)</span>
               </div>
               <p className="font-mono text-slate-700 dark:text-slate-300 italic bg-white/70 dark:bg-slate-900/80 p-2 rounded border border-rose-100 dark:border-rose-900/30">
-                {liveInterimText || transcript.slice(-140) || 'ध्वनि रिकॉर्डिंग सक्रिय है... कृपया रोगी से बात करना शुरू करें...'}
+                {liveInterimText || transcript.slice(-140) || 'Audio capture active... Please speak into microphone...'}
               </p>
             </div>
           )}
@@ -614,7 +668,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                 Analyzing Consultation & Querying 178,000 Master Repertory Rubrics...
               </h3>
               <p className="text-xs text-teal-700 dark:text-teal-400">
-                Mining Mentals, Physical Generals, Modalities and Kentian Rubrics dynamically from transcript
+                Mining Mentals, Physical Generals, Modalities and Kentian Rubrics dynamically from transcript in English alphabet
               </p>
             </div>
           )}
@@ -665,25 +719,14 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                     )}
                   </button>
                   <button
-                    onClick={() => setActiveTab('hindi')}
+                    onClick={() => setActiveTab('summary')}
                     className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                      activeTab === 'hindi'
+                      activeTab === 'summary'
                         ? 'bg-teal-800 hover:bg-teal-900 text-white shadow-xs font-semibold'
                         : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                     }`}
                   >
-                    हिंदी केस सारांश (Hindi Summary)
-                  </button>
-                  <button
-                    onClick={() => setActiveTab('timespan')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 ${
-                      activeTab === 'timespan'
-                        ? 'bg-teal-800 hover:bg-teal-900 text-white shadow-xs font-semibold'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                    }`}
-                  >
-                    <Headphones className="w-3.5 h-3.5" />
-                    <span>18:22 Audio & Phases</span>
+                    Consultation Summary (English Script)
                   </button>
                   <button
                     onClick={() => setActiveTab('transcript')}
@@ -940,31 +983,40 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                 </div>
               )}
 
-              {/* Tab 3: Hindi Summary */}
-              {activeTab === 'hindi' && (
-                <div className="p-5 bg-amber-50/40 dark:bg-amber-950/20 rounded-xl border border-amber-200 dark:border-amber-900/40 space-y-4">
-                  <h4 className="text-sm font-bold text-amber-950 dark:text-amber-300">
-                    परामर्श का हिंदी सार (Hindi Consultation Summary)
+              {/* Tab 3: Consultation Summary */}
+              {activeTab === 'summary' && (
+                <div className="p-5 bg-teal-50/40 dark:bg-teal-950/20 rounded-xl border border-teal-200 dark:border-teal-900/40 space-y-4">
+                  <h4 className="text-sm font-bold text-teal-950 dark:text-teal-300">
+                    Clinical Consultation Summary (English Script)
                   </h4>
-                  <div className="bg-white dark:bg-slate-900 p-4 rounded-lg border border-amber-200 dark:border-amber-900/40 text-sm leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-line">
+                  <div className="bg-white dark:bg-slate-900 p-4 rounded-lg border border-teal-200 dark:border-teal-900/40 text-sm leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-line">
                     {analysisResult.hindiSummary}
                   </div>
                 </div>
               )}
 
-              {/* Tab 3: Audio Timespan & Phases */}
-              {activeTab === 'timespan' && (
-                <div className="space-y-4">
-                  <VoiceRecordingTimespanPlayer />
-                </div>
-              )}
-
               {/* Tab 4: Raw Transcript */}
               {activeTab === 'transcript' && (
-                <div className="p-4 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
-                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                    Recorded Audio Transcript ({analysisResult.rawTranscript.length} characters)
-                  </span>
+                <div className="p-4 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                      Recorded Audio Transcript ({analysisResult.rawTranscript.length} characters)
+                    </span>
+                    {containsDevanagari(analysisResult.rawTranscript) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const transliterated = devanagariToEnglishAlphabet(analysisResult.rawTranscript);
+                          setAnalysisResult({ ...analysisResult, rawTranscript: transliterated });
+                          setTranscript(transliterated);
+                        }}
+                        className="px-2.5 py-1 bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/60 dark:hover:bg-teal-900 border border-teal-300 dark:border-teal-800 text-teal-800 dark:text-teal-300 rounded text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Languages className="w-3.5 h-3.5" />
+                        <span>Transliterate to English Alphabet</span>
+                      </button>
+                    )}
+                  </div>
                   <div className="bg-white dark:bg-slate-950 p-4 rounded-lg border border-slate-200 dark:border-slate-800 font-mono text-xs leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-line max-h-96 overflow-y-auto">
                     {analysisResult.rawTranscript}
                   </div>
@@ -984,25 +1036,17 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                   Ready for Voice Consultation
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Click <strong>Start Voice Recording</strong> to record consultation, or select a sample consultation above.
+                  Click <strong>Start Voice Recording</strong> to record live patient consultation in English, Hindi, or Marathi.
                 </p>
               </div>
-              <div className="flex justify-center gap-2.5 pt-1">
+              <div className="flex justify-center pt-1">
                 <button
                   type="button"
                   onClick={startRecording}
-                  className="px-4 py-2 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer flex items-center gap-2 transition-colors"
+                  className="px-5 py-2.5 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer flex items-center gap-2 transition-colors"
                 >
                   <Mic className="w-4 h-4 text-teal-200" />
                   <span>Start Live Recording</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleLoadSample(0)}
-                  className="px-4 py-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-medium cursor-pointer flex items-center gap-2 transition-colors"
-                >
-                  <Sparkles className="w-4 h-4 text-slate-500 dark:text-slate-400" />
-                  <span>Load Sample Case</span>
                 </button>
               </div>
             </div>

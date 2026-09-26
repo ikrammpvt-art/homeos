@@ -295,7 +295,7 @@ export function calculateRepertoryRemedies(database, rubricIds) {
       rubricsCovered: rem.rubrics_covered,
       totalScore: rem.total_score,
       rubricsMatched,
-      hindiRationale: `यह दवा मरीज के ${rem.rubrics_covered} प्रमुख रूब्रिक्स को उच्चतम ग्रेड (कुल अंक: ${rem.total_score}) से कवर करती है।`,
+      hindiRationale: `Simillimum candidate covering ${rem.rubrics_covered} key rubrics with highest grade (score: ${rem.total_score}) in Kent Repertory.`,
       englishRationale: `Ranked #${idx + 1} with ${rem.rubrics_covered}/${totalRubrics} rubrics covered and ${rem.total_score} cumulative weighted points in Kent Repertory.`
     };
   });
@@ -334,13 +334,13 @@ export function analyzeVoiceConsultationDynamically(database, transcript) {
     features.mentals[0] || 'Mental preoccupation with health'
   ].join('; ');
 
-  // Summary formulations
+  // Summary formulations in English Alphabet
   const englishSummary = `Clinical synthesis of voice intake indicates: ${ccSensation}. Physical generals exhibit ${features.thirst} and ${features.cravings}. Deep emotional themes involve ${features.mentals.join('; ') || 'chronic stress'}.`;
-  const hindiSummary = `मरीज के परामर्श का सार: मुख्य समस्या में ${ccSensation} शामिल है। शारीरिक सामान्य लक्षणों में ${features.thirst} और ${features.cravings} पाया गया। मानसिक स्तर पर: ${features.mentals.join('; ') || 'तनाव और चिंता'} का प्रभाव है। कुल ${matchedRubrics.length} शास्त्रीय रूब्रिक्स का चयन हुआ।`;
+  const consultationSummary = `Consultation summary: Primary complaints feature ${ccSensation}. Physical generals indicate ${features.thirst} and ${features.cravings}. Emotional core exhibits ${features.mentals.join('; ') || 'stress and anxiety'}. Mapped ${matchedRubrics.length} classical rubrics.`;
 
   return {
     rawTranscript: transcript,
-    hindiSummary,
+    hindiSummary: consultationSummary,
     englishSummary,
     chiefComplaints: {
       location: ccLocation,
@@ -403,16 +403,23 @@ export async function analyzeVoiceWithGemini(database, transcript, apiKey) {
 
   try {
     const prompt = `You are a Classical Master Homeopath, Repertory Expert, and Medical AI Diagnostician.
-Analyze the following patient-doctor clinical consultation transcript (which may be in Hindi, Hinglish, Urdu, or English):
+Analyze the following patient-doctor clinical consultation transcript:
 """
 ${transcript.slice(0, 50000)}
 """
 
+CRITICAL SCRIPT & LANGUAGE RULES:
+1. Doctors and patients frequently speak in Hindi, Marathi, and mixed dialects. However, YOU MUST OUTPUT EVERY SINGLE FIELD AND VALUE STRICTLY IN THE ENGLISH ALPHABET (LATIN CHARACTERS A-Z, a-z).
+2. DO NOT use Devanagari script anywhere in the JSON response (e.g. NEVER write 'मरीज', write 'Patient' or 'Marij').
+3. Translate and summarize Hindi/Marathi dialogue into clean, professional clinical English in standard English alphabet.
+4. Also return "englishTranscript": the consultation transcript translated/transcribed completely into the English alphabet (no Devanagari characters).
+
 Perform a deep, accurate Classical Hahnemannian Totality & Repertorization Case Analysis.
 Respond with a STRICT, VALID JSON object matching this exact structure:
 {
-  "hindiSummary": "2-3 concise sentences in Hindi describing the patient case totality, key emotional/physical generals, and indicated simillimum.",
-  "englishSummary": "2-3 concise sentences in English describing the clinical synthesis, totality of symptoms, and homeopathic differential.",
+  "englishTranscript": "Full transcript of consultation written purely in English alphabet (translating/transliterating any Hindi/Marathi speech into English alphabet).",
+  "englishSummary": "2-3 concise sentences in English alphabet describing the clinical synthesis, totality of symptoms, and homeopathic differential.",
+  "consultationSummary": "2-3 concise sentences in English alphabet describing the patient case totality, key emotional/physical generals, and indicated simillimum (translated from Hindi/Marathi into English alphabet).",
   "chiefComplaints": {
     "location": "Exact anatomical locations (e.g. Stomach & epigastrium / Throat & nasopharynx)",
     "sensation": "Sensation of complaint (e.g. Burning pain, raw soreness, stitching)",
@@ -539,10 +546,10 @@ Respond with a STRICT, VALID JSON object matching this exact structure:
     });
 
     return {
-      rawTranscript: transcript,
+      rawTranscript: parsed.englishTranscript || transcript,
       aiModelUsed: 'Google Gemini 3.8 Flash Pro AI',
-      hindiSummary: parsed.hindiSummary,
-      englishSummary: parsed.englishSummary,
+      hindiSummary: parsed.consultationSummary || parsed.englishSummary || parsed.hindiSummary,
+      englishSummary: parsed.englishSummary || parsed.consultationSummary,
       chiefComplaints: parsed.chiefComplaints || {
         location: 'Constitutional & General',
         sensation: 'Subacute constitutional disharmony',

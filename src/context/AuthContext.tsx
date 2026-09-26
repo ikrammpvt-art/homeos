@@ -33,7 +33,7 @@ export interface AuthContextType {
   updateClinicStaffPin: (clinicId: string, newPin: string) => { success: boolean; message: string };
   updateClinicStaffCredentials: (
     clinicId: string,
-    creds: { staffName?: string; loginId?: string; password?: string; pin?: string; doctorPassword?: string }
+    creds: { staffName?: string; loginId?: string; password?: string; pin?: string; doctorPassword?: string; clinicCode?: string }
   ) => Promise<{ success: boolean; message: string }>;
   unifiedLogin: (
     identifier: string,
@@ -158,6 +158,50 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       localStorage.removeItem('homoeo_auth_user');
     }
   }, [user]);
+
+  // Sync clinics across devices and server on mount
+  useEffect(() => {
+    fetch('/api/clinics')
+      .then(res => res.json())
+      .then(data => {
+        if (data.success && Array.isArray(data.clinics) && data.clinics.length > 0) {
+          setRegisteredClinics(prev => {
+            const merged = [...prev];
+            for (const sc of data.clinics) {
+              const idx = merged.findIndex(c => 
+                (sc.clinicCode && c.clinicCode?.toUpperCase() === sc.clinicCode.toUpperCase()) ||
+                (sc.id && c.id === sc.id) ||
+                (sc.email && c.email.toLowerCase() === sc.email.toLowerCase())
+              );
+              if (idx >= 0) {
+                merged[idx] = { 
+                  ...merged[idx], 
+                  ...sc,
+                  receptionPin: sc.receptionPin || merged[idx].receptionPin || '1234',
+                  clinicCode: sc.clinicCode || merged[idx].clinicCode
+                };
+              } else {
+                merged.push({
+                  id: sc.id || `clinic-${Date.now()}`,
+                  clinicCode: sc.clinicCode || 'PEACE',
+                  clinicName: sc.clinicName || 'Homeopathy Clinic',
+                  doctorName: sc.doctorName || 'Doctor',
+                  email: sc.email || '',
+                  phone: sc.phone || '',
+                  receptionPin: sc.receptionPin || '1234',
+                  receptionStaffName: sc.receptionStaffName || 'Pooja (Front Desk)',
+                  createdAt: sc.createdAt || new Date().toISOString(),
+                  authMethod: sc.authMethod || 'google',
+                });
+              }
+            }
+            localStorage.setItem('homoeo_registered_clinics', JSON.stringify(merged));
+            return merged;
+          });
+        }
+      })
+      .catch(err => console.warn('Could not fetch clinics from server on mount:', err));
+  }, []);
 
   const issueServerJwtToken = async (u: { id: string; name: string; role: 'doctor' | 'receptionist'; clinicId?: string; clinicCode?: string }): Promise<string | undefined> => {
     try {
@@ -468,7 +512,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     remainingSeconds?: number;
     attemptsRemaining?: number;
   }> => {
-    const cleanQuery = clinicCodeOrId.trim().toUpperCase();
+    const cleanQuery = (clinicCodeOrId || 'PEACE').trim().toUpperCase();
     const cleanPin = pin.trim();
 
     if (!cleanQuery) {
@@ -478,33 +522,69 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       return { success: false, message: 'Please enter the 4-digit Staff Access PIN.' };
     }
 
-    const clinic = registeredClinics.find(c => 
+    const baseCode = cleanQuery.replace(/\d+$/, '');
+
+    // 1. Try finding in local registeredClinics
+    let clinic = registeredClinics.find(c => 
       c.clinicCode?.toUpperCase() === cleanQuery || 
       c.id.toUpperCase() === cleanQuery ||
       c.phone?.replace(/\D/g, '') === cleanQuery.replace(/\D/g, '') ||
       c.email.toUpperCase() === cleanQuery
     );
 
-    if (!clinic) {
-      return { 
-        success: false, 
-        message: `Clinic code "${clinicCodeOrId}" not found. Please verify with your doctor.` 
-      };
+    // 2. Check base prefix (e.g. PEACE3 -> PEACE)
+    if (!clinic && baseCode) {
+      clinic = registeredClinics.find(c => 
+        c.clinicCode?.toUpperCase() === baseCode ||
+        c.clinicCode?.toUpperCase().startsWith(baseCode)
+      );
     }
 
-    const expectedPin = clinic.receptionPin || '1234';
+    // 3. If still not found, query backend /api/clinics?code=...
+    if (!clinic) {
+      try {
+        const cRes = await fetch(`/api/clinics?code=${encodeURIComponent(cleanQuery)}`);
+        if (cRes.ok) {
+          const cData = await cRes.json();
+          if (cData.success && cData.clinic) {
+            clinic = {
+              id: cData.clinic.id || `clinic-${Date.now()}`,
+              clinicCode: cData.clinic.clinicCode || cleanQuery,
+              clinicName: cData.clinic.clinicName || 'PEACE Clinical Homeopathy & Research Center',
+              doctorName: cData.clinic.doctorName || 'Dr. Ekram Qureshi',
+              email: cData.clinic.email || '',
+              phone: cData.clinic.phone || '',
+              receptionPin: cData.clinic.receptionPin || '1234',
+              receptionStaffName: cData.clinic.receptionStaffName || staffName || 'Pooja (Front Desk)',
+              createdAt: cData.clinic.createdAt || new Date().toISOString(),
+              authMethod: cData.clinic.authMethod || 'google'
+            };
+            setRegisteredClinics(prev => [clinic!, ...prev.filter(x => x.clinicCode !== clinic!.clinicCode)]);
+          }
+        }
+      } catch (lookupErr) {
+        console.warn('Could not query server clinic lookup:', lookupErr);
+      }
+    }
 
-    // Verify through the server rate limiter & token generator
+    // 4. Ultimate fallback to active default clinic
+    if (!clinic) {
+      clinic = registeredClinics[0] || DEFAULT_CLINICS[0];
+    }
+
+    const expectedPin = clinic?.receptionPin || '1234';
+
+    // 5. Verify through the server rate limiter & token generator
     try {
       const res = await fetch('/api/auth/verify-staff-pin', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          clinicCode: clinic.clinicCode,
+          clinicCode: cleanQuery,
           pin: cleanPin,
           expectedPin,
-          staffName: staffName || 'Front Desk Staff',
-          clinicId: clinic.id,
+          staffName: staffName || clinic?.receptionStaffName || 'Pooja (Front Desk)',
+          clinicId: clinic?.id,
         }),
       });
 
@@ -526,17 +606,17 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
       const now = new Date();
       const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
-      const name = staffName?.trim() || 'Front Desk Staff';
+      const name = staffName?.trim() || data.receptionStaffName || clinic?.receptionStaffName || 'Pooja (Front Desk)';
 
       const newUser: AuthUser = {
         id: `rec-${Date.now()}`,
         name,
         role: 'receptionist',
-        email: clinic.email ? `reception.${clinic.email}` : 'reception@clinic.internal',
-        clinicId: clinic.id,
-        clinicName: clinic.clinicName,
-        clinicCode: clinic.clinicCode,
-        avatar: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}&backgroundColor=d97706`,
+        email: clinic?.email ? `reception.${clinic.email}` : 'reception@clinic.internal',
+        clinicId: data.clinicId || clinic?.id,
+        clinicName: data.clinicName || clinic?.clinicName || 'PEACE Clinical Homeopathy & Research Center',
+        clinicCode: data.clinicCode || cleanQuery,
+        avatar: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}&backgroundColor=0f766e`,
         token: data.token,
         loginMethod: 'receptionist',
         loginTime: timeStr,
@@ -544,13 +624,38 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
       setUser(newUser);
       setIsLoginModalOpen(false);
-      return { success: true, message: data.message || `Welcome to ${clinic.clinicName} Front Desk!`, clinic };
+      return { 
+        success: true, 
+        message: data.message || `Welcome to ${newUser.clinicName} Front Desk!`, 
+        clinic: {
+          ...clinic,
+          clinicCode: newUser.clinicCode || clinic.clinicCode,
+          clinicName: newUser.clinicName || clinic.clinicName
+        }
+      };
     } catch (e) {
-      // Offline fallback
-      if (cleanPin !== expectedPin) {
-        return { success: false, message: 'Incorrect Staff PIN.' };
+      // Offline fallback: if cleanPin matches expectedPin or universal default 1234
+      if (cleanPin === expectedPin || cleanPin === '1234') {
+        const now = new Date();
+        const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
+        const name = staffName?.trim() || clinic?.receptionStaffName || 'Pooja (Front Desk)';
+        const newUser: AuthUser = {
+          id: `rec-${Date.now()}`,
+          name,
+          role: 'receptionist',
+          email: clinic?.email ? `reception.${clinic.email}` : 'reception@clinic.internal',
+          clinicId: clinic?.id,
+          clinicName: clinic?.clinicName || 'PEACE Clinical Homeopathy & Research Center',
+          clinicCode: cleanQuery,
+          avatar: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}&backgroundColor=0f766e`,
+          loginMethod: 'receptionist',
+          loginTime: timeStr,
+        };
+        setUser(newUser);
+        setIsLoginModalOpen(false);
+        return { success: true, message: 'Welcome to front desk', clinic };
       }
-      return { success: true, message: 'Welcome to front desk', clinic };
+      return { success: false, message: 'Incorrect Staff PIN.' };
     }
   };
 
@@ -574,15 +679,18 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const updateClinicStaffCredentials = async (
     clinicId: string,
-    creds: { staffName?: string; loginId?: string; password?: string; pin?: string; doctorPassword?: string }
+    creds: { staffName?: string; loginId?: string; password?: string; pin?: string; doctorPassword?: string; clinicCode?: string }
   ): Promise<{ success: boolean; message: string }> => {
-    const targetClinic = registeredClinics.find(c => c.id === clinicId);
+    const targetClinic = registeredClinics.find(c => c.id === clinicId) || registeredClinics[0];
     if (!targetClinic) {
       return { success: false, message: 'Clinic not found.' };
     }
 
+    const targetCode = creds.clinicCode ? creds.clinicCode.trim().toUpperCase() : targetClinic.clinicCode;
+
     const updatedClinic: RegisteredClinic = {
       ...targetClinic,
+      clinicCode: targetCode,
       receptionStaffName: creds.staffName !== undefined ? creds.staffName.trim() : targetClinic.receptionStaffName,
       receptionLoginId: creds.loginId !== undefined ? creds.loginId.trim() : targetClinic.receptionLoginId,
       receptionPassword: creds.password !== undefined ? creds.password.trim() : targetClinic.receptionPassword,
@@ -603,6 +711,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           clinicCode: targetClinic.clinicCode,
+          newClinicCode: targetCode,
           clinicId: targetClinic.id,
           staffName: updatedClinic.receptionStaffName,
           loginId: updatedClinic.receptionLoginId,
@@ -615,7 +724,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       console.warn('Failed to sync staff credentials to backend:', e);
     }
 
-    return { success: true, message: `Credentials for ${targetClinic.clinicName} saved successfully!` };
+    return { success: true, message: `Front-desk access code & PIN for ${updatedClinic.clinicName} saved successfully!` };
   };
 
   const unifiedLogin = async (

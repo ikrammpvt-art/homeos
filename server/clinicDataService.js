@@ -321,11 +321,18 @@ export function saveClinicData(data, clinicCode, userEmail) {
 
 export function updateClinicStaff(clinicCode, staffData = {}) {
   const cleanCode = resolveClinicCode(clinicCode);
+  const baseCode = cleanCode.replace(/\d+$/, '');
   const clinics = getClinics();
-  const idx = clinics.findIndex(c => c.clinicCode?.toUpperCase() === cleanCode);
+  let idx = clinics.findIndex(c => c.clinicCode?.toUpperCase() === cleanCode);
+  if (idx < 0 && baseCode) {
+    idx = clinics.findIndex(c => c.clinicCode?.toUpperCase() === baseCode);
+  }
+
+  const targetClinicCode = staffData.newClinicCode ? staffData.newClinicCode.trim().toUpperCase() : cleanCode;
 
   const updatedStaff = {
-    receptionStaffName: staffData.staffName !== undefined ? staffData.staffName : (idx >= 0 ? clinics[idx].receptionStaffName : 'Front Desk Staff'),
+    clinicCode: targetClinicCode,
+    receptionStaffName: staffData.staffName !== undefined ? staffData.staffName : (idx >= 0 ? clinics[idx].receptionStaffName : 'Pooja (Front Desk)'),
     receptionLoginId: staffData.loginId !== undefined ? staffData.loginId.trim() : (idx >= 0 ? clinics[idx].receptionLoginId : ''),
     receptionPassword: staffData.password !== undefined ? staffData.password.trim() : (idx >= 0 ? clinics[idx].receptionPassword : ''),
     receptionPin: staffData.pin !== undefined ? staffData.pin.trim() : (idx >= 0 ? clinics[idx].receptionPin : '1234'),
@@ -341,17 +348,17 @@ export function updateClinicStaff(clinicCode, staffData = {}) {
   } else {
     clinics.push({
       id: `clinic-${Date.now()}`,
-      clinicCode: cleanCode,
-      clinicName: `${cleanCode} Homeo Clinic`,
-      doctorName: 'Attending Physician',
-      email: '',
+      clinicCode: targetClinicCode,
+      clinicName: staffData.clinicName || 'PEACE Clinical Homeopathy & Research Center',
+      doctorName: staffData.doctorName || 'Dr. Ekram Qureshi',
+      email: staffData.email || 'ekramqureshi@gmail.com',
       phone: '',
       ...updatedStaff
     });
   }
 
   saveClinicsList(clinics);
-  return clinics.find(c => c.clinicCode?.toUpperCase() === cleanCode);
+  return clinics.find(c => c.clinicCode?.toUpperCase() === targetClinicCode) || clinics[idx] || clinics[0];
 }
 
 export function registerOrUpdateDoctor(email, password = '', doctorName = '', clinicName = '', clinicCode = '') {
