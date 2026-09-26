@@ -27,6 +27,7 @@ export const PatientMaster: React.FC = () => {
     patients, 
     visits,
     addPatient, 
+    updatePatient,
     generateNextPrn, 
     createOpdVisit, 
     updateVisit,
@@ -46,6 +47,9 @@ export const PatientMaster: React.FC = () => {
   const [followUpBpSys, setFollowUpBpSys] = useState('');
   const [followUpBpDia, setFollowUpBpDia] = useState('');
   const [followUpDispatchToast, setFollowUpDispatchToast] = useState<string | null>(null);
+
+  // Editing state (null for new patient, patient ID when editing an existing patient)
+  const [editingPatientId, setEditingPatientId] = useState<string | null>(null);
 
   // New Patient Form State
   const [prn, setPrn] = useState<string>(generateNextPrn());
@@ -111,7 +115,28 @@ export const PatientMaster: React.FC = () => {
     }
   };
 
+  // Check if entered PRN is already assigned to another patient
+  const conflictingPatient = prn.trim()
+    ? patients.find(
+        p => p.id !== editingPatientId && p.prn && p.prn.trim().toLowerCase() === prn.trim().toLowerCase()
+      )
+    : null;
+  const isDuplicatePrn = !!conflictingPatient;
+
+  // Auto-sync PRN only for NEW patients (never override an existing patient's PRN being edited)
+  useEffect(() => {
+    if (!editingPatientId) {
+      const isTaken = patients.some(
+        p => p.prn && p.prn.trim().toLowerCase() === prn.trim().toLowerCase()
+      );
+      if (isTaken || !prn.trim()) {
+        setPrn(generateNextPrn());
+      }
+    }
+  }, [patients, editingPatientId]);
+
   const resetForm = () => {
+    setEditingPatientId(null);
     setPrn(generateNextPrn());
     setTitle('Mr.');
     setFirstName('');
@@ -138,6 +163,11 @@ export const PatientMaster: React.FC = () => {
       return;
     }
 
+    if (isDuplicatePrn && conflictingPatient) {
+      alert(`PRN NO "${prn}" is already assigned to ${conflictingPatient.title || ''} ${conflictingPatient.firstName} ${conflictingPatient.surname}. Each patient must have a unique PRN.`);
+      return;
+    }
+
     const now = new Date();
     const d = String(now.getDate()).padStart(2, '0');
     const m = String(now.getMonth() + 1).padStart(2, '0');
@@ -145,46 +175,83 @@ export const PatientMaster: React.FC = () => {
     const dateStr = `${d}-${m}-${y}`;
     const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
 
-    const newPatient = addPatient({
-      prn,
-      title,
-      firstName,
-      middleName,
-      surname,
-      guardianPrefix,
-      guardianName,
-      mothersName,
-      gender,
-      age: Number(age) || 0,
-      ageUnit,
-      dob: dob || '2000-01-01',
-      email,
-      phone,
-      houseNo: '',
-      streetBuilding: address,
-      villageArea: '',
-      city: city || 'Pune',
-      state: '',
-      country: 'India',
-      refByDoctor: refByDoctor || 'SELF',
-      refToDoctor: refToDoctor || 'SELF',
-      photoUrl: photoUrl || '',
-      registeredDate: dateStr,
-      registeredTime: timeStr,
-    });
+    if (editingPatientId) {
+      // UPDATE EXISTING PATIENT (Preserves permanent PRN and updates patient in-place)
+      updatePatient(editingPatientId, {
+        prn,
+        title,
+        firstName,
+        middleName,
+        surname,
+        guardianPrefix,
+        guardianName,
+        mothersName,
+        gender,
+        age: Number(age) || 0,
+        ageUnit,
+        dob: dob || '2000-01-01',
+        email,
+        phone,
+        streetBuilding: address,
+        city: city || 'Pune',
+        refByDoctor: refByDoctor || 'SELF',
+        refToDoctor: refToDoctor || 'SELF',
+        photoUrl: photoUrl || '',
+      });
 
-    setSaveNotification(`Patient ${title} ${firstName} ${surname} (PRN: ${newPatient.prn}) registered successfully!`);
-    setTimeout(() => setSaveNotification(null), 3500);
+      setSaveNotification(`Patient ${title} ${firstName} ${surname} (PRN: ${prn}) updated successfully!`);
+      setTimeout(() => setSaveNotification(null), 3500);
 
-    if (andGoToOpd) {
-      createOpdVisit(newPatient.id, true);
-      setActiveTab('opd');
+      if (andGoToOpd) {
+        createOpdVisit(editingPatientId, false);
+        setActiveTab('opd');
+      } else {
+        resetForm();
+      }
     } else {
-      resetForm();
+      // NEW PATIENT REGISTRATION (Assigns next available sequential PRN)
+      const newPatient = addPatient({
+        prn,
+        title,
+        firstName,
+        middleName,
+        surname,
+        guardianPrefix,
+        guardianName,
+        mothersName,
+        gender,
+        age: Number(age) || 0,
+        ageUnit,
+        dob: dob || '2000-01-01',
+        email,
+        phone,
+        houseNo: '',
+        streetBuilding: address,
+        villageArea: '',
+        city: city || 'Pune',
+        state: '',
+        country: 'India',
+        refByDoctor: refByDoctor || 'SELF',
+        refToDoctor: refToDoctor || 'SELF',
+        photoUrl: photoUrl || '',
+        registeredDate: dateStr,
+        registeredTime: timeStr,
+      });
+
+      setSaveNotification(`New patient ${title} ${firstName} ${surname} (PRN: ${newPatient.prn}) registered successfully!`);
+      setTimeout(() => setSaveNotification(null), 3500);
+
+      if (andGoToOpd) {
+        createOpdVisit(newPatient.id, true);
+        setActiveTab('opd');
+      } else {
+        resetForm();
+      }
     }
   };
 
   const loadPatientForEditing = (p: Patient) => {
+    setEditingPatientId(p.id);
     setPrn(p.prn);
     setTitle(p.title || 'Mr.');
     setFirstName(p.firstName || '');
@@ -210,6 +277,7 @@ export const PatientMaster: React.FC = () => {
     setPhotoUrl(p.photoUrl || '');
     setSelectedPatientId(p.id);
     setIntakeMode('new');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   // Follow-up search matching
@@ -612,7 +680,18 @@ export const PatientMaster: React.FC = () => {
           <div className="bg-teal-800 dark:bg-slate-900/90 text-white px-4 sm:px-5 py-3 flex items-center justify-between border-b border-teal-700/50 dark:border-slate-800 rounded-t-xl">
             <div className="flex items-center gap-2.5">
               <span className="bg-teal-950/60 dark:bg-slate-950 px-2 py-0.5 rounded text-[11px] font-mono text-teal-200 dark:text-teal-400">Form22</span>
-              <h2 className="text-sm sm:text-base font-bold tracking-wide">New Patient Master Registration</h2>
+              <h2 className="text-sm sm:text-base font-bold tracking-wide">
+                {editingPatientId ? `Edit Patient Record: ${firstName} ${surname}` : 'New Patient Master Registration'}
+              </h2>
+              {editingPatientId && (
+                <button
+                  type="button"
+                  onClick={resetForm}
+                  className="ml-2 text-xs bg-white/20 hover:bg-white/30 text-white px-2.5 py-0.5 rounded cursor-pointer transition-colors"
+                >
+                  Cancel & Switch to New
+                </button>
+              )}
             </div>
 
             <div className="flex items-center gap-3 text-xs text-teal-100 dark:text-teal-300 font-mono">
@@ -625,24 +704,54 @@ export const PatientMaster: React.FC = () => {
           <div className="p-6 space-y-6">
             {/* PRN & Barcode Top Bar */}
             <div className="bg-slate-50 dark:bg-slate-950 p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <span className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">PRN NO:</span>
-                <input
-                  type="text"
-                  value={prn}
-                  onChange={e => setPrn(e.target.value.toUpperCase())}
-                  className="font-mono font-bold text-teal-900 dark:text-teal-400 text-base sm:text-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-1 w-28 text-center outline-none focus:border-teal-600 shadow-2xs"
-                  placeholder="0001"
-                  title="Patient Registration Number (Editable, defaults to 0001, 0002...)"
-                />
-                <button
-                  type="button"
-                  onClick={() => setPrn(generateNextPrn())}
-                  title="Generate next sequential PRN"
-                  className="text-slate-400 hover:text-teal-800 dark:hover:text-teal-400 p-1.5 hover:bg-white dark:hover:bg-slate-800 rounded-lg border border-transparent hover:border-slate-200 dark:hover:border-slate-700 transition-colors cursor-pointer"
-                >
-                  <RefreshCw className="w-4 h-4" />
-                </button>
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center gap-3">
+                  <span className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">PRN NO:</span>
+                  {editingPatientId ? (
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={prn}
+                        readOnly
+                        className="font-mono font-bold text-teal-900 dark:text-teal-300 text-base sm:text-lg bg-slate-100 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-1 w-28 text-center cursor-not-allowed shadow-inner"
+                        title="Permanent Matched PRN (Locked for existing patients)"
+                      />
+                      <span className="text-[11px] font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/70 border border-teal-200 dark:border-teal-800 px-2 py-0.5 rounded">
+                        Permanent Matched PRN
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={prn}
+                        onChange={e => setPrn(e.target.value.toUpperCase())}
+                        className={`font-mono font-bold text-base sm:text-lg rounded-lg px-3 py-1 w-28 text-center outline-none shadow-2xs transition-colors ${
+                          isDuplicatePrn
+                            ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-2 border-rose-500 focus:border-rose-600'
+                            : 'text-teal-900 dark:text-teal-400 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:border-teal-600'
+                        }`}
+                        placeholder="0001"
+                        title="Patient Registration Number (Sequential, defaults to next available: 0001, 0002...)"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setPrn(generateNextPrn())}
+                        title="Generate next available sequential PRN"
+                        className="text-slate-400 hover:text-teal-800 dark:hover:text-teal-400 p-1.5 hover:bg-white dark:hover:bg-slate-800 rounded-lg border border-transparent hover:border-slate-200 dark:hover:border-slate-700 transition-colors cursor-pointer"
+                      >
+                        <RefreshCw className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Duplicate PRN warning banner */}
+                {isDuplicatePrn && conflictingPatient && (
+                  <div className="text-xs text-rose-700 dark:text-rose-400 font-medium bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 px-2.5 py-1 rounded-md">
+                    ⚠️ PRN <strong>{prn}</strong> is already assigned to <strong>{conflictingPatient.title || ''} {conflictingPatient.firstName} {conflictingPatient.surname}</strong>. PRN must be unique!
+                  </div>
+                )}
               </div>
 
               <div className="w-40">
@@ -870,24 +979,36 @@ export const PatientMaster: React.FC = () => {
                 onClick={resetForm}
                 className="min-h-[44px] px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium transition-colors cursor-pointer text-center"
               >
-                Cancel / Reset
+                {editingPatientId ? 'Cancel Edit' : 'Cancel / Reset'}
               </button>
 
               <button
                 type="button"
                 onClick={() => handleSavePatient(false)}
-                className="min-h-[44px] px-5 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer flex items-center justify-center gap-2"
+                disabled={isDuplicatePrn}
+                className={`min-h-[44px] px-5 py-2 rounded-lg text-white text-xs font-semibold shadow-xs transition-colors flex items-center justify-center gap-2 ${
+                  isDuplicatePrn
+                    ? 'bg-slate-400 cursor-not-allowed opacity-60'
+                    : 'bg-slate-800 hover:bg-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 cursor-pointer'
+                }`}
+                title={isDuplicatePrn ? 'Cannot save duplicate PRN' : undefined}
               >
                 <UserPlus className="w-4 h-4" />
-                <span>Save Record</span>
+                <span>{editingPatientId ? 'Update Patient' : 'Save Record'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleSavePatient(true)}
-                className="min-h-[44px] px-5 py-2 rounded-lg bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer flex items-center justify-center gap-2"
+                disabled={isDuplicatePrn}
+                className={`min-h-[44px] px-5 py-2 rounded-lg text-white text-xs font-semibold shadow-xs transition-colors flex items-center justify-center gap-2 ${
+                  isDuplicatePrn
+                    ? 'bg-slate-400 cursor-not-allowed opacity-60'
+                    : 'bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 cursor-pointer'
+                }`}
+                title={isDuplicatePrn ? 'Cannot proceed with duplicate PRN' : undefined}
               >
-                <span>Proceed to OPD</span>
+                <span>{editingPatientId ? 'Update & Proceed to OPD' : 'Proceed to OPD'}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>

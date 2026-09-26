@@ -260,24 +260,27 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
   const generateNextPrn = () => {
     let max = 0;
-    for (const p of patients) {
-      if (!p.prn) continue;
-      let numStr = '';
-      if (p.prn.includes('/')) {
-        const parts = p.prn.split('/');
-        numStr = parts[parts.length - 1];
-      } else if (/^\d+$/.test(p.prn.trim())) {
-        numStr = p.prn.trim();
-      }
-      if (numStr) {
-        const num = parseInt(numStr, 10);
+    // Scan all existing patients and visits for highest numeric PRN
+    const allRecords = [...patients, ...visits];
+    for (const r of allRecords) {
+      if (!r.prn) continue;
+      // Extract numeric sequence (e.g., '0005', '0005/2026', 'PRN-0005')
+      const match = r.prn.match(/(\d+)(?!.*\d)/);
+      if (match) {
+        const num = parseInt(match[1], 10);
         if (!isNaN(num) && num > max) {
           max = num;
         }
       }
     }
-    const nextNum = max + 1;
-    return String(nextNum).padStart(4, '0');
+    let nextNum = max + 1;
+    // Strictly verify that candidate PRN is never taken by any existing patient
+    let candidate = String(nextNum).padStart(4, '0');
+    while (patients.some(p => p.prn && p.prn.trim().toLowerCase() === candidate.toLowerCase())) {
+      nextNum++;
+      candidate = String(nextNum).padStart(4, '0');
+    }
+    return candidate;
   };
 
   const generateNextOpdNo = () => {
@@ -287,7 +290,16 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
   const addPatient = (patientData: Omit<Patient, 'id'>): Patient => {
     const newId = `pat-${Date.now()}`;
-    const newPrn = patientData.prn || generateNextPrn();
+    let newPrn = patientData.prn?.trim() || '';
+    
+    // Strict uniqueness: if PRN is empty or already taken by another patient, generate next available
+    const isTaken = (testPrn: string) => 
+      patients.some(p => p.prn && p.prn.trim().toLowerCase() === testPrn.toLowerCase());
+      
+    if (!newPrn || isTaken(newPrn)) {
+      newPrn = generateNextPrn();
+    }
+
     const newPatient: Patient = {
       ...patientData,
       id: newId,
@@ -330,6 +342,10 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
   const updatePatient = (id: string, updates: Partial<Patient>) => {
     setPatients(prev => prev.map(p => (p.id === id ? { ...p, ...updates } : p)));
+    // If PRN or basic patient details were updated, keep all patient visits matched
+    if (updates.prn) {
+      setVisits(prev => prev.map(v => (v.patientId === id ? { ...v, prn: updates.prn! } : v)));
+    }
   };
 
   const findPatientByPrn = (prn: string) => {
