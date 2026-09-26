@@ -47,9 +47,13 @@ export const LoginScreen: React.FC = () => {
     return 'PEACE';
   });
 
+  const baseCode = clinicCodeInput.trim().toUpperCase().replace(/\d+$/, '');
+
   const matchedClinic = registeredClinics.find(c => 
     c.clinicCode?.toUpperCase() === clinicCodeInput.trim().toUpperCase() ||
-    c.id.toUpperCase() === clinicCodeInput.trim().toUpperCase()
+    c.id.toUpperCase() === clinicCodeInput.trim().toUpperCase() ||
+    (baseCode && c.clinicCode?.toUpperCase() === baseCode) ||
+    (baseCode && c.clinicCode?.toUpperCase().startsWith(baseCode))
   ) || registeredClinics[0];
 
   const [staffNameInput, setStaffNameInput] = useState<string>(() => matchedClinic?.receptionStaffName || 'Pooja (Front Desk)');
@@ -59,12 +63,25 @@ export const LoginScreen: React.FC = () => {
   const [pinLockoutSeconds, setPinLockoutSeconds] = useState<number>(0);
   const [pinSuccess, setPinSuccess] = useState<boolean>(false);
 
-  // Sync staff name if clinic changes
+  // Sync staff name if clinic changes or server lookup returns it
   useEffect(() => {
     if (matchedClinic?.receptionStaffName) {
       setStaffNameInput(matchedClinic.receptionStaffName);
     }
-  }, [clinicCodeInput]);
+  }, [clinicCodeInput, matchedClinic?.receptionStaffName]);
+
+  // Pre-fetch clinic metadata from server if in front desk mode
+  useEffect(() => {
+    if (!isFrontDeskMode || !clinicCodeInput) return;
+    fetch(`/api/clinics?code=${encodeURIComponent(clinicCodeInput)}`)
+      .then(res => res.json())
+      .then(data => {
+        if (data.success && data.clinic && data.clinic.receptionStaffName) {
+          setStaffNameInput(data.clinic.receptionStaffName);
+        }
+      })
+      .catch(e => console.warn('Could not pre-fetch clinic metadata:', e));
+  }, [isFrontDeskMode, clinicCodeInput]);
 
   // Lockout countdown timer
   useEffect(() => {
@@ -87,8 +104,14 @@ export const LoginScreen: React.FC = () => {
 
       if (/^[0-9]$/.test(e.key)) {
         e.preventDefault();
-        setPinInput(prev => (prev.length < 6 ? prev + e.key : prev));
-        setPinError('');
+        if (pinInput.length < 6) {
+          const next = pinInput + e.key;
+          setPinInput(next);
+          setPinError('');
+          if (next.length === 4) {
+            setTimeout(() => triggerPinLogin(undefined, next), 80);
+          }
+        }
       } else if (e.key === 'Backspace') {
         e.preventDefault();
         setPinInput(prev => prev.slice(0, -1));
@@ -103,13 +126,14 @@ export const LoginScreen: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isFrontDeskMode, pinInput, clinicCodeInput, staffNameInput]);
 
-  const triggerPinLogin = async (e?: React.FormEvent) => {
+  const triggerPinLogin = async (e?: React.FormEvent, customPin?: string) => {
     if (e) e.preventDefault();
     if (pinLockoutSeconds > 0) {
       setPinError(`Account locked for security. Wait ${pinLockoutSeconds}s.`);
       return;
     }
-    if (!pinInput.trim()) {
+    const pinToVerify = (customPin !== undefined ? customPin : pinInput).trim();
+    if (!pinToVerify) {
       setPinError('Please enter your 4-digit PIN.');
       return;
     }
@@ -119,7 +143,7 @@ export const LoginScreen: React.FC = () => {
 
     try {
       const activeCode = clinicCodeInput.trim() || matchedClinic?.clinicCode || 'PEACE';
-      const res = await loginReceptionistWithPin(activeCode, pinInput.trim(), staffNameInput.trim());
+      const res = await loginReceptionistWithPin(activeCode, pinToVerify, staffNameInput.trim());
 
       if (!res.success) {
         setPinError(res.message);
@@ -144,7 +168,11 @@ export const LoginScreen: React.FC = () => {
     if (pinLockoutSeconds > 0) return;
     setPinError('');
     if (pinInput.length < 6) {
-      setPinInput(prev => prev + digit);
+      const next = pinInput + digit;
+      setPinInput(next);
+      if (next.length === 4) {
+        setTimeout(() => triggerPinLogin(undefined, next), 80);
+      }
     }
   };
 
@@ -366,7 +394,7 @@ export const LoginScreen: React.FC = () => {
                 <Users className="w-6 h-6 text-teal-800 dark:text-teal-300" />
               </div>
               <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-teal-50 dark:bg-teal-950 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800">
-                Clinic Code: {matchedClinic?.clinicCode || clinicCodeInput}
+                Clinic Code: {clinicCodeInput || matchedClinic?.clinicCode || 'PEACE'}
               </div>
               <h2 className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
                 {matchedClinic?.clinicName || 'Clinic Front Desk'}

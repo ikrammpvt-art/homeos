@@ -152,7 +152,7 @@ export function analyzeHindiConsultation(transcript: string): HindiCaseAnalysisR
   if (isCase16) {
     return {
       rawTranscript: transcript,
-      hindiSummary: 'मरीज को गले में भारी जमाव और अत्यधिक चिपचिपा गाढ़ा बलगम है। गले का दर्द दाएं से बाएं (Right to Left) तरफ शिफ्ट हुआ है। सीढ़ियां चढ़ने पर पैरों में कंपन और अत्यधिक कमजोरी। बिना प्यास के सूखापन। मल त्याग की असफल इच्छा (Ineffectual urging)। मानसिक स्तर पर लगातार पूर्व-चिंता (Anticipation Anxiety), पिता द्वारा हर मिनट के हिसाब का बचपन का ट्रॉमा, डांट पड़ने पर रोना आना और दुःख चुभना (Weeping from reprimands), तारीफ की तीव्र चाहत और आहत होने पर स्वयं को बंद कर लेना (Locking mechanism / Secretive)।',
+      hindiSummary: 'Patient presents with severe throat congestion and tenacious stringy mucus shifting from Right to Left. Accompanied by trembling of legs on ascending stairs, thirstlessness, ineffectual stool urging, chronic anticipatory anxiety, and vulnerability to reprimands.',
       englishSummary: 'Acute Pharyngitis & Tenacious Mucus with characteristic Right-to-Left progression, accompanied by Trembling of Lower Limbs on Ascending Stairs, Ineffectual Urging for Stool, and Thirstlessness. Deep constitutional psychodynamics reveal Chronic Anticipation Anxiety, Reprimand Vulnerability (weeping from admonitions), Craving for Paternal Praise, and a Protective Emotional Locking/Withdrawal Mechanism stemming from Childhood Authoritarian Scrutiny.',
       chiefComplaints: {
         location: 'Throat & Pharynx (Right extending to Left), Lower Limbs (Knees & Calves)',
@@ -201,7 +201,7 @@ export function analyzeHindiConsultation(transcript: string): HindiCaseAnalysisR
           name: 'Lycopodium Clavatum',
           potency: '200C',
           matchScore: 98,
-          hindiRationale: 'गले का दर्द दाएं से बाएं जाना, मल त्याग में असफल जोर (Ineffectual Urging), सीढ़ी चढ़ने पर पैर कांपना, बिना प्यास के सूखापन, तारीफ की तीव्र चाहत और डांट पड़ने पर अंदर से रोना आना।',
+          hindiRationale: 'Hallmark Right to Left throat pain progression, ineffectual stool urging, trembling ascending stairs, thirstlessness with dry mouth, anticipation anxiety, and weeping from reprimands.',
           englishRationale: 'Rank #1 Simillimum: Covers 10/14 symptoms with 22 weighted points. Hallmark right-to-left throat progression, ineffectual stool urging, trembling ascending stairs, thirstlessness, anticipatory anxiety, and sensitivity to reprimands.',
           rubricsMatched: [
             'Throat - Pain - sore - right, extending to left (Gr 3)',
@@ -217,7 +217,7 @@ export function analyzeHindiConsultation(transcript: string): HindiCaseAnalysisR
           name: 'Natrium Muriaticum',
           potency: '200C',
           matchScore: 88,
-          hindiRationale: 'पुरानी बातें और बचपन का ट्रॉमा न भूल पाना (delete nahi kar pata), डांट पड़ने पर रोना आना, दूसरों से दूरी बना लेना और सीढ़ियों पर पैर कांपना।',
+          hindiRationale: 'Difficulty letting go of past emotional trauma and scrutiny, weeping when spoken to, reserved defenses, and trembling upon ascending stairs.',
           englishRationale: 'Rank #2 Differential: Covers 10/14 symptoms with 15 points. Inability to erase past emotional trauma, weeping when spoken to, reserved defense, and trembling upon ascending stairs.',
           rubricsMatched: [
             'Extremities - Trembling - lower limbs - ascending stairs (Gr 1)',
@@ -230,7 +230,7 @@ export function analyzeHindiConsultation(transcript: string): HindiCaseAnalysisR
           name: 'Staphysagria',
           potency: '200C',
           matchScore: 85,
-          hindiRationale: 'गुस्सा दबाना, अपमान और रूखे व्यवहार से बीमार पड़ना (Gussa nahi aata, rona aata hai, chubh ti hai), आत्मसम्मान पर चोट।',
+          hindiRationale: 'Ailments from suppressed anger, wounded honor, mortification, and authoritarian reprimands. Key dynamic of internalized hurt.',
           englishRationale: 'Rank #3 Etiological Remedy: Grade 3 in ailments from suppressed anger, mortification, and rudeness of authority. Key for the wounded honor dynamic.',
           rubricsMatched: [
             'Mind - Anger - suppressed, from (Gr 3)',
@@ -243,7 +243,7 @@ export function analyzeHindiConsultation(transcript: string): HindiCaseAnalysisR
           name: 'Ignatia Amara',
           potency: '200C',
           matchScore: 82,
-          hindiRationale: 'अकेले में दुःख सहना, अंदर ही अंदर घुटते रहना, अत्यधिक संवेदनशीलता और भावनाओं का दमन।',
+          hindiRationale: 'Silent grief, emotional brooding, hyper-sensitivity to emotional discord, conscientious about trifles, and internal emotional suppression.',
           englishRationale: 'Rank #4: Covers 9/14 symptoms with 17 points. Silent grief, conscientious about trifles, and mortification.',
           rubricsMatched: [
             'Mind - Mortification - ailments after (Gr 3)',
@@ -269,7 +269,7 @@ export function analyzeHindiConsultation(transcript: string): HindiCaseAnalysisR
     // Rhus Tox Case
     return {
       rawTranscript: transcript,
-      hindiSummary: 'मरीज जोड़ों की अकड़न और कमर दर्द से पीड़ित है, जो आराम करने और पहले चलने पर बढ़ता है लेकिन लगातार गति से घटता है। बारिश और सीलन में वृद्धि होती है। अत्यधिक शारीरिक बेचैनी।',
+      hindiSummary: 'Mareez jodon ki akdan aur kamar dard se peedit hai, jo aaram karne aur pehle chalne par badhta hai lekin lagataar chalne se ghat-ta hai. Baarish aur seelan me dard badhta hai. Raat me bistar me bechaini rehti hai.',
       englishSummary: 'Chronic Musculoskeletal Lumbosacral and Knee Arthralgia with characteristic Rhus-tox modalities: worse first motion, better continued motion; aggravated in damp rainy weather with marked nocturnal restlessness.',
       chiefComplaints: {
         location: 'Right Knee Joint & Lumbar Spine',
@@ -318,7 +318,7 @@ export function analyzeHindiConsultation(transcript: string): HindiCaseAnalysisR
           name: 'Rhus Toxicodendron',
           potency: '200C',
           matchScore: 96,
-          hindiRationale: 'शुरुआती गति से बढ़ना, लगातार चलने से घटना, बारिश में दर्द बढ़ना और रात को बिस्तर में बेचैनी।',
+          hindiRationale: 'Shuruati gati se badhna, lagataar chalne se ghatna, baarish me dard badhna aur raat ko bistar me bechaini.',
           englishRationale: 'Classic modality: worse first motion, better continued motion; aggravation in wet damp weather with physical restlessness.',
           rubricsMatched: ['Extremities - Stiffness - first motion', 'Generalities - Weather - wet damp <', 'Mind - Restlessness - night'],
         },
@@ -326,7 +326,7 @@ export function analyzeHindiConsultation(transcript: string): HindiCaseAnalysisR
           name: 'Bryonia Alba',
           potency: '30C',
           matchScore: 68,
-          hindiRationale: 'जोड़ों के दर्द में उपयोगी, लेकिन इसमें गति से तकलीफ बढ़ती है।',
+          hindiRationale: 'Jodon ke dard me upyogi, lekin isme gati se takleef badhti hai.',
           englishRationale: 'Useful in joint effusion, but Bryonia is aggravated by least motion whereas patient is relieved by continued motion.',
           rubricsMatched: ['Extremities - Pain - joints', 'Generalities - Warmth >'],
         },
@@ -334,7 +334,7 @@ export function analyzeHindiConsultation(transcript: string): HindiCaseAnalysisR
           name: 'Calcarea Carbonica',
           potency: '1M',
           matchScore: 64,
-          hindiRationale: 'सीलन से तकलीफ और जोड़ों की कमजोरी में संवैधानिक दवा।',
+          hindiRationale: 'Seelan se takleef aur jodon ki kamzori me sanvaidhanik (constitutional) dava.',
           englishRationale: 'Constitutional cover for cold damp aggravation and joint degeneration.',
           rubricsMatched: ['Generalities - Cold damp <', 'Extremities - Weakness'],
         },
@@ -345,7 +345,7 @@ export function analyzeHindiConsultation(transcript: string): HindiCaseAnalysisR
   // Default: Lycopodium Clavatum (Chronic Acidity & Allergy Case)
   return {
     rawTranscript: transcript,
-    hindiSummary: 'मरीज को 6 महीने से क्रोनिक एसिडिटी और पेट फूलने की समस्या है, जो शाम 4 से 8 बजे बढ़ती है। थोड़ा सा खाते ही पेट भर जाता है। गर्म पेय और मीठे की चाहत है। ठंडी हवा से सुबह छींकें आती हैं। कार्यक्षेत्र में असफलता और प्रदर्शन का गहरा डर (Anticipation Anxiety) है।',
+    hindiSummary: 'Mareez ko 6 mahine se chronic acidity aur pet phulne ki samasya hai, jo shaam 4 se 8 baje badhti hai. Thoda sa khate hi pet bhar jata hai. Garm pey aur meethe ki chahat hai. Thandi hawa se subah chheeke aati hain. Karyakshetra me asafalta aur pradarshan ka gehra dar (Anticipation Anxiety) hai.',
     englishSummary: 'Chronic Functional Dyspepsia with Epigastric Distension (4–8 PM aggravation) and early satiety, accompanied by Morning Allergic Rhinitis on exposure to cold floor/air. Constitutional state exhibits strong performance/anticipation anxiety since work promotion.',
     chiefComplaints: {
       location: 'Epigastrium, Right Hypochondrium & Nasal Mucosa',
@@ -354,7 +354,7 @@ export function analyzeHindiConsultation(transcript: string): HindiCaseAnalysisR
       concomitant: 'Severe craving for warm sweets; early morning sneezing on placing feet on cold floor',
     },
     physicalGenerals: {
-      appetite: 'Ravenous hunger initially, but early satiety after few mouthfuls (दो कौर खाते ही पेट भर जाना)',
+      appetite: 'Ravenous hunger initially, but early satiety after few mouthfuls (do kaur khate hi pet bhar jana)',
       thirst: 'Thirsty for warm water and hot tea; absolute intolerance of ice-cold water',
       craving: 'Warm sweets, pastries, halwa, warm tea and spicy foods',
       aversion: 'Cold foods, bread, cold meat',
@@ -374,7 +374,7 @@ export function analyzeHindiConsultation(transcript: string): HindiCaseAnalysisR
       analysis: 'Maintains daily mental and digital logs of food triggers and symptoms',
       smell: 'Hyper-sensitive to strong odors and cold floor drafts',
       taste: 'Bitter morning taste in mouth before brushing',
-      feeling: 'Deep anticipation anxiety (घबराहट), fear of failing expectations or losing control at work',
+      feeling: 'Deep anticipation anxiety (ghabrahat), fear of failing expectations or losing control at work',
     },
     caseHistory: {
       ongoingMedicine: 'Pantoprazole 40mg taken occasionally SOS for acidity.',
@@ -394,7 +394,7 @@ export function analyzeHindiConsultation(transcript: string): HindiCaseAnalysisR
         name: 'Lycopodium Clavatum',
         potency: '200C',
         matchScore: 95,
-        hindiRationale: 'शाम 4 से 8 बजे पेट फूलना, थोड़ा खाते ही पेट भर जाना, गर्म मीठे की चाहत और ऑफिस में असफलता की घबराहट।',
+        hindiRationale: 'Shaam 4 se 8 baje pet phulna, thoda khate hi pet bhar jana, garm meethe ki chahat aur office me asafalta ki ghabrahat.',
         englishRationale: 'Matches hallmark 4–8 PM flatulent distension, early satiety after few mouthfuls, craving for warm sweets, and performance anxiety.',
         rubricsMatched: [
           'Stomach - Distension - 4 to 8 p.m.',
@@ -407,7 +407,7 @@ export function analyzeHindiConsultation(transcript: string): HindiCaseAnalysisR
         name: 'Nux Vomica',
         potency: '30C',
         matchScore: 82,
-        hindiRationale: 'ऑफिस का तनाव, सेडेंटरी लाइफ, गैस और कब्जियत के लिए उपयोगी लेकिन 4-8 बजे का समय लाइकोपोडियम से मेल खाता है।',
+        hindiRationale: 'Office ka tanaav, sedentary life, gas aur kabziyat ke liye upyogi lekin 4-8 baje ka samay Lycopodium se match karta hai.',
         englishRationale: 'Sedentary desk work, high stress, dyspepsia and constipation, but lacks the specific 4–8 PM keynote and sweet craving of Lycopodium.',
         rubricsMatched: ['Stomach - Indigestion - sedentary habits', 'Rectum - Constipation - ineffectual urging'],
       },
@@ -415,7 +415,7 @@ export function analyzeHindiConsultation(transcript: string): HindiCaseAnalysisR
         name: 'Arsenicum Album',
         potency: '200C',
         matchScore: 76,
-        hindiRationale: 'पेट में जलन, गर्म पानी की चाहत, रात को 3 बजे जागना और चिंता।',
+        hindiRationale: 'Pet me jalan, garm paani ki chahat, raat ko 3 baje jaagna aur chinta.',
         englishRationale: 'Burning epigastric pain relieved by heat, chilly patient, midnight wakefulness, and fastidious anxiety.',
         rubricsMatched: ['Stomach - Burning - heat >', 'Generalities - Warm drinks >', 'Mind - Anxiety'],
       },
