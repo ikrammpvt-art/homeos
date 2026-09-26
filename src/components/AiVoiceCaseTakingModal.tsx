@@ -65,6 +65,9 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const isRecordingRef = useRef(false);
   const isPausedRef = useRef(false);
   const recordingTimeRef = useRef(0);
+  const isSpeechActiveRef = useRef(false);
+  const restartTimerRef = useRef<any>(null);
+  const watchdogIntervalRef = useRef<any>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -78,61 +81,94 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   };
 
-  // Setup Web Speech API with Continuous Silence Auto-Restart (up to 1 hour / 3600 seconds)
-  useEffect(() => {
+  // Safe Speech Recognition Factory & Continuous Watchdog Setup
+  const initSpeechRecognition = () => {
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (SpeechRecognition) {
-      const recognition = new SpeechRecognition();
-      recognition.continuous = true;
-      recognition.interimResults = true;
-      recognition.lang = language;
+    if (!SpeechRecognition) return null;
 
-      recognition.onresult = (event: any) => {
-        let interim = '';
-        let final = '';
-        for (let i = event.resultIndex; i < event.results.length; ++i) {
-          if (event.results[i].isFinal) {
-            final += event.results[i][0].transcript + ' ';
-          } else {
-            interim += event.results[i][0].transcript;
-          }
-        }
-        if (final) {
-          // Strictly transliterate to English alphabet (Roman script)
-          const romanized = devanagariToEnglishAlphabet(final);
-          setTranscript(prev => prev + romanized);
-        }
-        const romanizedInterim = devanagariToEnglishAlphabet(interim);
-        setLiveInterimText(romanizedInterim);
-      };
-
-      // Keep speech recognition continuously active across pauses/silence up to 1 hr (3600s)
-      recognition.onend = () => {
-        if (isRecordingRef.current && !isPausedRef.current && recordingTimeRef.current < 3600) {
-          try {
-            recognition.start();
-          } catch (e) {
-            // Already started or restarting
-          }
-        }
-      };
-
-      recognition.onerror = (event: any) => {
-        console.warn('Speech recognition warning/error:', event.error);
-        // Automatically recover from temporary network or no-speech timeouts
-        if (isRecordingRef.current && !isPausedRef.current && recordingTimeRef.current < 3600) {
-          if (event.error === 'no-speech' || event.error === 'network') {
-            try {
-              recognition.start();
-            } catch (e) {}
-          }
-        }
-      };
-
-      recognitionRef.current = recognition;
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.onstart = null;
+        recognitionRef.current.onend = null;
+        recognitionRef.current.onerror = null;
+        recognitionRef.current.onresult = null;
+        recognitionRef.current.stop();
+      } catch (e) {}
     }
 
+    const recognition = new SpeechRecognition();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = language;
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = () => {
+      isSpeechActiveRef.current = true;
+    };
+
+    recognition.onresult = (event: any) => {
+      isSpeechActiveRef.current = true;
+      let interim = '';
+      let final = '';
+      for (let i = event.resultIndex; i < event.results.length; ++i) {
+        if (event.results[i].isFinal) {
+          final += event.results[i][0].transcript + ' ';
+        } else {
+          interim += event.results[i][0].transcript;
+        }
+      }
+      if (final) {
+        // Strictly transliterate to English alphabet (Roman script / Hinglish phonetics)
+        const romanized = devanagariToEnglishAlphabet(final);
+        setTranscript(prev => prev + romanized);
+      }
+      const romanizedInterim = devanagariToEnglishAlphabet(interim);
+      setLiveInterimText(romanizedInterim);
+    };
+
+    recognition.onend = () => {
+      isSpeechActiveRef.current = false;
+      // Smoothly auto-restart if user has not paused or stopped recording
+      if (isRecordingRef.current && !isPausedRef.current && recordingTimeRef.current < 3600) {
+        clearTimeout(restartTimerRef.current);
+        restartTimerRef.current = setTimeout(() => {
+          if (isRecordingRef.current && !isPausedRef.current) {
+            try {
+              recognition.start();
+            } catch (err: any) {
+              // If instance got invalidated by browser, recreate cleanly
+              try {
+                const fresh = initSpeechRecognition();
+                if (fresh) fresh.start();
+              } catch (e) {}
+            }
+          }
+        }, 120);
+      }
+    };
+
+    recognition.onerror = (event: any) => {
+      console.warn('[Voice Recognition Status]:', event.error);
+      if (event.error === 'not-allowed') {
+        console.error('Microphone permission blocked');
+        isRecordingRef.current = false;
+        setIsRecording(false);
+        return;
+      }
+      // For temporary timeouts like 'no-speech', 'audio-capture', 'network',
+      // onend will fire and restart safely without throwing InvalidStateError.
+    };
+
+    recognitionRef.current = recognition;
+    return recognition;
+  };
+
+  useEffect(() => {
+    initSpeechRecognition();
+
     return () => {
+      clearTimeout(restartTimerRef.current);
+      if (watchdogIntervalRef.current) clearInterval(watchdogIntervalRef.current);
       if (recognitionRef.current) {
         try {
           recognitionRef.current.stop();
@@ -214,12 +250,30 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
         });
       }
 
-      if (recognitionRef.current) {
-        recognitionRef.current.lang = language;
+      const rec = recognitionRef.current || initSpeechRecognition();
+      if (rec) {
+        rec.lang = language;
         try {
-          recognitionRef.current.start();
+          rec.start();
         } catch (e) {}
       }
+
+      // Continuous Watchdog: checks every 2 seconds to ensure speech engine stays actively recording
+      if (watchdogIntervalRef.current) clearInterval(watchdogIntervalRef.current);
+      watchdogIntervalRef.current = setInterval(() => {
+        if (isRecordingRef.current && !isPausedRef.current) {
+          if (!isSpeechActiveRef.current) {
+            try {
+              if (recognitionRef.current) {
+                recognitionRef.current.start();
+              } else {
+                const fresh = initSpeechRecognition();
+                if (fresh) fresh.start();
+              }
+            } catch (e) {}
+          }
+        }
+      }, 2000);
 
       if (timerRef.current) clearInterval(timerRef.current);
       timerRef.current = setInterval(() => {
@@ -241,6 +295,9 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const pauseRecording = () => {
     setIsPaused(true);
     isPausedRef.current = true;
+    isSpeechActiveRef.current = false;
+    clearTimeout(restartTimerRef.current);
+    if (watchdogIntervalRef.current) clearInterval(watchdogIntervalRef.current);
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
@@ -253,11 +310,28 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const resumeRecording = () => {
     setIsPaused(false);
     isPausedRef.current = false;
-    if (recognitionRef.current) {
+    const rec = recognitionRef.current || initSpeechRecognition();
+    if (rec) {
       try {
-        recognitionRef.current.start();
+        rec.start();
       } catch (e) {}
     }
+    if (watchdogIntervalRef.current) clearInterval(watchdogIntervalRef.current);
+    watchdogIntervalRef.current = setInterval(() => {
+      if (isRecordingRef.current && !isPausedRef.current) {
+        if (!isSpeechActiveRef.current) {
+          try {
+            if (recognitionRef.current) {
+              recognitionRef.current.start();
+            } else {
+              const fresh = initSpeechRecognition();
+              if (fresh) fresh.start();
+            }
+          } catch (e) {}
+        }
+      }
+    }, 2000);
+
     if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = setInterval(() => {
       setRecordingTime(prev => {
@@ -276,6 +350,9 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     setIsPaused(false);
     isRecordingRef.current = false;
     isPausedRef.current = false;
+    isSpeechActiveRef.current = false;
+    clearTimeout(restartTimerRef.current);
+    if (watchdogIntervalRef.current) clearInterval(watchdogIntervalRef.current);
     stopAudioAnalyser();
     if (recognitionRef.current) {
       try {
@@ -316,6 +393,9 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     if (!finalResult) {
       finalResult = analyzeHindiConsultation(textToAnalyze);
     }
+
+    // Always preserve the authentic recorded Hinglish transcript (no English translation)
+    finalResult.rawTranscript = textToAnalyze;
 
     setAnalysisResult(finalResult);
     setIsAnalyzing(false);
@@ -532,13 +612,6 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                 <h2 className="text-base font-bold tracking-wide">
                   Clinical Voice Consultation & Intake
                 </h2>
-                <span className="bg-slate-800 text-teal-300 text-[10px] px-2 py-0.5 rounded font-mono border border-slate-700">
-                  {language}
-                </span>
-                <span className="bg-emerald-950/80 text-emerald-300 text-[10px] px-2 py-0.5 rounded font-mono border border-emerald-800 flex items-center gap-1.5 shadow-xs">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                  Gemini 3.8 Flash Pro Connected
-                </span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
                 Speech-to-text recording, 1-hour consultations & Kentian repertory synthesis

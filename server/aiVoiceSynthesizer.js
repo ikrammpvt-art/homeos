@@ -409,17 +409,18 @@ ${transcript.slice(0, 50000)}
 """
 
 CRITICAL SCRIPT & LANGUAGE RULES:
-1. Doctors and patients frequently speak in Hindi, Marathi, and mixed dialects. However, YOU MUST OUTPUT EVERY SINGLE FIELD AND VALUE STRICTLY IN THE ENGLISH ALPHABET (LATIN CHARACTERS A-Z, a-z).
-2. DO NOT use Devanagari script anywhere in the JSON response (e.g. NEVER write 'मरीज', write 'Patient' or 'Marij').
-3. Translate and summarize Hindi/Marathi dialogue into clean, professional clinical English in standard English alphabet.
-4. Also return "englishTranscript": the consultation transcript translated/transcribed completely into the English alphabet (no Devanagari characters).
+1. Doctors and patients frequently speak in Hindi, Marathi, and mixed dialects.
+2. YOU MUST OUTPUT EVERY SINGLE FIELD AND VALUE STRICTLY IN THE ENGLISH ALPHABET (LATIN CHARACTERS A-Z, a-z).
+3. DO NOT use Devanagari script anywhere in the JSON response (NEVER write 'मरीज', write 'Mareej' or 'Patient').
+4. DO NOT translate spoken Hindi/Marathi dialogue into English sentences in the transcript! Keep the spoken Hindi words exactly as spoken, but written in the English alphabet (Romanized Hindi / Hinglish phonetics, e.g. "Meri tabiyat bahut kharab hai, sar dard ho raha hai"), so that reading it sounds in Hindi.
+5. For clinical diagnostic fields (chiefComplaints, physicalGenerals, mindLanguages, caseHistory, rubricQueries, geminiRemedies), provide clinical homeopathic analysis in standard clinical English.
 
 Perform a deep, accurate Classical Hahnemannian Totality & Repertorization Case Analysis.
 Respond with a STRICT, VALID JSON object matching this exact structure:
 {
-  "englishTranscript": "Full transcript of consultation written purely in English alphabet (translating/transliterating any Hindi/Marathi speech into English alphabet).",
+  "hinglishTranscript": "Full transcript of consultation written purely in English alphabet (Romanized Hindi / Hinglish phonetics without translating into English meaning).",
   "englishSummary": "2-3 concise sentences in English alphabet describing the clinical synthesis, totality of symptoms, and homeopathic differential.",
-  "consultationSummary": "2-3 concise sentences in English alphabet describing the patient case totality, key emotional/physical generals, and indicated simillimum (translated from Hindi/Marathi into English alphabet).",
+  "consultationSummary": "2-3 concise sentences in English alphabet describing the patient case totality, key emotional/physical generals, and indicated simillimum.",
   "chiefComplaints": {
     "location": "Exact anatomical locations (e.g. Stomach & epigastrium / Throat & nasopharynx)",
     "sensation": "Sensation of complaint (e.g. Burning pain, raw soreness, stitching)",
@@ -546,7 +547,7 @@ Respond with a STRICT, VALID JSON object matching this exact structure:
     });
 
     return {
-      rawTranscript: parsed.englishTranscript || transcript,
+      rawTranscript: transcript || parsed.hinglishTranscript || '',
       aiModelUsed: 'Google Gemini 3.8 Flash Pro AI',
       hindiSummary: parsed.consultationSummary || parsed.englishSummary || parsed.hindiSummary,
       englishSummary: parsed.englishSummary || parsed.consultationSummary,
