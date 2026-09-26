@@ -33,7 +33,7 @@ export const Sidebar: React.FC = () => {
       id: 'masterdata' as const,
       label: 'Master Client Data',
       icon: Database,
-      restricted: true,
+      restricted: false,
     },
     {
       id: 'repertory' as const,

@@ -25,10 +25,12 @@ import {
   CreditCard,
   FileSpreadsheet
 } from 'lucide-react';
+import { ExportDataModal } from './ExportDataModal';
 
 export const ClientMasterData: React.FC = () => {
   const { patients, visits, setSelectedPatientId, setCurrentVisitId, setActiveTab } = useClinic();
   const { user } = useAuth();
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [filterType, setFilterType] = useState<'all' | 'with_visits' | 'with_rx' | 'male' | 'female'>('all');
@@ -240,11 +242,12 @@ export const ClientMasterData: React.FC = () => {
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={handleExportCSV}
+            onClick={() => setIsExportModalOpen(true)}
             className="px-3.5 py-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2 cursor-pointer transition-colors shadow-2xs"
+            title="Export Client Master Data or Daily OPD Register with custom date filters"
           >
             <Download className="w-4 h-4 text-teal-700 dark:text-teal-400" />
-            <span>Export Master CSV</span>
+            <span>Export Excel / CSV</span>
           </button>
         </div>
       </div>
@@ -718,6 +721,13 @@ export const ClientMasterData: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Export Records Modal */}
+      <ExportDataModal
+        isOpen={isExportModalOpen}
+        onClose={() => setIsExportModalOpen(false)}
+        defaultPreset="today"
+      />
 
     </div>
   );

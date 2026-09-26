@@ -435,5 +435,104 @@ All clinical records, consultations, case papers, and repertory databases are st
 * Any addition or update to patients, visits, or prescriptions immediately updates the browser's `localStorage` (0ms instantaneous UI feedback) and triggers an auto-save to `data/clinic_data.json` via `POST /api/clinic-data`.
 * If moving to another machine or USB stick, copying this single project folder preserves 100% of the clinic's database, cases, and settings.
 
+---
+
+## 11. Sequential PRN Numbering & Strict Patient Matching Engine
+
+### A. Core Architecture & Requirements
+* **Short Format:** Clean sequential 4-digit numbers: `0001`, `0002`, `0003`, `0004`...
+* **Zero Repeats (Strict 100% Uniqueness):** PRN numbers must never collide or duplicate across different patients.
+* **Generation Only with New Patients:** PRN generation occurs *only* when registering a brand-new patient. Existing patients retain their permanent PRN forever.
+* **Permanent Patient Matching:** Every patient's PRN is permanently bound to:
+  * Master Patient Record (`PatientMaster.tsx`, `ClientMasterData.tsx`)
+  * OPD Queue & Intake Visits (`OpdDesk.tsx`)
+  * Daily OPD Register (`DailyOpdSheet.tsx`)
+  * Consultation Desk & Case Papers (`CasePaper.tsx`)
+  * Printed Prescriptions & Barcodes (`PrescriptionPrintModal.tsx`, `BarcodeView.tsx`)
+  * Medical Certificates (`CertificatesDesk.tsx`)
+
+### B. Technical Implementation
+1. **Dynamic Sequential Calculation (`ClinicContext.tsx`):**
+   ```ts
+   const generateNextPrn = () => {
+     let max = 0;
+     const allRecords = [...patients, ...visits];
+     for (const r of allRecords) {
+       if (!r.prn) continue;
+       const match = r.prn.match(/(\d+)(?!.*\d)/);
+       if (match) {
+         const num = parseInt(match[1], 10);
+         if (!isNaN(num) && num > max) max = num;
+       }
+     }
+     let nextNum = max + 1;
+     let candidate = String(nextNum).padStart(4, '0');
+     while (patients.some(p => p.prn && p.prn.trim().toLowerCase() === candidate.toLowerCase())) {
+       nextNum++;
+       candidate = String(nextNum).padStart(4, '0');
+     }
+     return candidate;
+   };
+   ```
+2. **Form 22 Edit Mode vs. New Patient Mode (`PatientMaster.tsx`):**
+   * **New Patient Mode (`editingPatientId === null`):**
+     * Loads next sequential PRN (`0005`).
+     * Refresh button (`↻`) is active to cycle to next available sequential PRN if desired.
+     * Real-time duplicate validation: If user enters an existing PRN, a red alert banner appears and the Save button is disabled.
+   * **Edit Existing Patient Mode (`editingPatientId !== null`):**
+     * Form banner indicates: `Edit Patient Record: [Name]` with a `Cancel & Switch to New` button.
+     * PRN input is **locked (read-only)** with badge: `Permanent Matched PRN`.
+     * Refresh button is **completely hidden** to ensure no accidental regeneration.
+     * Saving updates the patient record in-place via `updatePatient(...)` without duplicating records or re-generating PRNs.
+
+---
+
+## 12. Front Desk & Master Client Data Excel / CSV Export Engine
+
+### A. Purpose & User Access
+Designed to empower doctors, clinic administrators, and receptionists at the front desk to export complete patient directories and daily clinic registers directly into Microsoft Excel, Apple Numbers, or Google Sheets with 1 click.
+
+### B. Core Features & Capabilities (`ExportDataModal.tsx`)
+1. **Universal Access Across All Portals:**
+   * **Master Client Data (`ClientMasterData.tsx`):** `Export Excel / CSV` button in header.
+   * **Front Desk OPD Desk (`OpdDesk.tsx`):** `Export Sheet` button directly in the intake header.
+   * **Patient Master Registration (`PatientMaster.tsx`):** `Export Excel` button above recent registered patients.
+   * **Unlocked Navigation:** Unlocked `Master Client Data` in `Sidebar.tsx` and `MobileNav.tsx` for receptionists (`restricted: false`).
+2. **Date Range Filters:**
+   * ⚡ **Today:** 1-click export of all clients and OPD visits for the current clinic day.
+   * 📅 **Custom Date Range:** Flexible `From Date` and `To Date` pickers with quick presets:
+     * *Yesterday*
+     * *Last 7 Days*
+     * *This Month*
+     * *Custom Range*
+   * 🌐 **All Time:** Complete historical data dump across the entire clinic vault.
+3. **Data Scopes:**
+   * **Client Master Data (Full CRM):** PRN NO, Registration Date, Full Name, Gender, Age, Mobile, City, Full Address, Total Visits, Latest Visit Date, Chief Complaints Summary, Prescribed Remedies & Potencies, Total Fees Paid (INR), Referring Doctor.
+   * **Daily OPD Register:** Visit Date, Time, OPD Token No, PRN NO, Patient Name, Age/Gender, Mobile, Status, Weight (kg), BP (Sys/Dia), Pulse (bpm), Chief Complaints, Prescribed Remedies, Dosage Instructions, Fees (INR).
+4. **Excel Compatibility (UTF-8 BOM):**
+   * Encoded with byte order mark `\uFEFF` (`text/csv;charset=utf-8;`) so Microsoft Excel on Windows and macOS automatically detects UTF-8 encoding and correctly splits columns without garbled characters.
+
+---
+
+## 13. Multi-Mac Migration & Zero-Setup Portability Guide
+
+### A. Transferring the Project Between Computers
+Since the application is 100% self-contained in this single folder (`homopathy saas`), it can be transferred between Macs via **AirDrop**, **External SSD / USB Drive**, or **Local Network**:
+1. Copy the entire `/Users/ekramqureshi/Desktop/homopathy saas` folder to your target Mac (e.g. to Desktop).
+2. The folder contains:
+   * All React/TypeScript frontend code (`src/`)
+   * Built production distribution (`dist/`)
+   * Production Node.js server (`server/prodServer.js`)
+   * Master SQLite database with 178,815 rubrics (`data/homeopathy_master.db`)
+   * Complete patient vault & consultation history (`data/clinic_data.json`)
+   * One-click double-clickable launcher script (`start_mac.command`)
+
+### B. Running on Any Mac with 1 Click
+1. Open the copied folder on the Mac.
+2. Double-click `start_mac.command`.
+3. The Terminal will automatically check Node.js, verify the 178k rubric database, start the local production server, and open `http://localhost:3000/` in the default browser.
+4. No internet connection or cloud dependency required. Runs 100% offline.
+
+
 
 

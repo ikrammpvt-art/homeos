@@ -9,8 +9,10 @@ import {
   Check, 
   Send,
   CheckCircle2,
-  Stethoscope
+  Stethoscope,
+  FileSpreadsheet
 } from 'lucide-react';
+import { ExportDataModal } from './ExportDataModal';
 
 export const OpdDesk: React.FC = () => {
   const { 
@@ -26,6 +28,7 @@ export const OpdDesk: React.FC = () => {
   } = useClinic();
   const { isDoctor, isReceptionist } = useAuth();
 
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [patientSearch, setPatientSearch] = useState('');
   const [saveToast, setSaveToast] = useState(false);
   const [dispatchToast, setDispatchToast] = useState<string | null>(null);
@@ -153,6 +156,15 @@ export const OpdDesk: React.FC = () => {
           <div className="flex items-center gap-3 text-xs font-mono text-slate-500 dark:text-slate-400">
             <span>Date: <strong className="text-slate-800 dark:text-slate-200">{activeVisit?.date || 'Today'}</strong></span>
             <span>Time: <strong className="text-slate-800 dark:text-slate-200">{activeVisit?.time || '--:--'}</strong></span>
+            <button
+              type="button"
+              onClick={() => setIsExportModalOpen(true)}
+              className="px-2.5 py-1 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-teal-800 dark:text-teal-300 rounded-md font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
+              title="Export Today or Custom Date OPD / Client records to Excel"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+              <span>Export Sheet</span>
+            </button>
           </div>
         </div>
 
@@ -500,6 +512,13 @@ export const OpdDesk: React.FC = () => {
           </table>
         </div>
       </div>
+
+      {/* Export Records Modal */}
+      <ExportDataModal
+        isOpen={isExportModalOpen}
+        onClose={() => setIsExportModalOpen(false)}
+        defaultPreset="today"
+      />
     </div>
   );
 };

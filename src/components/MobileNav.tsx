@@ -184,22 +184,6 @@ export const MobileNav: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => handleNavigate('masterdata')}
-                className={`w-full flex items-center justify-between p-3 rounded-lg text-xs font-semibold cursor-pointer ${
-                  activeTab === 'masterdata'
-                    ? 'bg-teal-50 dark:bg-slate-800 text-teal-900 dark:text-teal-300'
-                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <Database className="w-4 h-4 text-teal-700 dark:text-teal-400" />
-                  <span>Master Client Data</span>
-                </div>
-                <ChevronRight className="w-4 h-4 text-slate-400" />
-              </button>
-
-              <button
-                type="button"
                 onClick={() => handleNavigate('repertory')}
                 className={`w-full flex items-center justify-between p-3 rounded-lg text-xs font-semibold cursor-pointer ${
                   activeTab === 'repertory'
@@ -215,6 +199,23 @@ export const MobileNav: React.FC = () => {
               </button>
             </>
           )}
+
+          {/* Master Client Data (Accessible to Doctor & Front Desk) */}
+          <button
+            type="button"
+            onClick={() => handleNavigate('masterdata')}
+            className={`w-full flex items-center justify-between p-3 rounded-lg text-xs font-semibold cursor-pointer ${
+              activeTab === 'masterdata'
+                ? 'bg-teal-50 dark:bg-slate-800 text-teal-900 dark:text-teal-300'
+                : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+            }`}
+          >
+            <div className="flex items-center gap-3">
+              <Database className="w-4 h-4 text-teal-700 dark:text-teal-400" />
+              <span>Master Client Data</span>
+            </div>
+            <ChevronRight className="w-4 h-4 text-slate-400" />
+          </button>
 
           {/* Front Desk Modules */}
           <button
