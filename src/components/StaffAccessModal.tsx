@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { 
   Users, 
@@ -7,20 +7,11 @@ import {
   Check, 
   X, 
   ShieldCheck, 
-  Lock, 
   Building2,
   CheckCircle2,
-  RefreshCw,
   AlertCircle,
-  Eye,
-  EyeOff,
   UserCheck,
-  Mail,
-  Smartphone,
-  Share2,
-  ExternalLink,
-  QrCode,
-  MessageCircle
+  RefreshCw
 } from 'lucide-react';
 
 interface StaffAccessModalProps {
@@ -38,7 +29,10 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ isOpen, onCl
     (user?.clinicCode && c.clinicCode?.toUpperCase() === user.clinicCode.toUpperCase())
   ) || registeredClinics[0];
 
-  const [clinicCodeInput, setClinicCodeInput] = useState(currentClinic?.clinicCode || 'PEACE');
+  const rawCode = currentClinic?.clinicCode || 'PEACE';
+  const defaultCode = rawCode.toUpperCase().startsWith('PEACE') ? 'PEACE' : rawCode;
+
+  const [clinicCodeInput, setClinicCodeInput] = useState(defaultCode);
   const [staffName, setStaffName] = useState(currentClinic?.receptionStaffName || 'Pooja (Front Desk)');
   const [pin, setPin] = useState(currentClinic?.receptionPin || '1234');
 
@@ -46,12 +40,12 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ isOpen, onCl
   const [successToast, setSuccessToast] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
-  const [showQrCode, setShowQrCode] = useState(false);
 
   // Keep state in sync if clinic changes
-  React.useEffect(() => {
+  useEffect(() => {
     if (currentClinic?.clinicCode) {
-      setClinicCodeInput(currentClinic.clinicCode);
+      const code = currentClinic.clinicCode.toUpperCase().startsWith('PEACE') ? 'PEACE' : currentClinic.clinicCode;
+      setClinicCodeInput(code);
     }
     if (currentClinic?.receptionPin) {
       setPin(currentClinic.receptionPin);
@@ -59,13 +53,13 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ isOpen, onCl
     if (currentClinic?.receptionStaffName) {
       setStaffName(currentClinic.receptionStaffName);
     }
-  }, [currentClinic?.id, currentClinic?.clinicCode]);
+  }, [currentClinic?.id, currentClinic?.clinicCode, currentClinic?.receptionPin, currentClinic?.receptionStaffName]);
 
   if (!isOpen) return null;
 
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://www.homeos.in';
-  const frontDeskUrl = `${origin}/?desk=reception&code=${encodeURIComponent(clinicCodeInput.trim().toUpperCase())}`;
-  const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(frontDeskUrl)}`;
+  const cleanCode = (clinicCodeInput.trim() || 'PEACE').toUpperCase();
+  const frontDeskUrl = `${origin}/?desk=reception&code=${encodeURIComponent(cleanCode)}`;
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(frontDeskUrl);
@@ -73,42 +67,10 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ isOpen, onCl
     setTimeout(() => setCopiedLink(false), 3000);
   };
 
-  const handleGenerateNewCode = () => {
-    const clinicName = currentClinic?.clinicName || 'PEACE';
-    const clean = clinicName.replace(/[^a-zA-Z0-9\s]/g, '').trim();
-    const words = clean.split(/\s+/).filter(w => !['CLINICAL', 'CLINIC', 'HOMEOPATHY', 'HOMEOPATHIC', 'HOMOEO', 'AND', '&', 'CENTER', 'RESEARCH', 'HOSPITAL', 'HEALTHCARE'].includes(w.toUpperCase()));
-    let base = (words[0] || 'PEACE').toUpperCase().slice(0, 8);
-    const randomSuffix = Math.floor(100 + Math.random() * 900);
-    const newCode = `${base}${randomSuffix}`;
-    setClinicCodeInput(newCode);
-    setSuccessToast(`New clinic code "${newCode}" generated! Click Save to apply.`);
-    setTimeout(() => setSuccessToast(''), 4000);
-  };
-
-  const handleShareWhatsApp = () => {
-    const text = `🏥 *${currentClinic?.clinicName || 'Homeopathy Clinic'} - Front Desk Access*
-
-Hello ${staffName || 'Front Desk'},\nHere is your direct link to open the clinic Front Desk:
-👉 ${frontDeskUrl}
-
-🔐 *Your 4-Digit Access PIN:* ${pin}
-
-📋 *Front Desk Controls:*
-• Register New & Follow-up Patients (Form 22)
-• OPD Queue & Call Patient Tokens
-• Record Patient Vitals (BP, Pulse, Temp, Weight, SpO2)
-• Print Billing Receipts & Prescription Slips
-
-*(Clinical case papers, repertory, and private notes remain locked)*`;
-
-    const waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
-    window.open(waUrl, '_blank');
-  };
-
   const handleSaveCredentials = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanCode = clinicCodeInput.trim().toUpperCase();
-    if (!cleanCode) {
+    const saveCode = cleanCode;
+    if (!saveCode) {
       setErrorMessage('Clinic code cannot be empty.');
       return;
     }
@@ -131,14 +93,14 @@ Hello ${staffName || 'Front Desk'},\nHere is your direct link to open the clinic
 
     try {
       const res = await updateClinicStaffCredentials(currentClinic.id, {
-        clinicCode: cleanCode,
+        clinicCode: saveCode,
         staffName: staffName.trim(),
         pin: pin.trim(),
       });
 
       setIsSaving(false);
       if (res.success) {
-        setSuccessToast(`Front-desk link with code "${cleanCode}" and PIN "${pin.trim()}" saved!`);
+        setSuccessToast(`Front-desk credentials saved! PIN: ${pin.trim()}`);
         setTimeout(() => setSuccessToast(''), 4000);
       } else {
         setErrorMessage(res.message);
@@ -152,91 +114,45 @@ Hello ${staffName || 'Front Desk'},\nHere is your direct link to open the clinic
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
       <div 
-        className="w-full max-w-xl bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+        className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="bg-slate-900 p-5 text-white relative">
+        <div className="bg-slate-900 px-5 py-4 text-white relative flex items-center justify-between border-b border-slate-800">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-teal-800 flex items-center justify-center text-teal-100 font-bold shadow-xs">
+              <Users className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-white leading-tight">
+                Front Desk Access Link
+              </h2>
+              <div className="text-xs text-slate-400 font-medium truncate max-w-[280px] sm:max-w-md">
+                {currentClinic?.clinicName || 'PEACE Clinical Homeopathy & Research Center'}
+              </div>
+            </div>
+          </div>
+
           <button
             type="button"
             onClick={onClose}
-            className="absolute top-4 right-4 p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition-colors cursor-pointer"
             aria-label="Close modal"
           >
             <X className="w-5 h-5" />
           </button>
-
-          <div className="flex items-center gap-3 mb-1.5">
-            <div className="w-10 h-10 rounded-xl bg-teal-800 flex items-center justify-center text-teal-100 font-bold shadow-xs">
-              <Share2 className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 font-mono">
-                Staff Management • Doctor Admin
-              </div>
-              <h2 className="text-base font-bold text-white">
-                Front-Desk Link & Reception Access
-              </h2>
-            </div>
-          </div>
-          <p className="text-xs text-slate-400 leading-relaxed">
-            Generate and copy a direct link for your receptionist. Staff opens the link, enters the 4-digit PIN, and gets instant access to Patient Registration and OPD Queue.
-          </p>
         </div>
 
         {/* Body */}
-        <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
-          {/* Clinic Identity & Code Card */}
-          <div className="flex flex-wrap items-center justify-between p-3.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-teal-100 dark:bg-teal-900/50 text-teal-800 dark:text-teal-300 flex items-center justify-center font-bold text-xs shrink-0">
-                <Building2 className="w-4 h-4" />
-              </div>
-              <div className="truncate">
-                <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-                  Clinic Identity
-                </div>
-                <div className="text-sm font-extrabold text-slate-800 dark:text-slate-100 truncate">
-                  {currentClinic?.clinicName || 'Homeopathy Clinic'}
-                </div>
-              </div>
-            </div>
-
-            {/* Generated Code & Regenerate Button */}
-            <div className="flex items-center gap-2">
-              <div className="px-3 py-1 bg-teal-50 dark:bg-teal-950/80 border border-teal-200 dark:border-teal-800 rounded-lg flex items-center gap-1.5">
-                <span className="text-[10px] text-teal-700 dark:text-teal-400 font-bold">CODE:</span>
-                <input
-                  type="text"
-                  value={clinicCodeInput}
-                  onChange={e => setClinicCodeInput(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))}
-                  className="w-20 font-mono font-bold text-xs text-teal-900 dark:text-teal-200 bg-transparent outline-none uppercase"
-                  title="Click to edit clinic code"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={handleGenerateNewCode}
-                className="px-2.5 py-1 text-[11px] font-semibold bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
-                title="Generate fresh unique code"
-              >
-                <RefreshCw className="w-3 h-3 text-slate-400" />
-                <span>New Code</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Shareable Front-Desk Link (Featured Primary Box) */}
-          <div className="p-4 bg-teal-50/80 dark:bg-teal-950/40 border-2 border-teal-500/40 dark:border-teal-700/60 rounded-2xl space-y-3 shadow-xs">
+        <div className="p-5 sm:p-6 space-y-5">
+          {/* Shareable Front-Desk Link with Big Copy Button */}
+          <div className="p-4 bg-teal-50/80 dark:bg-teal-950/40 border-2 border-teal-500/40 dark:border-teal-700/60 rounded-2xl space-y-2.5 shadow-xs">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Smartphone className="w-4 h-4 text-teal-700 dark:text-teal-400" />
-                <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                  Shareable Front-Desk Link
-                </span>
-              </div>
+              <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                Front Desk Direct Link
+              </span>
               <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-teal-100 dark:bg-teal-900 text-teal-900 dark:text-teal-300 font-mono">
-                PIN PROTECTED
+                PIN: {pin || '1234'}
               </span>
             </div>
 
@@ -251,9 +167,9 @@ Hello ${staffName || 'Front Desk'},\nHere is your direct link to open the clinic
               <button
                 type="button"
                 onClick={handleCopyLink}
-                className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all shadow-sm ${
+                className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all shadow-sm shrink-0 ${
                   copiedLink
-                    ? 'bg-emerald-600 text-white'
+                    ? 'bg-emerald-600 text-white ring-2 ring-emerald-500/50'
                     : 'bg-teal-800 hover:bg-teal-900 text-white'
                 }`}
                 title="Copy link to clipboard"
@@ -262,63 +178,27 @@ Hello ${staffName || 'Front Desk'},\nHere is your direct link to open the clinic
                 <span>{copiedLink ? 'Copied!' : 'Copy Link'}</span>
               </button>
             </div>
-
-            {/* Quick Share Actions */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
-              <button
-                type="button"
-                onClick={handleShareWhatsApp}
-                className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
-                title="Share link with receptionist via WhatsApp"
-              >
-                <MessageCircle className="w-3.5 h-3.5" />
-                <span>WhatsApp Staff</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => window.open(frontDeskUrl, '_blank')}
-                className="w-full py-2 px-3 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
-                title="Test front desk in a new tab"
-              >
-                <ExternalLink className="w-3.5 h-3.5 text-slate-500" />
-                <span>Test Reception</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowQrCode(!showQrCode)}
-                className="w-full py-2 px-3 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
-                title="Show QR Code for tablet or iPad scanning"
-              >
-                <QrCode className="w-3.5 h-3.5 text-slate-500" />
-                <span>{showQrCode ? 'Hide QR' : 'Tablet QR'}</span>
-              </button>
-            </div>
-
-            {/* QR Code Container */}
-            {showQrCode && (
-              <div className="p-3 bg-white dark:bg-slate-900 border border-teal-200 dark:border-teal-900 rounded-xl flex flex-col items-center justify-center text-center animate-in fade-in duration-150">
-                <img 
-                  src={qrCodeUrl} 
-                  alt="Front Desk QR Code" 
-                  className="w-36 h-36 border border-slate-200 dark:border-slate-700 rounded-lg p-1 bg-white"
-                />
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2 font-medium">
-                  Scan with the reception iPad or tablet camera to open the Front Desk directly.
-                </p>
-              </div>
-            )}
           </div>
 
-          {/* Form: PIN & Staff Configuration */}
+          {/* Configuration Form */}
           <form onSubmit={handleSaveCredentials} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {/* Quick 4-Digit PIN */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {/* Permanent Clinic Code */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1">
+                  <Building2 className="w-3.5 h-3.5 text-teal-600" />
+                  Clinic Code
+                </label>
+                <div className="px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono font-bold text-teal-900 dark:text-teal-200 text-center select-all">
+                  {cleanCode}
+                </div>
+              </div>
+
+              {/* 4-Digit PIN */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1">
                   <Key className="w-3.5 h-3.5 text-teal-600" />
-                  Front Desk Access PIN
+                  Access PIN
                 </label>
                 <input
                   type="text"
@@ -326,31 +206,25 @@ Hello ${staffName || 'Front Desk'},\nHere is your direct link to open the clinic
                   value={pin}
                   onChange={e => setPin(e.target.value)}
                   placeholder="1234"
-                  className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-teal-600 focus:bg-white dark:focus:bg-slate-900 rounded-xl text-base font-mono font-bold text-slate-800 dark:text-slate-100 outline-none transition-all tracking-widest text-center"
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-teal-600 focus:bg-white dark:focus:bg-slate-900 rounded-xl text-sm font-mono font-bold text-slate-800 dark:text-slate-100 outline-none transition-all tracking-wider text-center"
                   required
                 />
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                  Staff enters this PIN to unlock the reception desk.
-                </p>
               </div>
 
-              {/* Staff Display Name */}
+              {/* Staff / Receptionist Name */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1">
                   <UserCheck className="w-3.5 h-3.5 text-teal-600" />
-                  Staff / Receptionist Name
+                  Staff Name
                 </label>
                 <input
                   type="text"
                   value={staffName}
                   onChange={e => setStaffName(e.target.value)}
-                  placeholder="e.g. Pooja (Front Desk)"
-                  className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-teal-600 focus:bg-white dark:focus:bg-slate-900 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 outline-none transition-all"
+                  placeholder="Pooja"
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-teal-600 focus:bg-white dark:focus:bg-slate-900 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 outline-none transition-all"
                   required
                 />
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                  Name shown on the reception station & audit logs.
-                </p>
               </div>
             </div>
 
@@ -368,29 +242,15 @@ Hello ${staffName || 'Front Desk'},\nHere is your direct link to open the clinic
               </div>
             )}
 
-            <div className="flex items-center gap-2.5 pt-1">
-              <button
-                type="submit"
-                disabled={isSaving}
-                className="w-full py-3 px-4 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer disabled:opacity-50"
-              >
-                {isSaving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
-                <span>Save Front-Desk Code & PIN</span>
-              </button>
-            </div>
+            <button
+              type="submit"
+              disabled={isSaving}
+              className="w-full py-2.5 px-4 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {isSaving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
+              <span>Save PIN & Settings</span>
+            </button>
           </form>
-
-          {/* Role Protection Banner */}
-          <div className="p-3.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl space-y-1.5">
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200">
-              <Lock className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
-              Role Boundary Security
-            </div>
-            <ul className="text-[11px] text-slate-600 dark:text-slate-400 space-y-1 list-disc pl-4 font-normal leading-relaxed">
-              <li><strong>Front Desk / Reception:</strong> Form 22 Patient Intake, Vitals Triage, OPD Token Queue, and Billing Receipts.</li>
-              <li><strong>Doctor Only:</strong> Consultation Case Papers, Audio Transcripts, Radar Repertory, and Master Database exports.</li>
-            </ul>
-          </div>
         </div>
       </div>
     </div>
