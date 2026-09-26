@@ -56,18 +56,20 @@ export interface AuthContextType {
 export function generateClinicCode(clinicName: string, existingClinics: RegisteredClinic[] = []): string {
   const clean = clinicName.replace(/[^a-zA-Z0-9\s]/g, '').trim();
   const words = clean.split(/\s+/).filter(w => !['CLINICAL', 'CLINIC', 'HOMEOPATHY', 'HOMEOPATHIC', 'HOMOEO', 'AND', '&', 'CENTER', 'RESEARCH', 'HOSPITAL', 'HEALTHCARE'].includes(w.toUpperCase()));
-  let baseCode = (words[0] || 'CLINIC').toUpperCase().slice(0, 10);
+  let baseCode = (words[0] || 'PEACE').toUpperCase().slice(0, 10);
   if (baseCode.length < 3) {
-    baseCode = 'CLN' + Math.floor(100 + Math.random() * 900);
+    baseCode = 'PEACE';
   }
 
-  let code = baseCode;
-  let counter = 1;
-  while (existingClinics.some(c => c.clinicCode?.toUpperCase() === code)) {
-    counter++;
-    code = `${baseCode}${counter}`;
+  // If this clinic already exists, reuse its code without adding numbers
+  const existing = existingClinics.find(c => 
+    c.clinicName?.trim().toLowerCase() === clinicName.trim().toLowerCase()
+  );
+  if (existing?.clinicCode) {
+    return existing.clinicCode.replace(/\d+$/, '');
   }
-  return code;
+
+  return baseCode;
 }
 
 const VALID_DOCTOR_KEYS = [
@@ -135,11 +137,15 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       try {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed.map((c: any) => ({
-            ...c,
-            clinicCode: c.clinicCode || generateClinicCode(c.clinicName || 'CLINIC', []),
-            receptionPin: c.receptionPin || '1234',
-          }));
+          return parsed.map((c: any) => {
+            const rawCode = (c.clinicCode || generateClinicCode(c.clinicName || 'PEACE', [])).toUpperCase();
+            const cleanCode = rawCode.startsWith('PEACE') ? 'PEACE' : rawCode;
+            return {
+              ...c,
+              clinicCode: cleanCode,
+              receptionPin: c.receptionPin || '1234',
+            };
+          });
         }
       } catch (e) {
         console.error('Failed to parse saved registered clinics', e);
