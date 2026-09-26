@@ -8,6 +8,11 @@ import {
   fetchRemedyMateriaMedica,
   fetchChapterTreeTopics,
   fetchTreeSubrubrics,
+  searchRemedies,
+  addCustomRubric,
+  bulkImportRubrics,
+  RemedySuggestion,
+  NewRubricPayload,
   ChapterItem,
   RubricSearchResult,
   RubricFullDetail,
@@ -33,7 +38,16 @@ import {
   Filter,
   Sliders,
   CheckSquare,
-  Square
+  Square,
+  PlusCircle,
+  Upload,
+  Sparkles,
+  HelpCircle,
+  FileText,
+  AlertCircle,
+  CheckCircle2,
+  ExternalLink,
+  FileUp
 } from 'lucide-react';
 
 interface ClipboardRubricMeta {
@@ -131,6 +145,45 @@ export const RadarRepertoryDesk: React.FC = () => {
   const [inspectRemedy, setInspectRemedy] = useState<MateriaMedicaMonograph | null>(null);
   const [loadingMonograph, setLoadingMonograph] = useState(false);
   const [appliedRemedyToast, setAppliedRemedyToast] = useState<string | null>(null);
+
+  // Modals for Adding Rubric, Importing RadarOpus data, and Parity info
+  const [showAddRubricModal, setShowAddRubricModal] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [showRadarOpusInfoModal, setShowRadarOpusInfoModal] = useState(false);
+
+  // Add Rubric Form state
+  const [newChapter, setNewChapter] = useState('Mind');
+  const [customChapterName, setCustomChapterName] = useState('');
+  const [newRubricName, setNewRubricName] = useState('');
+  const [newSource, setNewSource] = useState('RadarOpus Proving Addition');
+  const [newRemedies, setNewRemedies] = useState<Array<{ abbrev: string; name: string; grade: number }>>([]);
+  const [remedyQuery, setRemedyQuery] = useState('');
+  const [remedySuggestions, setRemedySuggestions] = useState<RemedySuggestion[]>([]);
+  const [selectedRemedyGrade, setSelectedRemedyGrade] = useState<number>(3);
+  const [autoAddToClipboard, setAutoAddToClipboard] = useState(true);
+  const [targetClipboardId, setTargetClipboardId] = useState(1);
+  const [isSavingRubric, setIsSavingRubric] = useState(false);
+  const [rubricError, setRubricError] = useState<string | null>(null);
+  const [rubricSuccess, setRubricSuccess] = useState<string | null>(null);
+
+  // Import Modal state
+  const [importActiveTab, setImportActiveTab] = useState<'guide' | 'paste' | 'file'>('paste');
+  const [importText, setImportText] = useState('');
+  const [isImporting, setIsImporting] = useState(false);
+  const [importResult, setImportResult] = useState<{ success: boolean; addedCount: number; message: string } | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+
+  // Debounced search for remedies when typing in Add Rubric
+  useEffect(() => {
+    if (!remedyQuery.trim() || remedyQuery.trim().length < 2) {
+      setRemedySuggestions([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      searchRemedies(remedyQuery).then(res => setRemedySuggestions(res));
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [remedyQuery]);
 
   // Initial Load: stats & chapters
   useEffect(() => {
@@ -312,6 +365,173 @@ export const RadarRepertoryDesk: React.FC = () => {
     return b.totalPoints - a.totalPoints;
   });
 
+  // Helper to parse pasted or uploaded text for bulk import
+  const parseRubricsImport = (text: string): NewRubricPayload[] => {
+    const trimmed = text.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) {
+          return parsed.map((item: any) => ({
+            chapter: item.chapter || 'Mind',
+            rubricName: item.rubricName || item.rubric || '',
+            source: item.source || 'RadarOpus Import',
+            remedies: Array.isArray(item.remedies) ? item.remedies : [],
+          })).filter(r => r.rubricName);
+        }
+      } catch {}
+    }
+
+    const lines = trimmed.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#'));
+    const results: NewRubricPayload[] = [];
+
+    for (const line of lines) {
+      let parts: string[] = [];
+      if (line.includes('|')) {
+        parts = line.split('|').map(p => p.trim());
+      } else if (line.includes('\t')) {
+        parts = line.split('\t').map(p => p.trim());
+      } else {
+        parts = line.split(',').map(p => p.trim());
+      }
+
+      if (parts.length >= 2) {
+        const chapter = parts[0] || 'Mind';
+        const rubricName = parts[1] || '';
+        let source = 'RadarOpus Research Addition';
+        let remStr = '';
+
+        if (parts.length >= 4) {
+          source = parts[2] || source;
+          remStr = parts.slice(3).join(', ');
+        } else if (parts.length === 3) {
+          if (parts[2].includes(':') || parts[2].includes(';') || parts[2].includes(' ')) {
+            remStr = parts[2];
+          } else {
+            source = parts[2];
+          }
+        }
+
+        const remedies: Array<{ abbrev: string; grade: number }> = [];
+        if (remStr) {
+          const tokens = remStr.split(/[,;\s]+/).filter(Boolean);
+          for (const tok of tokens) {
+            if (tok.includes(':')) {
+              const [ab, gr] = tok.split(':');
+              if (ab) remedies.push({ abbrev: ab.trim().toLowerCase(), grade: parseInt(gr, 10) || 1 });
+            } else {
+              remedies.push({ abbrev: tok.trim().toLowerCase(), grade: 1 });
+            }
+          }
+        }
+
+        if (rubricName) {
+          results.push({
+            chapter,
+            rubricName,
+            source,
+            remedies,
+          });
+        }
+      }
+    }
+    return results;
+  };
+
+  const handleAddRemedyToNewRubric = (abbrev: string, name?: string, grade: number = 3) => {
+    if (!abbrev.trim()) return;
+    const cleanAbbr = abbrev.trim().toLowerCase();
+    const existing = newRemedies.find(r => r.abbrev.toLowerCase() === cleanAbbr);
+    if (existing) {
+      setNewRemedies(prev => prev.map(r => r.abbrev.toLowerCase() === cleanAbbr ? { ...r, grade } : r));
+    } else {
+      setNewRemedies(prev => [...prev, { abbrev: cleanAbbr, name: name || cleanAbbr, grade }]);
+    }
+    setRemedyQuery('');
+    setRemedySuggestions([]);
+  };
+
+  const handleRemoveRemedyFromNewRubric = (abbrev: string) => {
+    setNewRemedies(prev => prev.filter(r => r.abbrev !== abbrev));
+  };
+
+  const handleSaveNewRubric = async () => {
+    setRubricError(null);
+    setRubricSuccess(null);
+    const effChapter = newChapter === '__CUSTOM__' ? customChapterName.trim() : newChapter.trim();
+    if (!effChapter) {
+      setRubricError('Please select or specify a repertory chapter.');
+      return;
+    }
+    if (!newRubricName.trim()) {
+      setRubricError('Please enter a rubric name (e.g. "Anxiety, anticipatory, public speaking").');
+      return;
+    }
+
+    setIsSavingRubric(true);
+    try {
+      const res = await addCustomRubric({
+        chapter: effChapter,
+        rubricName: newRubricName.trim(),
+        source: newSource.trim() || 'Modern Clinical Research',
+        remedies: newRemedies,
+      });
+
+      setRubricSuccess(res.message);
+      fetchDatabaseStats().then(setDbStats);
+      fetchAllChapters().then(setChapters);
+
+      if (autoAddToClipboard && res.rubric) {
+        const newRubId = res.rubric.id;
+        setSelectedRubricMeta(prev => ({
+          ...prev,
+          [newRubId]: {
+            clipboardId: targetClipboardId,
+            weight: 2,
+            isEliminative: false,
+          }
+        }));
+      }
+
+      setNewRubricName('');
+      setNewRemedies([]);
+      setCustomChapterName('');
+
+      setTimeout(() => {
+        setShowAddRubricModal(false);
+        setRubricSuccess(null);
+      }, 1500);
+    } catch (err: any) {
+      setRubricError(err.message || 'Failed to save rubric');
+    } finally {
+      setIsSavingRubric(false);
+    }
+  };
+
+  const handleExecuteBulkImport = async () => {
+    setImportError(null);
+    setImportResult(null);
+    const parsed = parseRubricsImport(importText);
+    if (parsed.length === 0) {
+      setImportError('No valid rubrics could be parsed from the provided text. Please check the format in the guide tab.');
+      return;
+    }
+
+    setIsImporting(true);
+    try {
+      const res = await bulkImportRubrics(parsed);
+      setImportResult(res);
+      fetchDatabaseStats().then(setDbStats);
+      fetchAllChapters().then(setChapters);
+      setImportText('');
+    } catch (err: any) {
+      setImportError(err.message || 'Import failed');
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
   const handleOpenMonograph = async (remedy: ScoredRemedy) => {
     setLoadingMonograph(true);
     setInspectRemedy(null);
@@ -384,18 +604,51 @@ export const RadarRepertoryDesk: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          {/* Database stats pill */}
-          <div className="flex items-center gap-2 px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-300">
-            <Database className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+        <div className="flex items-center gap-2.5 flex-wrap">
+          {/* Database stats pill - clickable for RadarOpus 250k+ vs 178k Parity Guide */}
+          <button
+            type="button"
+            onClick={() => setShowRadarOpusInfoModal(true)}
+            title="Click to view: RadarOpus (250k+) vs Classical (178k) Database Architecture"
+            className="flex items-center gap-2 px-3 py-1.5 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-750 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-300 transition-colors cursor-pointer group"
+          >
+            <Database className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 group-hover:scale-110 transition-transform" />
             <span>
-              {dbStats.rubrics.toLocaleString()} Rubrics • {dbStats.remedies.toLocaleString()} Remedies • {dbStats.chapters} Chapters
+              {dbStats.rubrics.toLocaleString()} Rubrics • {dbStats.remedies.toLocaleString()} Remedies
             </span>
-          </div>
+            <span className="text-[10px] bg-teal-100 dark:bg-teal-900/60 text-teal-800 dark:text-teal-300 px-1.5 py-0.2 rounded font-semibold">
+              178k+ Core
+            </span>
+            <HelpCircle className="w-3.5 h-3.5 text-slate-400 group-hover:text-teal-600 transition-colors" />
+          </button>
+
+          {/* + Add Research Rubric (Daily Proving & Clinical Additions) */}
+          <button
+            type="button"
+            onClick={() => {
+              setNewChapter(selectedChapter || 'Mind');
+              setShowAddRubricModal(true);
+            }}
+            className="px-3.5 py-1.5 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
+          >
+            <PlusCircle className="w-3.5 h-3.5" />
+            <span>+ Add Research Rubric</span>
+          </button>
+
+          {/* Bulk Import from RadarOpus USB Pendrive / CSV */}
+          <button
+            type="button"
+            onClick={() => setShowImportModal(true)}
+            className="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-medium flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
+          >
+            <Upload className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+            <span>Import RadarOpus / CSV</span>
+          </button>
 
           <button
+            type="button"
             onClick={() => window.print()}
-            className="px-3.5 py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-medium flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
+            className="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-medium flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
           >
             <Printer className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
             <span>Print Analysis</span>
@@ -1030,6 +1283,619 @@ export const RadarRepertoryDesk: React.FC = () => {
           <div className="bg-white dark:bg-slate-900 p-4 rounded-lg shadow-lg flex items-center gap-3 text-xs font-semibold text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-800">
             <div className="w-4 h-4 border-2 border-teal-700 dark:border-teal-400 border-t-transparent rounded-full animate-spin"></div>
             <span>Fetching Boericke Materia Medica...</span>
+          </div>
+        </div>
+      )}
+
+      {/* 1. Modal: Add Clinical Research Rubric */}
+      {showAddRubricModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 max-w-2xl w-full p-6 space-y-5 my-auto max-h-[92vh] overflow-y-auto">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 flex items-center justify-center text-teal-800 dark:text-teal-400">
+                  <Sparkles className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                    <span>Clinical Research & Rubric Studio</span>
+                    <span className="text-[10px] bg-teal-100 dark:bg-teal-900/60 text-teal-800 dark:text-teal-300 px-2 py-0.5 rounded font-mono font-semibold">
+                      Synthesis Additions
+                    </span>
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Add new modern provings, clinical additions, or custom rubrics to SQLite database
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddRubricModal(false)}
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1.5 rounded-lg cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Error & Success Alerts */}
+            {rubricError && (
+              <div className="p-3 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 rounded-xl text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{rubricError}</span>
+              </div>
+            )}
+            {rubricSuccess && (
+              <div className="p-3 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900 rounded-xl text-xs text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+                <span>{rubricSuccess}</span>
+              </div>
+            )}
+
+            {/* Form Fields */}
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Chapter Selection */}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Repertory Chapter *
+                  </label>
+                  <select
+                    value={newChapter}
+                    onChange={e => setNewChapter(e.target.value)}
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-medium text-slate-900 dark:text-slate-100 outline-none focus:border-teal-600"
+                  >
+                    {chapters.map(c => (
+                      <option key={c.name} value={c.name}>{c.name}</option>
+                    ))}
+                    <option value="__CUSTOM__">+ New Custom Chapter...</option>
+                  </select>
+                  {newChapter === '__CUSTOM__' && (
+                    <input
+                      type="text"
+                      placeholder="Enter new chapter name..."
+                      value={customChapterName}
+                      onChange={e => setCustomChapterName(e.target.value)}
+                      className="mt-2 w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs outline-none focus:border-teal-600"
+                    />
+                  )}
+                </div>
+
+                {/* Citation / Research Source */}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Research / Author Citation
+                  </label>
+                  <input
+                    type="text"
+                    value={newSource}
+                    onChange={e => setNewSource(e.target.value)}
+                    placeholder="e.g. RadarOpus Proving Addition, Dr. Sankaran"
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-medium text-slate-900 dark:text-slate-100 outline-none focus:border-teal-600"
+                  />
+                </div>
+              </div>
+
+              {/* Rubric Name */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Rubric Name / Sub-rubric Path *
+                </label>
+                <input
+                  type="text"
+                  value={newRubricName}
+                  onChange={e => setNewRubricName(e.target.value)}
+                  placeholder="e.g. Anxiety, anticipatory, before exam or public speaking"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-medium text-slate-900 dark:text-slate-100 outline-none focus:border-teal-600"
+                />
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-mono">
+                  Full Path:{' '}
+                  <span className="text-teal-700 dark:text-teal-400 font-semibold">
+                    {newChapter === '__CUSTOM__' ? customChapterName || 'New Chapter' : newChapter}, {newRubricName || '...'}
+                  </span>
+                </p>
+              </div>
+
+              {/* Remedies & Classical Grades Picker */}
+              <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                    Add Remedies to Rubric ({newRemedies.length} tagged)
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-medium">
+                    Grades 1 (plain), 2 (italic), 3 (bold), 4 (bold underline)
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 relative">
+                  {/* Remedy Search Box */}
+                  <div className="relative flex-1 min-w-[180px]">
+                    <input
+                      type="text"
+                      value={remedyQuery}
+                      onChange={e => setRemedyQuery(e.target.value)}
+                      placeholder="Search remedy (e.g. gels, lyc, arg-n)..."
+                      className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs outline-none focus:border-teal-600"
+                    />
+
+                    {/* Suggestions dropdown */}
+                    {remedySuggestions.length > 0 && (
+                      <div className="absolute left-0 top-full mt-1 w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl z-20 max-h-48 overflow-y-auto">
+                        {remedySuggestions.map(rem => (
+                          <button
+                            key={rem.id}
+                            type="button"
+                            onClick={() => handleAddRemedyToNewRubric(rem.abbrev, rem.name, selectedRemedyGrade)}
+                            className="w-full px-3 py-1.5 text-left text-xs hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-between cursor-pointer border-b border-slate-100 dark:border-slate-800/50"
+                          >
+                            <span className="font-bold font-mono text-teal-800 dark:text-teal-400 uppercase">{rem.abbrev}</span>
+                            <span className="text-slate-600 dark:text-slate-400 truncate max-w-[140px] text-[11px]">{rem.name}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Grade Selector */}
+                  <div className="flex items-center gap-1 bg-white dark:bg-slate-900 p-1 rounded-lg border border-slate-300 dark:border-slate-700">
+                    <span className="text-[10px] text-slate-400 px-1 font-semibold">Grade:</span>
+                    {[
+                      { g: 4, label: '4 ★★★★', title: 'Grade 4 (Bold Underlined / 4 pts)' },
+                      { g: 3, label: '3 ★★★', title: 'Grade 3 (Bold / 3 pts)' },
+                      { g: 2, label: '2 ★★', title: 'Grade 2 (Italics / 2 pts)' },
+                      { g: 1, label: '1 ★', title: 'Grade 1 (Plain / 1 pt)' },
+                    ].map(item => (
+                      <button
+                        key={item.g}
+                        type="button"
+                        onClick={() => setSelectedRemedyGrade(item.g)}
+                        title={item.title}
+                        className={`px-2 py-0.5 text-[10px] font-bold rounded cursor-pointer transition-colors ${
+                          selectedRemedyGrade === item.g
+                            ? 'bg-teal-800 text-white shadow-xs'
+                            : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Add button for manual abbrev entry */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (remedyQuery.trim()) {
+                        handleAddRemedyToNewRubric(remedyQuery.trim(), undefined, selectedRemedyGrade);
+                      }
+                    }}
+                    disabled={!remedyQuery.trim()}
+                    className="px-3 py-1.5 bg-teal-800 hover:bg-teal-900 disabled:opacity-50 text-white rounded-lg text-xs font-semibold cursor-pointer"
+                  >
+                    + Add
+                  </button>
+                </div>
+
+                {/* Tagged Remedies Chips */}
+                {newRemedies.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5 pt-1 max-h-36 overflow-y-auto">
+                    {newRemedies.map(rem => (
+                      <span
+                        key={rem.abbrev}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium border ${
+                          rem.grade === 4
+                            ? 'bg-red-50 dark:bg-red-950/60 text-red-800 dark:text-red-300 border-red-300 font-bold underline'
+                            : rem.grade === 3
+                            ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border-amber-300 font-bold'
+                            : rem.grade === 2
+                            ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-900 dark:text-blue-300 border-blue-300 italic'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-300 border-slate-300'
+                        }`}
+                      >
+                        <span className="font-mono uppercase font-bold">{rem.abbrev}</span>
+                        <span className="text-[10px] opacity-75">({rem.grade}★)</span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveRemedyFromNewRubric(rem.abbrev)}
+                          className="hover:text-red-700 ml-0.5 cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-slate-400 italic">
+                    Type a remedy abbreviation above and click + Add (e.g. 'gels', 'ars', 'sil', 'arg-n').
+                  </p>
+                )}
+              </div>
+
+              {/* Auto Add to Clipboard */}
+              <div className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-800">
+                <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-700 dark:text-slate-300 font-medium">
+                  <input
+                    type="checkbox"
+                    checked={autoAddToClipboard}
+                    onChange={e => setAutoAddToClipboard(e.target.checked)}
+                    className="accent-teal-700 rounded"
+                  />
+                  <span>Immediately add to Active Totality Clipboard</span>
+                </label>
+
+                {autoAddToClipboard && (
+                  <select
+                    value={targetClipboardId}
+                    onChange={e => setTargetClipboardId(Number(e.target.value))}
+                    className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-800 dark:text-slate-200 outline-none"
+                  >
+                    {RADAR_CLIPBOARDS.map(cb => (
+                      <option key={cb.id} value={cb.id}>Clipboard {cb.id}: {cb.name}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            </div>
+
+            {/* Modal Actions */}
+            <div className="flex items-center justify-between border-t border-slate-200 dark:border-slate-800 pt-4">
+              <button
+                type="button"
+                onClick={() => setShowAddRubricModal(false)}
+                className="px-4 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isSavingRubric || !newRubricName.trim()}
+                onClick={handleSaveNewRubric}
+                className="px-4 py-2 bg-teal-800 hover:bg-teal-900 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center gap-2 cursor-pointer shadow-xs"
+              >
+                {isSavingRubric ? (
+                  <>
+                    <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    <span>Indexing into FTS5...</span>
+                  </>
+                ) : (
+                  <>
+                    <Check className="w-4 h-4" />
+                    <span>Save to Repertory Database</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 2. Modal: Bulk Import from RadarOpus / CSV / JSON */}
+      {showImportModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 max-w-3xl w-full p-6 space-y-5 my-auto max-h-[92vh] overflow-y-auto">
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 flex items-center justify-center text-teal-800 dark:text-teal-400">
+                  <Upload className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                    Import RadarOpus / Research Rubrics
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Bulk ingest rubrics and provings from RadarOpus pendrive exports, CSV, or clinical spreadsheets
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowImportModal(false)}
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1.5 rounded-lg cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Tab Selector */}
+            <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
+              {[
+                { id: 'paste' as const, label: 'Direct Copy-Paste / CSV', icon: FileText },
+                { id: 'file' as const, label: 'Upload File (.csv / .json)', icon: FileUp },
+                { id: 'guide' as const, label: 'RadarOpus Pendrive Guide', icon: HelpCircle },
+              ].map(tab => {
+                const Icon = tab.icon;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setImportActiveTab(tab.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      importActiveTab === tab.id
+                        ? 'bg-teal-800 text-white font-semibold shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Status alerts */}
+            {importError && (
+              <div className="p-3 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 rounded-xl text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{importError}</span>
+              </div>
+            )}
+            {importResult && (
+              <div className="p-3 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900 rounded-xl text-xs text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+                <span>{importResult.message}</span>
+              </div>
+            )}
+
+            {/* Tab 1: Direct Copy-Paste */}
+            {importActiveTab === 'paste' && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Paste Rubrics Data (Pipe-separated, CSV, or Tab-separated)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setImportText(`Mind | Anxiety, anticipatory, before exams | RadarOpus 2026 | arg-n:4, gels:3, aeth:2, sil:2
+Mind | Panic disorder, waking at night with fear of death | Dr. Sankaran Sensation Proving | acon:4, ars:3, phos:2
+Generalities | Post-viral fatigue syndrome with muscular aches | Clinical Research 2026 | kali-p:3, gels:3, ph-ac:3, sarcol-ac:2
+Sleep | Insomnia, racing thoughts after midnight | Proving Addition | coff:3, nux-v:3, kali-br:2`);
+                    }}
+                    className="text-[11px] text-teal-700 dark:text-teal-400 hover:underline cursor-pointer"
+                  >
+                    Load Sample Research Format
+                  </button>
+                </div>
+                <textarea
+                  rows={8}
+                  value={importText}
+                  onChange={e => setImportText(e.target.value)}
+                  placeholder={`Format:\nChapter | Rubric Name | Source | remedies (abbrev:grade)\n\nExample:\nMind | Anxiety, public speaking | RadarOpus Modern Proving | gels:3, sil:2, lyc:3, arg-n:4`}
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-3 font-mono text-xs text-slate-900 dark:text-slate-100 outline-none focus:border-teal-600"
+                />
+
+                {/* Live parsed preview */}
+                {importText.trim() && (
+                  <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
+                      Parsed Preview: {parseRubricsImport(importText).length} rubrics ready for import
+                    </span>
+                    <div className="max-h-32 overflow-y-auto space-y-1 text-[11px] font-mono">
+                      {parseRubricsImport(importText).slice(0, 5).map((p, idx) => (
+                        <div key={idx} className="text-slate-600 dark:text-slate-400 truncate">
+                          • <strong className="text-teal-700 dark:text-teal-400">{p.chapter}</strong>: {p.rubricName} ({p.remedies.length} remedies)
+                        </div>
+                      ))}
+                      {parseRubricsImport(importText).length > 5 && (
+                        <div className="text-slate-400 text-[10px]">
+                          ...and {parseRubricsImport(importText).length - 5} more rubrics
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Tab 2: File Upload */}
+            {importActiveTab === 'file' && (
+              <div className="space-y-4">
+                <div className="border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-8 text-center space-y-3 bg-slate-50/50 dark:bg-slate-800/30">
+                  <div className="w-12 h-12 mx-auto rounded-full bg-teal-50 dark:bg-teal-950 flex items-center justify-center text-teal-700 dark:text-teal-400">
+                    <FileUp className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                      Choose a CSV, TXT, or JSON file from your computer or RadarOpus pendrive
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">Supports exported additions, provings, and custom rubrics</p>
+                  </div>
+                  <input
+                    type="file"
+                    accept=".csv,.txt,.json"
+                    onChange={e => {
+                      const file = e.target.files?.[0];
+                      if (file) {
+                        const reader = new FileReader();
+                        reader.onload = ev => {
+                          const content = ev.target?.result as string;
+                          if (content) {
+                            setImportText(content);
+                            setImportActiveTab('paste');
+                          }
+                        };
+                        reader.readAsText(file);
+                      }
+                    }}
+                    className="text-xs text-slate-500 file:mr-4 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-teal-800 file:text-white hover:file:bg-teal-900 cursor-pointer"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Tab 3: RadarOpus Pendrive Guide */}
+            {importActiveTab === 'guide' && (
+              <div className="space-y-3 text-xs bg-slate-50 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
+                <h4 className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                  <HelpCircle className="w-4 h-4 text-teal-700 dark:text-teal-400" />
+                  <span>How to export rubrics from your RadarOpus USB Pendrive / Software:</span>
+                </h4>
+                <ol className="list-decimal list-inside space-y-2 text-slate-700 dark:text-slate-300 leading-relaxed">
+                  <li>
+                    <strong>Open RadarOpus</strong> with your USB pendrive / dongle connected to your computer.
+                  </li>
+                  <li>
+                    Go to top menu: <strong>Additions</strong> &gt; <strong>Export additions...</strong> (or <strong>Repertory &gt; Export Rubrics</strong>).
+                  </li>
+                  <li>
+                    Select <strong>CSV format</strong> or <strong>Text file (.txt)</strong>.
+                  </li>
+                  <li>
+                    Save the file to your Desktop or a folder on your computer.
+                  </li>
+                  <li>
+                    Switch back to Homeos, switch to the <strong>Upload File</strong> tab above, select your file, and click <strong>Import into Database</strong>!
+                  </li>
+                </ol>
+                <div className="p-3 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-lg text-teal-900 dark:text-teal-200 text-[11px] leading-relaxed mt-2">
+                  <strong>💡 Zero Dongle Dependency:</strong> Once imported into Homeos, all those 250k+ rubrics and additions are stored permanently inside your local SQLite database (`data/homeopathy_master.db`). You will never need the physical USB pendrive or dongle plugged in to consult those rubrics in Homeos!
+                </div>
+              </div>
+            )}
+
+            {/* Modal Actions */}
+            <div className="flex items-center justify-between border-t border-slate-200 dark:border-slate-800 pt-4">
+              <button
+                type="button"
+                onClick={() => setShowImportModal(false)}
+                className="px-4 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                Close
+              </button>
+
+              {importActiveTab !== 'guide' && (
+                <button
+                  type="button"
+                  disabled={isImporting || !importText.trim()}
+                  onClick={handleExecuteBulkImport}
+                  className="px-4 py-2 bg-teal-800 hover:bg-teal-900 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center gap-2 cursor-pointer shadow-xs"
+                >
+                  {isImporting ? (
+                    <>
+                      <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      <span>Importing into Database...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="w-4 h-4" />
+                      <span>Import into Master Repertory</span>
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 3. Modal: RadarOpus 250k+ vs Homeos 178k Parity Guide */}
+      {showRadarOpusInfoModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 max-w-2xl w-full p-6 space-y-5 my-auto max-h-[92vh] overflow-y-auto">
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 flex items-center justify-center text-teal-800 dark:text-teal-400">
+                  <Database className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                    Repertory Architecture: RadarOpus (250k+) vs Classical (178k)
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Understanding the synthesis database sizing and bridging modern clinical research
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowRadarOpusInfoModal(false)}
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1.5 rounded-lg cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Comparison Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+              <div className="p-4 rounded-xl bg-teal-50/50 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-900 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-teal-900 dark:text-teal-200 uppercase tracking-wider text-[11px]">
+                    Homeos Core Engine
+                  </span>
+                  <span className="font-mono font-bold text-teal-800 dark:text-teal-400">
+                    178,815 Rubrics
+                  </span>
+                </div>
+                <p className="text-slate-600 dark:text-slate-300 leading-relaxed text-[11px]">
+                  Built on the 5 foundational classical masters with 1,929,119 remedy links:
+                </p>
+                <ul className="list-disc list-inside space-y-1 text-slate-700 dark:text-slate-300 text-[11px]">
+                  <li>Kent Synthesis (English): 74,667 rubrics</li>
+                  <li>Kent Continental: 68,741 rubrics</li>
+                  <li>Boger Boenninghausen (BBCR): 29,896 rubrics</li>
+                  <li>Boericke Clinical: 2,793 rubrics</li>
+                  <li>Boenninghausen Pocket Book: 2,718 rubrics</li>
+                </ul>
+              </div>
+
+              <div className="p-4 rounded-xl bg-purple-50/50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-900 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-purple-900 dark:text-purple-200 uppercase tracking-wider text-[11px]">
+                    RadarOpus Pendrive
+                  </span>
+                  <span className="font-mono font-bold text-purple-800 dark:text-purple-400">
+                    250,000+ Rubrics
+                  </span>
+                </div>
+                <p className="text-slate-600 dark:text-slate-300 leading-relaxed text-[11px]">
+                  Uses Synthesis Adonis / Treasure Edition (Dr. Frederik Schroyens) with 35+ years of additions:
+                </p>
+                <ul className="list-disc list-inside space-y-1 text-slate-700 dark:text-slate-300 text-[11px]">
+                  <li>Modern provings (Sherr, Scholten, Sankaran)</li>
+                  <li>New clinical diagnosis & psychiatric rubrics</li>
+                  <li>Global journal additions (500k+ citations)</li>
+                  <li>User additions from daily research</li>
+                </ul>
+              </div>
+            </div>
+
+            {/* How to bridge */}
+            <div className="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2 text-xs">
+              <span className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                <span>How Homeos empowers you to bridge the gap:</span>
+              </span>
+              <p className="text-slate-600 dark:text-slate-300 leading-relaxed text-[11px]">
+                1. <strong>Add Research Rubrics Daily</strong>: Use the <span className="font-semibold text-teal-700 dark:text-teal-300">+ Add Research Rubric</span> button to insert modern provings, remedies, and grades. It indexes them instantly into SQLite &amp; FTS5 with zero lag.
+              </p>
+              <p className="text-slate-600 dark:text-slate-300 leading-relaxed text-[11px]">
+                2. <strong>Import from RadarOpus Pendrive</strong>: Use <span className="font-semibold text-teal-700 dark:text-teal-300">Import RadarOpus / CSV</span> to bulk-import thousands of rubrics directly from your pendrive without needing the physical USB hardware lock.
+              </p>
+            </div>
+
+            {/* Footer */}
+            <div className="flex items-center justify-between border-t border-slate-200 dark:border-slate-800 pt-4">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowRadarOpusInfoModal(false);
+                  setShowImportModal(true);
+                }}
+                className="px-3.5 py-1.5 bg-teal-800 hover:bg-teal-900 text-white rounded-lg text-xs font-semibold cursor-pointer flex items-center gap-1.5"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Import RadarOpus Additions</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowRadarOpusInfoModal(false)}
+                className="px-4 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}

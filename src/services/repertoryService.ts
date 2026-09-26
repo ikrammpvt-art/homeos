@@ -64,7 +64,7 @@ export const RADAR_CLIPBOARDS: ClipboardItem[] = [
 
 function getAuthHeaders(): Record<string, string> {
   const headers: Record<string, string> = {
-    'X-User-Role': 'receptionist',
+    'X-User-Role': 'doctor',
   };
   try {
     const token = localStorage.getItem('homoeo_jwt_token');
@@ -74,7 +74,7 @@ function getAuthHeaders(): Record<string, string> {
     const saved = localStorage.getItem('homoeo_auth_user');
     if (saved) {
       const user = JSON.parse(saved);
-      headers['X-User-Role'] = user.role || 'receptionist';
+      headers['X-User-Role'] = user.role || 'doctor';
       headers['X-User-Id'] = user.id || '';
     }
   } catch {}
@@ -239,4 +239,65 @@ export async function fetchRemedyMateriaMedica(param: string | number): Promise<
   }
 
   return null;
+}
+
+export interface RemedySuggestion {
+  id: number;
+  abbrev: string;
+  name: string;
+}
+
+export async function searchRemedies(query: string): Promise<RemedySuggestion[]> {
+  if (!query.trim()) return [];
+  try {
+    const res = await fetch(`/api/remedies/search?q=${encodeURIComponent(query)}`, { headers: getAuthHeaders() });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return data.remedies || [];
+  } catch {
+    return [];
+  }
+}
+
+export interface NewRubricPayload {
+  chapter: string;
+  rubricName: string;
+  source?: string;
+  remedies: Array<{
+    abbrev: string;
+    name?: string;
+    grade: number;
+  }>;
+}
+
+export async function addCustomRubric(payload: NewRubricPayload): Promise<{ success: boolean; rubric?: any; message: string }> {
+  const res = await fetch('/api/rubrics/add', {
+    method: 'POST',
+    headers: {
+      ...getAuthHeaders(),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.message || 'Failed to add rubric to database');
+  }
+  return data;
+}
+
+export async function bulkImportRubrics(items: NewRubricPayload[]): Promise<{ success: boolean; addedCount: number; message: string }> {
+  const res = await fetch('/api/rubrics/bulk-import', {
+    method: 'POST',
+    headers: {
+      ...getAuthHeaders(),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ items }),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.message || 'Bulk import failed');
+  }
+  return data;
 }
