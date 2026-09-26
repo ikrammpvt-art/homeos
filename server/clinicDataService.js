@@ -52,7 +52,14 @@ export function getClinics() {
     if (fs.existsSync(CLINICS_FILE)) {
       const raw = fs.readFileSync(CLINICS_FILE, 'utf-8');
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map(c => {
+          if (c.clinicCode && c.clinicCode.toUpperCase().startsWith('PEACE')) {
+            c.clinicCode = 'PEACE';
+          }
+          return c;
+        });
+      }
     }
   } catch (err) {
     console.warn('[ClinicDataService] Failed to read clinics.json, falling back:', err.message);
@@ -328,7 +335,10 @@ export function updateClinicStaff(clinicCode, staffData = {}) {
     idx = clinics.findIndex(c => c.clinicCode?.toUpperCase() === baseCode);
   }
 
-  const targetClinicCode = staffData.newClinicCode ? staffData.newClinicCode.trim().toUpperCase() : cleanCode;
+  let targetClinicCode = staffData.newClinicCode ? staffData.newClinicCode.trim().toUpperCase() : cleanCode;
+  if (targetClinicCode.startsWith('PEACE')) {
+    targetClinicCode = 'PEACE';
+  }
 
   const updatedStaff = {
     clinicCode: targetClinicCode,
