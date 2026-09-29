@@ -265,38 +265,47 @@ export const OpdDesk: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
               {/* Height */}
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Height (cm)</label>
+              <div className="bg-slate-50/80 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/70 focus-within:border-teal-700 dark:focus-within:border-teal-500 focus-within:ring-2 focus-within:ring-teal-700/15 transition-all">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Height</label>
+                  <span className="text-[10px] font-mono text-slate-400 bg-white dark:bg-slate-900 px-1.5 py-0.2 rounded border border-slate-200 dark:border-slate-700">cm</span>
+                </div>
                 <input
                   type="number"
                   placeholder="e.g. 172"
                   value={vitals.heightCm || ''}
                   onChange={e => handleHeightChange(e.target.value)}
-                  className="w-full px-3 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:border-teal-700 dark:focus:border-teal-500 outline-hidden font-mono"
+                  className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg outline-hidden font-mono font-semibold text-sm"
                 />
               </div>
 
               {/* Weight */}
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Weight (kg)</label>
+              <div className="bg-slate-50/80 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/70 focus-within:border-teal-700 dark:focus-within:border-teal-500 focus-within:ring-2 focus-within:ring-teal-700/15 transition-all">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Weight</label>
+                  <span className="text-[10px] font-mono text-slate-400 bg-white dark:bg-slate-900 px-1.5 py-0.2 rounded border border-slate-200 dark:border-slate-700">kg</span>
+                </div>
                 <input
                   type="number"
                   placeholder="e.g. 68"
                   value={vitals.weightKg || ''}
                   onChange={e => handleWeightChange(e.target.value)}
-                  className="w-full px-3 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:border-teal-700 dark:focus:border-teal-500 outline-hidden font-mono"
+                  className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg outline-hidden font-mono font-semibold text-sm"
                 />
               </div>
 
               {/* BMI */}
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Body Mass Index (BMI)</label>
+              <div className="bg-slate-50/80 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/70 transition-all">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Body Mass Index</label>
+                  <span className="text-[10px] font-mono text-slate-400 bg-white dark:bg-slate-900 px-1.5 py-0.2 rounded border border-slate-200 dark:border-slate-700">BMI</span>
+                </div>
                 <div className="flex items-center gap-2">
-                  <div className="flex-1 py-1.5 px-3 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md font-mono font-bold text-slate-800 dark:text-slate-200">
+                  <div className="flex-1 py-1.5 px-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg font-mono font-bold text-sm text-slate-900 dark:text-slate-100">
                     {vitals.bmi || '—'}
                   </div>
                   {vitals.bmi && (
-                    <span className={`px-2 py-1 rounded text-[10px] font-semibold border ${getBmiCategory(vitals.bmi).color}`}>
+                    <span className={`px-2 py-1 rounded-lg text-[10px] font-semibold border ${getBmiCategory(vitals.bmi).color}`}>
                       {getBmiCategory(vitals.bmi).label}
                     </span>
                   )}
@@ -304,73 +313,87 @@ export const OpdDesk: React.FC = () => {
               </div>
 
               {/* Pulse */}
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Pulse Rate (bpm)</label>
+              <div className="bg-slate-50/80 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/70 focus-within:border-teal-700 dark:focus-within:border-teal-500 focus-within:ring-2 focus-within:ring-teal-700/15 transition-all">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Pulse Rate</label>
+                  <span className="text-[10px] font-mono text-slate-400 bg-white dark:bg-slate-900 px-1.5 py-0.2 rounded border border-slate-200 dark:border-slate-700">bpm</span>
+                </div>
                 <input
                   type="number"
                   placeholder="e.g. 72"
                   value={vitals.pulseBpm || ''}
                   onChange={e => updateCurrentVisitVitals({ pulseBpm: e.target.value ? Number(e.target.value) : '' })}
-                  className="w-full px-3 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:border-teal-700 dark:focus:border-teal-500 outline-hidden font-mono"
+                  className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg outline-hidden font-mono font-semibold text-sm"
                 />
               </div>
 
               {/* Blood Pressure (Sys/Dia) */}
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">BP Systolic / Diastolic</label>
+              <div className="bg-slate-50/80 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/70 focus-within:border-teal-700 dark:focus-within:border-teal-500 focus-within:ring-2 focus-within:ring-teal-700/15 transition-all">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Blood Pressure</label>
+                  <span className="text-[10px] font-mono text-slate-400 bg-white dark:bg-slate-900 px-1.5 py-0.2 rounded border border-slate-200 dark:border-slate-700">mmHg</span>
+                </div>
                 <div className="flex items-center gap-1.5">
                   <input
                     type="number"
                     placeholder="120"
                     value={vitals.bpSys || ''}
                     onChange={e => updateCurrentVisitVitals({ bpSys: e.target.value ? Number(e.target.value) : '' })}
-                    className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:border-teal-700 dark:focus:border-teal-500 outline-hidden font-mono text-center"
+                    className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg outline-hidden font-mono font-semibold text-center text-sm"
                   />
-                  <span className="text-slate-400 dark:text-slate-500">/</span>
+                  <span className="text-slate-400 dark:text-slate-500 font-bold">/</span>
                   <input
                     type="number"
                     placeholder="80"
                     value={vitals.bpDia || ''}
                     onChange={e => updateCurrentVisitVitals({ bpDia: e.target.value ? Number(e.target.value) : '' })}
-                    className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:border-teal-700 dark:focus:border-teal-500 outline-hidden font-mono text-center"
+                    className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg outline-hidden font-mono font-semibold text-center text-sm"
                   />
-                  <span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono">mmHg</span>
                 </div>
               </div>
 
               {/* Respiratory Rate */}
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Respiratory Rate (rr/min)</label>
+              <div className="bg-slate-50/80 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/70 focus-within:border-teal-700 dark:focus-within:border-teal-500 focus-within:ring-2 focus-within:ring-teal-700/15 transition-all">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Resp. Rate</label>
+                  <span className="text-[10px] font-mono text-slate-400 bg-white dark:bg-slate-900 px-1.5 py-0.2 rounded border border-slate-200 dark:border-slate-700">rr/m</span>
+                </div>
                 <input
                   type="number"
                   placeholder="e.g. 18"
                   value={vitals.rrBpm || ''}
                   onChange={e => updateCurrentVisitVitals({ rrBpm: e.target.value ? Number(e.target.value) : '' })}
-                  className="w-full px-3 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:border-teal-700 dark:focus:border-teal-500 outline-hidden font-mono"
+                  className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg outline-hidden font-mono font-semibold text-sm"
                 />
               </div>
 
               {/* SpO2 */}
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">SpO2 Level (%)</label>
+              <div className="bg-slate-50/80 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/70 focus-within:border-teal-700 dark:focus-within:border-teal-500 focus-within:ring-2 focus-within:ring-teal-700/15 transition-all">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">SpO2 Oxygen</label>
+                  <span className="text-[10px] font-mono text-slate-400 bg-white dark:bg-slate-900 px-1.5 py-0.2 rounded border border-slate-200 dark:border-slate-700">%</span>
+                </div>
                 <input
                   type="number"
                   placeholder="e.g. 98"
                   value={vitals.spo2Pct || ''}
                   onChange={e => updateCurrentVisitVitals({ spo2Pct: e.target.value ? Number(e.target.value) : '' })}
-                  className="w-full px-3 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:border-teal-700 dark:focus:border-teal-500 outline-hidden font-mono"
+                  className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg outline-hidden font-mono font-semibold text-sm"
                 />
               </div>
 
               {/* Random Blood Sugar */}
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Random Blood Sugar (mg/dL)</label>
+              <div className="bg-slate-50/80 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/70 focus-within:border-teal-700 dark:focus-within:border-teal-500 focus-within:ring-2 focus-within:ring-teal-700/15 transition-all">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Blood Sugar (R)</label>
+                  <span className="text-[10px] font-mono text-slate-400 bg-white dark:bg-slate-900 px-1.5 py-0.2 rounded border border-slate-200 dark:border-slate-700">mg/dL</span>
+                </div>
                 <input
                   type="number"
                   placeholder="e.g. 110"
                   value={vitals.bslR || ''}
                   onChange={e => updateCurrentVisitVitals({ bslR: e.target.value ? Number(e.target.value) : '' })}
-                  className="w-full px-3 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:border-teal-700 dark:focus:border-teal-500 outline-hidden font-mono"
+                  className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg outline-hidden font-mono font-semibold text-sm"
                 />
               </div>
             </div>

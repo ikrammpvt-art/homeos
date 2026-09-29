@@ -15,28 +15,11 @@ import { DoctorGatekeeper } from './components/DoctorGatekeeper';
 import { LoginScreen } from './components/LoginScreen';
 import { ScreenLockOverlay } from './components/ScreenLockOverlay';
 import { StaffAccessModal } from './components/StaffAccessModal';
-import { LandingPage } from './components/LandingPage';
 import { MobileNav } from './components/MobileNav';
 
 const MainLayout: React.FC = () => {
   const { activeTab, setActiveTab } = useClinic();
   const { user, isReceptionist, isStaffModalOpen, setIsStaffModalOpen } = useAuth();
-
-  const [showLoginModal, setShowLoginModal] = React.useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      return params.has('login') || params.has('desk') || params.has('code') || params.has('frontdesk');
-    }
-    return false;
-  });
-
-  const [forcedDeskMode, setForcedDeskMode] = React.useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      return params.get('desk') === 'reception' || params.get('desk') === 'frontdesk' || params.get('role') === 'receptionist';
-    }
-    return false;
-  });
 
   // Auto-steer receptionist to OPD Triage & Queue upon session activation
   React.useEffect(() => {
@@ -45,28 +28,9 @@ const MainLayout: React.FC = () => {
     }
   }, [isReceptionist]);
 
-  // If session is fresh and user is not authenticated, show world-class landing page or login portal
+  // If session is fresh and user is not authenticated, show clinical login screen directly
   if (!user) {
-    if (!showLoginModal) {
-      return (
-        <LandingPage
-          onEnterClinic={() => {
-            setForcedDeskMode(false);
-            setShowLoginModal(true);
-          }}
-          onOpenReception={() => {
-            setForcedDeskMode(true);
-            setShowLoginModal(true);
-          }}
-        />
-      );
-    }
-    return (
-      <LoginScreen
-        onBackToLanding={() => setShowLoginModal(false)}
-        forcedDeskMode={forcedDeskMode}
-      />
-    );
+    return <LoginScreen />;
   }
 
   const renderActiveView = () => {
