@@ -10,6 +10,7 @@ export const Header: React.FC = () => {
   const { isDark, toggleTheme } = useTheme();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const searchContainerRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -20,6 +21,11 @@ export const Header: React.FC = () => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setIsSearchOpen(false);
+      }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+        setIsSearchOpen(true);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -55,23 +61,27 @@ export const Header: React.FC = () => {
   };
 
   return (
-    <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-40 transition-colors duration-150">
+    <header className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 sticky top-0 z-40 transition-colors duration-150">
       <div className="px-3 sm:px-6 py-2 sm:py-2.5 flex items-center justify-between gap-2 sm:gap-4">
         {/* Quick Search */}
         <div ref={searchContainerRef} className="relative flex-1 max-w-md min-w-0">
           <div className="relative">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
             <input
+              ref={searchInputRef}
               type="text"
-              placeholder="Search patients..."
+              placeholder="Search patients or PRN..."
               value={searchQuery}
               onChange={e => {
                 setSearchQuery(e.target.value);
                 setIsSearchOpen(true);
               }}
               onFocus={() => setIsSearchOpen(true)}
-              className="w-full pl-9 pr-4 py-1.5 bg-slate-50 dark:bg-slate-800/70 hover:bg-white dark:hover:bg-slate-800 focus:bg-white dark:focus:bg-slate-800 text-xs rounded-lg border border-slate-200 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 focus:ring-1 focus:ring-teal-700/20 dark:focus:ring-teal-500/20 outline-hidden transition-colors text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 font-medium"
+              className="w-full pl-9 pr-12 py-1.5 bg-slate-50/90 dark:bg-slate-800/70 hover:bg-white dark:hover:bg-slate-800 focus:bg-white dark:focus:bg-slate-800 text-xs rounded-xl border border-slate-200 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 focus:ring-1 focus:ring-teal-700/20 dark:focus:ring-teal-500/20 outline-hidden transition-all text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 font-medium"
             />
+            <kbd className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-mono font-medium text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 rounded border border-slate-200 dark:border-slate-700 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">
+              ⌘K
+            </kbd>
           </div>
 
           {/* Search Results Dropdown */}
@@ -157,17 +167,20 @@ export const Header: React.FC = () => {
             {user ? (
               <>
                 <div className="flex items-center gap-2.5 text-left">
-                  {user.avatar ? (
-                    <img
-                      src={user.avatar}
-                      alt={user.name}
-                      className="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-slate-700"
-                    />
-                  ) : (
-                    <div className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 flex items-center justify-center font-bold text-xs">
-                      {user.name.slice(0, 2).toUpperCase()}
-                    </div>
-                  )}
+                  <div className="relative">
+                    {user.avatar ? (
+                      <img
+                        src={user.avatar}
+                        alt={user.name}
+                        className="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-slate-700 shadow-2xs"
+                      />
+                    ) : (
+                      <div className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 flex items-center justify-center font-bold text-xs">
+                        {user.name.slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
+                    <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900"></span>
+                  </div>
                   <div className="text-left hidden sm:block">
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">{user.name}</span>

@@ -14,16 +14,10 @@ import {
   AlertCircle,
   Smartphone,
   CheckCircle2,
-  Users,
-  ArrowLeft
+  Users
 } from 'lucide-react';
 
-interface LoginScreenProps {
-  onBackToLanding?: () => void;
-  forcedDeskMode?: boolean;
-}
-
-export const LoginScreen: React.FC<LoginScreenProps> = ({ onBackToLanding, forcedDeskMode }) => {
+export const LoginScreen: React.FC = () => {
   const { 
     loginWithGoogle, 
     loginWithKey, 
@@ -35,7 +29,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onBackToLanding, force
 
   // Front Desk PIN Mode Detection from URL (?desk=reception&code=PEACE)
   const [isFrontDeskMode, setIsFrontDeskMode] = useState<boolean>(() => {
-    if (forcedDeskMode) return true;
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const desk = params.get('desk');
@@ -375,17 +368,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onBackToLanding, force
         </div>
 
         <div className="flex items-center gap-2">
-          {onBackToLanding && (
-            <button
-              type="button"
-              onClick={onBackToLanding}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back to Website</span>
-            </button>
-          )}
-
           {isFrontDeskMode ? (
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
@@ -401,256 +383,282 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onBackToLanding, force
 
       {/* Main Content Area */}
       <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
-        {/* =========================================================================
-            MODE 1: FRONT DESK RECEPTION PIN PORTAL
-           ========================================================================= */}
-        {isFrontDeskMode ? (
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl space-y-5 animate-in fade-in duration-200">
-            {/* Front Desk Header */}
-            <div className="space-y-1.5 text-center">
-              <div className="w-12 h-12 rounded-xl bg-teal-50 dark:bg-teal-950/80 border border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-300 flex items-center justify-center mx-auto mb-2 shadow-xs">
-                <Users className="w-6 h-6 text-teal-800 dark:text-teal-300" />
-              </div>
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-teal-50 dark:bg-teal-950 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800">
-                Clinic Code: {clinicCodeInput || matchedClinic?.clinicCode || 'PEACE'}
-              </div>
-              <h2 className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
-                {matchedClinic?.clinicName || 'Clinic Front Desk'}
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Enter your 4-digit PIN to access Patient Registration & OPD Queue.
-              </p>
-            </div>
+        <div className="w-full max-w-md bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/90 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl space-y-6">
+          
+          {/* Apple-Style Segmented Control */}
+          <div className="grid grid-cols-2 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl border border-slate-200/80 dark:border-slate-700/80 text-xs font-semibold select-none">
+            <button
+              type="button"
+              onClick={() => {
+                setIsFrontDeskMode(false);
+                setPinError('');
+              }}
+              className={`py-2 px-3 rounded-lg flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                !isFrontDeskMode
+                  ? 'bg-white dark:bg-slate-900 text-teal-900 dark:text-teal-300 shadow-xs font-bold'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              <Stethoscope className="w-3.5 h-3.5" />
+              <span>Doctor Portal</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsFrontDeskMode(true);
+                setKeyError('');
+              }}
+              className={`py-2 px-3 rounded-lg flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                isFrontDeskMode
+                  ? 'bg-white dark:bg-slate-900 text-teal-900 dark:text-teal-300 shadow-xs font-bold'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Front Desk Terminal</span>
+            </button>
+          </div>
 
-            {/* Staff Assigned Badge / Input */}
-            <div className="p-3 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <UserCheck className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
-                <div className="truncate">
-                  <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                    Assigned Staff
-                  </div>
-                  <input
-                    type="text"
-                    value={staffNameInput}
-                    onChange={e => setStaffNameInput(e.target.value)}
-                    placeholder="Staff name"
-                    className="text-xs font-semibold text-slate-800 dark:text-slate-200 bg-transparent outline-none border-b border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-teal-600 truncate"
-                  />
+          {/* DOCTOR VIEW */}
+          {!isFrontDeskMode ? (
+            <div className="space-y-5 animate-in fade-in duration-200">
+              {/* Header */}
+              <div className="space-y-1.5 text-center">
+                <div className="w-12 h-12 rounded-xl bg-teal-50 dark:bg-teal-950/80 border border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-300 flex items-center justify-center mx-auto mb-2 shadow-xs">
+                  <Stethoscope className="w-6 h-6 text-teal-800 dark:text-teal-300" />
                 </div>
-              </div>
-              <span className="text-[10px] font-mono text-slate-400">
-                ID: REC-DESK
-              </span>
-            </div>
-
-            {/* PIN Indicators Display */}
-            <div className="py-2">
-              <div className="flex justify-center gap-3">
-                {[0, 1, 2, 3].map(idx => (
-                  <div 
-                    key={idx}
-                    className={`w-12 h-12 rounded-xl border flex items-center justify-center text-xl font-mono font-bold transition-all duration-150 ${
-                      pinInput.length > idx 
-                        ? 'bg-teal-800 text-white border-teal-800 shadow-sm scale-105' 
-                        : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-transparent'
-                    }`}
-                  >
-                    {pinInput.length > idx ? '●' : ''}
-                  </div>
-                ))}
+                <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                  Physician Workspace
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Access patient records, Kentian repertory, and consultation case paper.
+                </p>
               </div>
 
-              {/* Error or Lockout Notification */}
-              {pinError && (
-                <div className="mt-3 p-2.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-200 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 animate-in shake duration-150">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
-                  <span>{pinError}</span>
-                </div>
-              )}
+              {/* 1-Click Direct Doctor Access */}
+              <button
+                type="button"
+                onClick={() => loginWithKey('DOCTOR77')}
+                className="w-full py-3 px-4 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 active:scale-[0.97] text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+              >
+                <Stethoscope className="w-4 h-4" />
+                <span>Direct Practice Entry (Dr. Qureshi)</span>
+              </button>
 
-              {pinLockoutSeconds > 0 && (
-                <div className="mt-2 text-center text-xs font-bold text-amber-700 dark:text-amber-400">
-                  Security Lockout Active: {pinLockoutSeconds}s remaining
-                </div>
-              )}
+              <div className="relative flex items-center justify-center my-3">
+                <div className="border-t border-slate-200 dark:border-slate-800 w-full"></div>
+                <span className="bg-white dark:bg-slate-900 px-2.5 text-[10px] uppercase font-bold text-slate-400 tracking-wider absolute">
+                  or sign in with google
+                </span>
+              </div>
 
-              {pinSuccess && (
-                <div className="mt-3 p-2.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-200 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>Verified! Opening OPD Desk...</span>
-                </div>
-              )}
-            </div>
-
-            {/* Touch Number Keypad */}
-            <div className="grid grid-cols-3 gap-2 max-w-[280px] mx-auto select-none">
-              {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map(digit => (
+              {/* Google Auth Button */}
+              <div className="space-y-3">
                 <button
-                  key={digit}
                   type="button"
-                  onClick={() => handleKeypadPress(digit)}
-                  className="h-12 bg-slate-50 dark:bg-slate-800 hover:bg-teal-50 dark:hover:bg-slate-700 active:bg-teal-100 dark:active:bg-slate-600 border border-slate-200 dark:border-slate-700 rounded-xl text-base font-bold text-slate-800 dark:text-slate-100 transition-colors cursor-pointer flex items-center justify-center shadow-2xs"
+                  onClick={() => triggerGoogleAuth()}
+                  disabled={isConnectingGoogle}
+                  className="w-full py-2.5 px-4 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 active:scale-[0.98] border border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600 rounded-xl shadow-2xs text-slate-800 dark:text-slate-200 text-xs font-semibold flex items-center justify-center gap-3 transition-colors cursor-pointer"
                 >
-                  {digit}
+                  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                    <path
+                      fill="#4285F4"
+                      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.34 24 12 24z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.34 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
+                    />
+                  </svg>
+                  <span>
+                    {isConnectingGoogle ? 'Connecting to Google...' : 'Continue with Google'}
+                  </span>
                 </button>
-              ))}
-              <button
-                type="button"
-                onClick={handleKeypadClear}
-                className="h-12 bg-slate-100 dark:bg-slate-800/60 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer flex items-center justify-center"
-                title="Clear PIN"
-              >
-                Clear
-              </button>
-              <button
-                type="button"
-                onClick={() => handleKeypadPress('0')}
-                className="h-12 bg-slate-50 dark:bg-slate-800 hover:bg-teal-50 dark:hover:bg-slate-700 active:bg-teal-100 dark:active:bg-slate-600 border border-slate-200 dark:border-slate-700 rounded-xl text-base font-bold text-slate-800 dark:text-slate-100 transition-colors cursor-pointer flex items-center justify-center shadow-2xs"
-              >
-                0
-              </button>
-              <button
-                type="button"
-                onClick={handleKeypadBackspace}
-                className="h-12 bg-slate-100 dark:bg-slate-800/60 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center"
-                title="Backspace"
-              >
-                <Delete className="w-5 h-5" />
-              </button>
-            </div>
 
-            {/* Primary Submit Button */}
-            <div className="space-y-2 pt-1">
+                <div ref={googleBtnRef} className="flex justify-center w-full min-h-[40px]"></div>
+              </div>
+
+              {/* Offline Security Key */}
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setShowMasterKeyForm(!showMasterKeyForm)}
+                  className="text-[11px] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 flex items-center justify-between w-full cursor-pointer transition-colors"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Key className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
+                    <span>Emergency Master Key Entry</span>
+                  </span>
+                  {showMasterKeyForm ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                </button>
+
+                {showMasterKeyForm && (
+                  <form onSubmit={handleKeySubmit} className="mt-2.5 p-3 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
+                    <div className="flex gap-2">
+                      <div className="relative flex-1">
+                        <input
+                          type="password"
+                          placeholder="Enter security key..."
+                          value={doctorKey}
+                          onChange={e => {
+                            setDoctorKey(e.target.value);
+                            setKeyError('');
+                          }}
+                          className="w-full pl-8 pr-3 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 font-mono outline-hidden focus:border-teal-700"
+                        />
+                        <Lock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-2" />
+                      </div>
+                      <button
+                        type="submit"
+                        className="px-3 py-1.5 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-lg text-xs font-semibold cursor-pointer"
+                      >
+                        Verify
+                      </button>
+                    </div>
+                    {keyError && (
+                      <div className="text-[11px] text-rose-600 dark:text-rose-400 font-medium">{keyError}</div>
+                    )}
+                  </form>
+                )}
+              </div>
+            </div>
+          ) : (
+            /* FRONT DESK VIEW */
+            <div className="space-y-4 animate-in fade-in duration-200">
+              {/* Header */}
+              <div className="space-y-1.5 text-center">
+                <div className="w-12 h-12 rounded-xl bg-teal-50 dark:bg-teal-950/80 border border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-300 flex items-center justify-center mx-auto mb-2 shadow-xs">
+                  <Users className="w-6 h-6 text-teal-800 dark:text-teal-300" />
+                </div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-teal-50 dark:bg-teal-950 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800">
+                  Clinic Code: {clinicCodeInput || matchedClinic?.clinicCode || 'PEACE'}
+                </div>
+                <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                  {matchedClinic?.clinicName || 'Clinic Front Desk'}
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Enter 4-digit PIN for OPD Intake & Queue Management
+                </p>
+              </div>
+
+              {/* Staff Assigned Input */}
+              <div className="p-2.5 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <UserCheck className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
+                  <div className="truncate">
+                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                      Staff on Duty
+                    </div>
+                    <input
+                      type="text"
+                      value={staffNameInput}
+                      onChange={e => setStaffNameInput(e.target.value)}
+                      placeholder="Staff name"
+                      className="text-xs font-semibold text-slate-800 dark:text-slate-200 bg-transparent outline-none border-b border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-teal-600 truncate"
+                    />
+                  </div>
+                </div>
+                <span className="text-[10px] font-mono text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">
+                  PIN: 1234
+                </span>
+              </div>
+
+              {/* PIN Indicators Display */}
+              <div className="py-1">
+                <div className={`flex justify-center gap-3 ${pinError ? 'animate-shake' : ''}`}>
+                  {[0, 1, 2, 3].map(idx => (
+                    <div 
+                      key={idx}
+                      className={`w-11 h-11 rounded-xl border flex items-center justify-center text-lg font-mono font-bold transition-all duration-150 ${
+                        pinInput.length > idx 
+                          ? 'bg-teal-800 text-white border-teal-800 shadow-sm scale-105' 
+                          : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-transparent'
+                      }`}
+                    >
+                      {pinInput.length > idx ? '●' : ''}
+                    </div>
+                  ))}
+                </div>
+
+                {pinError && (
+                  <div className="mt-3 p-2 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-200 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 animate-shake">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
+                    <span>{pinError}</span>
+                  </div>
+                )}
+
+                {pinLockoutSeconds > 0 && (
+                  <div className="mt-2 text-center text-xs font-bold text-amber-700 dark:text-amber-400">
+                    Security Lockout Active: {pinLockoutSeconds}s remaining
+                  </div>
+                )}
+
+                {pinSuccess && (
+                  <div className="mt-3 p-2 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-200 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    <span>Verified! Opening OPD Desk...</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Touch Number Keypad */}
+              <div className="grid grid-cols-3 gap-2 max-w-[270px] mx-auto select-none">
+                {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map(digit => (
+                  <button
+                    key={digit}
+                    type="button"
+                    onClick={() => handleKeypadPress(digit)}
+                    className="h-11 bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-[0.95] border border-slate-200 dark:border-slate-700 rounded-xl text-base font-bold text-slate-800 dark:text-slate-100 transition-all cursor-pointer flex items-center justify-center shadow-2xs"
+                  >
+                    {digit}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={handleKeypadClear}
+                  className="h-11 bg-slate-100 dark:bg-slate-800/60 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-[0.95] text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center"
+                  title="Clear PIN"
+                >
+                  Clear
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleKeypadPress('0')}
+                  className="h-11 bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-[0.95] border border-slate-200 dark:border-slate-700 rounded-xl text-base font-bold text-slate-800 dark:text-slate-100 transition-all cursor-pointer flex items-center justify-center shadow-2xs"
+                >
+                  0
+                </button>
+                <button
+                  type="button"
+                  onClick={handleKeypadBackspace}
+                  className="h-11 bg-slate-100 dark:bg-slate-800/60 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-[0.95] text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center"
+                  title="Backspace"
+                >
+                  <Delete className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Submit Button */}
               <button
                 type="button"
                 onClick={() => triggerPinLogin()}
                 disabled={isVerifyingPin || pinInput.length < 3 || pinLockoutSeconds > 0}
-                className="w-full py-3 px-4 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full py-2.5 px-4 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 active:scale-[0.97] text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isVerifyingPin ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}
-                <span>Unlock Front Desk Terminal</span>
-              </button>
-
-              <div className="text-center pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsFrontDeskMode(false)}
-                  className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-teal-800 dark:hover:text-teal-300 underline cursor-pointer transition-colors"
-                >
-                  Doctor Sign In (Physician Google Login)
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : (
-          /* =========================================================================
-              MODE 2: DOCTOR / CLINIC GOOGLE SIGN-IN
-             ========================================================================= */
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 shadow-xs space-y-6">
-            {/* Card Header */}
-            <div className="space-y-1 text-center">
-              <div className="w-12 h-12 rounded-xl bg-teal-50 dark:bg-teal-950/80 border border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-300 flex items-center justify-center mx-auto mb-3">
-                <Stethoscope className="w-6 h-6 text-teal-800 dark:text-teal-300" />
-              </div>
-              <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-                Sign In to Your Clinic
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Sign in with Google to access patient records, consultations, and repertory.
-              </p>
-            </div>
-
-            {/* Primary Google Auth Action */}
-            <div className="space-y-3">
-              <button
-                type="button"
-                onClick={() => triggerGoogleAuth()}
-                disabled={isConnectingGoogle}
-                className="w-full py-2.5 px-4 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 active:scale-[0.99] border border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600 rounded-lg shadow-2xs text-slate-800 dark:text-slate-200 text-xs font-semibold flex items-center justify-center gap-3 transition-colors cursor-pointer"
-              >
-                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
-                  <path
-                    fill="#4285F4"
-                    d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.34 24 12 24z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"
-                  />
-                  <path
-                    fill="#EA4335"
-                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.34 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
-                  />
-                </svg>
-                <span>
-                  {isConnectingGoogle ? 'Connecting to Google...' : 'Continue with Google'}
-                </span>
-              </button>
-
-              {/* GIS Native Button */}
-              <div ref={googleBtnRef} className="flex justify-center w-full min-h-[40px]"></div>
-            </div>
-
-            {/* Front Desk Switch Action */}
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-center">
-              <button
-                type="button"
-                onClick={() => setIsFrontDeskMode(true)}
-                className="text-xs font-semibold text-teal-800 dark:text-teal-400 hover:text-teal-900 dark:hover:text-teal-300 flex items-center justify-center gap-1.5 mx-auto cursor-pointer transition-colors"
-              >
-                <Smartphone className="w-3.5 h-3.5" />
-                <span>Front-Desk Staff? Sign in with PIN</span>
+                <span>Unlock Front Desk Station</span>
               </button>
             </div>
-
-            {/* Emergency / Offline Security Key */}
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={() => setShowMasterKeyForm(!showMasterKeyForm)}
-                className="text-[11px] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 flex items-center gap-1.5 cursor-pointer transition-colors"
-              >
-                <Key className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
-                <span>Offline Clinic Key Access</span>
-                {showMasterKeyForm ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-              </button>
-
-              {showMasterKeyForm && (
-                <form onSubmit={handleKeySubmit} className="mt-2.5 p-3 bg-slate-50 dark:bg-slate-950 rounded-lg border border-slate-200 dark:border-slate-800 space-y-2">
-                  <div className="flex gap-2">
-                    <div className="relative flex-1">
-                      <input
-                        type="password"
-                        placeholder="Enter security key..."
-                        value={doctorKey}
-                        onChange={e => {
-                          setDoctorKey(e.target.value);
-                          setKeyError('');
-                        }}
-                        className="w-full pl-8 pr-3 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-md border border-slate-300 dark:border-slate-700 font-mono outline-hidden focus:border-teal-700"
-                      />
-                      <Lock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-2" />
-                    </div>
-                    <button
-                      type="submit"
-                      className="px-3 py-1.5 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-md text-xs font-semibold cursor-pointer"
-                    >
-                      Verify
-                    </button>
-                  </div>
-                  {keyError && (
-                    <div className="text-[11px] text-rose-600 dark:text-rose-400 font-medium">{keyError}</div>
-                  )}
-                </form>
-              )}
-            </div>
-          </div>
-        )}
+          )}
+        </div>
       </main>
 
       {/* Account Verification Modal */}

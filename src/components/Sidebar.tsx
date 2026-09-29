@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 
 export const Sidebar: React.FC = () => {
-  const { activeTab, setActiveTab } = useClinic();
+  const { activeTab, setActiveTab, stats } = useClinic();
   const { isDoctor, isReceptionist } = useAuth();
 
   const doctorModules = [
@@ -49,17 +49,21 @@ export const Sidebar: React.FC = () => {
       label: 'OPD Queue & Intake',
       icon: ClipboardList,
       restricted: false,
+      badge: stats.pendingPatients > 0 ? `${stats.pendingPatients} waiting` : undefined,
+      badgePulse: stats.pendingPatients > 0,
     },
     {
       id: 'patients' as const,
       label: 'Patient Records',
       icon: Users,
       restricted: false,
+      badge: stats.totalPatients > 0 ? `${stats.totalPatients}` : undefined,
+      badgePulse: false,
     },
   ];
 
   return (
-    <aside className="w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col shrink-0 min-h-[calc(100vh-61px)] select-none transition-colors duration-150">
+    <aside className="w-64 bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800 flex flex-col shrink-0 min-h-[calc(100vh-61px)] select-none transition-colors duration-150">
       {/* Nav links */}
       <div className="p-3 space-y-5 flex-1 overflow-y-auto">
         {/* Front-Desk Operations */}
@@ -76,15 +80,31 @@ export const Sidebar: React.FC = () => {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-left transition-colors cursor-pointer text-xs ${
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition-all cursor-pointer text-xs ${
                     isActive
-                      ? 'bg-teal-50/80 dark:bg-slate-800/90 text-teal-900 dark:text-teal-400 font-bold border-l-3 border-teal-700 dark:border-teal-500 shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-200 font-medium'
+                      ? 'bg-teal-700/10 dark:bg-teal-400/15 text-teal-900 dark:text-teal-200 font-bold shadow-2xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-200 font-medium'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5">
-                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-teal-800 dark:text-teal-400' : 'text-slate-400 dark:text-slate-500'}`} />
-                    <span>{item.label}</span>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Icon className={`w-4 h-4 shrink-0 transition-colors ${isActive ? 'text-teal-800 dark:text-teal-400' : 'text-slate-400 dark:text-slate-500'}`} />
+                    <span className="truncate">{item.label}</span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                    {item.badge && (
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                        item.badgePulse
+                          ? 'bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-mono'
+                      }`}>
+                        {item.badgePulse && <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>}
+                        <span>{item.badge}</span>
+                      </span>
+                    )}
+                    {isActive && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-teal-700 dark:bg-teal-400 shrink-0"></span>
+                    )}
                   </div>
                 </button>
               );
@@ -113,21 +133,25 @@ export const Sidebar: React.FC = () => {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-left transition-colors cursor-pointer text-xs ${
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition-all cursor-pointer text-xs ${
                     isActive
-                      ? 'bg-teal-50/80 dark:bg-slate-800/90 text-teal-900 dark:text-teal-400 font-bold border-l-3 border-teal-700 dark:border-teal-500 shadow-2xs'
+                      ? 'bg-teal-700/10 dark:bg-teal-400/15 text-teal-900 dark:text-teal-200 font-bold shadow-2xs'
                       : isLocked
                       ? 'text-slate-400 dark:text-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800/40 hover:text-slate-600 dark:hover:text-slate-400 font-medium'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-200 font-medium'
+                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-200 font-medium'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5">
-                    <Icon className={`w-4 h-4 shrink-0 ${
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Icon className={`w-4 h-4 shrink-0 transition-colors ${
                       isActive ? 'text-teal-800 dark:text-teal-400' : isLocked ? 'text-slate-300 dark:text-slate-600' : 'text-slate-400 dark:text-slate-500'
                     }`} />
-                    <span>{item.label}</span>
+                    <span className="truncate">{item.label}</span>
                   </div>
-                  {isLocked && <Lock className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0" />}
+                  {isLocked ? (
+                    <Lock className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0 ml-2" />
+                  ) : isActive ? (
+                    <span className="w-1.5 h-1.5 rounded-full bg-teal-700 dark:bg-teal-400 shrink-0 ml-2"></span>
+                  ) : null}
                 </button>
               );
             })}
@@ -140,7 +164,7 @@ export const Sidebar: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveTab('patients')}
-          className="w-full flex items-center justify-center gap-2 py-2.5 px-3 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 active:scale-[0.99] text-white rounded-lg text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+          className="w-full flex items-center justify-center gap-2 py-2.5 px-3 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 active:scale-[0.97] text-white rounded-xl text-xs font-semibold shadow-xs transition-all cursor-pointer"
         >
           <UserPlus className="w-4 h-4" />
           <span>Patient Intake (New / Follow-up)</span>
