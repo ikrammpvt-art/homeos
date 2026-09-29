@@ -63,7 +63,7 @@ export const DoctorGatekeeper: React.FC<DoctorGatekeeperProps> = ({
 
   return (
     <div className="min-h-[calc(100vh-100px)] p-6 flex items-center justify-center bg-slate-50 dark:bg-slate-950">
-      <div className="w-full max-w-xl bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden animate-in fade-in duration-200">
+      <div className="w-full max-w-xl bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden animate-modal-dialog">
         {/* Banner */}
         <div className="p-6 bg-slate-900 text-white border-b border-slate-800">
           <div className="flex items-center gap-3.5">

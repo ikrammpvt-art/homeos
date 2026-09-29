@@ -345,7 +345,7 @@ export const PatientMaster: React.FC = () => {
     <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-5">
       {/* Toast Notifications */}
       {saveNotification && (
-        <div className="bg-teal-800 text-white px-4 py-2.5 rounded-lg shadow-sm flex items-center justify-between text-xs font-semibold">
+        <div className="animate-toast bg-teal-800 text-white px-4 py-2.5 rounded-lg shadow-sm flex items-center justify-between text-xs font-semibold">
           <div className="flex items-center gap-2">
             <Check className="w-4 h-4 text-teal-200" />
             <span>{saveNotification}</span>
@@ -354,7 +354,7 @@ export const PatientMaster: React.FC = () => {
       )}
 
       {followUpDispatchToast && (
-        <div className="bg-teal-900 dark:bg-teal-800 text-white px-4 py-3 rounded-xl shadow-md flex items-center justify-between text-xs font-medium border border-teal-700">
+        <div className="animate-toast bg-teal-900 dark:bg-teal-800 text-white px-4 py-3 rounded-xl shadow-md flex items-center justify-between text-xs font-medium border border-teal-700">
           <div className="flex items-center gap-2.5">
             <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
             <span>{followUpDispatchToast}</span>

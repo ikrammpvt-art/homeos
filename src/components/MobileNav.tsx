@@ -103,14 +103,14 @@ export const MobileNav: React.FC = () => {
       {isDrawerOpen && (
         <div 
           onClick={() => setIsDrawerOpen(false)}
-          className="md:hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs transition-opacity"
+          className="md:hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs animate-modal-backdrop"
         />
       )}
 
       {/* Slide-Over Mobile Drawer Content */}
       <div
-        className={`md:hidden fixed top-0 bottom-0 right-0 z-50 w-[82%] max-w-sm bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col transition-transform duration-200 ease-out select-none ${
-          isDrawerOpen ? 'translate-x-0' : 'translate-x-full'
+        className={`md:hidden fixed top-0 bottom-0 right-0 z-50 w-[82%] max-w-sm bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col drawer-slide select-none ${
+          isDrawerOpen ? 'translate-x-0' : 'translate-x-full pointer-events-none'
         }`}
       >
         {/* Drawer Header */}

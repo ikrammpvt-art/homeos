@@ -3,11 +3,110 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
+  :root {
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
   * {
     border-color: #e2e8f0;
   }
   .dark * {
     border-color: #1e293b;
+  }
+
+  /* Responsive press feedback on interactive elements (Emil Kowalski Design Engineering) */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  .btn-interactive {
+    transition: transform 160ms var(--ease-out), 
+                background-color 150ms ease, 
+                border-color 150ms ease, 
+                box-shadow 150ms ease, 
+                color 150ms ease, 
+                opacity 150ms ease;
+  }
+
+  button:active:not(:disabled),
+  [role="button"]:active:not([aria-disabled="true"]),
+  .btn-interactive:active {
+    transform: scale(0.97);
+  }
+}
+
+/* Keyframe animations adhering to never-from-scale(0) & <300ms duration rule */
+@keyframes modal-backdrop-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modal-dialog-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes popover-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-modal-backdrop {
+  animation: modal-backdrop-enter 200ms var(--ease-out) forwards;
+}
+
+.animate-modal-dialog {
+  animation: modal-dialog-enter 220ms var(--ease-out) forwards;
+  transform-origin: center;
+}
+
+.animate-popover {
+  animation: popover-enter 160ms var(--ease-out) forwards;
+  transform-origin: top;
+}
+
+.animate-toast {
+  animation: toast-enter 200ms var(--ease-out) forwards;
+}
+
+.drawer-slide {
+  transition: transform 260ms var(--ease-drawer);
+}
+
+/* Accessibility: prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
