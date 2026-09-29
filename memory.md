@@ -558,6 +558,30 @@ Following Emil Kowalski's Design Engineering philosophy (`emilkowalski/skills`),
 6. **Accessibility:**
    * Full `@media (prefers-reduced-motion: reduce)` integration.
 
+---
+
+## 15. World-Class Landing Page & Railway Production Deployment
+
+1. **Root Cause Analysis (Why user previously saw no changes):**
+   * **Railway Cloud Deployment:** The live website at `https://www.homeos.in` was running a 3-day-old build (`index-Dmq5ZqAx.js`). The local changes had not been uploaded/deployed to Railway.
+   * **Port 3000 Conflict:** A foreign background process (`sceneflow`) was holding `localhost:3000`, preventing the local server from serving `homopathy saas`.
+   * **Missing Public Website:** Previously, visiting `homeos.in` directly showed an unstyled login box with no hero, no product showcase, no feature breakdown, and no rubric demonstration.
+2. **Implementation:**
+   * Built `src/components/LandingPage.tsx` adhering to Emil Kowalski's Design Engineering framework:
+     * High-contrast, calm, clinical typography.
+     * Announcement pill: `178,815 Classical Rubrics • Vernacular Voice AI • Zero Dongle Lockouts`.
+     * Live interactive tabbed preview: Super-Repertory search, Vernacular Voice AI intake, OPD Queue triage, and A4 clinical prescription print.
+     * Empirical feature comparison table: HomeoOS vs. RadarOpus / Hompath.
+     * 100% data sovereignty & offline vault security status breakdown.
+     * Doctor Sign In & Reception PIN buttons directly embedded in the navbar and hero.
+   * Wired into `src/App.tsx` and `src/components/LoginScreen.tsx` with smooth transitions and "$\leftarrow$ Back to Website" navigation.
+3. **Deployment Verification:**
+   * Freed port 3000 and launched local production server `server/prodServer.js`. Verified `http://localhost:3000`.
+   * Executed `railway up --detach -y` (Deployment ID: `927d69c8-7c43-45ee-865b-19ffcfada258`).
+   * Build succeeded and switched to `SUCCESS`.
+   * Verified `https://www.homeos.in` live response: now serving latest bundle `index-b3b6ss6l.js` and `index-CqVYr-Mp.css`.
+
+
 
 
 
