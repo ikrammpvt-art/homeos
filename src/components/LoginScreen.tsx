@@ -14,10 +14,16 @@ import {
   AlertCircle,
   Smartphone,
   CheckCircle2,
-  Users
+  Users,
+  ArrowLeft
 } from 'lucide-react';
 
-export const LoginScreen: React.FC = () => {
+interface LoginScreenProps {
+  onBackToLanding?: () => void;
+  forcedDeskMode?: boolean;
+}
+
+export const LoginScreen: React.FC<LoginScreenProps> = ({ onBackToLanding, forcedDeskMode }) => {
   const { 
     loginWithGoogle, 
     loginWithKey, 
@@ -29,6 +35,7 @@ export const LoginScreen: React.FC = () => {
 
   // Front Desk PIN Mode Detection from URL (?desk=reception&code=PEACE)
   const [isFrontDeskMode, setIsFrontDeskMode] = useState<boolean>(() => {
+    if (forcedDeskMode) return true;
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const desk = params.get('desk');
@@ -368,6 +375,17 @@ export const LoginScreen: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
+          {onBackToLanding && (
+            <button
+              type="button"
+              onClick={onBackToLanding}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back to Website</span>
+            </button>
+          )}
+
           {isFrontDeskMode ? (
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
