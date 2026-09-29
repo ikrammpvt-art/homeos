@@ -533,6 +533,32 @@ Since the application is 100% self-contained in this single folder (`homopathy s
 3. The Terminal will automatically check Node.js, verify the 178k rubric database, start the local production server, and open `http://localhost:3000/` in the default browser.
 4. No internet connection or cloud dependency required. Runs 100% offline.
 
+---
+
+## 14. Emil Kowalski Design Engineering & Micro-Interactions Upgrade
+
+Following Emil Kowalski's Design Engineering philosophy (`emilkowalski/skills`), the entire application UI was upgraded with tactile physics, refined cubic-bezier easing, and non-jarring state transitions:
+
+1. **Custom Easing Architecture (`src/index.css`):**
+   * `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)` for immediate responsiveness on entrances, dropdowns, and button releases.
+   * `--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)` for fluid iOS-style sheet transitions.
+   * `--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)` for on-screen movement.
+   * Strict ban on `ease-in` for interactive UI elements.
+2. **Press Feedback Physics:**
+   * Global tactile `:active` state on all buttons (`transform: scale(0.97)` over 160ms with `--ease-out`).
+   * Explicit property transitions avoiding `transition: all`.
+3. **Natural Modal & Dialog Entrances:**
+   * Never animate from `scale(0)`. Elements smoothly enter from `scale(0.95)` with `opacity: 0` to `scale(1)` over 220ms.
+   * Applied across `ExportDataModal`, `StaffAccessModal`, `LoginModal`, `PrescriptionPrintModal`, `PatientPastHistoryModal`, `PhysicalGeneralsModal`, `LanguagesOfMindModal`, `SecurityAuditModal`, and `AiVoiceCaseTakingModal`.
+4. **Origin-Aware Popovers & Toasts:**
+   * Search results dropdown enters with `scale(0.96) translateY(-4px)` with `transform-origin: top` over 160ms with click-outside and Escape dismissal.
+   * Toast notifications enter with smooth `translateY(-8px) scale(0.98)` over 200ms.
+5. **Mobile Native Drawer Physics:**
+   * Mobile menu drawer and 360° Client Master Dossier utilize `drawer-slide` with the iOS drawer curve (`cubic-bezier(0.32, 0.72, 0, 1)` over 260ms).
+6. **Accessibility:**
+   * Full `@media (prefers-reduced-motion: reduce)` integration.
+
+
 
 
 

@@ -119,8 +119,8 @@ export const SecurityAuditModal: React.FC<SecurityAuditModalProps> = ({ isOpen, 
   };
 
   return (
-    <div className="fixed inset-0 z-50 backdrop-blur-sm bg-slate-950/60 flex items-center justify-center p-4 animate-in fade-in duration-200">
-      <div className="w-full max-w-4xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 z-50 backdrop-blur-sm bg-slate-950/60 flex items-center justify-center p-4 animate-modal-backdrop">
+      <div className="w-full max-w-4xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col max-h-[90vh] animate-modal-dialog">
         {/* Header */}
         <div className="p-6 bg-gradient-to-r from-slate-900 via-teal-950 to-slate-900 text-white flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">

@@ -120,7 +120,7 @@ export const OpdDesk: React.FC = () => {
     <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-4">
       {/* Notifications */}
       {dispatchToast && (
-        <div className="bg-teal-900 dark:bg-teal-800 text-white px-4 py-2.5 rounded-lg shadow-sm flex items-center justify-between text-xs font-medium">
+        <div className="animate-toast bg-teal-900 dark:bg-teal-800 text-white px-4 py-2.5 rounded-lg shadow-sm flex items-center justify-between text-xs font-medium">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>{dispatchToast}</span>
@@ -136,7 +136,7 @@ export const OpdDesk: React.FC = () => {
       )}
 
       {saveToast && (
-        <div className="bg-emerald-800 dark:bg-emerald-700 text-white px-4 py-2 rounded-lg shadow-sm flex items-center gap-2 text-xs font-medium">
+        <div className="animate-toast bg-emerald-800 dark:bg-emerald-700 text-white px-4 py-2 rounded-lg shadow-sm flex items-center gap-2 text-xs font-medium">
           <Check className="w-4 h-4" />
           <span>Vitals record saved successfully.</span>
         </div>
