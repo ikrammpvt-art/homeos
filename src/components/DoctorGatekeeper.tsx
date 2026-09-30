@@ -36,7 +36,7 @@ export const DoctorGatekeeper: React.FC<DoctorGatekeeperProps> = ({
   const handleKeyAuth = (e: React.FormEvent) => {
     e.preventDefault();
     if (!securityKey.trim()) {
-      setKeyError('Please enter doctor security key (e.g. DR-2026)');
+      setKeyError('Please enter doctor security key');
       return;
     }
     const res = loginWithKey(securityKey);
@@ -131,7 +131,7 @@ export const DoctorGatekeeper: React.FC<DoctorGatekeeperProps> = ({
                 <div className="relative flex-1">
                   <input
                     type="password"
-                    placeholder="Enter Key (e.g. DR-2026)"
+                    placeholder="Enter Doctor Security Key"
                     value={securityKey}
                     onChange={e => {
                       setSecurityKey(e.target.value);

@@ -196,7 +196,7 @@ export const CertificatesDesk: React.FC = () => {
                   type="text"
                   value={weight}
                   onChange={e => setWeight(e.target.value)}
-                  placeholder="e.g. 68 KG"
+                  placeholder="Weight (kg)"
                   className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
                 />
               </div>
@@ -207,7 +207,7 @@ export const CertificatesDesk: React.FC = () => {
                   type="text"
                   value={height}
                   onChange={e => setHeight(e.target.value)}
-                  placeholder="e.g. 172 CMS"
+                  placeholder="Height (cm)"
                   className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
                 />
               </div>
@@ -218,7 +218,7 @@ export const CertificatesDesk: React.FC = () => {
                   type="text"
                   value={bp}
                   onChange={e => setBp(e.target.value)}
-                  placeholder="e.g. 120/80 mm/Hg"
+                  placeholder="BP (mmHg)"
                   className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
                 />
               </div>
