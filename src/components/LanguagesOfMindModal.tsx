@@ -18,59 +18,50 @@ export const LanguagesOfMindModal: React.FC<Props> = ({ isOpen, onClose }) => {
     updateCurrentVisitMind({ [field]: value });
   };
 
-  const fields: { key: keyof typeof mind; label: string; placeholder: string; rubrics: string[] }[] = [
+  const fields: { key: keyof typeof mind; label: string; rubrics: string[] }[] = [
     {
       key: 'howAndWhy',
       label: 'Languages of How and why',
-      placeholder: 'Questions causation, purpose, seeks logical reasons behind illness...',
       rubrics: ['Inquisitive', 'Theorizing', 'Anxiety about health causes', 'Doubting recovery'],
     },
     {
       key: 'listening',
       label: 'Languages of Listening',
-      placeholder: 'How the patient receives information, sensitive to voice tones, noise...',
       rubrics: ['Attentive', 'Sensitive to noise', 'Cannot bear contradiction', 'Misunderstands questions'],
     },
     {
       key: 'speaking',
       label: 'Languages of Speaking',
-      placeholder: 'Tone of voice, hurried, loquacious, monosyllabic, weeping while speaking...',
       rubrics: ['Loquacity', 'Hurried speech', 'Weeping while telling symptoms', 'Aversion to talking', 'Hesitant'],
     },
     {
       key: 'understanding',
       label: 'Languages of Understanding',
-      placeholder: 'Clarity of mind, comprehension speed, confusion, mental dullness...',
       rubrics: ['Quick comprehension', 'Dullness on waking', 'Confusion of mind', 'Lack of concentration'],
     },
     {
       key: 'watching',
       label: 'Languages of Watching',
-      placeholder: 'Gaze, eye contact, suspicious glances, averted eyes, observant nature...',
       rubrics: ['Staring vacant', 'Avoids eye contact', 'Suspicious watchful', 'Hyper-alert'],
     },
     {
       key: 'analysis',
       label: 'Languages of Analysis',
-      placeholder: 'Introspective, obsessive record keeping, over-thinking, fastidious...',
       rubrics: ['Fastidious (Arsenic)', 'Intellectual theorizing', 'Indecisive', 'Fault-finding'],
     },
     {
       key: 'smell',
       label: 'Languages of Smell',
-      placeholder: 'Olfactory sensitivities, illusions of odor, phantom smells...',
       rubrics: ['Hyper-sensitive to odors', 'Aversion to tobacco/cooking smells', 'Loss of smell (Anosmia)'],
     },
     {
       key: 'taste',
       label: 'Languages of Taste',
-      placeholder: 'Taste perversions, metallic, bitter, sweetish, salty taste in mouth...',
       rubrics: ['Bitter morning taste', 'Metallic taste', 'Loss of taste', 'Sour taste after food'],
     },
     {
       key: 'feeling',
       label: 'Languages of Feeling',
-      placeholder: 'Underlying emotional core, fears, feelings of abandonment, unworthiness, delusion...',
       rubrics: ['Fear of failure', 'Forsaken feeling (Pulsatilla)', 'Grief silent (Ignatia)', 'Anger from contradiction'],
     },
   ];
@@ -131,10 +122,9 @@ export const LanguagesOfMindModal: React.FC<Props> = ({ isOpen, onClose }) => {
                 <div className="md:col-span-8">
                   <input
                     type="text"
-                    placeholder={item.placeholder}
                     value={mind[item.key] || ''}
                     onChange={e => updateField(item.key, e.target.value)}
-                    className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 font-medium focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
+                    className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 font-medium focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700 outline-hidden"
                   />
                 </div>
               </div>

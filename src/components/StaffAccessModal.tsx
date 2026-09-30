@@ -205,7 +205,6 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ isOpen, onCl
                   maxLength={6}
                   value={pin}
                   onChange={e => setPin(e.target.value)}
-                  placeholder="1234"
                   className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-teal-600 focus:bg-white dark:focus:bg-slate-900 rounded-xl text-sm font-mono font-bold text-slate-800 dark:text-slate-100 outline-none transition-all tracking-wider text-center"
                   required
                 />
@@ -221,7 +220,6 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ isOpen, onCl
                   type="text"
                   value={staffName}
                   onChange={e => setStaffName(e.target.value)}
-                  placeholder="Pooja"
                   className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-teal-600 focus:bg-white dark:focus:bg-slate-900 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 outline-none transition-all"
                   required
                 />

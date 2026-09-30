@@ -273,7 +273,6 @@ export const OpdDesk: React.FC = () => {
                 </div>
                 <input
                   type="number"
-                  placeholder="172"
                   value={vitals.heightCm || ''}
                   onChange={e => handleHeightChange(e.target.value)}
                   className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg outline-hidden font-mono font-semibold text-sm"
@@ -288,7 +287,6 @@ export const OpdDesk: React.FC = () => {
                 </div>
                 <input
                   type="number"
-                  placeholder="68"
                   value={vitals.weightKg || ''}
                   onChange={e => handleWeightChange(e.target.value)}
                   className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg outline-hidden font-mono font-semibold text-sm"
@@ -321,7 +319,6 @@ export const OpdDesk: React.FC = () => {
                 </div>
                 <input
                   type="number"
-                  placeholder="72"
                   value={vitals.pulseBpm || ''}
                   onChange={e => updateCurrentVisitVitals({ pulseBpm: e.target.value ? Number(e.target.value) : '' })}
                   className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg outline-hidden font-mono font-semibold text-sm"
@@ -337,7 +334,6 @@ export const OpdDesk: React.FC = () => {
                 <div className="flex items-center gap-1.5">
                   <input
                     type="number"
-                    placeholder="120"
                     value={vitals.bpSys || ''}
                     onChange={e => updateCurrentVisitVitals({ bpSys: e.target.value ? Number(e.target.value) : '' })}
                     className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg outline-hidden font-mono font-semibold text-center text-sm"
@@ -345,7 +341,6 @@ export const OpdDesk: React.FC = () => {
                   <span className="text-slate-400 dark:text-slate-500 font-bold">/</span>
                   <input
                     type="number"
-                    placeholder="80"
                     value={vitals.bpDia || ''}
                     onChange={e => updateCurrentVisitVitals({ bpDia: e.target.value ? Number(e.target.value) : '' })}
                     className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg outline-hidden font-mono font-semibold text-center text-sm"
@@ -361,7 +356,6 @@ export const OpdDesk: React.FC = () => {
                 </div>
                 <input
                   type="number"
-                  placeholder="18"
                   value={vitals.rrBpm || ''}
                   onChange={e => updateCurrentVisitVitals({ rrBpm: e.target.value ? Number(e.target.value) : '' })}
                   className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg outline-hidden font-mono font-semibold text-sm"
@@ -376,7 +370,6 @@ export const OpdDesk: React.FC = () => {
                 </div>
                 <input
                   type="number"
-                  placeholder="98"
                   value={vitals.spo2Pct || ''}
                   onChange={e => updateCurrentVisitVitals({ spo2Pct: e.target.value ? Number(e.target.value) : '' })}
                   className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg outline-hidden font-mono font-semibold text-sm"
@@ -391,7 +384,6 @@ export const OpdDesk: React.FC = () => {
                 </div>
                 <input
                   type="number"
-                  placeholder="110"
                   value={vitals.bslR || ''}
                   onChange={e => updateCurrentVisitVitals({ bslR: e.target.value ? Number(e.target.value) : '' })}
                   className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg outline-hidden font-mono font-semibold text-sm"

@@ -109,10 +109,9 @@ export const PhysicalGeneralsModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
                 <input
                   type="text"
-                  placeholder={`Enter ${item.label.toLowerCase()} details...`}
                   value={generals[item.key] || ''}
                   onChange={e => updateField(item.key, e.target.value)}
-                  className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 font-medium focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
+                  className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 font-medium focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700 outline-hidden"
                 />
 
                 {/* Quick chip suggestions */}
