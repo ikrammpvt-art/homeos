@@ -352,7 +352,6 @@ export const CasePaper: React.FC = () => {
             <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">BP (mmHg)</label>
             <input
               type="text"
-              placeholder="120/80"
               value={vitals.bpSys ? `${vitals.bpSys}/${vitals.bpDia}` : ''}
               onChange={e => {
                 const parts = e.target.value.split('/');
@@ -369,7 +368,6 @@ export const CasePaper: React.FC = () => {
             <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">Pulse (bpm)</label>
             <input
               type="number"
-              placeholder="72"
               value={vitals.pulseBpm || ''}
               onChange={e => updateCurrentVisitVitals({ pulseBpm: e.target.value ? Number(e.target.value) : '' })}
               className="w-full px-2 py-1 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded font-mono font-semibold text-xs text-slate-800 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 outline-hidden"
@@ -380,7 +378,6 @@ export const CasePaper: React.FC = () => {
             <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">Height (cm)</label>
             <input
               type="number"
-              placeholder="172"
               value={vitals.heightCm || ''}
               onChange={e => updateCurrentVisitVitals({ heightCm: e.target.value ? Number(e.target.value) : '' })}
               className="w-full px-2 py-1 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded font-mono font-semibold text-xs text-slate-800 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 outline-hidden"
@@ -391,7 +388,6 @@ export const CasePaper: React.FC = () => {
             <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">Weight (kg)</label>
             <input
               type="number"
-              placeholder="68"
               value={vitals.weightKg || ''}
               onChange={e => updateCurrentVisitVitals({ weightKg: e.target.value ? Number(e.target.value) : '' })}
               className="w-full px-2 py-1 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded font-mono font-semibold text-xs text-slate-800 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 outline-hidden"
@@ -412,7 +408,6 @@ export const CasePaper: React.FC = () => {
             <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">SpO2 (%)</label>
             <input
               type="number"
-              placeholder="98"
               value={vitals.spo2Pct || ''}
               onChange={e => updateCurrentVisitVitals({ spo2Pct: e.target.value ? Number(e.target.value) : '' })}
               className="w-full px-2 py-1 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded font-mono font-semibold text-xs text-slate-800 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 outline-hidden"
@@ -423,7 +418,6 @@ export const CasePaper: React.FC = () => {
             <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">RR (/min)</label>
             <input
               type="number"
-              placeholder="18"
               value={vitals.rrBpm || ''}
               onChange={e => updateCurrentVisitVitals({ rrBpm: e.target.value ? Number(e.target.value) : '' })}
               className="w-full px-2 py-1 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded font-mono font-semibold text-xs text-slate-800 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 outline-hidden"
@@ -434,7 +428,6 @@ export const CasePaper: React.FC = () => {
             <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">RBS (mg/dL)</label>
             <input
               type="number"
-              placeholder="110"
               value={vitals.bslR || ''}
               onChange={e => updateCurrentVisitVitals({ bslR: e.target.value ? Number(e.target.value) : '' })}
               className="w-full px-2 py-1 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded font-mono font-semibold text-xs text-slate-800 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 outline-hidden"
@@ -577,10 +570,9 @@ export const CasePaper: React.FC = () => {
 
             <textarea
               rows={4}
-              placeholder="Presenting symptoms, duration, modalities..."
               value={caseHistory.chiefComplaints}
               onChange={e => updateHistory('chiefComplaints', e.target.value)}
-              className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:bg-white dark:focus:bg-slate-900 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden font-medium placeholder-slate-400 dark:placeholder-slate-500"
+              className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:bg-white dark:focus:bg-slate-900 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden font-medium"
             />
           </div>
 
@@ -591,10 +583,9 @@ export const CasePaper: React.FC = () => {
             </div>
             <textarea
               rows={3}
-              placeholder="Associated pathological conditions, physician clinical observations..."
               value={caseHistory.associatedComplaints}
               onChange={e => updateHistory('associatedComplaints', e.target.value)}
-              className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:bg-white dark:focus:bg-slate-900 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden font-medium placeholder-slate-400 dark:placeholder-slate-500"
+              className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:bg-white dark:focus:bg-slate-900 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden font-medium"
             />
           </div>
         </div>
@@ -677,10 +668,9 @@ export const CasePaper: React.FC = () => {
             </span>
             <textarea
               rows={3}
-              placeholder="Allopathic/other medications..."
               value={caseHistory.ongoingMedicine}
               onChange={e => updateHistory('ongoingMedicine', e.target.value)}
-              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
+              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden"
             />
           </div>
 
@@ -690,10 +680,9 @@ export const CasePaper: React.FC = () => {
             </span>
             <textarea
               rows={3}
-              placeholder="Miasms, diabetes, HTN, asthma..."
               value={caseHistory.familyHistory}
               onChange={e => updateHistory('familyHistory', e.target.value)}
-              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
+              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden"
             />
           </div>
 
@@ -703,10 +692,9 @@ export const CasePaper: React.FC = () => {
             </span>
             <textarea
               rows={3}
-              placeholder="Past surgeries, hospitalizations..."
               value={caseHistory.sexualAndSurgicalHistory}
               onChange={e => updateHistory('sexualAndSurgicalHistory', e.target.value)}
-              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
+              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden"
             />
           </div>
 
@@ -716,10 +704,9 @@ export const CasePaper: React.FC = () => {
             </span>
             <textarea
               rows={3}
-              placeholder="Pattern of progression, triggers..."
               value={caseHistory.diseaseHistoryAndPattern}
               onChange={e => updateHistory('diseaseHistoryAndPattern', e.target.value)}
-              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
+              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden"
             />
           </div>
 
@@ -729,10 +716,9 @@ export const CasePaper: React.FC = () => {
             </span>
             <textarea
               rows={3}
-              placeholder="Grief, anxiety, professional stress..."
               value={caseHistory.turningAndTriggeringPoints}
               onChange={e => updateHistory('turningAndTriggeringPoints', e.target.value)}
-              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
+              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden"
             />
           </div>
 
@@ -742,10 +728,9 @@ export const CasePaper: React.FC = () => {
             </span>
             <textarea
               rows={3}
-              placeholder="Lab investigations, dietary regimen..."
               value={caseHistory.investigationDietAdvised}
               onChange={e => updateHistory('investigationDietAdvised', e.target.value)}
-              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
+              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden"
             />
           </div>
 
@@ -755,10 +740,9 @@ export const CasePaper: React.FC = () => {
             </span>
             <textarea
               rows={3}
-              placeholder="Keynotes, totality justification..."
               value={caseHistory.medicinePrescribedNotes}
               onChange={e => updateHistory('medicinePrescribedNotes', e.target.value)}
-              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
+              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden"
             />
           </div>
 
@@ -768,10 +752,9 @@ export const CasePaper: React.FC = () => {
             </span>
             <textarea
               rows={3}
-              placeholder="Repertorial rubrics, gestures, posture..."
               value={caseHistory.rubricAndGesture}
               onChange={e => updateHistory('rubricAndGesture', e.target.value)}
-              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
+              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden"
             />
           </div>
 
@@ -781,10 +764,9 @@ export const CasePaper: React.FC = () => {
             </span>
             <textarea
               rows={3}
-              placeholder="Remedy comparisons and differentials..."
               value={caseHistory.remediesAndReviewCase}
               onChange={e => updateHistory('remediesAndReviewCase', e.target.value)}
-              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
+              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden"
             />
           </div>
 
@@ -794,10 +776,9 @@ export const CasePaper: React.FC = () => {
             </span>
             <textarea
               rows={3}
-              placeholder="Synthesis, miasmatic diagnosis, prognosis..."
               value={caseHistory.summaryOfTheCase}
               onChange={e => updateHistory('summaryOfTheCase', e.target.value)}
-              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
+              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden"
             />
           </div>
         </div>
@@ -827,10 +808,9 @@ export const CasePaper: React.FC = () => {
           </div>
           <textarea
             rows={3}
-            placeholder="Spoken doctor-patient dialogue, speech transcription, or dictated clinical totality (auto-syncs to Google Sheets Column AF)..."
             value={caseHistory.audioTranscript || ''}
             onChange={e => updateHistory('audioTranscript', e.target.value)}
-            className="w-full p-2.5 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
+            className="w-full p-2.5 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden"
           />
         </div>
       </div>
@@ -915,8 +895,7 @@ export const CasePaper: React.FC = () => {
               list="remedies-list"
               value={rxMedicineName}
               onChange={e => setRxMedicineName(e.target.value)}
-              placeholder="Remedy name..."
-              className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 font-semibold focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
+              className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 font-semibold focus:border-teal-700 dark:focus:border-teal-500 outline-hidden"
             />
             <datalist id="remedies-list">
               {COMMON_HOMEOPATHIC_REMEDIES.map(r => (
@@ -961,8 +940,7 @@ export const CasePaper: React.FC = () => {
               type="text"
               value={rxPrescription}
               onChange={e => setRxPrescription(e.target.value)}
-              placeholder="4 globules morning & night"
-              className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
+              className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden"
             />
             {/* Quick Dosage Presets */}
             <div className="flex items-center gap-1 mt-1.5 overflow-x-auto">
@@ -989,8 +967,7 @@ export const CasePaper: React.FC = () => {
               type="text"
               value={rxTips}
               onChange={e => setRxTips(e.target.value)}
-              placeholder="Take dry on tongue"
-              className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
+              className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden"
             />
             <div className="flex items-center gap-1 mt-1.5">
               {[

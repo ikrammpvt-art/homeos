@@ -734,7 +734,6 @@ export const PatientMaster: React.FC = () => {
                             ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-2 border-rose-500 focus:border-rose-600'
                             : 'text-teal-900 dark:text-teal-400 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:border-teal-600'
                         }`}
-                        placeholder="0001"
                         title="Patient Registration Number (Sequential, defaults to next available: 0001, 0002...)"
                       />
                       <button

@@ -112,10 +112,9 @@ export const FunctionalMatrixView: React.FC = () => {
                 </label>
                 <textarea
                   rows={4}
-                  placeholder="Genetic predisposition, family health history, congenital factors..."
                   value={matrix.familyHistory || ''}
                   onChange={e => updateField('familyHistory', e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-600 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-teal-500"
+                  className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-teal-500 outline-hidden"
                 />
               </div>
 
@@ -125,10 +124,9 @@ export const FunctionalMatrixView: React.FC = () => {
                 </label>
                 <textarea
                   rows={4}
-                  placeholder="Infections, severe stress, traumas, accidents, environmental exposures..."
                   value={matrix.triggeringEvents || ''}
                   onChange={e => updateField('triggeringEvents', e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-600 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-teal-500"
+                  className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-teal-500 outline-hidden"
                 />
               </div>
 
@@ -138,10 +136,9 @@ export const FunctionalMatrixView: React.FC = () => {
                 </label>
                 <textarea
                   rows={4}
-                  placeholder="Ongoing inflammation, beliefs, psychosocial stressors, diet habits..."
                   value={matrix.mediators || ''}
                   onChange={e => updateField('mediators', e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-600 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-teal-500"
+                  className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-teal-500 outline-hidden"
                 />
               </div>
             </div>
@@ -164,10 +161,9 @@ export const FunctionalMatrixView: React.FC = () => {
                   </div>
                   <textarea
                     rows={2}
-                    placeholder="Digestion, absorption, microbiome, respiration..."
                     value={matrix.assimilation || ''}
                     onChange={e => updateField('assimilation', e.target.value)}
-                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-600 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 outline-hidden"
                   />
                 </div>
 
@@ -179,10 +175,9 @@ export const FunctionalMatrixView: React.FC = () => {
                   </div>
                   <textarea
                     rows={2}
-                    placeholder="Immune function, inflammation, allergies, infection..."
                     value={matrix.defenseRepair || ''}
                     onChange={e => updateField('defenseRepair', e.target.value)}
-                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-600 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 outline-hidden"
                   />
                 </div>
 
@@ -194,10 +189,9 @@ export const FunctionalMatrixView: React.FC = () => {
                   </div>
                   <textarea
                     rows={2}
-                    placeholder="Muscles, bones, joints, cellular membrane stability..."
                     value={matrix.structuralIntegrity || ''}
                     onChange={e => updateField('structuralIntegrity', e.target.value)}
-                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-600 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 outline-hidden"
                   />
                 </div>
 
@@ -209,10 +203,9 @@ export const FunctionalMatrixView: React.FC = () => {
                   </div>
                   <textarea
                     rows={2}
-                    placeholder="Fatigue, mitochondrial energy production, oxygenation..."
                     value={matrix.energyMitochondria || ''}
                     onChange={e => updateField('energyMitochondria', e.target.value)}
-                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-600 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 outline-hidden"
                   />
                 </div>
 
@@ -226,10 +219,9 @@ export const FunctionalMatrixView: React.FC = () => {
                   </div>
                   <textarea
                     rows={2}
-                    placeholder="Core belief systems, psychological wellbeing, emotional holding, spiritual purpose..."
                     value={matrix.mentalEmotionalSpiritual || ''}
                     onChange={e => updateField('mentalEmotionalSpiritual', e.target.value)}
-                    className="w-full p-2.5 bg-white dark:bg-slate-900 text-xs rounded-lg border border-teal-200 dark:border-teal-800 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-600 text-center"
+                    className="w-full p-2.5 bg-white dark:bg-slate-900 text-xs rounded-lg border border-teal-200 dark:border-teal-800 text-slate-800 dark:text-slate-100 text-center outline-hidden"
                   />
                 </div>
 
@@ -241,10 +233,9 @@ export const FunctionalMatrixView: React.FC = () => {
                   </div>
                   <textarea
                     rows={2}
-                    placeholder="Thyroid, adrenal, reproductive hormones, neurotransmitters..."
                     value={matrix.communicationHormone || ''}
                     onChange={e => updateField('communicationHormone', e.target.value)}
-                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-600 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 outline-hidden"
                   />
                 </div>
 
@@ -256,10 +247,9 @@ export const FunctionalMatrixView: React.FC = () => {
                   </div>
                   <textarea
                     rows={2}
-                    placeholder="Liver phase I/II clearance, toxic burden, elimination..."
                     value={matrix.biotransformationDetox || ''}
                     onChange={e => updateField('biotransformationDetox', e.target.value)}
-                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-600 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 outline-hidden"
                   />
                 </div>
 
@@ -271,10 +261,9 @@ export const FunctionalMatrixView: React.FC = () => {
                   </div>
                   <textarea
                     rows={2}
-                    placeholder="Circulation, blood pressure, lymphatic drainage, vascular tone..."
                     value={matrix.transportCvs || ''}
                     onChange={e => updateField('transportCvs', e.target.value)}
-                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-600 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 outline-hidden"
                   />
                 </div>
               </div>
@@ -292,10 +281,9 @@ export const FunctionalMatrixView: React.FC = () => {
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Sleep</label>
                 <input
                   type="text"
-                  placeholder="Hours, quality..."
                   value={matrix.sleep || ''}
                   onChange={e => updateField('sleep', e.target.value)}
-                  className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-600 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
+                  className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 outline-hidden"
                 />
               </div>
 
@@ -303,10 +291,9 @@ export const FunctionalMatrixView: React.FC = () => {
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Exercise</label>
                 <input
                   type="text"
-                  placeholder="Movement, routine..."
                   value={matrix.exercise || ''}
                   onChange={e => updateField('exercise', e.target.value)}
-                  className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-600 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
+                  className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 outline-hidden"
                 />
               </div>
 
@@ -314,10 +301,9 @@ export const FunctionalMatrixView: React.FC = () => {
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Diet</label>
                 <input
                   type="text"
-                  placeholder="Nutrition, habits..."
                   value={matrix.diet || ''}
                   onChange={e => updateField('diet', e.target.value)}
-                  className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-600 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
+                  className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 outline-hidden"
                 />
               </div>
 
@@ -325,10 +311,9 @@ export const FunctionalMatrixView: React.FC = () => {
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Stress</label>
                 <input
                   type="text"
-                  placeholder="Work/personal level..."
                   value={matrix.stress || ''}
                   onChange={e => updateField('stress', e.target.value)}
-                  className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-600 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
+                  className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 outline-hidden"
                 />
               </div>
 
@@ -336,10 +321,9 @@ export const FunctionalMatrixView: React.FC = () => {
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Relationships</label>
                 <input
                   type="text"
-                  placeholder="Social support..."
                   value={matrix.relationships || ''}
                   onChange={e => updateField('relationships', e.target.value)}
-                  className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-600 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
+                  className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 outline-hidden"
                 />
               </div>
             </div>
@@ -412,8 +396,7 @@ export const FunctionalMatrixView: React.FC = () => {
                     type="text"
                     value={node.age}
                     onChange={e => updateTimelineEvent(node.id, { age: e.target.value })}
-                    placeholder="Age"
-                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 font-mono"
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 font-mono outline-hidden"
                   />
                 </div>
 
@@ -423,8 +406,7 @@ export const FunctionalMatrixView: React.FC = () => {
                     type="text"
                     value={node.year}
                     onChange={e => updateTimelineEvent(node.id, { year: e.target.value })}
-                    placeholder="Year"
-                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 font-mono"
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 font-mono outline-hidden"
                   />
                 </div>
 
@@ -434,8 +416,7 @@ export const FunctionalMatrixView: React.FC = () => {
                     type="text"
                     value={node.history}
                     onChange={e => updateTimelineEvent(node.id, { history: e.target.value })}
-                    placeholder="Describe infection, vaccination reaction, emotional shock, diagnosis..."
-                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 font-medium"
+                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 font-medium outline-hidden"
                   />
                 </div>
 

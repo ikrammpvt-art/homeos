@@ -607,8 +607,7 @@ export const PatientTimelineTrajectory: React.FC = () => {
                 max="120"
                 value={formAge}
                 onChange={e => handleAgeChange(e.target.value)}
-                placeholder="Age"
-                className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-lg border border-slate-300 dark:border-slate-700 font-mono font-bold text-xs"
+                className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-lg border border-slate-300 dark:border-slate-700 font-mono font-bold text-xs outline-hidden"
                 required
               />
             </div>
@@ -623,8 +622,7 @@ export const PatientTimelineTrajectory: React.FC = () => {
                 max={currentYear + 1}
                 value={formYear}
                 onChange={e => handleYearChange(e.target.value)}
-                placeholder="Year"
-                className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-lg border border-slate-300 dark:border-slate-700 font-mono font-bold text-xs"
+                className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-lg border border-slate-300 dark:border-slate-700 font-mono font-bold text-xs outline-hidden"
                 required
               />
             </div>
@@ -642,7 +640,6 @@ export const PatientTimelineTrajectory: React.FC = () => {
               rows={2}
               value={formIncident}
               onChange={e => setFormIncident(e.target.value)}
-              placeholder="Incident, illness, trauma, emotional shock, or diagnosis details..."
               className="w-full p-2.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-lg border border-slate-300 dark:border-slate-700 text-xs focus:ring-1 focus:ring-teal-500 outline-hidden"
               required
             />

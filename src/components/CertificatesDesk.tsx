@@ -196,8 +196,7 @@ export const CertificatesDesk: React.FC = () => {
                   type="text"
                   value={weight}
                   onChange={e => setWeight(e.target.value)}
-                  placeholder="Weight (kg)"
-                  className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
+                  className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 outline-hidden"
                 />
               </div>
 
@@ -207,8 +206,7 @@ export const CertificatesDesk: React.FC = () => {
                   type="text"
                   value={height}
                   onChange={e => setHeight(e.target.value)}
-                  placeholder="Height (cm)"
-                  className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
+                  className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 outline-hidden"
                 />
               </div>
 
@@ -218,8 +216,7 @@ export const CertificatesDesk: React.FC = () => {
                   type="text"
                   value={bp}
                   onChange={e => setBp(e.target.value)}
-                  placeholder="BP (mmHg)"
-                  className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700"
+                  className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 outline-hidden"
                 />
               </div>
 
@@ -229,8 +226,7 @@ export const CertificatesDesk: React.FC = () => {
                   type="text"
                   value={diagnosis}
                   onChange={e => setDiagnosis(e.target.value)}
-                  placeholder="Diagnosis"
-                  className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 font-semibold"
+                  className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 font-semibold outline-hidden"
                 />
               </div>
 
