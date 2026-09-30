@@ -1,4 +1,6 @@
 {
+  "clinicCode": "PEACE",
+  "email": "",
   "patients": [
     {
       "id": "pat-001",
@@ -89,66 +91,6 @@
       "registeredTime": "07:15 PM",
       "clinicCode": "PEACE",
       "clinicId": "clinic-default-1"
-    },
-    {
-      "id": "pat-004",
-      "prn": "SANJEEVANI2609/00001",
-      "title": "Mr.",
-      "firstName": "Vikram",
-      "middleName": "Gajanan",
-      "surname": "Joshi",
-      "guardianPrefix": "Father",
-      "guardianName": "Gajanan Joshi",
-      "mothersName": "Anuradha Joshi",
-      "gender": "Male",
-      "age": 44,
-      "ageUnit": "Years",
-      "dob": "1982-05-18",
-      "email": "vikram.joshi@example.com",
-      "phone": "+91 98223 99881",
-      "houseNo": "A-201",
-      "streetBuilding": "Sanjeevani Enclave, Deccan",
-      "villageArea": "Shivajinagar",
-      "city": "Pune",
-      "state": "Maharashtra",
-      "country": "India",
-      "refByDoctor": "SELF",
-      "refToDoctor": "Dr. A. K. Kulkarni",
-      "photoUrl": "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80",
-      "registeredDate": "2026-09-12",
-      "registeredTime": "10:15 AM",
-      "clinicCode": "SANJEEVANI",
-      "clinicId": "clinic-default-2"
-    },
-    {
-      "id": "pat-005",
-      "prn": "SANJEEVANI2609/00002",
-      "title": "Mrs.",
-      "firstName": "Meera",
-      "middleName": "Ashok",
-      "surname": "Deshmukh",
-      "guardianPrefix": "Husband",
-      "guardianName": "Ashok Deshmukh",
-      "mothersName": "Lata Patil",
-      "gender": "Female",
-      "age": 32,
-      "ageUnit": "Years",
-      "dob": "1994-09-10",
-      "email": "meera.deshmukh@example.com",
-      "phone": "+91 99701 55667",
-      "houseNo": "Bungalow 5",
-      "streetBuilding": "Ashok Vihar",
-      "villageArea": "Kothrud",
-      "city": "Pune",
-      "state": "Maharashtra",
-      "country": "India",
-      "refByDoctor": "SELF",
-      "refToDoctor": "Dr. A. K. Kulkarni",
-      "photoUrl": "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=400&auto=format&fit=crop&q=80",
-      "registeredDate": "2026-09-12",
-      "registeredTime": "11:00 AM",
-      "clinicCode": "SANJEEVANI",
-      "clinicId": "clinic-default-2"
     }
   ],
   "visits": [
@@ -594,53 +536,6 @@
       "extraNotes": "Fit to resume duties on 13-09-2026."
     }
   ],
-  "lastSavedAt": "2026-09-24T23:26:38.399Z",
-  "version": "1.0",
-  "clinics": [
-    {
-      "id": "clinic-default-1",
-      "clinicCode": "PEACE",
-      "clinicName": "PEACE Clinical Homeopathy & Research Center",
-      "doctorName": "Dr. Ekram Qureshi",
-      "email": "ekramqureshi@gmail.com",
-      "phone": "+91 98765 43210",
-      "receptionPin": "1234",
-      "receptionLoginId": "reception@peaceclinic.in",
-      "receptionPassword": "peace123",
-      "receptionStaffName": "Pooja (Front Desk)",
-      "doctorPin": "DR-2026",
-      "doctorPassword": "",
-      "updatedAt": "2026-09-24T23:26:30.653Z"
-    },
-    {
-      "id": "clinic-default-2",
-      "clinicCode": "SANJEEVANI",
-      "clinicName": "Sanjeevani Classical Homeo Clinic",
-      "doctorName": "Dr. A. K. Kulkarni",
-      "email": "dr.kulkarni.homoeo@gmail.com",
-      "phone": "+91 98220 12345",
-      "receptionPin": "1234",
-      "receptionLoginId": "reception@sanjeevani.in",
-      "receptionPassword": "sanjeevani123",
-      "receptionStaffName": "Front Desk Staff",
-      "doctorPin": "DOCTOR77",
-      "doctorPassword": ""
-    },
-    {
-      "id": "clinic-1790292398398",
-      "clinicCode": "PONAM",
-      "clinicName": "Ponam Homeo Clinic",
-      "doctorName": "Dr. Ponam",
-      "email": "ponam@gmail.com",
-      "phone": "",
-      "receptionPin": "1234",
-      "receptionLoginId": "reception@ponam.in",
-      "receptionPassword": "ponam123",
-      "receptionStaffName": "Front Desk Staff",
-      "doctorPin": "DR-2026",
-      "doctorPassword": "PonamSecurePass123!",
-      "createdAt": "2026-09-24T23:26:38.398Z",
-      "updatedAt": "2026-09-24T23:26:38.398Z"
-    }
-  ]
+  "lastSavedAt": "2026-09-29T21:55:12.045Z",
+  "version": "1.0"
 }

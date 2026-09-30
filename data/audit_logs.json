@@ -1,5 +1,17 @@
 [
   {
+    "id": "log-1790718896272-ulxzp",
+    "timestamp": "2026-09-29T21:54:56.272Z",
+    "timeFormatted": "03:24:56 AM",
+    "dateFormatted": "30-09-2026",
+    "severity": "info",
+    "actorName": "Dr. A. K. Kulkarni",
+    "role": "doctor",
+    "clinicCode": "PEACE",
+    "action": "LOGIN_SUCCESS",
+    "details": "Cryptographic session token issued (Doctor 24h)."
+  },
+  {
     "id": "log-1790380231180-nuhwv",
     "timestamp": "2026-09-25T23:50:31.180Z",
     "timeFormatted": "05:20:31 AM",
