@@ -21,6 +21,7 @@ export const OpdDesk: React.FC = () => {
     currentVisit, 
     updateCurrentVisitVitals, 
     updateCurrentVisit,
+    updateVisit,
     createOpdVisit, 
     setCurrentVisitId, 
     setSelectedPatientId,
@@ -488,17 +489,38 @@ export const OpdDesk: React.FC = () => {
                       {v.vitals.bpSys ? `BP ${v.vitals.bpSys}/${v.vitals.bpDia}` : 'BP --'} • {v.vitals.pulseBpm ? `${v.vitals.pulseBpm} bpm` : 'P --'}
                     </td>
                     <td className="py-2.5 px-3">
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
-                          v.status === 'Completed'
-                            ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/60'
-                            : v.status === 'In Consultation'
-                            ? 'bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-400 border-teal-200 dark:border-teal-800/60'
-                            : 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-400 border-amber-200 dark:border-amber-800/60'
-                        }`}
-                      >
-                        {v.status}
-                      </span>
+                      <div className="relative inline-flex items-center">
+                        <select
+                          value={v.status}
+                          onChange={(e) => {
+                            e.stopPropagation();
+                            const nextStatus = e.target.value as 'Waiting' | 'In Consultation' | 'Completed';
+                            updateVisit(v.id, { status: nextStatus });
+                          }}
+                          onClick={(e) => e.stopPropagation()}
+                          className={`appearance-none pl-5 pr-5 py-1 rounded-full text-[10px] font-bold cursor-pointer transition-all outline-hidden border ${
+                            v.status === 'Completed'
+                              ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60 hover:border-emerald-400'
+                              : v.status === 'In Consultation'
+                              ? 'bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-300 border-teal-200 dark:border-teal-800/60 hover:border-teal-400'
+                              : 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60 hover:border-amber-400'
+                          }`}
+                          title="Click to triage or change status directly"
+                        >
+                          <option value="Waiting">Waiting</option>
+                          <option value="In Consultation">In Consultation</option>
+                          <option value="Completed">Completed</option>
+                        </select>
+                        <span
+                          className={`absolute left-2 w-1.5 h-1.5 rounded-full pointer-events-none ${
+                            v.status === 'Completed'
+                              ? 'bg-emerald-600 dark:bg-emerald-400'
+                              : v.status === 'In Consultation'
+                              ? 'bg-teal-600 dark:bg-teal-400 animate-pulse'
+                              : 'bg-amber-500 dark:bg-amber-400'
+                          }`}
+                        />
+                      </div>
                     </td>
                     <td className="py-2.5 px-3 text-right">
                       {isDoctor ? (
