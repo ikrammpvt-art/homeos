@@ -6,7 +6,10 @@ import {
   CheckCircle2, 
   Clock, 
   UserCheck, 
-  ChevronRight 
+  ChevronRight,
+  Users,
+  TrendingUp,
+  Activity
 } from 'lucide-react';
 
 export const DailyOpdSheet: React.FC = () => {
@@ -73,6 +76,11 @@ export const DailyOpdSheet: React.FC = () => {
     .filter(r => r.status === 'Completed')
     .reduce((sum, r) => sum + r.fees, 0);
 
+  const totalCount = rows.length || 1;
+  const completionRate = Math.round((totalCompleted / totalCount) * 100);
+  const waitingRate = Math.round((totalWaiting / totalCount) * 100);
+  const avgRevenuePerPt = totalCompleted > 0 ? Math.round(totalRevenue / totalCompleted) : 0;
+
   const handleExportCSV = () => {
     const headers = ['#', 'Date', 'Time', 'Token', 'PRN', 'Patient Name', 'Age/Gender', 'Mobile', 'Status', 'Chief Complaint', 'Prescribed Remedy', 'Dosage', 'Fees (INR)'];
     const csvRows = [headers.join(',')];
@@ -117,38 +125,102 @@ export const DailyOpdSheet: React.FC = () => {
 
   return (
     <div className="p-4 sm:p-6 space-y-4 max-w-7xl mx-auto">
-      {/* KPI Metrics Strip */}
+      {/* Apple Health / Finance Style Metric KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800 flex items-center justify-between transition-colors">
-          <div>
-            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Total Registered</div>
-            <div className="text-xl font-bold text-slate-900 dark:text-slate-100 mt-0.5">{rows.length}</div>
+        {/* Card 1: Total Registered */}
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/90 dark:border-slate-800/90 shadow-2xs hover:border-slate-300 dark:hover:border-slate-700 transition-all flex flex-col justify-between">
+          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
+            <span className="text-[11px] font-bold uppercase tracking-wider">Total Registered</span>
+            <div className="w-6 h-6 rounded-lg bg-teal-50 dark:bg-teal-950/50 flex items-center justify-center text-teal-700 dark:text-teal-400">
+              <Users className="w-3.5 h-3.5" />
+            </div>
           </div>
-          <div className="text-xs font-mono text-slate-400 dark:text-slate-500">PATIENTS</div>
+          <div className="my-2">
+            <div className="text-2xl font-bold font-mono tracking-tight text-slate-900 dark:text-slate-50">
+              {rows.length}
+            </div>
+          </div>
+          <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-800/60">
+            <span>Active OPD Register</span>
+            <span className="font-mono font-medium text-slate-600 dark:text-slate-300">{rows.length} pts</span>
+          </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800 flex items-center justify-between transition-colors">
-          <div>
-            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Consulted</div>
-            <div className="text-xl font-bold text-emerald-700 dark:text-emerald-400 mt-0.5">{totalCompleted}</div>
+        {/* Card 2: Consulted */}
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/90 dark:border-slate-800/90 shadow-2xs hover:border-slate-300 dark:hover:border-slate-700 transition-all flex flex-col justify-between">
+          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
+            <span className="text-[11px] font-bold uppercase tracking-wider">Consulted</span>
+            <div className="w-6 h-6 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+            </div>
           </div>
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+          <div className="my-2 flex items-baseline justify-between">
+            <div className="text-2xl font-bold font-mono tracking-tight text-emerald-700 dark:text-emerald-400">
+              {totalCompleted}
+            </div>
+            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800/50">
+              {completionRate}%
+            </span>
+          </div>
+          <div className="space-y-1 pt-2 border-t border-slate-100 dark:border-slate-800/60">
+            <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+              <div 
+                className="h-full bg-emerald-600 dark:bg-emerald-500 rounded-full transition-all duration-500" 
+                style={{ width: `${Math.min(100, completionRate)}%` }} 
+              />
+            </div>
+            <div className="flex justify-between text-[10px] text-slate-400 font-mono">
+              <span>Progress</span>
+              <span>{totalCompleted} / {rows.length}</span>
+            </div>
+          </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800 flex items-center justify-between transition-colors">
-          <div>
-            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">In Queue</div>
-            <div className="text-xl font-bold text-amber-600 dark:text-amber-400 mt-0.5">{totalWaiting}</div>
+        {/* Card 3: In Queue */}
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/90 dark:border-slate-800/90 shadow-2xs hover:border-slate-300 dark:hover:border-slate-700 transition-all flex flex-col justify-between">
+          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
+            <span className="text-[11px] font-bold uppercase tracking-wider">In Queue</span>
+            <div className="w-6 h-6 rounded-lg bg-amber-50 dark:bg-amber-950/50 flex items-center justify-center text-amber-600 dark:text-amber-400">
+              <Clock className="w-3.5 h-3.5" />
+            </div>
           </div>
-          <Clock className="w-4 h-4 text-amber-500 dark:text-amber-400" />
+          <div className="my-2 flex items-baseline justify-between">
+            <div className="text-2xl font-bold font-mono tracking-tight text-amber-600 dark:text-amber-400">
+              {totalWaiting}
+            </div>
+            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+              {totalInConsult > 0 ? `${totalInConsult} with Dr` : 'Waiting'}
+            </span>
+          </div>
+          <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-800/60">
+            <span>Queue Ratio</span>
+            <span className="font-mono font-medium text-amber-700 dark:text-amber-400">{waitingRate}% of register</span>
+          </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800 flex items-center justify-between transition-colors">
-          <div>
-            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Day's Revenue</div>
-            <div className="text-xl font-bold text-slate-900 dark:text-slate-100 mt-0.5 font-mono">₹{totalRevenue.toLocaleString('en-IN')}</div>
+        {/* Card 4: Day's Revenue */}
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/90 dark:border-slate-800/90 shadow-2xs hover:border-slate-300 dark:hover:border-slate-700 transition-all flex flex-col justify-between">
+          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
+            <span className="text-[11px] font-bold uppercase tracking-wider">Day's Revenue</span>
+            <div className="w-6 h-6 rounded-lg bg-teal-50 dark:bg-teal-950/50 flex items-center justify-center text-teal-700 dark:text-teal-400">
+              <TrendingUp className="w-3.5 h-3.5" />
+            </div>
           </div>
-          <div className="text-xs font-mono text-slate-400 dark:text-slate-500">INR</div>
+          <div className="my-2">
+            <div className="flex items-baseline gap-1">
+              <span className="text-sm font-bold font-mono text-slate-400 dark:text-slate-500">₹</span>
+              <span className="text-2xl font-bold font-mono tracking-tight text-slate-900 dark:text-slate-50">
+                {totalRevenue.toLocaleString('en-IN')}
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-800/60">
+            <span>Avg / Consult</span>
+            <span className="font-mono font-semibold text-teal-800 dark:text-teal-300">
+              ₹{avgRevenuePerPt.toLocaleString('en-IN')}
+            </span>
+          </div>
         </div>
       </div>
 

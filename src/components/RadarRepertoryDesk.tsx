@@ -695,6 +695,15 @@ export const RadarRepertoryDesk: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-2">
+              {displayRubrics.length > 0 && sortedRemedies.length > 0 && !sortedRemedies[0].eliminated && (
+                <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800/60 rounded-lg text-xs font-medium">
+                  <span className="text-[10px] uppercase font-bold text-teal-600 dark:text-teal-400">Leading:</span>
+                  <span className="font-bold">{sortedRemedies[0].name}</span>
+                  <span className="font-mono text-[11px] bg-teal-100 dark:bg-teal-900/60 px-1 py-0.2 rounded font-bold">
+                    {sortedRemedies[0].totalPoints} pts
+                  </span>
+                </div>
+              )}
               {eliminativeRubricIds.length > 0 && (
                 <span className="text-xs font-medium bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-400 px-2.5 py-1 rounded-lg border border-rose-200 dark:border-rose-900/60">
                   {eliminativeRubricIds.length} Eliminative Filter Active
@@ -718,7 +727,8 @@ export const RadarRepertoryDesk: React.FC = () => {
                 No rubrics in this clipboard tab. Add rubrics from the left explorer.
               </span>
             ) : (
-              displayRubrics.map((r, idx) => {
+              <>
+                {displayRubrics.map((r, idx) => {
                 const meta = selectedRubricMeta[r.id] || { clipboardId: 1, weight: 1, isEliminative: false };
                 return (
                   <div
@@ -764,8 +774,17 @@ export const RadarRepertoryDesk: React.FC = () => {
                     </button>
                   </div>
                 );
-              })
-            )}
+              })}
+              <button
+                type="button"
+                onClick={() => setSelectedRubricMeta({})}
+                className="ml-auto text-[11px] text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 font-medium px-2 py-0.5 rounded cursor-pointer transition-colors"
+                title="Clear all rubrics from totality"
+              >
+                Clear All
+              </button>
+            </>
+          )}
           </div>
 
           {/* Scoring Grid Table */}
@@ -859,37 +878,52 @@ export const RadarRepertoryDesk: React.FC = () => {
                         {scored.totalPoints}
                       </td>
 
-                      {/* Grade in Each Rubric */}
+                      {/* Grade in Each Rubric with Kentian Grade Intensity Bar */}
                       {displayRubrics.map(rubric => {
                         const grade = scored.grades[rubric.id] || 0;
+                        if (grade === 0) {
+                          return (
+                            <td key={rubric.id} className="p-2 border-r border-slate-200 dark:border-slate-800 text-center">
+                              <span className="text-slate-300 dark:text-slate-600 text-xs">·</span>
+                            </td>
+                          );
+                        }
+
                         return (
                           <td
                             key={rubric.id}
-                            className="p-2 border-r border-slate-200 dark:border-slate-800 text-center"
+                            className="p-1.5 border-r border-slate-200 dark:border-slate-800 text-center"
                           >
-                            {grade === 4 && (
-                              <span className="inline-block px-1.5 py-0.5 rounded bg-teal-900 dark:bg-teal-700 text-white font-bold text-xs">
-                                4
+                            <div className="inline-flex flex-col items-center justify-center min-w-[28px]">
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[11px] font-mono font-bold leading-none ${
+                                  grade >= 4
+                                    ? 'bg-teal-900 dark:bg-teal-700 text-white shadow-2xs'
+                                    : grade === 3
+                                    ? 'bg-teal-700 dark:bg-teal-600 text-white shadow-2xs'
+                                    : grade === 2
+                                    ? 'bg-teal-100 dark:bg-teal-950/80 text-teal-900 dark:text-teal-200 border border-teal-300 dark:border-teal-700/80'
+                                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                                }`}
+                              >
+                                {grade}
                               </span>
-                            )}
-                            {grade === 3 && (
-                              <span className="inline-block px-1.5 py-0.5 rounded bg-teal-700 dark:bg-teal-600 text-white font-bold text-xs">
-                                3
-                              </span>
-                            )}
-                            {grade === 2 && (
-                              <span className="inline-block px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-semibold text-xs border border-transparent dark:border-slate-700">
-                                2
-                              </span>
-                            )}
-                            {grade === 1 && (
-                              <span className="inline-block px-1.5 py-0.5 rounded text-slate-600 dark:text-slate-400 font-normal text-xs">
-                                1
-                              </span>
-                            )}
-                            {grade === 0 && (
-                              <span className="text-slate-300 dark:text-slate-600 text-[10px]">-</span>
-                            )}
+                              {/* Kentian Grade Intensity Bar */}
+                              <div className="flex items-center gap-0.5 mt-1" title={`Kent Grade ${grade}`}>
+                                {[1, 2, 3, 4].map(barIndex => (
+                                  <span
+                                    key={barIndex}
+                                    className={`w-1 h-1 rounded-full ${
+                                      barIndex <= grade
+                                        ? grade >= 3
+                                          ? 'bg-teal-700 dark:bg-teal-400'
+                                          : 'bg-teal-500 dark:bg-teal-500'
+                                        : 'bg-slate-200 dark:bg-slate-800'
+                                    }`}
+                                  />
+                                ))}
+                              </div>
+                            </div>
                           </td>
                         );
                       })}

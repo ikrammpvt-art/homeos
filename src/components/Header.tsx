@@ -2,117 +2,46 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { Search, LogOut, Moon, Sun, Menu, Share2 } from 'lucide-react';
+import { Search, LogOut, Moon, Sun, Menu, Share2, Command } from 'lucide-react';
+import { CommandPaletteModal } from './CommandPaletteModal';
 
 export const Header: React.FC = () => {
   const { searchQuery, setSearchQuery, patients, setSelectedPatientId, setCurrentVisitId, visits, setActiveTab } = useClinic();
   const { user, isDoctor, isReceptionist, logout, setIsStaffModalOpen } = useAuth();
   const { isDark, toggleTheme } = useTheme();
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const searchContainerRef = useRef<HTMLDivElement>(null);
-  const searchInputRef = useRef<HTMLInputElement>(null);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
 
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (searchContainerRef.current && !searchContainerRef.current.contains(event.target as Node)) {
-        setIsSearchOpen(false);
-      }
-    };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setIsSearchOpen(false);
-      }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        searchInputRef.current?.focus();
-        setIsSearchOpen(true);
+        setIsCommandPaletteOpen(prev => !prev);
       }
     };
-    document.addEventListener('mousedown', handleClickOutside);
     document.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, []);
 
-  const filteredPatients = searchQuery.trim()
-    ? patients.filter(
-        p =>
-          p.prn.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          `${p.firstName} ${p.middleName} ${p.surname}`.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          p.phone.includes(searchQuery)
-      )
-    : [];
-
-  const handleSelectPatient = (patientId: string) => {
-    setSelectedPatientId(patientId);
-    const patientVisits = visits.filter(v => v.patientId === patientId);
-    if (patientVisits.length > 0) {
-      setCurrentVisitId(patientVisits[0].id);
-    }
-    setIsSearchOpen(false);
-    setSearchQuery('');
-    if (isReceptionist) {
-      setActiveTab('opd');
-    } else {
-      setActiveTab('casepaper');
-    }
-  };
-
   return (
     <header className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 sticky top-0 z-40 transition-colors duration-150">
       <div className="px-3 sm:px-6 py-2 sm:py-2.5 flex items-center justify-between gap-2 sm:gap-4">
-        {/* Quick Search */}
-        <div ref={searchContainerRef} className="relative flex-1 max-w-md min-w-0">
-          <div className="relative">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
-            <input
-              ref={searchInputRef}
-              type="text"
-              placeholder="Search patients or PRN..."
-              value={searchQuery}
-              onChange={e => {
-                setSearchQuery(e.target.value);
-                setIsSearchOpen(true);
-              }}
-              onFocus={() => setIsSearchOpen(true)}
-              className="w-full pl-9 pr-12 py-1.5 bg-slate-50/90 dark:bg-slate-800/70 hover:bg-white dark:hover:bg-slate-800 focus:bg-white dark:focus:bg-slate-800 text-xs rounded-xl border border-slate-200 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 focus:ring-1 focus:ring-teal-700/20 dark:focus:ring-teal-500/20 outline-hidden transition-all text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 font-medium"
-            />
-            <kbd className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-mono font-medium text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 rounded border border-slate-200 dark:border-slate-700 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">
+        {/* Quick Search Trigger (Opens Command Palette) */}
+        <div className="relative flex-1 max-w-md min-w-0">
+          <button
+            type="button"
+            onClick={() => setIsCommandPaletteOpen(true)}
+            className="w-full flex items-center justify-between pl-3 pr-2.5 py-1.5 bg-slate-50/90 dark:bg-slate-800/70 hover:bg-slate-100/90 dark:hover:bg-slate-800 text-xs rounded-xl border border-slate-200 dark:border-slate-700 hover:border-teal-600 dark:hover:border-teal-500 text-left transition-all cursor-pointer shadow-2xs group"
+          >
+            <div className="flex items-center gap-2 text-slate-400 dark:text-slate-500 group-hover:text-slate-600 dark:group-hover:text-slate-300">
+              <Search className="w-4 h-4 text-teal-700 dark:text-teal-400" />
+              <span className="font-medium truncate">Search patients, PRN, or run clinical commands...</span>
+            </div>
+            <kbd className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-mono font-medium text-slate-400 dark:text-slate-500 bg-white dark:bg-slate-900 rounded border border-slate-200 dark:border-slate-700 group-hover:border-teal-500/50">
               ⌘K
             </kbd>
-          </div>
-
-          {/* Search Results Dropdown */}
-          {isSearchOpen && filteredPatients.length > 0 && (
-            <div className="animate-popover absolute top-full left-0 right-0 mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-lg z-50 overflow-hidden max-h-80 overflow-y-auto">
-              <div className="px-3 py-2 bg-slate-50 dark:bg-slate-800/80 text-[11px] font-semibold text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800">
-                Matching Patients ({filteredPatients.length})
-              </div>
-              {filteredPatients.map(p => (
-                <button
-                  key={p.id}
-                  onClick={() => handleSelectPatient(p.id)}
-                  className="w-full px-3 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 flex items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800/60 last:border-b-0 transition-colors cursor-pointer"
-                >
-                  <div>
-                    <div className="font-semibold text-xs text-slate-900 dark:text-slate-100">
-                      {p.title} {p.firstName} {p.middleName} {p.surname}
-                    </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                      PRN: <span className="font-mono text-teal-800 dark:text-teal-400 font-semibold">{p.prn}</span> • {p.age} {p.ageUnit} • {p.gender}
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-[11px] px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-mono border border-slate-200 dark:border-slate-700">
-                      {p.phone}
-                    </span>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
+          </button>
         </div>
 
         {/* Right Section: Theme Toggle + User Identity & Actions */}
@@ -217,6 +146,11 @@ export const Header: React.FC = () => {
         </div>
       </div>
 
+      {/* Global Apple Spotlight / Raycast-Style Command Palette */}
+      <CommandPaletteModal
+        isOpen={isCommandPaletteOpen}
+        onClose={() => setIsCommandPaletteOpen(false)}
+      />
     </header>
   );
 };

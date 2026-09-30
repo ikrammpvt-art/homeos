@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { 
   COMMON_HOMEOPATHIC_REMEDIES, 
@@ -154,6 +154,17 @@ export const CasePaper: React.FC = () => {
     setRxMedicineName(COMMON_HOMEOPATHIC_REMEDIES[1]?.name || '');
   };
 
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        handleSave();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [consultationFee, currentVisit, selectedPatient]);
+
   const handleRepeatRemedy = (rx: {
     medicineName: string;
     potency: string;
@@ -168,6 +179,20 @@ export const CasePaper: React.FC = () => {
     setRxTips(rx.tips || 'Take dry on tongue, avoid strong smelling food 20m before/after');
     setRxDays(rx.days || 14);
     if (rx.yesGenericName) setRxGenericName(rx.yesGenericName);
+  };
+
+  const handleRepeatAllPreviousRx = () => {
+    if (!lastVisit?.prescriptions?.length) return;
+    lastVisit.prescriptions.forEach(rx => {
+      addPrescription({
+        medicineName: rx.medicineName,
+        potency: rx.potency,
+        prescription: rx.prescription,
+        tips: rx.tips,
+        days: rx.days,
+        yesGenericName: rx.yesGenericName,
+      });
+    });
   };
 
   const handleSave = () => {
@@ -905,12 +930,29 @@ export const CasePaper: React.FC = () => {
             <select
               value={rxPotency}
               onChange={e => setRxPotency(e.target.value)}
-              className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 font-mono font-semibold focus:border-teal-700 dark:focus:border-teal-500 outline-hidden cursor-pointer"
+              className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 font-mono font-semibold focus:border-teal-700 dark:focus:border-teal-500 outline-hidden cursor-pointer"
             >
               {COMMON_POTENCIES.map(p => (
                 <option key={p} value={p}>{p}</option>
               ))}
             </select>
+            {/* Quick Potency Pills */}
+            <div className="flex items-center gap-1 mt-1.5 overflow-x-auto">
+              {['30C', '200C', '1M', '10M', '0/1 LM'].map(pot => (
+                <button
+                  key={pot}
+                  type="button"
+                  onClick={() => setRxPotency(pot)}
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold cursor-pointer transition-all active:scale-[0.95] ${
+                    rxPotency === pot
+                      ? 'bg-teal-800 text-white dark:bg-teal-600 shadow-2xs'
+                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 hover:border-teal-500'
+                  }`}
+                >
+                  {pot}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="sm:col-span-3">
@@ -920,8 +962,25 @@ export const CasePaper: React.FC = () => {
               value={rxPrescription}
               onChange={e => setRxPrescription(e.target.value)}
               placeholder="4 globules morning & night"
-              className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
+              className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
             />
+            {/* Quick Dosage Presets */}
+            <div className="flex items-center gap-1 mt-1.5 overflow-x-auto">
+              {[
+                { label: 'Morning Only', val: '4 globules in morning on empty stomach' },
+                { label: 'BD (Twice)', val: '4 globules morning and night' },
+                { label: 'TDS (Thrice)', val: '4 globules morning, afternoon, night' }
+              ].map(d => (
+                <button
+                  key={d.label}
+                  type="button"
+                  onClick={() => setRxPrescription(d.val)}
+                  className="px-1.5 py-0.5 bg-white dark:bg-slate-900 hover:bg-slate-50 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 rounded text-[10px] font-medium whitespace-nowrap cursor-pointer active:scale-[0.95] transition-all"
+                >
+                  {d.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="sm:col-span-2">
@@ -931,8 +990,23 @@ export const CasePaper: React.FC = () => {
               value={rxTips}
               onChange={e => setRxTips(e.target.value)}
               placeholder="Take dry on tongue"
-              className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
+              className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
             />
+            <div className="flex items-center gap-1 mt-1.5">
+              {[
+                { label: 'Dry on tongue', val: 'Take dry on tongue, avoid strong smells' },
+                { label: 'In Water', val: '1 spoonful in 1/4th cup water' }
+              ].map(tip => (
+                <button
+                  key={tip.label}
+                  type="button"
+                  onClick={() => setRxTips(tip.val)}
+                  className="px-1.5 py-0.5 bg-white dark:bg-slate-900 hover:bg-slate-50 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 rounded text-[10px] font-medium whitespace-nowrap cursor-pointer active:scale-[0.95] transition-all"
+                >
+                  {tip.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="sm:col-span-1">
@@ -941,17 +1015,34 @@ export const CasePaper: React.FC = () => {
               type="number"
               value={rxDays}
               onChange={e => setRxDays(Number(e.target.value))}
-              className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 font-mono font-semibold focus:border-teal-700 dark:focus:border-teal-500 outline-hidden"
+              className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 font-mono font-semibold focus:border-teal-700 dark:focus:border-teal-500 outline-hidden text-center"
             />
+            {/* Quick Duration Chips */}
+            <div className="flex items-center justify-between gap-1 mt-1.5">
+              {[3, 7, 14, 21].map(days => (
+                <button
+                  key={days}
+                  type="button"
+                  onClick={() => setRxDays(days)}
+                  className={`px-1 py-0.5 rounded text-[10px] font-mono font-bold cursor-pointer transition-all active:scale-[0.95] ${
+                    rxDays === days
+                      ? 'bg-teal-800 text-white dark:bg-teal-600'
+                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  {days}d
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="sm:col-span-1">
             <button
               type="button"
               onClick={handleAddPrescription}
-              className="w-full py-1.5 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded text-xs font-semibold cursor-pointer transition-colors"
+              className="w-full py-2 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 active:scale-[0.97] text-white rounded-lg text-xs font-bold cursor-pointer transition-all shadow-xs"
             >
-              Add
+              Add Rx
             </button>
           </div>
         </div>
@@ -1006,63 +1097,91 @@ export const CasePaper: React.FC = () => {
         </div>
       </div>
 
-      {/* Footer Actions */}
-      <div className="bg-white dark:bg-slate-900 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs flex flex-wrap items-center justify-between gap-3 transition-colors">
+      {/* Sticky Floating Clinical Action Dock */}
+      <div className="sticky bottom-3 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-3 px-4 rounded-xl border border-slate-200/90 dark:border-slate-800/90 shadow-xl flex flex-wrap items-center justify-between gap-3 transition-all">
         <div className="flex items-center gap-3 text-xs">
-          <div className="flex items-center gap-2 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-            <span className="text-slate-500 dark:text-slate-400">Print Copy:</span>
-            <label className="flex items-center gap-1 cursor-pointer">
+          {/* Print Copy Selector */}
+          <div className="flex items-center gap-2 bg-slate-100/90 dark:bg-slate-800/90 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/80">
+            <span className="text-slate-400 dark:text-slate-400 font-semibold text-[11px] uppercase tracking-wider">Print:</span>
+            <label className="flex items-center gap-1.5 cursor-pointer hover:text-teal-700 dark:hover:text-teal-300 transition-colors">
               <input
                 type="radio"
                 name="printModeRadio"
                 checked={printMode === 'P'}
                 onChange={() => setPrintMode('P')}
-                className="text-teal-700 dark:text-teal-500"
+                className="text-teal-700 dark:text-teal-500 accent-teal-700 dark:accent-teal-500 cursor-pointer"
               />
-              <span>Patient</span>
+              <span className="font-semibold">Patient</span>
             </label>
-            <label className="flex items-center gap-1 cursor-pointer">
+            <label className="flex items-center gap-1.5 cursor-pointer hover:text-teal-700 dark:hover:text-teal-300 transition-colors">
               <input
                 type="radio"
                 name="printModeRadio"
                 checked={printMode === 'DR'}
                 onChange={() => setPrintMode('DR')}
-                className="text-teal-700 dark:text-teal-500"
+                className="text-teal-700 dark:text-teal-500 accent-teal-700 dark:accent-teal-500 cursor-pointer"
               />
-              <span>Doctor</span>
+              <span className="font-semibold">Doctor</span>
             </label>
           </div>
 
           {/* Consultation Fee Input */}
-          <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800/80 px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700">
-            <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">Fee (₹):</span>
+          <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800/80 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700">
+            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Fee:</span>
+            <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 font-mono">₹</span>
             <input
               type="number"
               value={consultationFee}
               onChange={e => setConsultationFee(Number(e.target.value) || 0)}
-              className="w-16 px-1.5 py-0.5 bg-white dark:bg-slate-900 text-xs font-mono font-bold text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-600 rounded text-right focus:ring-1 focus:ring-teal-500"
+              className="w-16 px-1.5 py-0.5 bg-white dark:bg-slate-900 text-xs font-mono font-bold text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-600 rounded text-right focus:border-teal-600 focus:outline-hidden"
             />
           </div>
+
+          {/* Repeat Previous Visit Remedies (1-Click) */}
+          {lastVisit?.prescriptions && lastVisit.prescriptions.length > 0 && (
+            <button
+              type="button"
+              onClick={handleRepeatAllPreviousRx}
+              className="px-2.5 py-1.5 bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/60 dark:hover:bg-teal-900/60 text-teal-800 dark:text-teal-300 border border-teal-200/80 dark:border-teal-800/80 rounded-lg text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-all active:scale-[0.97]"
+              title={`Repeat all ${lastVisit.prescriptions.length} remedy(s) from visit #${lastVisit.visitNo || ''}`}
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>Repeat Last Rx ({lastVisit.prescriptions.length})</span>
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={handleSave}
-            className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white rounded-md text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors shadow-xs"
-            title="Save case record and redirect to Daily OPD Register"
+            onClick={() => setActiveTab('repertory')}
+            className="px-3 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-all active:scale-[0.97]"
+            title="Open Kentian Radar Repertory Analysis"
           >
-            <Save className="w-3.5 h-3.5" />
-            <span>Save Case Record</span>
+            <Brain className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+            <span className="hidden sm:inline">Radar Repertory</span>
           </button>
 
           <button
             type="button"
             onClick={() => handleOpenPrint(printMode)}
-            className="px-4 py-2 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-md text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors"
+            className="px-3.5 py-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-all active:scale-[0.97] shadow-2xs"
           >
-            <Printer className="w-3.5 h-3.5" />
-            <span>Print Prescription</span>
+            <Printer className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400" />
+            <span>Print Rx</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleSave}
+            className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white rounded-lg text-xs font-bold cursor-pointer flex items-center gap-2 transition-all shadow-md active:scale-[0.97]"
+            title="Save case record, sync, and return to Daily OPD Register (Shortcut: ⌘S)"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span>Save Case Record</span>
+            <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono bg-emerald-800/60 dark:bg-emerald-700/60 rounded text-emerald-100 border border-emerald-600/40">
+              ⌘S
+            </kbd>
           </button>
         </div>
       </div>
