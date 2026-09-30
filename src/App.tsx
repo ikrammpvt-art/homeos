@@ -5,17 +5,26 @@ import { SecurityProvider } from './context/SecurityContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
-import { CasePaper } from './components/CasePaper';
-import { OpdDesk } from './components/OpdDesk';
-import { PatientMaster } from './components/PatientMaster';
-import { RadarRepertoryDesk } from './components/RadarRepertoryDesk';
-import { DailyOpdSheet } from './components/DailyOpdSheet';
-import { ClientMasterData } from './components/ClientMasterData';
-import { DoctorGatekeeper } from './components/DoctorGatekeeper';
 import { LoginScreen } from './components/LoginScreen';
-import { ScreenLockOverlay } from './components/ScreenLockOverlay';
-import { StaffAccessModal } from './components/StaffAccessModal';
 import { MobileNav } from './components/MobileNav';
+
+// Code-split heavy clinical workspaces to guarantee sub-second initial load speed
+const CasePaper = React.lazy(() => import('./components/CasePaper').then(m => ({ default: m.CasePaper })));
+const OpdDesk = React.lazy(() => import('./components/OpdDesk').then(m => ({ default: m.OpdDesk })));
+const PatientMaster = React.lazy(() => import('./components/PatientMaster').then(m => ({ default: m.PatientMaster })));
+const RadarRepertoryDesk = React.lazy(() => import('./components/RadarRepertoryDesk').then(m => ({ default: m.RadarRepertoryDesk })));
+const DailyOpdSheet = React.lazy(() => import('./components/DailyOpdSheet').then(m => ({ default: m.DailyOpdSheet })));
+const ClientMasterData = React.lazy(() => import('./components/ClientMasterData').then(m => ({ default: m.ClientMasterData })));
+const DoctorGatekeeper = React.lazy(() => import('./components/DoctorGatekeeper').then(m => ({ default: m.DoctorGatekeeper })));
+const ScreenLockOverlay = React.lazy(() => import('./components/ScreenLockOverlay').then(m => ({ default: m.ScreenLockOverlay })));
+const StaffAccessModal = React.lazy(() => import('./components/StaffAccessModal').then(m => ({ default: m.StaffAccessModal })));
+
+const DeskLoadingFallback: React.FC = () => (
+  <div className="flex flex-col items-center justify-center min-h-[50vh] gap-2.5">
+    <div className="w-5 h-5 border-2 border-teal-700 dark:border-teal-400 border-t-transparent rounded-full animate-spin" />
+    <span className="text-[11px] font-medium text-slate-400 tracking-wide">Loading workspace...</span>
+  </div>
+);
 
 const MainLayout: React.FC = () => {
   const { activeTab, setActiveTab } = useClinic();
@@ -65,12 +74,18 @@ const MainLayout: React.FC = () => {
           <Sidebar />
         </div>
         <main className="flex-1 overflow-y-auto min-h-[calc(100vh-65px)] pb-24 md:pb-8 bg-slate-50 dark:bg-slate-950">
-          {renderActiveView()}
+          <React.Suspense fallback={<DeskLoadingFallback />}>
+            {renderActiveView()}
+          </React.Suspense>
         </main>
       </div>
       <MobileNav />
-      <ScreenLockOverlay />
-      <StaffAccessModal isOpen={isStaffModalOpen} onClose={() => setIsStaffModalOpen(false)} />
+      <React.Suspense fallback={null}>
+        <ScreenLockOverlay />
+        {isStaffModalOpen && (
+          <StaffAccessModal isOpen={isStaffModalOpen} onClose={() => setIsStaffModalOpen(false)} />
+        )}
+      </React.Suspense>
     </div>
   );
 };

@@ -1,6 +1,7 @@
 import http from 'http';
 import fs from 'fs';
 import path from 'path';
+import zlib from 'zlib';
 import { fileURLToPath } from 'url';
 import { handleRepertoryApi, getDatabase } from './repertoryApi.js';
 
@@ -32,6 +33,8 @@ const MIME_TYPES = {
 function serveStaticFile(req, res, filePath) {
   const isHtml = filePath.endsWith('.html') || filePath.endsWith('/') || !path.extname(filePath);
   const targetFile = isHtml ? path.join(DIST_DIR, 'index.html') : filePath;
+  const acceptEncoding = req.headers['accept-encoding'] || '';
+  const supportsGzip = /\bgzip\b/.test(acceptEncoding);
 
   fs.stat(targetFile, (err, stats) => {
     if (err || !stats.isFile()) {
@@ -45,11 +48,26 @@ function serveStaticFile(req, res, filePath) {
         }
         const verificationToken = process.env.GOOGLE_SITE_VERIFICATION || process.env.VITE_GOOGLE_SITE_VERIFICATION || 'homoeo-verified';
         const finalHtml = content.replace(/%VITE_GOOGLE_SITE_VERIFICATION%/g, verificationToken);
-        res.writeHead(200, {
-          'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'no-cache, no-store, must-revalidate'
-        });
-        res.end(finalHtml);
+        
+        if (supportsGzip) {
+          const gzipped = zlib.gzipSync(Buffer.from(finalHtml, 'utf8'));
+          res.writeHead(200, {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Content-Encoding': 'gzip',
+            'Content-Length': gzipped.length,
+            'Vary': 'Accept-Encoding',
+            'Cache-Control': 'no-cache, no-store, must-revalidate'
+          });
+          res.end(gzipped);
+        } else {
+          res.writeHead(200, {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Content-Length': Buffer.byteLength(finalHtml),
+            'Vary': 'Accept-Encoding',
+            'Cache-Control': 'no-cache, no-store, must-revalidate'
+          });
+          res.end(finalHtml);
+        }
       });
       return;
     }
@@ -63,11 +81,26 @@ function serveStaticFile(req, res, filePath) {
         }
         const verificationToken = process.env.GOOGLE_SITE_VERIFICATION || process.env.VITE_GOOGLE_SITE_VERIFICATION || 'homoeo-verified';
         const finalHtml = content.replace(/%VITE_GOOGLE_SITE_VERIFICATION%/g, verificationToken);
-        res.writeHead(200, {
-          'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'no-cache, no-store, must-revalidate'
-        });
-        res.end(finalHtml);
+        
+        if (supportsGzip) {
+          const gzipped = zlib.gzipSync(Buffer.from(finalHtml, 'utf8'));
+          res.writeHead(200, {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Content-Encoding': 'gzip',
+            'Content-Length': gzipped.length,
+            'Vary': 'Accept-Encoding',
+            'Cache-Control': 'no-cache, no-store, must-revalidate'
+          });
+          res.end(gzipped);
+        } else {
+          res.writeHead(200, {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Content-Length': Buffer.byteLength(finalHtml),
+            'Vary': 'Accept-Encoding',
+            'Cache-Control': 'no-cache, no-store, must-revalidate'
+          });
+          res.end(finalHtml);
+        }
       });
       return;
     }
@@ -75,15 +108,28 @@ function serveStaticFile(req, res, filePath) {
     const ext = path.extname(filePath).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
     const isImmutable = filePath.includes('/assets/');
+    const isCompressible = /\.(html|js|mjs|css|json|svg|txt|xml|map)$/i.test(filePath);
 
-    res.writeHead(200, {
-      'Content-Type': contentType,
-      'Content-Length': stats.size,
-      'Cache-Control': isImmutable ? 'public, max-age=31536000, immutable' : 'no-cache'
-    });
-
-    const stream = fs.createReadStream(filePath);
-    stream.pipe(res);
+    if (supportsGzip && isCompressible) {
+      res.writeHead(200, {
+        'Content-Type': contentType,
+        'Content-Encoding': 'gzip',
+        'Vary': 'Accept-Encoding',
+        'Cache-Control': isImmutable ? 'public, max-age=31536000, immutable' : 'no-cache'
+      });
+      const stream = fs.createReadStream(filePath);
+      const gzipStream = zlib.createGzip({ level: 6 });
+      stream.pipe(gzipStream).pipe(res);
+    } else {
+      res.writeHead(200, {
+        'Content-Type': contentType,
+        'Content-Length': stats.size,
+        'Vary': 'Accept-Encoding',
+        'Cache-Control': isImmutable ? 'public, max-age=31536000, immutable' : 'no-cache'
+      });
+      const stream = fs.createReadStream(filePath);
+      stream.pipe(res);
+    }
   });
 }
 
