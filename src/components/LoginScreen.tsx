@@ -324,21 +324,21 @@ export const LoginScreen: React.FC = () => {
                     <input
                       type="email"
                       required
-                      placeholder="Doctor Gmail (e.g. doctor@gmail.com)"
+                      placeholder="Doctor Gmail address"
                       value={googleCustomEmail}
                       onChange={e => setGoogleCustomEmail(e.target.value)}
                       className="w-full px-3 py-1.5 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:outline-teal-700"
                     />
                     <input
                       type="text"
-                      placeholder="Full Name (e.g. Dr. Jane Doe)"
+                      placeholder="Doctor Full Name"
                       value={googleCustomDocName}
                       onChange={e => setGoogleCustomDocName(e.target.value)}
                       className="w-full px-3 py-1.5 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:outline-teal-700"
                     />
                     <input
                       type="text"
-                      placeholder="Clinic Name (e.g. City Homeo Clinic)"
+                      placeholder="Clinic Name"
                       value={googleCustomClinicName}
                       onChange={e => setGoogleCustomClinicName(e.target.value)}
                       className="w-full px-3 py-1.5 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:outline-teal-700"

@@ -278,7 +278,7 @@ export const LoginModal: React.FC = () => {
                     <input
                       type="email"
                       required
-                      placeholder="e.g. dr.kulkarni.homoeo@gmail.com"
+                      placeholder="doctor@gmail.com"
                       value={otpEmail}
                       onChange={e => setOtpEmail(e.target.value)}
                       className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 focus:bg-white dark:focus:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-xl border border-slate-300 dark:border-slate-700 font-medium focus:outline-teal-600"
@@ -363,7 +363,7 @@ export const LoginModal: React.FC = () => {
           {activeSubTab === 'key' && (
             <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-3 animate-in fade-in duration-150">
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Master Security Key (e.g. <code className="font-bold text-teal-800 dark:text-teal-400">DR-2026</code> or <code className="font-bold text-teal-800 dark:text-teal-400">DOCTOR77</code>)
+                Master Security Key
               </p>
               <form onSubmit={handleKeySubmit} className="flex gap-2">
                 <input

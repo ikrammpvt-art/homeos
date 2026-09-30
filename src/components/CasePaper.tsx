@@ -577,7 +577,7 @@ export const CasePaper: React.FC = () => {
 
             <textarea
               rows={4}
-              placeholder="Record presenting symptoms, duration, modalities (e.g. Migraine since 3 years, Acidity after night shifts)..."
+              placeholder="Presenting symptoms, duration, modalities..."
               value={caseHistory.chiefComplaints}
               onChange={e => updateHistory('chiefComplaints', e.target.value)}
               className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:bg-white dark:focus:bg-slate-900 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden font-medium placeholder-slate-400 dark:placeholder-slate-500"
@@ -915,7 +915,7 @@ export const CasePaper: React.FC = () => {
               list="remedies-list"
               value={rxMedicineName}
               onChange={e => setRxMedicineName(e.target.value)}
-              placeholder="e.g. Lycopodium Clavatum"
+              placeholder="Remedy name..."
               className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 font-semibold focus:border-teal-700 dark:focus:border-teal-500 outline-hidden placeholder-slate-400 dark:placeholder-slate-500"
             />
             <datalist id="remedies-list">
