@@ -15,6 +15,21 @@
     "updatedAt": "2026-09-25T23:50:00.742Z"
   },
   {
+    "id": "clinic-default-1-pvt",
+    "clinicCode": "PEACE",
+    "clinicName": "PEACE Clinical Homeopathy & Research Center",
+    "doctorName": "Dr. ikramm pvt",
+    "email": "ikrammpvt@gmail.com",
+    "phone": "+91 98765 43210",
+    "receptionPin": "1234",
+    "receptionLoginId": "reception@peaceclinic.in",
+    "receptionPassword": "peace123",
+    "receptionStaffName": "Pooja (Front Desk)",
+    "doctorPin": "DR-2026",
+    "doctorPassword": "",
+    "updatedAt": "2026-10-01T13:30:00.000Z"
+  },
+  {
     "id": "clinic-default-2",
     "clinicCode": "SANJEEVANI",
     "clinicName": "Sanjeevani Classical Homeo Clinic",

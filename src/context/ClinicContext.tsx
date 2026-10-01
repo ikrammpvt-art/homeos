@@ -107,6 +107,9 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const [doctorSheetUrl, setDoctorSheetUrl] = useState<string | null>(() => {
     const defaultSpreadsheetId = '1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM2828Pg';
     const email = user?.email?.toLowerCase() || '';
+    if (email.includes('ikramm') || email.includes('pvt')) {
+      return `https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=213636910`;
+    }
     if (email.includes('ekram')) {
       return `https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=2028674815`;
     }
@@ -130,7 +133,9 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     }
     const defaultSpreadsheetId = '1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM2828Pg';
     const email = user.email?.toLowerCase() || '';
-    if (email.includes('ekram')) {
+    if (email.includes('ikramm') || email.includes('pvt')) {
+      setDoctorSheetUrl(`https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=213636910`);
+    } else if (email.includes('ekram')) {
       setDoctorSheetUrl(`https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=2028674815`);
     } else if (email.includes('kulkarni') || user.clinicCode === 'SANJEEVANI') {
       setDoctorSheetUrl(`https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=697958490`);
