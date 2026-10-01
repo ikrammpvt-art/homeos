@@ -54,11 +54,11 @@ export interface AuthContextType {
 }
 
 export function generateClinicCode(clinicName: string, existingClinics: RegisteredClinic[] = []): string {
-  const clean = clinicName.replace(/[^a-zA-Z0-9\s]/g, '').trim();
-  const words = clean.split(/\s+/).filter(w => !['CLINICAL', 'CLINIC', 'HOMEOPATHY', 'HOMEOPATHIC', 'HOMOEO', 'AND', '&', 'CENTER', 'RESEARCH', 'HOSPITAL', 'HEALTHCARE'].includes(w.toUpperCase()));
-  let baseCode = (words[0] || 'PEACE').toUpperCase().slice(0, 10);
+  const clean = (clinicName || '').replace(/[^a-zA-Z0-9\s]/g, '').trim();
+  const words = clean.split(/\s+/).filter(w => !['CLINICAL', 'CLINIC', 'HOMEOPATHY', 'HOMEOPATHIC', 'HOMOEO', 'AND', '&', 'CENTER', 'RESEARCH', 'HOSPITAL', 'HEALTHCARE', 'DR', 'DOCTOR'].includes(w.toUpperCase()));
+  let baseCode = (words[0] || '').toUpperCase().slice(0, 10);
   if (baseCode.length < 3) {
-    baseCode = 'PEACE';
+    baseCode = `CLN${Math.floor(100 + Math.random() * 900)}`;
   }
 
   // If this clinic already exists, reuse its code without adding numbers
@@ -244,8 +244,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }) => {
     const now = new Date();
     const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
-    
-    const email = details?.email?.trim() || 'dr.kulkarni.homoeo@gmail.com';
+    const email = details?.email?.trim();
+    if (!email) {
+      console.warn('loginWithGoogle called without an email address');
+      return;
+    }
     let name = details?.name?.trim();
     if (!name) {
       const prefix = email.split('@')[0];

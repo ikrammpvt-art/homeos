@@ -2,14 +2,16 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { Search, LogOut, Moon, Sun, Menu, Share2, Command } from 'lucide-react';
+import { Search, LogOut, Moon, Sun, Menu, Share2, Command, FileSpreadsheet, ExternalLink } from 'lucide-react';
 import { CommandPaletteModal } from './CommandPaletteModal';
+import { GoogleSheetsCrmModal } from './GoogleSheetsCrmModal';
 
 export const Header: React.FC = () => {
-  const { searchQuery, setSearchQuery, patients, setSelectedPatientId, setCurrentVisitId, visits, setActiveTab } = useClinic();
+  const { searchQuery, setSearchQuery, patients, setSelectedPatientId, setCurrentVisitId, visits, setActiveTab, doctorSheetUrl } = useClinic();
   const { user, isDoctor, isReceptionist, logout, setIsStaffModalOpen } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [isSheetModalOpen, setIsSheetModalOpen] = useState(false);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -46,6 +48,33 @@ export const Header: React.FC = () => {
 
         {/* Right Section: Theme Toggle + User Identity & Actions */}
         <div className="flex items-center gap-2 sm:gap-3">
+          {/* Doctor: Google Sheet Live Backup Direct Link */}
+          {isDoctor && (
+            doctorSheetUrl ? (
+              <a
+                href={doctorSheetUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer bg-emerald-50 hover:bg-emerald-100/80 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/80 shadow-2xs group"
+                title="Open Your Dedicated Live Google Sheet Tab (32 Clinical Columns)"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 group-hover:scale-110 transition-transform" />
+                <span className="hidden sm:inline">My Google Sheet</span>
+                <ExternalLink className="w-3 h-3 text-emerald-600/70 dark:text-emerald-400/70" />
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsSheetModalOpen(true)}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60 shadow-2xs"
+                title="Open Google Sheet Backup Settings"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span className="hidden sm:inline">Google Sheet</span>
+              </button>
+            )
+          )}
+
           {/* Doctor: Share Front Desk Link */}
           {isDoctor && (
             <button
@@ -151,6 +180,14 @@ export const Header: React.FC = () => {
         isOpen={isCommandPaletteOpen}
         onClose={() => setIsCommandPaletteOpen(false)}
       />
+
+      {/* Google Sheets CRM Sync Modal */}
+      {isSheetModalOpen && (
+        <GoogleSheetsCrmModal
+          isOpen={isSheetModalOpen}
+          onClose={() => setIsSheetModalOpen(false)}
+        />
+      )}
     </header>
   );
 };

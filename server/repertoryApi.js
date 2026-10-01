@@ -7,7 +7,7 @@ import { signToken, verifyToken } from './tokenService.js';
 import { getRateLimitStatus, recordFailedAttempt, recordSuccessfulAttempt } from './rateLimiter.js';
 import { getAuditLogs, appendAuditLog } from './auditService.js';
 import { loadClinicData, loadClinicDataAsync, saveClinicData, getClinics, updateClinicStaff, registerOrUpdateDoctor } from './clinicDataService.js';
-import { ensureSheetStructure, syncClinicEvent } from './googleSheetsService.js';
+import { ensureSheetStructure, syncClinicEvent, getDoctorSheetLink } from './googleSheetsService.js';
 import { analyzeVoiceConsultationDynamically, analyzeVoiceWithGemini } from './aiVoiceSynthesizer.js';
 
 let db = null;
@@ -1257,6 +1257,24 @@ export async function handleRepertoryApi(req, res, next) {
         }
         return;
       }
+
+    // 10a. Google Sheets - Get Doctor's personal tab link and GID
+    if (pathname === '/api/sheets/my-sheet' && req.method === 'GET') {
+      try {
+        const doctorName = url.searchParams.get('doctorName') || req.auth?.name || '';
+        const email = url.searchParams.get('email') || req.auth?.email || '';
+        const spreadsheetId = url.searchParams.get('spreadsheetId') || '';
+        const result = await getDoctorSheetLink(doctorName, email, spreadsheetId);
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(result));
+      } catch (err) {
+        console.error('[Google Sheets My-Sheet Error]:', err.message);
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, error: err.message || 'Failed to get doctor sheet link' }));
+      }
+      return;
+    }
 
     // 10. Google Sheets CRM - Verify connection and ensure tabs
     if (pathname === '/api/sheets/verify' && req.method === 'POST') {

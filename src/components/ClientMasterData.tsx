@@ -22,13 +22,13 @@ import {
   CheckCircle2,
   Clock,
   ArrowUpDown,
-  CreditCard,
-  FileSpreadsheet
+  FileSpreadsheet,
+  ExternalLink
 } from 'lucide-react';
 import { ExportDataModal } from './ExportDataModal';
 
 export const ClientMasterData: React.FC = () => {
-  const { patients, visits, setSelectedPatientId, setCurrentVisitId, setActiveTab } = useClinic();
+  const { patients, visits, setSelectedPatientId, setCurrentVisitId, setActiveTab, doctorSheetUrl } = useClinic();
   const { user } = useAuth();
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
@@ -535,9 +535,24 @@ export const ClientMasterData: React.FC = () => {
         </div>
 
         {/* Table Footer */}
-        <div className="p-3 bg-slate-50 dark:bg-slate-900/60 border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between">
+        <div className="p-3 bg-slate-50 dark:bg-slate-900/60 border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-between gap-2">
           <span>Showing {filteredClients.length} of {patients.length} client records</span>
-          <span className="font-mono">Clinic Vault: {user?.clinicCode || 'PEACE'}</span>
+          <div className="flex items-center gap-3">
+            {doctorSheetUrl && (
+              <a
+                href={doctorSheetUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 hover:underline font-semibold"
+                title="Open Your Live Dedicated Google Sheet Tab"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <span>Google Sheet Live Backup</span>
+                <ExternalLink className="w-3 h-3 opacity-70" />
+              </a>
+            )}
+            <span className="font-mono">Vault: {user?.clinicCode || user?.email?.split('@')[0] || 'Active'}</span>
+          </div>
         </div>
       </div>
 

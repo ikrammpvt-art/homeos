@@ -53,6 +53,9 @@ interface ClinicContextType {
     newPatients: number;
     followUpPatients: number;
   };
+
+  isServerLoaded: boolean;
+  doctorSheetUrl: string | null;
 }
 
 const ClinicContext = createContext<ClinicContextType | undefined>(undefined);
@@ -66,45 +69,65 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     (user?.email ? user.email.split('@')[0].toUpperCase().slice(0, 10) : 'PEACE')
   ).replace(/[^A-Z0-9_-]/g, '') || 'PEACE';
 
-  const patientsStorageKey = `homoeo_${activeClinicCode}_patients`;
-  const visitsStorageKey = `homoeo_${activeClinicCode}_visits`;
-  const certsStorageKey = `homoeo_${activeClinicCode}_certificates`;
+  const patientsStorageKey = `homoeo_tenant_${activeClinicCode}_patients`;
+  const visitsStorageKey = `homoeo_tenant_${activeClinicCode}_visits`;
+  const certsStorageKey = `homoeo_tenant_${activeClinicCode}_certificates`;
 
   const [patients, setPatients] = useState<Patient[]>(() => {
     try {
-      const saved = localStorage.getItem(`homoeo_${activeClinicCode}_patients`);
+      const saved = localStorage.getItem(`homoeo_tenant_${activeClinicCode}_patients`);
       if (saved) return JSON.parse(saved);
     } catch (e) {}
-    return activeClinicCode === 'PEACE' ? INITIAL_PATIENTS : [];
+    return [];
   });
 
   const [visits, setVisits] = useState<OpdVisit[]>(() => {
     try {
-      const saved = localStorage.getItem(`homoeo_${activeClinicCode}_visits`);
+      const saved = localStorage.getItem(`homoeo_tenant_${activeClinicCode}_visits`);
       if (saved) return JSON.parse(saved);
     } catch (e) {}
-    return activeClinicCode === 'PEACE' ? INITIAL_VISITS : [];
+    return [];
   });
 
   const [certificates, setCertificates] = useState<CertificateRecord[]>(() => {
     try {
-      const saved = localStorage.getItem(`homoeo_${activeClinicCode}_certificates`);
+      const saved = localStorage.getItem(`homoeo_tenant_${activeClinicCode}_certificates`);
       if (saved) return JSON.parse(saved);
     } catch (e) {}
-    return activeClinicCode === 'PEACE' ? INITIAL_CERTIFICATES : [];
+    return [];
   });
 
   const [activeTab, setActiveTab] = useState<'opd' | 'patients' | 'casepaper' | 'repertory' | 'sheet' | 'masterdata'>('sheet');
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(() => patients[0]?.id || null);
   const [currentVisitId, setCurrentVisitId] = useState<string | null>(() => visits[0]?.id || null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [isServerLoaded, setIsServerLoaded] = useState(false);
+  const [doctorSheetUrl, setDoctorSheetUrl] = useState<string | null>(null);
 
   // Track the clinic code we currently have in state to prevent save-before-load race conditions
   const loadedClinicCodeRef = useRef<string>(activeClinicCode);
 
+  // Fetch Doctor's dedicated Google Sheet direct link
+  useEffect(() => {
+    if (!user) {
+      setDoctorSheetUrl(null);
+      return;
+    }
+    const docName = user.name || (user.email ? `Dr. ${user.email.split('@')[0]}` : 'Doctor');
+    fetch(`/api/sheets/my-sheet?doctorName=${encodeURIComponent(docName)}&email=${encodeURIComponent(user.email || '')}`)
+      .then(res => res.json())
+      .then(data => {
+        if (data?.success && data?.directUrl) {
+          setDoctorSheetUrl(data.directUrl);
+        }
+      })
+      .catch(err => console.warn('[ClinicContext] Could not fetch doctor sheet URL:', err));
+  }, [user?.name, user?.email]);
+
   // Reactively hydrate when active clinic / user changes
   useEffect(() => {
     loadedClinicCodeRef.current = activeClinicCode;
+    setIsServerLoaded(false);
 
     // 1. Instant local cache load
     let localPatients: Patient[] = [];
@@ -112,34 +135,12 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     let localCerts: CertificateRecord[] = [];
 
     try {
-      const p = localStorage.getItem(`homoeo_${activeClinicCode}_patients`);
-      if (p) {
-        const parsed = JSON.parse(p);
-        localPatients = (parsed || []).map((pat: Patient) => {
-          if (pat.prn && pat.prn.includes('/')) {
-            const numPart = pat.prn.split('/')[1];
-            if (numPart && /^\d+$/.test(numPart)) {
-              pat.prn = String(parseInt(numPart, 10)).padStart(4, '0');
-            }
-          }
-          return pat;
-        });
-      }
-      const v = localStorage.getItem(`homoeo_${activeClinicCode}_visits`);
-      if (v) {
-        const parsed = JSON.parse(v);
-        localVisits = (parsed || []).map((vis: OpdVisit) => {
-          if (vis.prn && vis.prn.includes('/')) {
-            const numPart = vis.prn.split('/')[1];
-            if (numPart && /^\d+$/.test(numPart)) {
-              vis.prn = String(parseInt(numPart, 10)).padStart(4, '0');
-            }
-          }
-          return vis;
-        });
-      }
-      const c = localStorage.getItem(`homoeo_${activeClinicCode}_certificates`);
-      if (c) localCerts = JSON.parse(c);
+      const p = localStorage.getItem(patientsStorageKey);
+      if (p) localPatients = JSON.parse(p) || [];
+      const v = localStorage.getItem(visitsStorageKey);
+      if (v) localVisits = JSON.parse(v) || [];
+      const c = localStorage.getItem(certsStorageKey);
+      if (c) localCerts = JSON.parse(c) || [];
     } catch (e) {}
 
     if (localPatients.length > 0 || localVisits.length > 0) {
@@ -148,14 +149,8 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       setCertificates(localCerts);
       setSelectedPatientId(localPatients[0]?.id || null);
       setCurrentVisitId(localVisits[0]?.id || null);
-    } else if (activeClinicCode === 'PEACE') {
-      setPatients(INITIAL_PATIENTS);
-      setVisits(INITIAL_VISITS);
-      setCertificates(INITIAL_CERTIFICATES);
-      setSelectedPatientId(INITIAL_PATIENTS[0]?.id || null);
-      setCurrentVisitId(INITIAL_VISITS[0]?.id || null);
     } else {
-      // New / clean doctor account starts fresh
+      // Clean slate: Never auto-inject mock data!
       setPatients([]);
       setVisits([]);
       setCertificates([]);
@@ -163,7 +158,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       setCurrentVisitId(null);
     }
 
-    // 2. Fetch latest server/cloud state for this specific clinic & email
+    // 2. Fetch authoritative latest server/cloud state for this specific clinic & email
     const headers: Record<string, string> = {
       'x-clinic-code': activeClinicCode,
       'x-user-email': user?.email || '',
@@ -182,25 +177,33 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
           const sVisits = Array.isArray(result.data.visits) ? result.data.visits : [];
           const sCerts = Array.isArray(result.data.certificates) ? result.data.certificates : [];
 
-          // If server has data or if this is a fresh clinic with no local cache
-          if (sPatients.length > 0 || sVisits.length > 0 || (activeClinicCode !== 'PEACE' && localPatients.length === 0)) {
-            setPatients(sPatients);
-            setVisits(sVisits);
-            setCertificates(sCerts);
+          setPatients(sPatients);
+          setVisits(sVisits);
+          setCertificates(sCerts);
 
-            setSelectedPatientId(prev => (sPatients.some((p: Patient) => p.id === prev) ? prev : (sPatients[0]?.id || null)));
-            setCurrentVisitId(prev => (sVisits.some((v: OpdVisit) => v.id === prev) ? prev : (sVisits[0]?.id || null)));
-          }
+          setSelectedPatientId(prev => (sPatients.some((p: Patient) => p.id === prev) ? prev : (sPatients[0]?.id || null)));
+          setCurrentVisitId(prev => (sVisits.some((v: OpdVisit) => v.id === prev) ? prev : (sVisits[0]?.id || null)));
+
+          // Cache authoritative data locally
+          try {
+            localStorage.setItem(patientsStorageKey, JSON.stringify(sPatients));
+            localStorage.setItem(visitsStorageKey, JSON.stringify(sVisits));
+            localStorage.setItem(certsStorageKey, JSON.stringify(sCerts));
+          } catch (e) {}
+
+          setIsServerLoaded(true);
         }
       })
       .catch(err => {
         console.warn(`[ClinicContext] Cloud hydration for ${activeClinicCode} skipped:`, err);
+        setIsServerLoaded(true);
       });
-  }, [activeClinicCode, user?.email]);
+  }, [activeClinicCode, user?.email, patientsStorageKey, visitsStorageKey, certsStorageKey]);
 
   // Persist strictly to active clinic's scoped storage and tenant backend
   useEffect(() => {
-    if (loadedClinicCodeRef.current !== activeClinicCode) return;
+    // CRITICAL: Block autosave until server data has loaded to prevent overwriting with stale/empty data!
+    if (!isServerLoaded || loadedClinicCodeRef.current !== activeClinicCode) return;
 
     localStorage.setItem(patientsStorageKey, JSON.stringify(patients));
     localStorage.setItem(visitsStorageKey, JSON.stringify(visits));
@@ -230,7 +233,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     }, 1500);
 
     return () => clearTimeout(timeout);
-  }, [patients, visits, certificates, activeClinicCode, patientsStorageKey, visitsStorageKey, certsStorageKey, user?.token, user?.email]);
+  }, [patients, visits, certificates, activeClinicCode, patientsStorageKey, visitsStorageKey, certsStorageKey, user?.token, user?.email, isServerLoaded]);
 
   // Helper to record medical audit trail
   const logClinicalEvent = async (action: string, details: string, prn?: string, patientName?: string) => {
@@ -627,6 +630,8 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         currentVisit,
         selectedPatient,
         stats,
+        isServerLoaded,
+        doctorSheetUrl,
       }}
     >
       {children}
