@@ -20,19 +20,56 @@ export function extractSpreadsheetId(input: string): string {
 
 export const DEFAULT_SPREADSHEET_ID = '1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM2828Pg';
 
-export function getSavedSpreadsheetId(): string {
-  return localStorage.getItem(STORAGE_KEY) || DEFAULT_SPREADSHEET_ID;
+export function getSavedSpreadsheetId(clinicCode?: string, email?: string): string | null {
+  let code = (clinicCode || '').toUpperCase();
+  let mail = (email || '').toLowerCase();
+
+  if (!code && !mail) {
+    try {
+      const savedUser = localStorage.getItem('homoeo_auth_user');
+      if (savedUser) {
+        const u = JSON.parse(savedUser);
+        code = (u.clinicCode || '').toUpperCase();
+        mail = (u.email || '').toLowerCase();
+      }
+    } catch {}
+  }
+
+  const isOwner = code === 'PEACE' || mail.includes('ikramm') || mail.includes('ekram');
+
+  // Check clinic-specific saved ID first
+  const clinicSpecific = code ? localStorage.getItem(`homoeo_sheet_id_${code}`) : null;
+  if (clinicSpecific) return clinicSpecific;
+
+  const legacy = localStorage.getItem(STORAGE_KEY);
+  if (legacy) {
+    if (legacy === DEFAULT_SPREADSHEET_ID && !isOwner) {
+      // Never give owner's master sheet to an external clinic
+      return null;
+    }
+    return legacy;
+  }
+
+  // Only the owner defaults to the master spreadsheet
+  if (isOwner) {
+    return DEFAULT_SPREADSHEET_ID;
+  }
+
+  return null;
 }
 
-export function saveSpreadsheetId(id: string): void {
+export function saveSpreadsheetId(id: string, clinicCode?: string): void {
   const cleanId = extractSpreadsheetId(id);
+  if (clinicCode) {
+    localStorage.setItem(`homoeo_sheet_id_${clinicCode.toUpperCase()}`, cleanId);
+  }
   localStorage.setItem(STORAGE_KEY, cleanId);
 }
 
 /**
  * Verifies connection to Google Sheet by creating/checking required tabs
  */
-export async function verifyGoogleSheet(sheetIdOrUrl: string): Promise<{ success: boolean; sheetTitle?: string; error?: string }> {
+export async function verifyGoogleSheet(sheetIdOrUrl: string, clinicCode?: string, email?: string, doctorName?: string): Promise<{ success: boolean; sheetTitle?: string; error?: string; directUrl?: string }> {
   const spreadsheetId = extractSpreadsheetId(sheetIdOrUrl);
   if (!spreadsheetId) {
     return { success: false, error: 'Please enter a valid Google Spreadsheet ID or URL.' };
@@ -42,12 +79,13 @@ export async function verifyGoogleSheet(sheetIdOrUrl: string): Promise<{ success
     const res = await fetch('/api/sheets/verify', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ spreadsheetId })
+      body: JSON.stringify({ spreadsheetId, clinicCode, email, doctorName })
     });
     const data = await res.json();
     if (data.success) {
-      saveSpreadsheetId(spreadsheetId);
-      return { success: true, sheetTitle: data.sheetTitle };
+      saveSpreadsheetId(spreadsheetId, clinicCode);
+      const directUrl = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`;
+      return { success: true, sheetTitle: data.sheetTitle, directUrl };
     }
     return { success: false, error: data.error || 'Failed to connect to Google Sheet.' };
   } catch (err: any) {
@@ -71,10 +109,12 @@ export function getActiveDoctorName(): string {
  */
 export function pushEventToGoogleSheet(
   eventType: 'login' | 'patient' | 'consultation' | 'transcript',
-  payload: any
+  payload: any,
+  clinicCode?: string,
+  email?: string
 ): void {
-  const spreadsheetId = getSavedSpreadsheetId();
-  if (!spreadsheetId) return; // Not configured yet, silently pass
+  const spreadsheetId = getSavedSpreadsheetId(clinicCode, email);
+  if (!spreadsheetId) return; // Non-owner without a private connected sheet: silently skip
 
   const enrichedPayload = {
     ...payload,

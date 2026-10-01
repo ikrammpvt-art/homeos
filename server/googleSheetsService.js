@@ -354,6 +354,15 @@ export async function ensureDoctorTab(spreadsheetId, doctorName) {
   const tabName = formatDoctorTabName(doctorName);
   if (!tabName) return null;
 
+  // STRICT PRIVACY: Master sheet DEFAULT_SPREADSHEET_ID is strictly reserved for the owner
+  if (spreadsheetId === DEFAULT_SPREADSHEET_ID) {
+    const isOwner = tabName.toLowerCase().includes('ikramm') || tabName.toLowerCase().includes('ekram');
+    if (!isOwner) {
+      console.warn(`[GoogleSheetsService] Refusing to add non-owner tab "${tabName}" to master spreadsheet.`);
+      return null;
+    }
+  }
+
   const token = await getGoogleAccessToken();
   const getRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}`, {
     headers: { Authorization: `Bearer ${token}` }
@@ -527,9 +536,15 @@ export const DEFAULT_SPREADSHEET_ID = '1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM282
 /**
  * Syncs all patients and consultations for a doctor to their personal tab in Google Sheets
  */
-export async function syncDoctorDataToGoogleSheets(doctorName, patients = [], visits = [], spreadsheetId = DEFAULT_SPREADSHEET_ID) {
-  if (!spreadsheetId) spreadsheetId = DEFAULT_SPREADSHEET_ID;
+export async function syncDoctorDataToGoogleSheets(doctorName, patients = [], visits = [], customSpreadsheetId = null) {
   const activeDoc = doctorName || 'Dr. Ekram Qureshi';
+  const isOwner = activeDoc.toLowerCase().includes('ikramm') || activeDoc.toLowerCase().includes('ekram');
+  
+  const spreadsheetId = customSpreadsheetId || (isOwner ? DEFAULT_SPREADSHEET_ID : null);
+  if (!spreadsheetId) {
+    // External doctor without custom spreadsheet: do NOT write to master sheet
+    return { success: true, skipped: true, message: 'No target spreadsheet configured for external doctor' };
+  }
   
   const docTabName = await ensureDoctorTab(spreadsheetId, activeDoc);
   if (!docTabName) return { success: false, error: 'Could not create doctor tab' };
@@ -663,10 +678,21 @@ export async function syncDoctorDataToGoogleSheets(doctorName, patients = [], vi
  * Returns the direct Google Sheet URL and tab details for a specific doctor.
  */
 export async function getDoctorSheetLink(doctorName, email, customSpreadsheetId) {
-  const spreadsheetId = customSpreadsheetId || DEFAULT_SPREADSHEET_ID;
   const activeDoc = doctorName || (email ? `Dr. ${email.split('@')[0]}` : 'Dr. Ekram Qureshi');
-  const docTabName = await ensureDoctorTab(spreadsheetId, activeDoc);
+  const isOwner = (email && (email.toLowerCase().includes('ikramm') || email.toLowerCase().includes('ekram'))) ||
+                  (activeDoc.toLowerCase().includes('ikramm') || activeDoc.toLowerCase().includes('ekram'));
 
+  const spreadsheetId = customSpreadsheetId || (isOwner ? DEFAULT_SPREADSHEET_ID : null);
+  if (!spreadsheetId) {
+    return {
+      success: true,
+      hasConnectedSheet: false,
+      directUrl: null,
+      message: 'No private Google Sheet connected for this doctor.'
+    };
+  }
+
+  const docTabName = await ensureDoctorTab(spreadsheetId, activeDoc);
   const token = await getGoogleAccessToken();
   const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}`, {
     headers: { Authorization: `Bearer ${token}` }
@@ -676,9 +702,10 @@ export async function getDoctorSheetLink(doctorName, email, customSpreadsheetId)
     throw new Error(data.error.message || 'Could not fetch spreadsheet metadata');
   }
 
-  const tab = (data.sheets || []).find(s => s.properties?.title === docTabName);
-  const sheetId = tab ? tab.properties.sheetId : 0;
-  const directUrl = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit#gid=${sheetId}`;
+  // If a specific doctor tab exists, link directly to it; otherwise link to the spreadsheet root
+  const tab = docTabName ? (data.sheets || []).find(s => s.properties?.title === docTabName) : null;
+  const sheetId = tab ? tab.properties.sheetId : (data.sheets?.[0]?.properties?.sheetId || 0);
+  const directUrl = sheetId ? `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit#gid=${sheetId}` : `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`;
 
   return {
     success: true,

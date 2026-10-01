@@ -10,11 +10,12 @@ import {
   FileSpreadsheet, 
   Lock,
   Database,
-  ExternalLink
+  ExternalLink,
+  Plus
 } from 'lucide-react';
 
 export const Sidebar: React.FC = () => {
-  const { activeTab, setActiveTab, stats, doctorSheetUrl } = useClinic();
+  const { activeTab, setActiveTab, stats, doctorSheetUrl, setIsSheetModalOpen } = useClinic();
   const { isDoctor, isReceptionist } = useAuth();
 
   const doctorModules = [
@@ -157,21 +158,36 @@ export const Sidebar: React.FC = () => {
               );
             })}
 
-            {/* Direct Google Sheet Dedicated Tab Link */}
+            {/* Direct Google Sheet Dedicated Link */}
             {isDoctor && (
-              <a
-                href={doctorSheetUrl || "https://docs.google.com/spreadsheets/d/1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM2828Pg/edit"}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition-all cursor-pointer text-xs text-emerald-800 dark:text-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/40 hover:bg-emerald-100/70 dark:hover:bg-emerald-900/40 border border-emerald-200/80 dark:border-emerald-800/60 font-semibold shadow-2xs group mt-2"
-                title="Open Your Dedicated Live Google Sheet Tab (32 Clinical Columns)"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <FileSpreadsheet className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0 group-hover:scale-110 transition-transform" />
-                  <span className="truncate">My Google Sheet</span>
-                </div>
-                <ExternalLink className="w-3.5 h-3.5 text-emerald-600/70 dark:text-emerald-400/70 shrink-0" />
-              </a>
+              doctorSheetUrl ? (
+                <a
+                  href={doctorSheetUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition-all cursor-pointer text-xs text-emerald-800 dark:text-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/40 hover:bg-emerald-100/70 dark:hover:bg-emerald-900/40 border border-emerald-200/80 dark:border-emerald-800/60 font-semibold shadow-2xs group mt-2"
+                  title="Open Your Dedicated Live Google Sheet"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <FileSpreadsheet className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0 group-hover:scale-110 transition-transform" />
+                    <span className="truncate">My Google Sheet</span>
+                  </div>
+                  <ExternalLink className="w-3.5 h-3.5 text-emerald-600/70 dark:text-emerald-400/70 shrink-0" />
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setIsSheetModalOpen(true)}
+                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition-all cursor-pointer text-xs text-teal-800 dark:text-teal-300 bg-teal-50/60 dark:bg-teal-950/40 hover:bg-teal-100/60 dark:hover:bg-teal-900/40 border border-teal-200/80 dark:border-teal-800/60 font-semibold shadow-2xs group mt-2"
+                  title="Connect your personal Google Sheet"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <FileSpreadsheet className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0 group-hover:scale-110 transition-transform" />
+                    <span className="truncate">Connect Sheet</span>
+                  </div>
+                  <Plus className="w-3.5 h-3.5 text-teal-600/80 dark:text-teal-400/80 shrink-0" />
+                </button>
+              )
             )}
           </div>
         </div>
