@@ -10,9 +10,26 @@ import {
   Send,
   CheckCircle2,
   Stethoscope,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Eye
 } from 'lucide-react';
 import { ExportDataModal } from './ExportDataModal';
+import { pushEventToGoogleSheet } from '../services/googleSheetsSyncService';
+
+const PRESET_BEHAVIOR_TAGS = [
+  'Restless / Pacing',
+  'Anxious / Apprehensive',
+  'Impatient / Hurried',
+  'Quiet / Withdrawn',
+  'Weeping / Tearful',
+  'Irritable / Short-tempered',
+  'Talkative / Loquacious',
+  'Calm / Cooperative',
+  'Confused / Dazed',
+  'Suspicious / Guarded',
+  'Depressed / Melancholic',
+  'Polite / Mild'
+];
 
 export const OpdDesk: React.FC = () => {
   const { 
@@ -27,7 +44,7 @@ export const OpdDesk: React.FC = () => {
     setSelectedPatientId,
     setActiveTab, 
   } = useClinic();
-  const { isDoctor, isReceptionist } = useAuth();
+  const { user, isDoctor, isReceptionist } = useAuth();
 
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [patientSearch, setPatientSearch] = useState('');
@@ -48,6 +65,7 @@ export const OpdDesk: React.FC = () => {
     spo2Pct: '',
     bslR: '',
     caseBeforeTaking: '',
+    patientBehavior: '',
     consent: true,
     opdCasePaper: true,
     video: false,
@@ -77,9 +95,52 @@ export const OpdDesk: React.FC = () => {
     updateCurrentVisitVitals({ weightKg: wt, bmi: newBmi });
   };
 
+  const handleToggleBehaviorTag = (tag: string) => {
+    const raw = vitals.patientBehavior || '';
+    const current = raw.split(',').map(s => s.trim()).filter(Boolean);
+    const exists = current.includes(tag);
+    let updated: string[];
+    if (exists) {
+      updated = current.filter(t => t !== tag);
+    } else {
+      updated = [...current, tag];
+    }
+    updateCurrentVisitVitals({ patientBehavior: updated.join(', ') });
+  };
+
   const handleSaveOpd = (proceedToCase = false) => {
     setSaveToast(true);
     setTimeout(() => setSaveToast(false), 2500);
+
+    // Push OPD vitals & pre-case triage demeanor to Google Sheets smart upsert
+    if (activeVisit) {
+      const pat = activePatient;
+      const cleanFullName = pat 
+        ? [pat.title, pat.firstName, pat.middleName, pat.surname].filter(Boolean).map(s => String(s).trim()).join(' ')
+        : (activeVisit.prn || 'Patient');
+      const visitNum = activeVisit.visitNo || 1;
+      const isNew = visitNum <= 1 || activeVisit.isNewPatient === true;
+      const visitTypeStr = isNew ? 'New Client' : `Follow-up (Visit #${visitNum})`;
+
+      pushEventToGoogleSheet('consultation', {
+        prn: activeVisit.prn || pat?.prn || '',
+        fullName: cleanFullName,
+        patientName: cleanFullName,
+        age: pat?.age || '-',
+        gender: pat?.gender || '-',
+        phone: pat?.phone || '-',
+        city: pat?.city || '-',
+        opdNo: activeVisit.opdNo || '',
+        dateTime: `${activeVisit.date} ${activeVisit.time}`,
+        visitType: visitTypeStr,
+        isNewClient: isNew,
+        visitNo: visitNum,
+        vitals: activeVisit.vitals,
+        patientBehavior: activeVisit.vitals?.patientBehavior || '',
+        caseBeforeTaking: activeVisit.vitals?.caseBeforeTaking || '',
+        feesCharged: activeVisit.feesCharged !== undefined ? activeVisit.feesCharged : 600
+      }, user?.clinicCode, user?.email);
+    }
 
     if (proceedToCase) {
       if (isDoctor) {
@@ -92,7 +153,7 @@ export const OpdDesk: React.FC = () => {
           updateCurrentVisit({ status: 'Waiting' });
         }
         const patName = activePatient 
-          ? `${activePatient.title} ${activePatient.firstName} ${activePatient.surname}` 
+          ? [activePatient.title, activePatient.firstName, activePatient.surname].filter(Boolean).map(s => String(s).trim()).join(' ')
           : 'Patient';
         setDispatchToast(`Token #${activeVisit?.opdNo || '1'} (${patName}) sent to Doctor queue.`);
         setTimeout(() => setDispatchToast(null), 4000);
@@ -388,6 +449,85 @@ export const OpdDesk: React.FC = () => {
                   onChange={e => updateCurrentVisitVitals({ bslR: e.target.value ? Number(e.target.value) : '' })}
                   className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg outline-hidden font-mono font-semibold text-sm"
                 />
+              </div>
+            </div>
+          </div>
+
+          {/* Patient Demeanor & Triage Observation (Before Case Taking - Organon §84 / §90) */}
+          <div className="space-y-3 pt-1">
+            <div className="flex flex-wrap items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2 gap-2">
+              <div className="flex items-center gap-2">
+                <Eye className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" />
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                  Patient Demeanor & Triage Observation (Before Case Taking)
+                </span>
+                <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60">
+                  Organon §84 / §90
+                </span>
+              </div>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                Receptionist / Waiting-Room Observation
+              </span>
+            </div>
+
+            <div className="bg-slate-50/80 dark:bg-slate-800/50 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-700/70 space-y-3">
+              {/* Quick Demeanor Chips */}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Observed Waiting-Room Demeanor & State of Mind (Select quick tags or type below)
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {PRESET_BEHAVIOR_TAGS.map(tag => {
+                    const isSelected = (vitals.patientBehavior || '')
+                      .split(',')
+                      .map(s => s.trim())
+                      .includes(tag);
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => handleToggleBehaviorTag(tag)}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-all cursor-pointer border ${
+                          isSelected
+                            ? 'bg-teal-800 text-white border-teal-800 shadow-2xs dark:bg-teal-700 dark:border-teal-700 font-semibold'
+                            : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-teal-600/50 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {isSelected && <span className="mr-1 font-bold">✓</span>}
+                        {tag}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Tag text input and pre-case triage observation */}
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pt-1">
+                <div className="md:col-span-5">
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Behavior Tags (Comma-separated)
+                  </label>
+                  <input
+                    type="text"
+                    value={vitals.patientBehavior || ''}
+                    onChange={e => updateCurrentVisitVitals({ patientBehavior: e.target.value })}
+                    placeholder="e.g. Restless / Pacing, Anxious, Impatient"
+                    className="w-full px-3 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg text-xs outline-hidden focus:border-teal-700 dark:focus:border-teal-500"
+                  />
+                </div>
+
+                <div className="md:col-span-7">
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                    Receptionist Triage Observation & Notes (Before Doctor Consultation)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={vitals.caseBeforeTaking || ''}
+                    onChange={e => updateCurrentVisitVitals({ caseBeforeTaking: e.target.value })}
+                    placeholder="e.g. Patient appeared visibly distressed, continuously pacing in the waiting area, repeatedly checking watch, came with worried spouse..."
+                    className="w-full px-3 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg text-xs outline-hidden focus:border-teal-700 dark:focus:border-teal-500 resize-none"
+                  />
+                </div>
               </div>
             </div>
           </div>
