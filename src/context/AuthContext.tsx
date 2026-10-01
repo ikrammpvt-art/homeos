@@ -55,15 +55,16 @@ export interface AuthContextType {
 
 export function generateClinicCode(clinicName: string, existingClinics: RegisteredClinic[] = []): string {
   const clean = (clinicName || '').replace(/[^a-zA-Z0-9\s]/g, '').trim();
-  const words = clean.split(/\s+/).filter(w => !['CLINICAL', 'CLINIC', 'HOMEOPATHY', 'HOMEOPATHIC', 'HOMOEO', 'AND', '&', 'CENTER', 'RESEARCH', 'HOSPITAL', 'HEALTHCARE', 'DR', 'DOCTOR'].includes(w.toUpperCase()));
+  const words = clean.split(/\s+/).filter(w => !['CLINICAL', 'CLINIC', 'HOMEOPATHY', 'HOMEOPATHIC', 'HOMOEO', 'AND', '&', 'CENTER', 'RESEARCH', 'HOSPITAL', 'HEALTHCARE', 'DR', 'DOCTOR', 'PEACE'].includes(w.toUpperCase()));
   let baseCode = (words[0] || '').toUpperCase().slice(0, 10);
-  if (baseCode.length < 3) {
+  if (baseCode.length < 3 || baseCode === 'PEACE') {
     baseCode = `CLN${Math.floor(100 + Math.random() * 900)}`;
   }
 
   // If this clinic already exists, reuse its code without adding numbers
   const existing = existingClinics.find(c => 
-    c.clinicName?.trim().toLowerCase() === clinicName.trim().toLowerCase()
+    c.clinicName?.trim().toLowerCase() === clinicName.trim().toLowerCase() &&
+    c.clinicCode?.toUpperCase() !== 'PEACE'
   );
   if (existing?.clinicCode) {
     return existing.clinicCode.replace(/\d+$/, '');
@@ -271,7 +272,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       name = 'Dr. ' + prefix.replace(/[._]/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
     }
 
-    const matched = registeredClinics.find(c => c.email.toLowerCase() === email.toLowerCase());
+    const cleanEmail = email.toLowerCase().trim();
+    const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
+    const isOwnerEmail = OWNER_EMAILS.includes(cleanEmail);
+
+    const matched = registeredClinics.find(c => c.email.toLowerCase() === cleanEmail);
     const defaultClinicName = name.startsWith('Dr.') ? `${name}'s Homeopathy Clinic` : `Dr. ${name}'s Homeopathy Clinic`;
     const clinicName = details?.clinicName || matched?.clinicName || defaultClinicName;
     const registrationNo = details?.registrationNo || matched?.registrationNo;
@@ -281,9 +286,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     let clinicCode = matched?.clinicCode;
     const receptionPin = matched?.receptionPin || '1234';
 
-    // If new Google user, register clinic with unique clinic code
-    if (!matched) {
-      clinicCode = generateClinicCode(clinicName, registeredClinics);
+    // If new Google user or non-owner attempting to use PEACE clinic code:
+    if (!matched || (!isOwnerEmail && clinicCode === 'PEACE')) {
+      clinicCode = generateClinicCode(clinicName, registeredClinics.filter(c => c.clinicCode !== 'PEACE'));
+      if (clinicCode === 'PEACE' || !clinicCode) {
+        clinicCode = `CLN${Math.floor(100 + Math.random() * 900)}`;
+      }
       clinicId = `clinic-google-${Date.now()}`;
       const newEntry: RegisteredClinic = {
         id: clinicId,
@@ -291,13 +299,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         clinicName,
         clinicCode,
         receptionPin,
-        email,
+        email: cleanEmail,
         registrationNo,
         createdAt: now.toISOString(),
         authMethod: 'google',
       };
       setRegisteredClinics(prev => {
-        const updated = [newEntry, ...prev.filter(c => c.email.toLowerCase() !== email.toLowerCase())];
+        const updated = [newEntry, ...prev.filter(c => c.email.toLowerCase() !== cleanEmail)];
         localStorage.setItem('homoeo_registered_clinics', JSON.stringify(updated));
         return updated;
       });
@@ -307,7 +315,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          email,
+          email: cleanEmail,
           doctorName: name,
           clinicName,
           clinicCode,
@@ -319,7 +327,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       id: `doc-google-${Date.now()}`,
       name,
       role: 'doctor',
-      email,
+      email: cleanEmail,
       clinicId,
       clinicName,
       clinicCode,
@@ -411,12 +419,20 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const now = new Date();
     const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
     const cleanEmail = email.toLowerCase().trim();
+    const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
+    const isOwnerEmail = OWNER_EMAILS.includes(cleanEmail);
 
     const matched = registeredClinics.find(c => c.email.toLowerCase() === cleanEmail);
     const name = matched ? matched.doctorName : 'Dr. ' + cleanEmail.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
-    const clinicName = matched ? matched.clinicName : 'Sanjeevani Classical Homeo Clinic';
-    const clinicCode = matched?.clinicCode || generateClinicCode(clinicName, registeredClinics);
-    const clinicId = matched?.id;
+    const clinicName = matched ? matched.clinicName : `${name}'s Homeopathy Clinic`;
+    let clinicCode = matched?.clinicCode;
+    if (!matched || (!isOwnerEmail && clinicCode === 'PEACE')) {
+      clinicCode = generateClinicCode(clinicName, registeredClinics.filter(c => c.clinicCode !== 'PEACE'));
+      if (clinicCode === 'PEACE' || !clinicCode) {
+        clinicCode = `CLN${Math.floor(100 + Math.random() * 900)}`;
+      }
+    }
+    const clinicId = matched?.id || `clinic-otp-${Date.now()}`;
     const avatar = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}&backgroundColor=0f766e`;
 
     const newUser: AuthUser = {
@@ -464,17 +480,38 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     if (VALID_DOCTOR_KEYS.includes(cleanKey)) {
       const now = new Date();
       const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
-      const name = doctorName?.trim() || 'Dr. A. K. Kulkarni';
+
+      let clinicCode = 'SANJEEVANI';
+      let clinicName = 'Sanjeevani Classical Homeo Clinic';
+      let name = doctorName?.trim() || 'Dr. A. K. Kulkarni';
+      let email = 'dr.kulkarni.homoeo@gmail.com';
+      let clinicId = 'clinic-default-2';
+      let avatar = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}&backgroundColor=0f766e`;
+
+      if (cleanKey === 'DR-2026') {
+        clinicCode = 'PEACE';
+        clinicName = 'PEACE Clinical Homeopathy & Research Center';
+        name = doctorName?.trim() || 'Dr. Ekram Qureshi';
+        email = 'ekramqureshi@gmail.com';
+        clinicId = 'clinic-default-1';
+        avatar = 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80';
+      } else if (cleanKey === 'HOMOEO99') {
+        clinicCode = 'HOMOEO';
+        clinicName = 'Classical Homeo Practice';
+        name = doctorName?.trim() || 'Dr. Attending Physician';
+        email = 'attending@clinic.internal';
+        clinicId = 'clinic-homoeo-99';
+      }
 
       const newUser: AuthUser = {
         id: `doc-key-${Date.now()}`,
         name,
         role: 'doctor',
-        email: `${cleanKey.toLowerCase()}@clinic.internal`,
-        clinicId: 'clinic-default-1',
-        clinicName: 'PEACE Clinical Homeopathy & Research Center',
-        clinicCode: 'PEACE',
-        avatar: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80',
+        email,
+        clinicId,
+        clinicName,
+        clinicCode,
+        avatar,
         loginMethod: 'key',
         loginTime: timeStr,
       };
@@ -487,12 +524,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         doctorName: newUser.name,
         email: newUser.email,
         clinicCode: newUser.clinicCode,
-        loginType: `Master Security Key (${cleanKey})`
+        loginType: `Doctor Security Key (${cleanKey})`
       });
 
       setUser(newUser);
       setIsLoginModalOpen(false);
-      return { success: true, message: 'Doctor authenticated successfully via Master Key.' };
+      return { success: true, message: `Doctor authenticated successfully for ${clinicName}.` };
     }
     return { success: false, message: 'Invalid Doctor Security Key. Please use DR-2026 or DOCTOR77.' };
   };
@@ -500,9 +537,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const loginAsReceptionist = (name?: string, clinicId?: string) => {
     const now = new Date();
     const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
-    const staffName = name?.trim() || 'Pooja (Front Desk)';
 
-    const clinic = registeredClinics.find(c => c.id === clinicId) || registeredClinics[0];
+    // Stay in active clinic if doctor is switching to staff view
+    const activeCode = user?.clinicCode;
+    const clinic = (clinicId ? registeredClinics.find(c => c.id === clinicId) : null) ||
+                   (activeCode ? registeredClinics.find(c => c.clinicCode?.toUpperCase() === activeCode.toUpperCase()) : null) ||
+                   registeredClinics[0];
+
+    const staffName = name?.trim() || clinic?.receptionStaffName || 'Front Desk Staff';
 
     const newUser: AuthUser = {
       id: `rec-${Date.now()}`,
@@ -510,8 +552,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       role: 'receptionist',
       email: clinic?.email ? `reception.${clinic.email}` : 'reception@clinic.internal',
       clinicId: clinic?.id,
-      clinicName: clinic?.clinicName || 'PEACE Clinical Homeopathy & Research Center',
-      clinicCode: clinic?.clinicCode || 'PEACE',
+      clinicName: clinic?.clinicName || 'Homeopathy Clinic',
+      clinicCode: clinic?.clinicCode || 'SANJEEVANI',
       avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
       loginMethod: 'receptionist',
       loginTime: timeStr,
@@ -537,7 +579,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     remainingSeconds?: number;
     attemptsRemaining?: number;
   }> => {
-    const cleanQuery = (clinicCodeOrId || 'PEACE').trim().toUpperCase();
+    const cleanQuery = (clinicCodeOrId || '').trim().toUpperCase();
     const cleanPin = pin.trim();
 
     if (!cleanQuery) {
@@ -557,8 +599,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       c.email.toUpperCase() === cleanQuery
     );
 
-    // 2. Check base prefix (e.g. PEACE3 -> PEACE)
-    if (!clinic && baseCode) {
+    // 2. Check base prefix
+    if (!clinic && baseCode && baseCode !== 'PEACE') {
       clinic = registeredClinics.find(c => 
         c.clinicCode?.toUpperCase() === baseCode ||
         c.clinicCode?.toUpperCase().startsWith(baseCode)
@@ -575,12 +617,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             clinic = {
               id: cData.clinic.id || `clinic-${Date.now()}`,
               clinicCode: cData.clinic.clinicCode || cleanQuery,
-              clinicName: cData.clinic.clinicName || 'PEACE Clinical Homeopathy & Research Center',
-              doctorName: cData.clinic.doctorName || 'Dr. Ekram Qureshi',
+              clinicName: cData.clinic.clinicName || 'Homeopathy Clinic',
+              doctorName: cData.clinic.doctorName || 'Doctor',
               email: cData.clinic.email || '',
               phone: cData.clinic.phone || '',
               receptionPin: cData.clinic.receptionPin || '1234',
-              receptionStaffName: cData.clinic.receptionStaffName || staffName || 'Pooja (Front Desk)',
+              receptionStaffName: cData.clinic.receptionStaffName || staffName || 'Front Desk Staff',
               createdAt: cData.clinic.createdAt || new Date().toISOString(),
               authMethod: cData.clinic.authMethod || 'google'
             };
@@ -592,9 +634,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       }
     }
 
-    // 4. Ultimate fallback to active default clinic
     if (!clinic) {
-      clinic = registeredClinics[0] || DEFAULT_CLINICS[0];
+      return { success: false, message: `Clinic Code "${cleanQuery}" not found. Please verify with your doctor.` };
     }
 
     const expectedPin = clinic?.receptionPin || '1234';

@@ -318,8 +318,7 @@ export async function handleRepertoryApi(req, res, next) {
           const pinMatch = (c.doctorPin && c.doctorPin === cleanPass) || (c.doctorPassword && c.doctorPassword === cleanPass);
           const initialPasswordMatch = !c.doctorPassword && emailMatch && cleanPass.length >= 4;
 
-          return (emailMatch || codeMatch || cleanId.includes('doctor') || cleanId.includes('dr')) && 
-                 (isMasterKey || pinMatch || initialPasswordMatch);
+          return (emailMatch || codeMatch) && (isMasterKey || pinMatch || initialPasswordMatch);
         });
 
         // Direct master key override
@@ -333,7 +332,14 @@ export async function handleRepertoryApi(req, res, next) {
           if (!docClinic && isNewDoctorEmail) {
             docClinic = registerOrUpdateDoctor(cleanId, cleanPass);
           } else if (!docClinic) {
-            docClinic = clinics[0];
+            const usedKey = (VALID_DOCTOR_KEYS.includes(cleanPass.toUpperCase()) ? cleanPass : cleanId).toUpperCase();
+            if (usedKey === 'DOCTOR77' || usedKey === 'KULKARNI100' || usedKey === 'SANJEEVANI2026') {
+              docClinic = clinics.find(c => c.clinicCode === 'SANJEEVANI') || clinics[1];
+            } else if (usedKey === 'DR-2026') {
+              docClinic = clinics.find(c => c.clinicCode === 'PEACE') || clinics[0];
+            } else {
+              docClinic = clinics.find(c => c.clinicCode === 'SANJEEVANI') || clinics[0];
+            }
           } else if (!docClinic.doctorPassword && cleanPass.length >= 4) {
             // First time password setup for existing doctor clinic
             docClinic = registerOrUpdateDoctor(docClinic.email || cleanId, cleanPass, docClinic.doctorName, docClinic.clinicName);
@@ -1266,12 +1272,10 @@ export async function handleRepertoryApi(req, res, next) {
         const clinicCode = url.searchParams.get('clinicCode') || req.auth?.clinicCode || '';
         let spreadsheetId = url.searchParams.get('spreadsheetId') || '';
 
+        const cleanEmail = (email || '').trim().toLowerCase();
         const cleanCode = resolveClinicCode(clinicCode, email);
-        const isOwner = cleanCode === 'PEACE' || 
-                        email.toLowerCase().includes('ikramm') || 
-                        email.toLowerCase().includes('ekram') ||
-                        doctorName.toLowerCase().includes('ikramm') ||
-                        doctorName.toLowerCase().includes('ekram');
+        const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
+        const isOwner = cleanCode === 'PEACE' && OWNER_EMAILS.includes(cleanEmail);
 
         const clinics = getClinics();
         const clinic = clinics.find(c => c.clinicCode === cleanCode);

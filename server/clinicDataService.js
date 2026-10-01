@@ -114,26 +114,38 @@ export function saveClinicsList(clinics) {
  * @returns {string}
  */
 export function resolveClinicCode(clinicCode, userEmail) {
-  if (clinicCode && clinicCode.trim() && clinicCode.trim().toUpperCase() !== 'DEFAULT') {
-    return clinicCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
+  const cleanEmail = (userEmail || '').trim().toLowerCase();
+  const rawCode = (clinicCode || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+
+  // Strict check: non-owners can NEVER access PEACE clinic data
+  if (rawCode === 'PEACE') {
+    if (cleanEmail && !OWNER_EMAILS.includes(cleanEmail)) {
+      const prefix = cleanEmail.split('@')[0].toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+      return prefix ? `DOC_${prefix}` : 'GUEST';
+    }
+    return 'PEACE';
   }
 
-  if (userEmail && userEmail.trim()) {
-    const cleanEmail = userEmail.trim().toLowerCase();
-    if (cleanEmail === 'ikrammpvt@gmail.com' || cleanEmail === 'ekramqureshi@gmail.com') {
+  if (rawCode && rawCode !== 'DEFAULT') {
+    return rawCode;
+  }
+
+  if (cleanEmail) {
+    if (OWNER_EMAILS.includes(cleanEmail)) {
       return 'PEACE';
     }
     const clinics = getClinics();
-    const matched = clinics.find(c => c.email && c.email.toLowerCase().includes(cleanEmail));
-    if (matched && matched.clinicCode) {
+    const matched = clinics.find(c => c.email && c.email.toLowerCase() === cleanEmail);
+    if (matched && matched.clinicCode && matched.clinicCode.toUpperCase() !== 'PEACE') {
       return matched.clinicCode.toUpperCase();
     }
-    // Generate from email prefix
+    // Generate isolated code from email prefix
     const prefix = cleanEmail.split('@')[0].toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
-    return prefix || 'CLINIC';
+    return prefix ? `DOC_${prefix}` : 'CLINIC';
   }
 
-  return 'PEACE';
+  return 'GUEST';
 }
 
 function getTenantFilePath(clinicCode) {
@@ -317,11 +329,14 @@ export function saveClinicData(data, clinicCode, userEmail) {
       const currentClinic = clinics.find(c => c.clinicCode && c.clinicCode.toUpperCase() === cleanCode);
       const doctorName = currentClinic?.doctorName || (cleanCode === 'PEACE' ? 'Dr. Ekram Qureshi' : `Dr. ${cleanCode}`);
 
-      // STRICT PRIVACY: Master sheet is reserved exclusively for PEACE. Other clinics only sync to their OWN sheet.
-      const targetSpreadsheetId = currentClinic?.googleSpreadsheetId || (cleanCode === 'PEACE' ? DEFAULT_SPREADSHEET_ID : null);
+      // STRICT PRIVACY: Master sheet is reserved exclusively for verified owner emails. Other clinics only sync to their OWN sheet.
+      const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
+      const cleanUserEmail = (userEmail || '').toLowerCase().trim();
+      const isOwner = cleanCode === 'PEACE' && OWNER_EMAILS.includes(cleanUserEmail);
+      const targetSpreadsheetId = currentClinic?.googleSpreadsheetId || (isOwner ? DEFAULT_SPREADSHEET_ID : null);
 
       if (targetSpreadsheetId) {
-        syncDoctorDataToGoogleSheets(doctorName, payload.patients, payload.visits, targetSpreadsheetId).catch(err => {
+        syncDoctorDataToGoogleSheets(doctorName, payload.patients, payload.visits, targetSpreadsheetId, cleanUserEmail).catch(err => {
           console.warn(`[Google Sheets Auto-Sync Warning for ${doctorName}]:`, err.message);
         });
       }

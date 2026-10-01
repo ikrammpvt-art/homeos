@@ -356,7 +356,8 @@ export async function ensureDoctorTab(spreadsheetId, doctorName) {
 
   // STRICT PRIVACY: Master sheet DEFAULT_SPREADSHEET_ID is strictly reserved for the owner
   if (spreadsheetId === DEFAULT_SPREADSHEET_ID) {
-    const isOwner = tabName.toLowerCase().includes('ikramm') || tabName.toLowerCase().includes('ekram');
+    const OWNER_TABS = ['Dr_Ekram_Qureshi', 'Dr_ikramm_pvt'];
+    const isOwner = OWNER_TABS.includes(tabName);
     if (!isOwner) {
       console.warn(`[GoogleSheetsService] Refusing to add non-owner tab "${tabName}" to master spreadsheet.`);
       return null;
@@ -536,9 +537,11 @@ export const DEFAULT_SPREADSHEET_ID = '1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM282
 /**
  * Syncs all patients and consultations for a doctor to their personal tab in Google Sheets
  */
-export async function syncDoctorDataToGoogleSheets(doctorName, patients = [], visits = [], customSpreadsheetId = null) {
+export async function syncDoctorDataToGoogleSheets(doctorName, patients = [], visits = [], customSpreadsheetId = null, userEmail = '') {
   const activeDoc = doctorName || 'Dr. Ekram Qureshi';
-  const isOwner = activeDoc.toLowerCase().includes('ikramm') || activeDoc.toLowerCase().includes('ekram');
+  const cleanEmail = (userEmail || '').toLowerCase().trim();
+  const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
+  const isOwner = cleanEmail ? OWNER_EMAILS.includes(cleanEmail) : (activeDoc === 'Dr. Ekram Qureshi' || activeDoc === 'Dr. ikramm pvt');
   
   const spreadsheetId = customSpreadsheetId || (isOwner ? DEFAULT_SPREADSHEET_ID : null);
   if (!spreadsheetId) {
@@ -678,9 +681,9 @@ export async function syncDoctorDataToGoogleSheets(doctorName, patients = [], vi
  * Returns the direct Google Sheet URL and tab details for a specific doctor.
  */
 export async function getDoctorSheetLink(doctorName, email, customSpreadsheetId) {
-  const activeDoc = doctorName || (email ? `Dr. ${email.split('@')[0]}` : 'Dr. Ekram Qureshi');
-  const isOwner = (email && (email.toLowerCase().includes('ikramm') || email.toLowerCase().includes('ekram'))) ||
-                  (activeDoc.toLowerCase().includes('ikramm') || activeDoc.toLowerCase().includes('ekram'));
+  const cleanEmail = (email || '').toLowerCase().trim();
+  const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
+  const isOwner = OWNER_EMAILS.includes(cleanEmail);
 
   const spreadsheetId = customSpreadsheetId || (isOwner ? DEFAULT_SPREADSHEET_ID : null);
   if (!spreadsheetId) {
@@ -691,6 +694,10 @@ export async function getDoctorSheetLink(doctorName, email, customSpreadsheetId)
       message: 'No private Google Sheet connected for this doctor.'
     };
   }
+
+  const activeDoc = isOwner
+    ? (cleanEmail === 'ikrammpvt@gmail.com' ? 'Dr. ikramm pvt' : 'Dr. Ekram Qureshi')
+    : (doctorName || (cleanEmail ? `Dr. ${cleanEmail.split('@')[0]}` : 'Doctor'));
 
   const docTabName = await ensureDoctorTab(spreadsheetId, activeDoc);
   const token = await getGoogleAccessToken();
