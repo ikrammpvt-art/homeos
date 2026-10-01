@@ -9,11 +9,12 @@ import {
   ClipboardList, 
   FileSpreadsheet, 
   Lock,
-  Database
+  Database,
+  ExternalLink
 } from 'lucide-react';
 
 export const Sidebar: React.FC = () => {
-  const { activeTab, setActiveTab, stats } = useClinic();
+  const { activeTab, setActiveTab, stats, doctorSheetUrl } = useClinic();
   const { isDoctor, isReceptionist } = useAuth();
 
   const doctorModules = [
@@ -155,6 +156,23 @@ export const Sidebar: React.FC = () => {
                 </button>
               );
             })}
+
+            {/* Direct Google Sheet Dedicated Tab Link */}
+            {isDoctor && (
+              <a
+                href={doctorSheetUrl || "https://docs.google.com/spreadsheets/d/1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM2828Pg/edit"}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition-all cursor-pointer text-xs text-emerald-800 dark:text-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/40 hover:bg-emerald-100/70 dark:hover:bg-emerald-900/40 border border-emerald-200/80 dark:border-emerald-800/60 font-semibold shadow-2xs group mt-2"
+                title="Open Your Dedicated Live Google Sheet Tab (32 Clinical Columns)"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <FileSpreadsheet className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0 group-hover:scale-110 transition-transform" />
+                  <span className="truncate">My Google Sheet</span>
+                </div>
+                <ExternalLink className="w-3.5 h-3.5 text-emerald-600/70 dark:text-emerald-400/70 shrink-0" />
+              </a>
+            )}
           </div>
         </div>
       </div>
