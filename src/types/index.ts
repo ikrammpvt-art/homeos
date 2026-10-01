@@ -157,6 +157,8 @@ export interface CaseHistoryNotes {
   summaryOfTheCase: string;
   feesSpecialInstructionSos: string;
   audioTranscript?: string;
+  afterCaseTaking?: string;
+  instructionsToFollow?: string;
 }
 
 export interface PrescriptionItem {
