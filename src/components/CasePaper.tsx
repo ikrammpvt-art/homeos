@@ -254,6 +254,8 @@ export const CasePaper: React.FC = () => {
       vitals: currentVisit.vitals,
       patientBehavior: currentVisit.vitals?.patientBehavior || '',
       caseBeforeTaking: currentVisit.vitals?.caseBeforeTaking || '',
+      afterCaseTaking: currentVisit.caseHistory?.afterCaseTaking || '',
+      instructionsToFollow: currentVisit.caseHistory?.instructionsToFollow || '',
       investigationDietAdvised: currentVisit.caseHistory?.investigationDietAdvised || '-',
       doctorNotes: currentVisit.doctorNotes || currentVisit.caseHistory?.remediesAndReviewCase || '-',
       summaryOfTheCase: currentVisit.caseHistory?.summaryOfTheCase || (currentVisit.symptoms || []).map(s => s.rubricName || s.symptom).join(', ') || '-',
@@ -604,6 +606,20 @@ export const CasePaper: React.FC = () => {
               value={caseHistory.associatedComplaints}
               onChange={e => updateHistory('associatedComplaints', e.target.value)}
               className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:bg-white dark:focus:bg-slate-900 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden font-medium"
+            />
+          </div>
+
+          {/* 3rd Card: After Case Taking */}
+          <div className="bg-white dark:bg-slate-900 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs space-y-1.5 transition-colors">
+            <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide">
+              After Case Taking
+            </div>
+            <textarea
+              rows={3}
+              value={caseHistory.afterCaseTaking || ''}
+              onChange={e => updateHistory('afterCaseTaking', e.target.value)}
+              placeholder="Doctor observations and notes after case taking..."
+              className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:bg-white dark:focus:bg-slate-900 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden font-medium resize-none"
             />
           </div>
         </div>
@@ -1089,6 +1105,20 @@ export const CasePaper: React.FC = () => {
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Instructions to Follow */}
+        <div className="bg-slate-50 dark:bg-slate-800/40 p-3.5 rounded-lg border border-slate-200 dark:border-slate-700/60 space-y-1.5 transition-colors mt-3">
+          <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide">
+            Instructions to Follow
+          </div>
+          <textarea
+            rows={2}
+            value={caseHistory.instructionsToFollow || ''}
+            onChange={e => updateHistory('instructionsToFollow', e.target.value)}
+            placeholder="Dietary instructions, regimen, precautions, or special advice to follow..."
+            className="w-full p-2.5 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden font-medium resize-none"
+          />
         </div>
       </div>
 

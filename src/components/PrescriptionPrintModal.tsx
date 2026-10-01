@@ -184,9 +184,12 @@ export const PrescriptionPrintModal: React.FC<Props> = ({ isOpen, onClose, mode 
             </div>
 
             {/* Diet & Special Instructions */}
-            {(currentVisit.caseHistory.investigationDietAdvised || currentVisit.caseHistory.feesSpecialInstructionSos) && (
+            {(currentVisit.caseHistory.investigationDietAdvised || currentVisit.caseHistory.feesSpecialInstructionSos || currentVisit.caseHistory.instructionsToFollow) && (
               <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs space-y-1.5">
-                <div className="font-bold text-slate-800">Dietary & SOS Instructions:</div>
+                <div className="font-bold text-slate-800">Dietary & Patient Instructions:</div>
+                {currentVisit.caseHistory.instructionsToFollow && (
+                  <p className="text-slate-700 font-medium">• {currentVisit.caseHistory.instructionsToFollow}</p>
+                )}
                 {currentVisit.caseHistory.investigationDietAdvised && (
                   <p className="text-slate-700">• {currentVisit.caseHistory.investigationDietAdvised}</p>
                 )}

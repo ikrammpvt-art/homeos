@@ -382,7 +382,9 @@ export const DOCTOR_TAB_HEADERS = [
   'Summary of Case & Rubrics',
   'Fees Charged (INR)',
   'Voice Audio Transcript & Totality',
-  'Before Case Taking'
+  'Before Case Taking',
+  'After Case Taking',
+  'Instructions to Follow'
 ];
 
 export function getColumnLetter(colNum) {
@@ -506,8 +508,9 @@ export async function ensureDoctorTab(spreadsheetId, doctorName) {
     // Set headers on new sheet
     await setRow1Headers(spreadsheetId, tabName, DOCTOR_TAB_HEADERS);
   } else {
-    // Check if row 1 needs upgrading to 33 columns (A1:AG1)
-    const checkHeader = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(tabName)}!A1:AG1`, {
+    // Check if row 1 needs upgrading to canonical columns
+    const endCol = getColumnLetter(DOCTOR_TAB_HEADERS.length);
+    const checkHeader = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(tabName)}!A1:${endCol}1`, {
       headers: { Authorization: `Bearer ${token}` }
     });
     const headerData = await checkHeader.json();
@@ -553,7 +556,7 @@ export async function syncClinicEvent(spreadsheetId, eventType, payload) {
     const token = await getGoogleAccessToken();
 
     // 1. Fetch existing rows from doctor's tab to find if this client/visit already exists
-    const checkRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(docTabName)}!A2:AG5000`, {
+    const checkRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(docTabName)}!A2:AI5000`, {
       headers: { Authorization: `Bearer ${token}` }
     });
     const checkData = await checkRes.json();
@@ -666,7 +669,9 @@ export async function syncClinicEvent(spreadsheetId, eventType, payload) {
       mergeVal(29, payload.summaryOfTheCase || payload.rubrics || payload.summary, '-'),                                                            // 29: Summary of Case & Rubrics
       mergeVal(30, payload.feesCharged, 600),                                                                                                       // 30: Fees Charged (INR)
       mergeVal(31, payload.audioTranscript || payload.transcript, '-'),                                                                            // 31: Voice Audio Transcript & Totality
-      mergeVal(32, formatPatientBehavior(payload.vitals) !== '-' ? formatPatientBehavior(payload.vitals) : formatPatientBehavior(payload), '-')   // 32: Receptionist Triage & Patient Behavior (Before Case Taking)
+      mergeVal(32, formatPatientBehavior(payload.vitals) !== '-' ? formatPatientBehavior(payload.vitals) : formatPatientBehavior(payload), '-'),  // 32: Before Case Taking
+      mergeVal(33, payload.afterCaseTaking || (payload.caseHistory && payload.caseHistory.afterCaseTaking), '-'),                                  // 33: After Case Taking
+      mergeVal(34, payload.instructionsToFollow || (payload.caseHistory && payload.caseHistory.instructionsToFollow), '-')                        // 34: Instructions to Follow
     ];
 
     if (matchedRowIndex > 0) {
@@ -718,7 +723,7 @@ export async function syncDoctorDataToGoogleSheets(doctorName, patients = [], vi
   const token = await getGoogleAccessToken();
 
   // Fetch existing rows from doctor tab
-  const checkRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(docTabName)}!A2:AG5000`, {
+  const checkRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(docTabName)}!A2:AI5000`, {
     headers: { Authorization: `Bearer ${token}` }
   });
   const checkData = await checkRes.json();
@@ -791,7 +796,9 @@ export async function syncDoctorDataToGoogleSheets(doctorName, patients = [], vi
         summaryOfTheCase: '-',
         feesCharged: 600,
         audioTranscript: '-',
-        patientBehavior: '-'
+        patientBehavior: '-',
+        afterCaseTaking: '-',
+        instructionsToFollow: '-'
       });
     } else {
       // Patient has visits -> 1 row per visit (Visit 1, Visit 2, etc.)
@@ -834,7 +841,9 @@ export async function syncDoctorDataToGoogleSheets(doctorName, patients = [], vi
           summaryOfTheCase: v.caseHistory?.summaryOfTheCase || (v.symptoms || []).map(s => s.rubricName || s.symptom).join(', ') || '-',
           feesCharged: v.feesCharged !== undefined ? v.feesCharged : 600,
           audioTranscript: v.voiceTranscript || '-',
-          patientBehavior: formatPatientBehavior(v.vitals) !== '-' ? formatPatientBehavior(v.vitals) : (v.patientBehavior || v.caseBeforeTaking || '-')
+          patientBehavior: formatPatientBehavior(v.vitals) !== '-' ? formatPatientBehavior(v.vitals) : (v.patientBehavior || v.caseBeforeTaking || '-'),
+          afterCaseTaking: v.caseHistory?.afterCaseTaking || v.afterCaseTaking || '-',
+          instructionsToFollow: v.caseHistory?.instructionsToFollow || v.instructionsToFollow || '-'
         });
       }
     }
@@ -880,7 +889,9 @@ export async function syncDoctorDataToGoogleSheets(doctorName, patients = [], vi
       summaryOfTheCase: v.caseHistory?.summaryOfTheCase || (v.symptoms || []).map(s => s.rubricName || s.symptom).join(', ') || '-',
       feesCharged: v.feesCharged !== undefined ? v.feesCharged : 600,
       audioTranscript: v.voiceTranscript || '-',
-      patientBehavior: formatPatientBehavior(v.vitals) !== '-' ? formatPatientBehavior(v.vitals) : (v.patientBehavior || v.caseBeforeTaking || '-')
+      patientBehavior: formatPatientBehavior(v.vitals) !== '-' ? formatPatientBehavior(v.vitals) : (v.patientBehavior || v.caseBeforeTaking || '-'),
+      afterCaseTaking: v.caseHistory?.afterCaseTaking || v.afterCaseTaking || '-',
+      instructionsToFollow: v.caseHistory?.instructionsToFollow || v.instructionsToFollow || '-'
     });
   }
 
@@ -989,7 +1000,9 @@ export async function syncDoctorDataToGoogleSheets(doctorName, patients = [], vi
       mergeVal(29, rec.summaryOfTheCase, '-'),
       mergeVal(30, rec.feesCharged, 600),
       mergeVal(31, rec.audioTranscript, '-'),
-      mergeVal(32, rec.patientBehavior, '-')
+      mergeVal(32, rec.patientBehavior, '-'),
+      mergeVal(33, rec.afterCaseTaking, '-'),
+      mergeVal(34, rec.instructionsToFollow, '-')
     ];
 
     if (matchedRowIndex > 0) {
