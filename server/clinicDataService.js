@@ -196,19 +196,6 @@ export function loadClinicDataSync(clinicCode = 'PEACE', userEmail = '') {
       }
     }
 
-    if (cleanCode === 'SANJEEVANI') {
-      const sanjeevaniData = {
-        clinicCode: 'SANJEEVANI',
-        patients: [],
-        visits: [],
-        certificates: [],
-        lastSavedAt: new Date().toISOString(),
-        version: '1.0'
-      };
-      fs.writeFileSync(tenantFile, JSON.stringify(sanjeevaniData, null, 2), 'utf-8');
-      return sanjeevaniData;
-    }
-
     // Brand new clinic / doctor account: Initialize clean empty tenant vault
     const freshTenant = {
       clinicCode: cleanCode,

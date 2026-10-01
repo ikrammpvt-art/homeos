@@ -658,3 +658,34 @@ export async function syncDoctorDataToGoogleSheets(doctorName, patients = [], vi
 
   return { success: true, appendedCount: rowsToAppend.length };
 }
+
+/**
+ * Returns the direct Google Sheet URL and tab details for a specific doctor.
+ */
+export async function getDoctorSheetLink(doctorName, email, customSpreadsheetId) {
+  const spreadsheetId = customSpreadsheetId || DEFAULT_SPREADSHEET_ID;
+  const activeDoc = doctorName || (email ? `Dr. ${email.split('@')[0]}` : 'Dr. Ekram Qureshi');
+  const docTabName = await ensureDoctorTab(spreadsheetId, activeDoc);
+
+  const token = await getGoogleAccessToken();
+  const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  const data = await res.json();
+  if (data.error) {
+    throw new Error(data.error.message || 'Could not fetch spreadsheet metadata');
+  }
+
+  const tab = (data.sheets || []).find(s => s.properties?.title === docTabName);
+  const sheetId = tab ? tab.properties.sheetId : 0;
+  const directUrl = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit#gid=${sheetId}`;
+
+  return {
+    success: true,
+    spreadsheetId,
+    sheetTitle: data.properties?.title || 'HomeoOS Live Google Sheet',
+    tabName: docTabName,
+    sheetId,
+    directUrl
+  };
+}
