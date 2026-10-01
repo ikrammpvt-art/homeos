@@ -35,7 +35,8 @@ export function getSavedSpreadsheetId(clinicCode?: string, email?: string): stri
     } catch {}
   }
 
-  const isOwner = code === 'PEACE' || mail.includes('ikramm') || mail.includes('ekram');
+  const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
+  const isOwner = code === 'PEACE' && OWNER_EMAILS.includes(mail.trim().toLowerCase());
 
   // Check clinic-specific saved ID first
   const clinicSpecific = code ? localStorage.getItem(`homoeo_sheet_id_${code}`) : null;

@@ -47,6 +47,10 @@ export const LoginModal: React.FC = () => {
 
   // Google State
   const [isAuthenticatingGoogle, setIsAuthenticatingGoogle] = useState(false);
+  const [customGoogleEmail, setCustomGoogleEmail] = useState('');
+  const [customDoctorName, setCustomDoctorName] = useState('');
+  const [customClinicName, setCustomClinicName] = useState('');
+  const [googleError, setGoogleError] = useState('');
 
   if (!isLoginModalOpen) return null;
 
@@ -262,6 +266,67 @@ export const LoginModal: React.FC = () => {
                     </span>
                   </button>
                 ))}
+              </div>
+
+              {/* Or Sign In with another Google account */}
+              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                  Or Sign In with Another Google Email:
+                </div>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!customGoogleEmail.trim() || !customGoogleEmail.includes('@')) {
+                      setGoogleError('Please enter a valid Google email address.');
+                      return;
+                    }
+                    setGoogleError('');
+                    handleGoogleLogin(
+                      customGoogleEmail.trim(), 
+                      customDoctorName.trim() || undefined, 
+                      customClinicName.trim() || undefined
+                    );
+                  }}
+                  className="space-y-2"
+                >
+                  <input
+                    type="email"
+                    required
+                    placeholder="doctor.email@gmail.com"
+                    value={customGoogleEmail}
+                    onChange={(e) => {
+                      setCustomGoogleEmail(e.target.value);
+                      setGoogleError('');
+                    }}
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-xl border border-slate-300 dark:border-slate-700 font-medium focus:outline-teal-600"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      placeholder="Doctor Name (Optional)"
+                      value={customDoctorName}
+                      onChange={(e) => setCustomDoctorName(e.target.value)}
+                      className="px-3 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-xl border border-slate-300 dark:border-slate-700 font-medium focus:outline-teal-600"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Clinic Name (Optional)"
+                      value={customClinicName}
+                      onChange={(e) => setCustomClinicName(e.target.value)}
+                      className="px-3 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-xl border border-slate-300 dark:border-slate-700 font-medium focus:outline-teal-600"
+                    />
+                  </div>
+                  {googleError && (
+                    <div className="text-xs text-rose-600 dark:text-rose-400 font-medium">{googleError}</div>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={isAuthenticatingGoogle}
+                    className="w-full py-2 px-4 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer flex items-center justify-center gap-2"
+                  >
+                    {isAuthenticatingGoogle ? 'Authenticating...' : 'Sign In with This Doctor Account →'}
+                  </button>
+                </form>
               </div>
             </div>
           )}

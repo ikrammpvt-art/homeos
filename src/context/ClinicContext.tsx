@@ -66,11 +66,18 @@ const ClinicContext = createContext<ClinicContextType | undefined>(undefined);
 export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const { user } = useAuth();
   
-  // Normalized multi-tenant clinic code
-  const activeClinicCode = (
-    user?.clinicCode || 
-    (user?.email ? user.email.split('@')[0].toUpperCase().slice(0, 10) : 'PEACE')
-  ).replace(/[^A-Z0-9_-]/g, '') || 'PEACE';
+  // Strict Master Owner verification (Exact email whitelist only)
+  const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
+  const userEmail = (user?.email || '').toLowerCase().trim();
+  const rawClinicCode = (user?.clinicCode || '').toUpperCase().trim();
+  const isMaster = OWNER_EMAILS.includes(userEmail) && (rawClinicCode === 'PEACE' || !rawClinicCode);
+
+  // Normalized multi-tenant clinic code: non-owners can NEVER access PEACE
+  const activeClinicCode = isMaster
+    ? 'PEACE'
+    : ((rawClinicCode && rawClinicCode !== 'PEACE')
+        ? rawClinicCode.replace(/[^A-Z0-9_-]/g, '')
+        : (userEmail ? `DOC_${userEmail.split('@')[0].toUpperCase().slice(0, 10).replace(/[^A-Z0-9]/g, '')}` : 'GUEST'));
 
   const patientsStorageKey = `homoeo_tenant_${activeClinicCode}_patients`;
   const visitsStorageKey = `homoeo_tenant_${activeClinicCode}_visits`;
@@ -118,20 +125,20 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   // Instant synchronous fallback link + asynchronous server verified link
   const [doctorSheetUrl, setDoctorSheetUrl] = useState<string | null>(() => {
     const defaultSpreadsheetId = '1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM2828Pg';
-    const email = user?.email?.toLowerCase() || '';
-    const code = (user?.clinicCode || '').toUpperCase();
-    const isOwner = code === 'PEACE' || email.includes('ikramm') || email.includes('ekram');
+    const email = (user?.email || '').toLowerCase().trim();
+    const code = (user?.clinicCode || '').toUpperCase().trim();
+    const isOwner = OWNER_EMAILS.includes(email) && code === 'PEACE';
 
     // Check clinic-specific saved custom sheet URL
-    if (code) {
+    if (code && code !== 'PEACE') {
       const savedCustomUrl = localStorage.getItem(`homoeo_sheet_url_${code}`);
       if (savedCustomUrl) return savedCustomUrl;
     }
 
-    if (email.includes('ikramm') || email.includes('pvt')) {
-      return `https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=213636910`;
-    }
-    if (email.includes('ekram') || code === 'PEACE') {
+    if (isOwner) {
+      if (email === 'ikrammpvt@gmail.com') {
+        return `https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=213636910`;
+      }
       return `https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=2028674815`;
     }
 
@@ -149,16 +156,18 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       return;
     }
     const defaultSpreadsheetId = '1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM2828Pg';
-    const email = user.email?.toLowerCase() || '';
-    const code = (user.clinicCode || '').toUpperCase();
-    const isOwner = code === 'PEACE' || email.includes('ikramm') || email.includes('ekram');
+    const email = (user.email || '').toLowerCase().trim();
+    const code = (user.clinicCode || '').toUpperCase().trim();
+    const isOwner = OWNER_EMAILS.includes(email) && code === 'PEACE';
 
-    if (email.includes('ikramm') || email.includes('pvt')) {
-      setDoctorSheetUrl(`https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=213636910`);
-    } else if (email.includes('ekram') || code === 'PEACE') {
-      setDoctorSheetUrl(`https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=2028674815`);
+    if (isOwner) {
+      if (email === 'ikrammpvt@gmail.com') {
+        setDoctorSheetUrl(`https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=213636910`);
+      } else {
+        setDoctorSheetUrl(`https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=2028674815`);
+      }
     } else {
-      const savedCustomUrl = code ? localStorage.getItem(`homoeo_sheet_url_${code}`) : null;
+      const savedCustomUrl = (code && code !== 'PEACE') ? localStorage.getItem(`homoeo_sheet_url_${code}`) : null;
       setDoctorSheetUrl(savedCustomUrl || null);
     }
 
@@ -168,7 +177,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       .then(data => {
         if (data?.success && data?.directUrl) {
           setDoctorSheetUrl(data.directUrl);
-          if (code) {
+          if (code && code !== 'PEACE') {
             localStorage.setItem(`homoeo_sheet_url_${code}`, data.directUrl);
           }
         } else if (!isOwner) {
