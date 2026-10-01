@@ -381,7 +381,8 @@ export const DOCTOR_TAB_HEADERS = [
   'Doctor Notes & Case Review',
   'Summary of Case & Rubrics',
   'Fees Charged (INR)',
-  'Voice Audio Transcript & Totality'
+  'Voice Audio Transcript & Totality',
+  'Receptionist Triage & Patient Behavior (Before Case Taking)'
 ];
 
 export function getColumnLetter(colNum) {
@@ -392,6 +393,21 @@ export function getColumnLetter(colNum) {
     colNum = Math.floor((colNum - mod) / 26);
   }
   return letter;
+}
+
+export function formatPatientBehavior(v) {
+  if (!v) return '-';
+  if (typeof v === 'string') return v.trim() || '-';
+  const parts = [];
+  const b = v.patientBehavior || v.behavior;
+  const c = v.caseBeforeTaking || v.triageNote || v.observation;
+  if (b && String(b).trim() && String(b).trim() !== '-') {
+    parts.push(`Behavior: ${String(b).trim()}`);
+  }
+  if (c && String(c).trim() && String(c).trim() !== '-') {
+    parts.push(`Observation: ${String(c).trim()}`);
+  }
+  return parts.length > 0 ? parts.join(' | ') : '-';
 }
 
 export function formatPhysicalGenerals(pg) {
@@ -495,12 +511,12 @@ export async function ensureDoctorTab(spreadsheetId, doctorName) {
     // Set headers on new sheet
     await setRow1Headers(spreadsheetId, tabName, DOCTOR_TAB_HEADERS);
   } else {
-    // Check if row 1 needs upgrading to 32 columns
-    const checkHeader = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(tabName)}!A1:AF1`, {
+    // Check if row 1 needs upgrading to 33 columns (A1:AG1)
+    const checkHeader = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(tabName)}!A1:AG1`, {
       headers: { Authorization: `Bearer ${token}` }
     });
     const headerData = await checkHeader.json();
-    if (!headerData.values || headerData.values.length === 0 || headerData.values[0].length < 25) {
+    if (!headerData.values || headerData.values.length === 0 || headerData.values[0].length < DOCTOR_TAB_HEADERS.length) {
       await setRow1Headers(spreadsheetId, tabName, DOCTOR_TAB_HEADERS);
     }
   }
@@ -542,7 +558,7 @@ export async function syncClinicEvent(spreadsheetId, eventType, payload) {
     const token = await getGoogleAccessToken();
 
     // 1. Fetch existing rows from doctor's tab to find if this client/visit already exists
-    const checkRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(docTabName)}!A2:AF5000`, {
+    const checkRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(docTabName)}!A2:AG5000`, {
       headers: { Authorization: `Bearer ${token}` }
     });
     const checkData = await checkRes.json();
@@ -654,7 +670,8 @@ export async function syncClinicEvent(spreadsheetId, eventType, payload) {
       mergeVal(28, payload.doctorNotes || (payload.duration ? `Duration: ${payload.duration}` : null), '-'),                                       // 28: Doctor Notes & Case Review
       mergeVal(29, payload.summaryOfTheCase || payload.rubrics || payload.summary, '-'),                                                            // 29: Summary of Case & Rubrics
       mergeVal(30, payload.feesCharged, 600),                                                                                                       // 30: Fees Charged (INR)
-      mergeVal(31, payload.audioTranscript || payload.transcript, '-')                                                                              // 31: Voice Audio Transcript & Totality
+      mergeVal(31, payload.audioTranscript || payload.transcript, '-'),                                                                            // 31: Voice Audio Transcript & Totality
+      mergeVal(32, formatPatientBehavior(payload.vitals) !== '-' ? formatPatientBehavior(payload.vitals) : formatPatientBehavior(payload), '-')   // 32: Receptionist Triage & Patient Behavior (Before Case Taking)
     ];
 
     if (matchedRowIndex > 0) {
@@ -706,7 +723,7 @@ export async function syncDoctorDataToGoogleSheets(doctorName, patients = [], vi
   const token = await getGoogleAccessToken();
 
   // Fetch existing rows from doctor tab
-  const checkRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(docTabName)}!A2:AF5000`, {
+  const checkRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(docTabName)}!A2:AG5000`, {
     headers: { Authorization: `Bearer ${token}` }
   });
   const checkData = await checkRes.json();
@@ -778,7 +795,8 @@ export async function syncDoctorDataToGoogleSheets(doctorName, patients = [], vi
         doctorNotes: p.refByDoctor ? `Ref By: ${p.refByDoctor}` : 'Self Registration',
         summaryOfTheCase: '-',
         feesCharged: 600,
-        audioTranscript: '-'
+        audioTranscript: '-',
+        patientBehavior: '-'
       });
     } else {
       // Patient has visits -> 1 row per visit (Visit 1, Visit 2, etc.)
@@ -820,7 +838,8 @@ export async function syncDoctorDataToGoogleSheets(doctorName, patients = [], vi
           doctorNotes: v.doctorNotes || v.caseHistory?.remediesAndReviewCase || '-',
           summaryOfTheCase: v.caseHistory?.summaryOfTheCase || (v.symptoms || []).map(s => s.rubricName || s.symptom).join(', ') || '-',
           feesCharged: v.feesCharged !== undefined ? v.feesCharged : 600,
-          audioTranscript: v.voiceTranscript || '-'
+          audioTranscript: v.voiceTranscript || '-',
+          patientBehavior: formatPatientBehavior(v.vitals) !== '-' ? formatPatientBehavior(v.vitals) : (v.patientBehavior || v.caseBeforeTaking || '-')
         });
       }
     }
@@ -865,7 +884,8 @@ export async function syncDoctorDataToGoogleSheets(doctorName, patients = [], vi
       doctorNotes: v.doctorNotes || v.caseHistory?.remediesAndReviewCase || '-',
       summaryOfTheCase: v.caseHistory?.summaryOfTheCase || (v.symptoms || []).map(s => s.rubricName || s.symptom).join(', ') || '-',
       feesCharged: v.feesCharged !== undefined ? v.feesCharged : 600,
-      audioTranscript: v.voiceTranscript || '-'
+      audioTranscript: v.voiceTranscript || '-',
+      patientBehavior: formatPatientBehavior(v.vitals) !== '-' ? formatPatientBehavior(v.vitals) : (v.patientBehavior || v.caseBeforeTaking || '-')
     });
   }
 
@@ -973,7 +993,8 @@ export async function syncDoctorDataToGoogleSheets(doctorName, patients = [], vi
       mergeVal(28, rec.doctorNotes, '-'),
       mergeVal(29, rec.summaryOfTheCase, '-'),
       mergeVal(30, rec.feesCharged, 600),
-      mergeVal(31, rec.audioTranscript, '-')
+      mergeVal(31, rec.audioTranscript, '-'),
+      mergeVal(32, rec.patientBehavior, '-')
     ];
 
     if (matchedRowIndex > 0) {

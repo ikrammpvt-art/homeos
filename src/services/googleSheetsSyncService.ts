@@ -222,7 +222,8 @@ export async function syncAllDataToGoogleSheet(
             doctorNotes: v.doctorNotes || v.caseHistory?.remediesAndReviewCase || '-',
             summaryOfTheCase: v.caseHistory?.summaryOfTheCase || (v.symptoms || []).map(s => s.rubricName || s.symptom).join(', ') || '-',
             feesCharged: v.feesCharged !== undefined ? v.feesCharged : 600,
-            audioTranscript: v.audioTranscript || (v as any).voiceTranscript || v.caseHistory?.audioTranscript || '-'
+            audioTranscript: v.audioTranscript || (v as any).voiceTranscript || v.caseHistory?.audioTranscript || '-',
+            patientBehavior: (v.vitals as any)?.patientBehavior || (v as any).patientBehavior || (v.vitals as any)?.caseBeforeTaking || (v as any).caseBeforeTaking || '-'
           }
         })
       });

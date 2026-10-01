@@ -478,6 +478,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         spo2Pct: '',
         bslR: '',
         caseBeforeTaking: '',
+        patientBehavior: '',
         consent: true,
         opdCasePaper: true,
         video: false,

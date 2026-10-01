@@ -56,7 +56,8 @@ export interface Vitals {
   rrBpm: number | '';
   spo2Pct: number | '';
   bslR: number | ''; // Blood Sugar Level Random
-  caseBeforeTaking?: string;
+  caseBeforeTaking?: string; // Pre-case taking triage observation & notes
+  patientBehavior?: string;  // Waiting room observed behavior & demeanor tags (e.g. Restless, Anxious, Impatient, Weeping)
   consent: boolean;
   opdCasePaper: boolean;
   video: boolean;

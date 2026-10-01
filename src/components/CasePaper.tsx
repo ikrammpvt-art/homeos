@@ -24,7 +24,8 @@ import {
   Pill,
   Copy,
   ArrowRight,
-  Sparkles
+  Sparkles,
+  Eye
 } from 'lucide-react';
 import { analyzeCaseForTimeline } from '../services/caseTimelineSynthesizer';
 import { pushEventToGoogleSheet } from '../services/googleSheetsSyncService';
@@ -251,6 +252,8 @@ export const CasePaper: React.FC = () => {
       prescriptions: rxSummary || '-',
       dosageInstructions: dosageSummary || currentVisit.caseHistory?.feesSpecialInstructionSos || '-',
       vitals: currentVisit.vitals,
+      patientBehavior: currentVisit.vitals?.patientBehavior || '',
+      caseBeforeTaking: currentVisit.vitals?.caseBeforeTaking || '',
       investigationDietAdvised: currentVisit.caseHistory?.investigationDietAdvised || '-',
       doctorNotes: currentVisit.doctorNotes || currentVisit.caseHistory?.remediesAndReviewCase || '-',
       summaryOfTheCase: currentVisit.caseHistory?.summaryOfTheCase || (currentVisit.symptoms || []).map(s => s.rubricName || s.symptom).join(', ') || '-',
@@ -435,6 +438,35 @@ export const CasePaper: React.FC = () => {
             />
           </div>
         </div>
+
+        {/* Receptionist Pre-Case Demeanor & Triage Observation Banner (Organon §84 / §90) */}
+        {(vitals.patientBehavior || vitals.caseBeforeTaking) ? (
+          <div className="px-5 py-2.5 bg-teal-50/70 dark:bg-teal-950/30 border-b border-teal-200/80 dark:border-teal-900/50 flex flex-wrap items-center justify-between gap-3 text-xs transition-colors">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5 font-bold text-teal-900 dark:text-teal-300">
+                <Eye className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" />
+                <span>Pre-Case Triage Demeanor (Reception):</span>
+              </div>
+              {vitals.patientBehavior && (
+                <div className="flex flex-wrap gap-1 items-center">
+                  {vitals.patientBehavior.split(',').map((tag, idx) => (
+                    <span key={idx} className="px-2 py-0.5 rounded text-[10px] font-semibold bg-teal-100 dark:bg-teal-900/60 text-teal-800 dark:text-teal-200 border border-teal-300/80 dark:border-teal-800">
+                      {tag.trim()}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {vitals.caseBeforeTaking && (
+                <span className="text-slate-700 dark:text-slate-300 italic bg-white dark:bg-slate-900 px-2 py-0.5 rounded border border-teal-200 dark:border-teal-800 text-[11px]">
+                  "{vitals.caseBeforeTaking}"
+                </span>
+              )}
+            </div>
+            <span className="text-[10px] font-mono text-teal-700 dark:text-teal-400">
+              Organon §84/§90 Waiting-Room Observation
+            </span>
+          </div>
+        ) : null}
       </div>
 
       {/* Follow-Up Patient Previous Problems & Remedies Dossier */}
