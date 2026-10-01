@@ -31,6 +31,21 @@ const DEFAULT_CLINICS = [
     authMethod: 'google'
   },
   {
+    id: 'clinic-default-1-pvt',
+    clinicCode: 'PEACE',
+    clinicName: 'PEACE Clinical Homeopathy & Research Center',
+    doctorName: 'Dr. ikramm pvt',
+    email: 'ikrammpvt@gmail.com',
+    phone: '+91 98765 43210',
+    receptionPin: '1234',
+    receptionLoginId: 'reception@peaceclinic.in',
+    receptionPassword: 'peace123',
+    receptionStaffName: 'Pooja (Front Desk)',
+    doctorPin: 'DR-2026',
+    doctorPassword: '',
+    authMethod: 'google'
+  },
+  {
     id: 'clinic-default-2',
     clinicCode: 'SANJEEVANI',
     clinicName: 'Sanjeevani Classical Homeo Clinic',
@@ -105,8 +120,11 @@ export function resolveClinicCode(clinicCode, userEmail) {
 
   if (userEmail && userEmail.trim()) {
     const cleanEmail = userEmail.trim().toLowerCase();
+    if (cleanEmail === 'ikrammpvt@gmail.com' || cleanEmail === 'ekramqureshi@gmail.com') {
+      return 'PEACE';
+    }
     const clinics = getClinics();
-    const matched = clinics.find(c => c.email && c.email.toLowerCase() === cleanEmail);
+    const matched = clinics.find(c => c.email && c.email.toLowerCase().includes(cleanEmail));
     if (matched && matched.clinicCode) {
       return matched.clinicCode.toUpperCase();
     }
