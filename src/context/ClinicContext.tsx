@@ -22,7 +22,7 @@ interface ClinicContextType {
   updatePatient: (id: string, updates: Partial<Patient>) => void;
   findPatientByPrn: (prn: string) => Patient | undefined;
   
-  createOpdVisit: (patientId: string, isNewPatient?: boolean, initialVitals?: Partial<Vitals>) => OpdVisit;
+  createOpdVisit: (patientId: string, isNewPatient?: boolean, initialVitals?: Partial<Vitals>, fallbackPatient?: Patient) => OpdVisit;
   updateVisit: (visitId: string, updates: Partial<OpdVisit>) => void;
   updateCurrentVisit: (updates: Partial<OpdVisit>) => void;
   updateCurrentVisitVitals: (vitals: Partial<OpdVisit['vitals']>) => void;
@@ -114,6 +114,16 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const [isServerLoaded, setIsServerLoaded] = useState(false);
   
   const [isSheetModalOpen, setIsSheetModalOpen] = useState(false);
+
+  // Synchronous in-memory lookup cache to prevent race conditions during patient creation & immediate visit setup
+  const patientsMapRef = useRef<Map<string, Patient>>(new Map());
+
+  useEffect(() => {
+    patients.forEach(p => {
+      if (p.id) patientsMapRef.current.set(p.id, p);
+      if (p.prn) patientsMapRef.current.set(p.prn, p);
+    });
+  }, [patients]);
 
   // Global event listener so any button across the app can open the Google Sheet modal
   useEffect(() => {
@@ -373,25 +383,44 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       clinicCode: activeClinicCode,
       clinicId: user?.clinicId || `clinic-${activeClinicCode.toLowerCase()}`,
     };
+
+    // Synchronously cache in ref to prevent asynchronous state update race conditions
+    patientsMapRef.current.set(newId, newPatient);
+    if (newPrn) {
+      patientsMapRef.current.set(newPrn, newPatient);
+    }
+
     setPatients(prev => [newPatient, ...prev]);
     setSelectedPatientId(newId);
 
+    const cleanFullName = [newPatient.title, newPatient.firstName, newPatient.middleName, newPatient.surname]
+      .filter(Boolean)
+      .map(s => String(s).trim())
+      .filter(Boolean)
+      .join(' ');
+
     logClinicalEvent(
       'PATIENT_REGISTERED',
-      `New patient registered with Form22. Assigned PRN ${newPrn} (${newPatient.firstName} ${newPatient.surname}).`,
+      `New patient registered with Form22. Assigned PRN ${newPrn} (${cleanFullName}).`,
       newPrn,
-      `${newPatient.firstName} ${newPatient.surname}`
+      cleanFullName
     );
 
     // Auto-sync to personal Google Sheet CRM
-    const fullAddress = [newPatient.houseNo, newPatient.streetBuilding, newPatient.villageArea, newPatient.city, newPatient.state].filter(Boolean).join(', ') || newPatient.address || '-';
+    const fullAddress = [newPatient.houseNo, newPatient.streetBuilding, newPatient.villageArea, newPatient.city, newPatient.state]
+      .filter(Boolean)
+      .map(s => String(s).trim())
+      .filter(Boolean)
+      .join(', ') || newPatient.address || '-';
+
     pushEventToGoogleSheet('patient', {
       registeredDate: `${newPatient.registeredDate || new Date().toISOString().split('T')[0]} ${newPatient.registeredTime || ''}`.trim(),
       visitType: 'New Client',
       isNewClient: true,
       visitNo: 1,
       prn: newPrn,
-      fullName: `${newPatient.title || ''} ${newPatient.firstName} ${newPatient.middleName || ''} ${newPatient.surname}`.trim(),
+      fullName: cleanFullName,
+      patientName: cleanFullName,
       age: newPatient.age || '-',
       gender: newPatient.gender || '-',
       phone: newPatient.phone || '-',
@@ -418,8 +447,8 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     return patients.find(p => p.prn.trim().toLowerCase() === prn.trim().toLowerCase());
   };
 
-  const createOpdVisit = (patientId: string, isNewPatient = false, initialVitals?: Partial<Vitals>): OpdVisit => {
-    const patient = patients.find(p => p.id === patientId);
+  const createOpdVisit = (patientId: string, isNewPatient = false, initialVitals?: Partial<Vitals>, fallbackPatient?: Patient): OpdVisit => {
+    const patient = patients.find(p => p.id === patientId) || fallbackPatient || patientsMapRef.current.get(patientId);
     const existingVisits = visits.filter(v => v.patientId === patientId);
     const newVisitId = `visit-${Date.now()}`;
     const now = new Date();
@@ -430,7 +459,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       id: newVisitId,
       opdNo: generateNextOpdNo(),
       patientId,
-      prn: patient?.prn || '',
+      prn: patient?.prn || fallbackPatient?.prn || '',
       clinicCode: activeClinicCode,
       clinicId: user?.clinicId || `clinic-${activeClinicCode.toLowerCase()}`,
       visitNo: existingVisits.length + 1,
