@@ -102,7 +102,22 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const [currentVisitId, setCurrentVisitId] = useState<string | null>(() => visits[0]?.id || null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isServerLoaded, setIsServerLoaded] = useState(false);
-  const [doctorSheetUrl, setDoctorSheetUrl] = useState<string | null>(null);
+  
+  // Instant synchronous fallback link + asynchronous server verified link
+  const [doctorSheetUrl, setDoctorSheetUrl] = useState<string | null>(() => {
+    const defaultSpreadsheetId = '1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM2828Pg';
+    const email = user?.email?.toLowerCase() || '';
+    if (email.includes('ekram')) {
+      return `https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=2028674815`;
+    }
+    if (email.includes('kulkarni') || user?.clinicCode === 'SANJEEVANI') {
+      return `https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=697958490`;
+    }
+    if (user) {
+      return `https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit`;
+    }
+    return null;
+  });
 
   // Track the clinic code we currently have in state to prevent save-before-load race conditions
   const loadedClinicCodeRef = useRef<string>(activeClinicCode);
@@ -113,6 +128,14 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       setDoctorSheetUrl(null);
       return;
     }
+    const defaultSpreadsheetId = '1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM2828Pg';
+    const email = user.email?.toLowerCase() || '';
+    if (email.includes('ekram')) {
+      setDoctorSheetUrl(`https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=2028674815`);
+    } else if (email.includes('kulkarni') || user.clinicCode === 'SANJEEVANI') {
+      setDoctorSheetUrl(`https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=697958490`);
+    }
+
     const docName = user.name || (user.email ? `Dr. ${user.email.split('@')[0]}` : 'Doctor');
     fetch(`/api/sheets/my-sheet?doctorName=${encodeURIComponent(docName)}&email=${encodeURIComponent(user.email || '')}`)
       .then(res => res.json())
@@ -122,7 +145,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         }
       })
       .catch(err => console.warn('[ClinicContext] Could not fetch doctor sheet URL:', err));
-  }, [user?.name, user?.email]);
+  }, [user?.name, user?.email, user?.clinicCode]);
 
   // Reactively hydrate when active clinic / user changes
   useEffect(() => {
