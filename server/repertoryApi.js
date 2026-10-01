@@ -6,8 +6,8 @@ import { requestOtp, verifyOtpCode } from './otpService.js';
 import { signToken, verifyToken } from './tokenService.js';
 import { getRateLimitStatus, recordFailedAttempt, recordSuccessfulAttempt } from './rateLimiter.js';
 import { getAuditLogs, appendAuditLog } from './auditService.js';
-import { loadClinicData, loadClinicDataAsync, saveClinicData, getClinics, updateClinicStaff, registerOrUpdateDoctor } from './clinicDataService.js';
-import { ensureSheetStructure, syncClinicEvent, getDoctorSheetLink } from './googleSheetsService.js';
+import { loadClinicData, loadClinicDataAsync, saveClinicData, getClinics, updateClinicStaff, registerOrUpdateDoctor, resolveClinicCode, saveClinicsList } from './clinicDataService.js';
+import { ensureSheetStructure, syncClinicEvent, getDoctorSheetLink, DEFAULT_SPREADSHEET_ID } from './googleSheetsService.js';
 import { analyzeVoiceConsultationDynamically, analyzeVoiceWithGemini } from './aiVoiceSynthesizer.js';
 
 let db = null;
@@ -1258,20 +1258,82 @@ export async function handleRepertoryApi(req, res, next) {
         return;
       }
 
-    // 10a. Google Sheets - Get Doctor's personal tab link and GID
+    // 10a. Google Sheets - Get Doctor's personal sheet link
     if (pathname === '/api/sheets/my-sheet' && req.method === 'GET') {
       try {
         const doctorName = url.searchParams.get('doctorName') || req.auth?.name || '';
         const email = url.searchParams.get('email') || req.auth?.email || '';
-        const spreadsheetId = url.searchParams.get('spreadsheetId') || '';
-        const result = await getDoctorSheetLink(doctorName, email, spreadsheetId);
+        const clinicCode = url.searchParams.get('clinicCode') || req.auth?.clinicCode || '';
+        let spreadsheetId = url.searchParams.get('spreadsheetId') || '';
+
+        const cleanCode = resolveClinicCode(clinicCode, email);
+        const isOwner = cleanCode === 'PEACE' || 
+                        email.toLowerCase().includes('ikramm') || 
+                        email.toLowerCase().includes('ekram') ||
+                        doctorName.toLowerCase().includes('ikramm') ||
+                        doctorName.toLowerCase().includes('ekram');
+
+        const clinics = getClinics();
+        const clinic = clinics.find(c => c.clinicCode === cleanCode);
+
+        if (!spreadsheetId && clinic?.googleSpreadsheetId) {
+          spreadsheetId = clinic.googleSpreadsheetId;
+        }
+
+        // STRICT PRIVACY: If not owner and no custom sheet configured, DO NOT expose master sheet!
+        if (!spreadsheetId && !isOwner) {
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({
+            success: true,
+            hasConnectedSheet: false,
+            directUrl: null,
+            message: 'No private Google Sheet connected for this clinic.'
+          }));
+          return;
+        }
+
+        const targetSheetId = spreadsheetId || (isOwner ? DEFAULT_SPREADSHEET_ID : null);
+        const result = await getDoctorSheetLink(doctorName, email, targetSheetId);
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify(result));
+        res.end(JSON.stringify({ ...result, hasConnectedSheet: Boolean(result.directUrl) }));
       } catch (err) {
         console.error('[Google Sheets My-Sheet Error]:', err.message);
         res.statusCode = 500;
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ success: false, error: err.message || 'Failed to get doctor sheet link' }));
+      }
+      return;
+    }
+
+    // 10b. Update Clinic Google Sheet Connection
+    if (pathname === '/api/clinics/update-sheet' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const { clinicCode, email, spreadsheetId, doctorName } = body;
+        if (!spreadsheetId) {
+          res.statusCode = 400;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ success: false, error: 'Spreadsheet ID is required' }));
+          return;
+        }
+        const cleanCode = resolveClinicCode(clinicCode, email);
+        const clinics = getClinics();
+        const idx = clinics.findIndex(c => c.clinicCode === cleanCode);
+        const sheetUrl = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`;
+        if (idx >= 0) {
+          clinics[idx].googleSpreadsheetId = spreadsheetId;
+          clinics[idx].googleSpreadsheetUrl = sheetUrl;
+          saveClinicsList(clinics);
+        }
+        // Ensure structure on doctor's private sheet
+        ensureSheetStructure(spreadsheetId, doctorName).catch(e => console.warn('Background sheet structure error:', e));
+
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true, clinicCode: cleanCode, spreadsheetId, directUrl: sheetUrl }));
+      } catch (err) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, error: err.message }));
       }
       return;
     }
@@ -1286,7 +1348,20 @@ export async function handleRepertoryApi(req, res, next) {
           res.end(JSON.stringify({ success: false, error: 'Spreadsheet ID is required' }));
           return;
         }
-        const result = await ensureSheetStructure(body.spreadsheetId);
+        const result = await ensureSheetStructure(body.spreadsheetId, body.doctorName);
+        
+        // Auto-persist to clinic profile if clinicCode or email is supplied
+        if (result.success && (body.clinicCode || body.email)) {
+          const cleanCode = resolveClinicCode(body.clinicCode, body.email);
+          const clinics = getClinics();
+          const idx = clinics.findIndex(c => c.clinicCode === cleanCode);
+          if (idx >= 0) {
+            clinics[idx].googleSpreadsheetId = body.spreadsheetId;
+            clinics[idx].googleSpreadsheetUrl = `https://docs.google.com/spreadsheets/d/${body.spreadsheetId}/edit`;
+            saveClinicsList(clinics);
+          }
+        }
+
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify(result));
       } catch (err) {

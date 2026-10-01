@@ -6,7 +6,9 @@ import {
   getSavedSpreadsheetId, 
   saveSpreadsheetId, 
   verifyGoogleSheet, 
-  syncAllDataToGoogleSheet 
+  syncAllDataToGoogleSheet,
+  DEFAULT_SPREADSHEET_ID,
+  extractSpreadsheetId
 } from '../services/googleSheetsSyncService';
 import { 
   FileSpreadsheet, 
@@ -27,7 +29,7 @@ interface GoogleSheetsCrmModalProps {
 }
 
 export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOpen, onClose }) => {
-  const { patients, visits } = useClinic();
+  const { patients, visits, doctorSheetUrl, setDoctorSheetUrl } = useClinic();
   const { user } = useAuth();
 
   const [sheetInput, setSheetInput] = useState('');
@@ -38,12 +40,14 @@ export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOp
   const [connectedSheetTitle, setConnectedSheetTitle] = useState<string | null>(null);
 
   useEffect(() => {
-    const saved = getSavedSpreadsheetId();
-    if (saved) {
+    const saved = getSavedSpreadsheetId(user?.clinicCode, user?.email);
+    if (saved && saved !== DEFAULT_SPREADSHEET_ID) {
       setSheetInput(saved);
+      setConnectedSheetTitle('Connected Private Spreadsheet');
+    } else if (doctorSheetUrl) {
       setConnectedSheetTitle('Connected Spreadsheet');
     }
-  }, [isOpen]);
+  }, [isOpen, user?.clinicCode, user?.email, doctorSheetUrl]);
 
   if (!isOpen) return null;
 
@@ -62,14 +66,20 @@ export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOp
     setIsVerifying(true);
     setStatusMessage({ type: 'info', text: 'Connecting to Google Sheet & verifying permissions...' });
 
-    const result = await verifyGoogleSheet(sheetInput);
+    const result = await verifyGoogleSheet(sheetInput, user?.clinicCode, user?.email, user?.name);
     setIsVerifying(false);
 
     if (result.success) {
       setConnectedSheetTitle(result.sheetTitle || 'Google Sheet Connected');
+      const directUrl = result.directUrl || `https://docs.google.com/spreadsheets/d/${extractSpreadsheetId(sheetInput)}/edit`;
+      setDoctorSheetUrl(directUrl);
+      if (user?.clinicCode) {
+        localStorage.setItem(`homoeo_sheet_url_${user.clinicCode.toUpperCase()}`, directUrl);
+        localStorage.setItem(`homoeo_sheet_id_${user.clinicCode.toUpperCase()}`, extractSpreadsheetId(sheetInput));
+      }
       setStatusMessage({
         type: 'success',
-        text: `Connected to "${result.sheetTitle || 'Spreadsheet'}"! 4 tabs verified & ready for automatic background backups.`
+        text: `Connected to "${result.sheetTitle || 'Spreadsheet'}"! Your private Google Sheet is active for all intakes, consults, and prescriptions.`
       });
     } else {
       setStatusMessage({
@@ -154,6 +164,19 @@ export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOp
                 {copiedEmail ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
                 <span>{copiedEmail ? 'Copied' : 'Copy'}</span>
               </button>
+            </div>
+
+            <div className="flex items-center justify-between text-[11px] text-slate-500 pt-0.5">
+              <span>Don't have a spreadsheet ready?</span>
+              <a 
+                href="https://sheets.new" 
+                target="_blank" 
+                rel="noopener noreferrer" 
+                className="inline-flex items-center gap-1 text-teal-700 dark:text-teal-400 font-semibold hover:underline"
+              >
+                <span>Create Blank Sheet (sheets.new)</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
             </div>
           </div>
 
@@ -258,13 +281,27 @@ export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOp
           <span className="text-slate-500 font-mono text-[11px]">
             {connectedSheetTitle ? `🟢 Active: ${connectedSheetTitle}` : '⚪ Not Connected'}
           </span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-semibold rounded-lg cursor-pointer"
-          >
-            Done
-          </button>
+          <div className="flex items-center gap-2">
+            {doctorSheetUrl && (
+              <a
+                href={doctorSheetUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold rounded-lg flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <span>Open Sheet</span>
+                <ExternalLink className="w-3 h-3 opacity-80" />
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-semibold rounded-lg cursor-pointer"
+            >
+              Done
+            </button>
+          </div>
         </div>
       </div>
     </div>

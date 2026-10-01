@@ -6,7 +6,7 @@ import {
   saveClinicDataToSupabase,
   getSupabaseClient
 } from './supabaseClient.js';
-import { syncDoctorDataToGoogleSheets } from './googleSheetsService.js';
+import { syncDoctorDataToGoogleSheets, DEFAULT_SPREADSHEET_ID } from './googleSheetsService.js';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const TENANTS_DIR = path.join(DATA_DIR, 'tenants');
@@ -311,15 +311,20 @@ export function saveClinicData(data, clinicCode, userEmail) {
       });
     }
 
-    // 5. Asynchronous secondary auto-backup to Google Sheets Master CRM (Doctor's dedicated tab)
+    // 5. Asynchronous secondary auto-backup to Google Sheets
     try {
       const clinics = getClinics();
       const currentClinic = clinics.find(c => c.clinicCode && c.clinicCode.toUpperCase() === cleanCode);
       const doctorName = currentClinic?.doctorName || (cleanCode === 'PEACE' ? 'Dr. Ekram Qureshi' : `Dr. ${cleanCode}`);
 
-      syncDoctorDataToGoogleSheets(doctorName, payload.patients, payload.visits).catch(err => {
-        console.warn(`[Google Sheets Auto-Sync Warning for ${doctorName}]:`, err.message);
-      });
+      // STRICT PRIVACY: Master sheet is reserved exclusively for PEACE. Other clinics only sync to their OWN sheet.
+      const targetSpreadsheetId = currentClinic?.googleSpreadsheetId || (cleanCode === 'PEACE' ? DEFAULT_SPREADSHEET_ID : null);
+
+      if (targetSpreadsheetId) {
+        syncDoctorDataToGoogleSheets(doctorName, payload.patients, payload.visits, targetSpreadsheetId).catch(err => {
+          console.warn(`[Google Sheets Auto-Sync Warning for ${doctorName}]:`, err.message);
+        });
+      }
     } catch (gErr) {
       // Non-blocking background pass
     }

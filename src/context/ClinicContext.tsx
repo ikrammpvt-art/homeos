@@ -56,6 +56,9 @@ interface ClinicContextType {
 
   isServerLoaded: boolean;
   doctorSheetUrl: string | null;
+  setDoctorSheetUrl: (url: string | null) => void;
+  isSheetModalOpen: boolean;
+  setIsSheetModalOpen: (open: boolean) => void;
 }
 
 const ClinicContext = createContext<ClinicContextType | undefined>(undefined);
@@ -103,22 +106,36 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const [searchQuery, setSearchQuery] = useState('');
   const [isServerLoaded, setIsServerLoaded] = useState(false);
   
+  const [isSheetModalOpen, setIsSheetModalOpen] = useState(false);
+
+  // Global event listener so any button across the app can open the Google Sheet modal
+  useEffect(() => {
+    const handleOpen = () => setIsSheetModalOpen(true);
+    window.addEventListener('open-sheet-modal', handleOpen);
+    return () => window.removeEventListener('open-sheet-modal', handleOpen);
+  }, []);
+
   // Instant synchronous fallback link + asynchronous server verified link
   const [doctorSheetUrl, setDoctorSheetUrl] = useState<string | null>(() => {
     const defaultSpreadsheetId = '1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM2828Pg';
     const email = user?.email?.toLowerCase() || '';
+    const code = (user?.clinicCode || '').toUpperCase();
+    const isOwner = code === 'PEACE' || email.includes('ikramm') || email.includes('ekram');
+
+    // Check clinic-specific saved custom sheet URL
+    if (code) {
+      const savedCustomUrl = localStorage.getItem(`homoeo_sheet_url_${code}`);
+      if (savedCustomUrl) return savedCustomUrl;
+    }
+
     if (email.includes('ikramm') || email.includes('pvt')) {
       return `https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=213636910`;
     }
-    if (email.includes('ekram')) {
+    if (email.includes('ekram') || code === 'PEACE') {
       return `https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=2028674815`;
     }
-    if (email.includes('kulkarni') || user?.clinicCode === 'SANJEEVANI') {
-      return `https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=697958490`;
-    }
-    if (user) {
-      return `https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit`;
-    }
+
+    // External doctor: strictly null until they connect their own sheet
     return null;
   });
 
@@ -133,20 +150,29 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     }
     const defaultSpreadsheetId = '1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM2828Pg';
     const email = user.email?.toLowerCase() || '';
+    const code = (user.clinicCode || '').toUpperCase();
+    const isOwner = code === 'PEACE' || email.includes('ikramm') || email.includes('ekram');
+
     if (email.includes('ikramm') || email.includes('pvt')) {
       setDoctorSheetUrl(`https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=213636910`);
-    } else if (email.includes('ekram')) {
+    } else if (email.includes('ekram') || code === 'PEACE') {
       setDoctorSheetUrl(`https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=2028674815`);
-    } else if (email.includes('kulkarni') || user.clinicCode === 'SANJEEVANI') {
-      setDoctorSheetUrl(`https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=697958490`);
+    } else {
+      const savedCustomUrl = code ? localStorage.getItem(`homoeo_sheet_url_${code}`) : null;
+      setDoctorSheetUrl(savedCustomUrl || null);
     }
 
     const docName = user.name || (user.email ? `Dr. ${user.email.split('@')[0]}` : 'Doctor');
-    fetch(`/api/sheets/my-sheet?doctorName=${encodeURIComponent(docName)}&email=${encodeURIComponent(user.email || '')}`)
+    fetch(`/api/sheets/my-sheet?doctorName=${encodeURIComponent(docName)}&email=${encodeURIComponent(user.email || '')}&clinicCode=${encodeURIComponent(code)}`)
       .then(res => res.json())
       .then(data => {
         if (data?.success && data?.directUrl) {
           setDoctorSheetUrl(data.directUrl);
+          if (code) {
+            localStorage.setItem(`homoeo_sheet_url_${code}`, data.directUrl);
+          }
+        } else if (!isOwner) {
+          setDoctorSheetUrl(null);
         }
       })
       .catch(err => console.warn('[ClinicContext] Could not fetch doctor sheet URL:', err));
@@ -660,6 +686,9 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         stats,
         isServerLoaded,
         doctorSheetUrl,
+        setDoctorSheetUrl,
+        isSheetModalOpen,
+        setIsSheetModalOpen,
       }}
     >
       {children}

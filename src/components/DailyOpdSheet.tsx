@@ -11,7 +11,8 @@ import {
   TrendingUp,
   Activity,
   FileSpreadsheet,
-  ExternalLink
+  ExternalLink,
+  Plus
 } from 'lucide-react';
 
 export const DailyOpdSheet: React.FC = () => {
@@ -22,6 +23,7 @@ export const DailyOpdSheet: React.FC = () => {
     setSelectedPatientId, 
     setActiveTab,
     doctorSheetUrl,
+    setIsSheetModalOpen,
   } = useClinic();
 
   const [search, setSearch] = useState('');
@@ -129,41 +131,75 @@ export const DailyOpdSheet: React.FC = () => {
   return (
     <div className="p-4 sm:p-6 space-y-4 max-w-7xl mx-auto">
       {/* Live Google Sheet Real-time Backup Header Banner */}
-      <div className="bg-white dark:bg-slate-900 border border-emerald-200/90 dark:border-emerald-800/80 p-4 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-2xs hover:border-emerald-300 dark:hover:border-emerald-700 transition-all">
-        <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-emerald-700 text-white flex items-center justify-center shrink-0 shadow-xs">
-            <FileSpreadsheet className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                Doctor's Dedicated Google Sheet Vault
-              </h2>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                Live 32-Col Sync Active
-              </span>
+      {doctorSheetUrl ? (
+        <div className="bg-white dark:bg-slate-900 border border-emerald-200/90 dark:border-emerald-800/80 p-4 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-2xs hover:border-emerald-300 dark:hover:border-emerald-700 transition-all">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-xl bg-emerald-700 text-white flex items-center justify-center shrink-0 shadow-xs">
+              <FileSpreadsheet className="w-5 h-5" />
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Every patient intake, symptom, rubric totality, prescription, and fee is backed up to your dedicated Google Sheet tab in real-time.
-            </p>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  Doctor's Dedicated Google Sheet Vault
+                </h2>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                  Live 32-Col Sync Active
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Every patient intake, symptom, rubric totality, prescription, and fee is backed up to your dedicated Google Sheet in real-time.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 w-full sm:w-auto shrink-0">
+            <a
+              href={doctorSheetUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 active:scale-[0.98] text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer group"
+              title="Open your personal Google Sheet"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              <span>Open My Google Sheet</span>
+              <ExternalLink className="w-3.5 h-3.5 opacity-80 group-hover:translate-x-0.5 transition-transform" />
+            </a>
           </div>
         </div>
+      ) : (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-2xs hover:border-teal-300 dark:hover:border-teal-700 transition-all">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-xl bg-teal-800 text-white flex items-center justify-center shrink-0 shadow-xs">
+              <FileSpreadsheet className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  Private Google Sheet Cloud Vault
+                </h2>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                  Isolated Google Account
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Connect your own separate Google Sheet to enable automated real-time backups of all your clinic intakes and prescriptions directly in your Google Drive.
+              </p>
+            </div>
+          </div>
 
-        <div className="flex items-center gap-2.5 w-full sm:w-auto shrink-0">
-          <a
-            href={doctorSheetUrl || "https://docs.google.com/spreadsheets/d/1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM2828Pg/edit"}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 active:scale-[0.98] text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer group"
-            title="Open your personal tab in Google Sheets"
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            <span>Open My Google Sheet</span>
-            <ExternalLink className="w-3.5 h-3.5 opacity-80 group-hover:translate-x-0.5 transition-transform" />
-          </a>
+          <div className="flex items-center gap-2.5 w-full sm:w-auto shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsSheetModalOpen(true)}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-teal-800 hover:bg-teal-900 active:scale-[0.98] text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Connect My Google Sheet</span>
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Apple Health / Finance Style Metric KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

@@ -7,11 +7,21 @@ import { CommandPaletteModal } from './CommandPaletteModal';
 import { GoogleSheetsCrmModal } from './GoogleSheetsCrmModal';
 
 export const Header: React.FC = () => {
-  const { searchQuery, setSearchQuery, patients, setSelectedPatientId, setCurrentVisitId, visits, setActiveTab, doctorSheetUrl } = useClinic();
+  const { 
+    searchQuery, 
+    setSearchQuery, 
+    patients, 
+    setSelectedPatientId, 
+    setCurrentVisitId, 
+    visits, 
+    setActiveTab, 
+    doctorSheetUrl,
+    isSheetModalOpen,
+    setIsSheetModalOpen,
+  } = useClinic();
   const { user, isDoctor, isReceptionist, logout, setIsStaffModalOpen } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
-  const [isSheetModalOpen, setIsSheetModalOpen] = useState(false);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -66,11 +76,11 @@ export const Header: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsSheetModalOpen(true)}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60 shadow-2xs"
-                title="Open Google Sheet Backup Settings"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer bg-teal-50 hover:bg-teal-100/80 dark:bg-teal-950/60 dark:hover:bg-teal-900/60 text-teal-800 dark:text-teal-300 border-teal-200 dark:border-teal-800/80 shadow-2xs"
+                title="Connect Your Private Google Sheet"
               >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span className="hidden sm:inline">Google Sheet</span>
+                <FileSpreadsheet className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+                <span className="hidden sm:inline">Connect Sheet</span>
               </button>
             )
           )}
