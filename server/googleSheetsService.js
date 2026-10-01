@@ -233,6 +233,109 @@ export async function deleteRows(spreadsheetId, sheetName, startRowIndex, endRow
   return await res.json();
 }
 
+/**
+ * Deletes multiple rows descending in a single batchUpdate to preserve index offsets
+ */
+export async function deleteMultipleRows(spreadsheetId, sheetName, rowIndices = []) {
+  if (!rowIndices || rowIndices.length === 0) return null;
+  const token = await getGoogleAccessToken();
+  const getRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  const ssData = await getRes.json();
+  const sheetObj = (ssData.sheets || []).find(s => s.properties.title === sheetName);
+  if (!sheetObj) return null;
+
+  const sheetId = sheetObj.properties.sheetId;
+  // Sort unique row indices descending so deleting higher rows doesn't alter lower row numbers
+  const sortedDesc = Array.from(new Set(rowIndices)).sort((a, b) => b - a);
+
+  const requests = sortedDesc.map(rIdx => ({
+    deleteDimension: {
+      range: {
+        sheetId: sheetId,
+        dimension: 'ROWS',
+        startIndex: rIdx - 1,
+        endIndex: rIdx
+      }
+    }
+  }));
+
+  const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}:batchUpdate`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ requests })
+  });
+  return await res.json();
+}
+
+/**
+ * Appends multiple rows of values to a specific sheet tab in a single request
+ */
+export async function appendRows(spreadsheetId, sheetName, rowsArray = []) {
+  if (!rowsArray || rowsArray.length === 0) return { updates: { updatedRows: 0 } };
+  const token = await getGoogleAccessToken();
+  const range = `${encodeURIComponent(sheetName)}!A:A`;
+  const sanitizedRows = rowsArray.map(row => (row || []).map(safeCell));
+
+  const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${range}:append?valueInputOption=USER_ENTERED`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      values: sanitizedRows
+    })
+  });
+
+  const data = await res.json();
+  if (data.error) {
+    throw new Error(data.error.message || 'Failed to append rows to Google Sheet');
+  }
+  return data;
+}
+
+/**
+ * Normalizes PRN identifiers to strip leading zeros, formatting differences, and non-alphanumerics
+ * Examples: "0001" -> "1", "1" -> "1", "PEACE2609/00019" -> "peace2609/19"
+ */
+export function normalizePrn(prn) {
+  if (!prn) return '';
+  const str = String(prn).trim();
+  const cleaned = str.replace(/[^\w\/\-]/g, '').toLowerCase();
+  if (/^\d+$/.test(cleaned)) {
+    return String(parseInt(cleaned, 10));
+  }
+  return cleaned.replace(/(\D|^)0+(\d+)/g, '$1$2');
+}
+
+/**
+ * Normalizes patient full names by stripping titles, honorifics, collapsing whitespace, and lowercasing
+ * Examples: "Mr. ekram  qres" -> "ekram qres", "Dr. Ekram Qureshi" -> "ekram qureshi"
+ */
+export function normalizeName(name) {
+  if (!name) return '';
+  return String(name)
+    .toLowerCase()
+    .replace(/\b(mr|mrs|ms|miss|dr|shri|smt|shree)\.?\s+/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Normalizes phone numbers to standard 10-digit format
+ * Examples: "+91 98765 43210" -> "9876543210", "919876543210" -> "9876543210"
+ */
+export function normalizePhone(phone) {
+  if (!phone) return '';
+  const digits = String(phone).replace(/\D/g, '');
+  return digits.length >= 10 ? digits.slice(-10) : digits;
+}
+
 export function formatDoctorTabName(doctorName) {
   if (!doctorName) return null;
   let cleaned = doctorName
@@ -411,7 +514,7 @@ export async function ensureDoctorTab(spreadsheetId, doctorName) {
 /**
  * Dispatches a clinical event to the appropriate Google Sheet tab and doctor's personal tab.
  * Performs smart in-place upsert: If this patient and visit already exist, it updates the existing row in place
- * (preventing duplicate rows for intermediate edits or voice intakes). If it's a new client or follow-up visit, it appends a new row.
+ * (merging demographic and clinical totality, and cleaning up any duplicate rows). If it's a new client or follow-up visit, it appends a new row.
  */
 export async function syncClinicEvent(spreadsheetId, eventType, payload) {
   if (!spreadsheetId) return { error: 'Spreadsheet ID not configured' };
@@ -420,6 +523,9 @@ export async function syncClinicEvent(spreadsheetId, eventType, payload) {
   const doctorName = payload.doctorName || 'Dr. Ekram Qureshi';
   await ensureSheetStructure(spreadsheetId, doctorName);
   const docTabName = await ensureDoctorTab(spreadsheetId, doctorName);
+  if (!docTabName) {
+    return { error: 'Could not access or create doctor tab in sheet' };
+  }
 
   if (eventType === 'login') {
     return await appendRow(spreadsheetId, 'Doctor_Logins', [
@@ -436,60 +542,91 @@ export async function syncClinicEvent(spreadsheetId, eventType, payload) {
     const token = await getGoogleAccessToken();
 
     // 1. Fetch existing rows from doctor's tab to find if this client/visit already exists
-    const checkRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(docTabName)}!A2:AF500`, {
+    const checkRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(docTabName)}!A2:AF5000`, {
       headers: { Authorization: `Bearer ${token}` }
     });
     const checkData = await checkRes.json();
     const existingRows = checkData.values || [];
 
-    const targetPrn = (payload.prn || '').trim();
-    const targetName = (payload.fullName || payload.patientName || '').trim();
+    const normTargetPrn = normalizePrn(payload.prn);
+    const normTargetName = normalizeName(payload.fullName || payload.patientName);
+    const normTargetPhone = normalizePhone(payload.phone);
     const visitNum = parseInt(payload.visitNo, 10) || 1;
     const isNew = visitNum <= 1 || payload.isNewClient === true;
     const visitTypeStr = isNew ? 'New Client' : (payload.visitType || `Follow-up (Visit #${visitNum})`);
 
     // Match criteria:
-    // A row matches if PRN matches and Visit # matches
-    // Or if Client Name matches and Visit # matches
+    // A row matches if PRN matches OR phone matches OR name matches (without conflicts)
+    // AND visit matches (if initial, any initial row matches; otherwise visit number matches)
     let matchedRowIndex = -1;
     let existingRowData = null;
+    const duplicateRowIndices = [];
+    const allMatchingRows = [];
 
     for (let i = 0; i < existingRows.length; i++) {
       const r = existingRows[i];
-      const rPrn = (r[2] || '').trim().toLowerCase();
-      const rName = (r[3] || '').trim().toLowerCase();
-      const rVisitRaw = (r[13] || '').trim(); // Col N is Visit #
+      const rVisitType = (r[1] || '').trim().toLowerCase();
+      const rPrn = normalizePrn(r[2]);
+      const rName = normalizeName(r[3]);
+      const rPhone = normalizePhone(r[6]);
+      const rVisitRaw = (r[13] || '').trim();
       const rVisitNum = parseInt(rVisitRaw, 10) || 1;
+      const rIsInitial = rVisitNum <= 1 || rVisitType.includes('new') || rVisitType.includes('initial');
 
-      const isSameVisit = (rVisitNum === visitNum);
-      const isPrnMatch = targetPrn && rPrn && (targetPrn.toLowerCase() === rPrn);
-      const isNameMatch = targetName && rName && (targetName.toLowerCase() === rName);
+      const prnMatches = Boolean(normTargetPrn && rPrn && normTargetPrn === rPrn);
+      const phoneMatches = Boolean(normTargetPhone && rPhone && normTargetPhone === rPhone);
+      const nameMatches = Boolean(normTargetName && rName && (
+        normTargetName === rName ||
+        normTargetName.includes(rName) ||
+        rName.includes(normTargetName)
+      ));
 
-      if ((isPrnMatch || isNameMatch) && isSameVisit) {
-        matchedRowIndex = i + 2; // +2 for 1-based index and header row A1
-        existingRowData = r;
-        break;
+      const prnConflict = Boolean(normTargetPrn && rPrn && normTargetPrn !== rPrn);
+      const phoneConflict = Boolean(normTargetPhone && rPhone && normTargetPhone !== rPhone);
+
+      const isPatientMatch = prnMatches || phoneMatches || (nameMatches && !prnConflict && !phoneConflict);
+      const isVisitMatch = isNew ? rIsInitial : (rVisitNum === visitNum);
+
+      if (isPatientMatch && isVisitMatch) {
+        allMatchingRows.push({ rowIndex: i + 2, data: r });
+        if (matchedRowIndex === -1) {
+          matchedRowIndex = i + 2;
+          existingRowData = r;
+        } else {
+          duplicateRowIndices.push(i + 2);
+        }
       }
     }
 
-    // Helper to merge existing row cell with incoming payload value
+    // Helper to merge existing row cell with incoming payload value across all matching rows
     const mergeVal = (colIndex, newVal, fallbackVal = '-') => {
-      const v = (newVal !== undefined && newVal !== null && String(newVal).trim() !== '' && String(newVal).trim() !== '-') 
-        ? String(newVal).trim() 
-        : null;
-      if (v !== null) return v;
-      if (existingRowData && existingRowData[colIndex] !== undefined && String(existingRowData[colIndex]).trim() !== '' && String(existingRowData[colIndex]).trim() !== '-') {
-        return existingRowData[colIndex];
+      if (newVal !== undefined && newVal !== null) {
+        const str = String(newVal).trim();
+        if (str !== '' && str !== '-' && str !== '--' && str !== 'null' && str !== 'undefined') {
+          return str;
+        }
+      }
+      for (const m of allMatchingRows) {
+        if (m.data && m.data[colIndex] !== undefined && m.data[colIndex] !== null) {
+          const str = String(m.data[colIndex]).trim();
+          if (str !== '' && str !== '-' && str !== '--' && str !== 'null' && str !== 'undefined') {
+            return str;
+          }
+        }
       }
       return fallbackVal;
     };
+
+    // Clean display name
+    const rawIncomingName = payload.fullName || payload.patientName || '';
+    const cleanDisplayName = rawIncomingName.replace(/\s+/g, ' ').trim();
 
     // Construct the canonical 32-column row
     const rowValues = [
       payload.dateTime || payload.registeredDate || timestamp,                                      // 0: Date & Time (IST)
       visitTypeStr,                                                                                 // 1: Visit Type (New / Follow-up)
       mergeVal(2, payload.prn, ''),                                                                // 2: PRN
-      mergeVal(3, payload.fullName || payload.patientName, 'Patient'),                              // 3: Client Full Name
+      mergeVal(3, cleanDisplayName, 'Patient'),                                                     // 3: Client Full Name
       mergeVal(4, payload.age, '-'),                                                                // 4: Age
       mergeVal(5, payload.gender, '-'),                                                             // 5: Gender
       mergeVal(6, payload.phone, '-'),                                                              // 6: Phone
@@ -521,10 +658,22 @@ export async function syncClinicEvent(spreadsheetId, eventType, payload) {
     ];
 
     if (matchedRowIndex > 0) {
-      console.log(`[Google Sheets Smart Sync] 🔄 Updating existing row ${matchedRowIndex} for ${payload.patientName || payload.fullName || targetPrn} (Visit ${visitNum}) in ${docTabName}`);
-      return await updateRow(spreadsheetId, docTabName, matchedRowIndex, rowValues);
+      console.log(`[Google Sheets Smart Sync] 🔄 Updating existing row ${matchedRowIndex} for ${cleanDisplayName || targetPrn} (Visit ${visitNum}) in ${docTabName}`);
+      const updateResult = await updateRow(spreadsheetId, docTabName, matchedRowIndex, rowValues);
+
+      // Auto-cleanup: If redundant duplicate rows exist for this patient & visit, delete them
+      if (duplicateRowIndices.length > 0) {
+        console.log(`[Google Sheets Smart Sync] 🧹 Deleting ${duplicateRowIndices.length} duplicate rows (${duplicateRowIndices.join(', ')}) in ${docTabName}`);
+        try {
+          await deleteMultipleRows(spreadsheetId, docTabName, duplicateRowIndices);
+        } catch (delErr) {
+          console.warn('[Google Sheets Smart Sync] Warning deleting duplicate rows:', delErr.message);
+        }
+      }
+
+      return updateResult;
     } else {
-      console.log(`[Google Sheets Smart Sync] ➕ Appending new row for ${payload.patientName || payload.fullName || targetPrn} (${visitTypeStr}) in ${docTabName}`);
+      console.log(`[Google Sheets Smart Sync] ➕ Appending new row for ${cleanDisplayName || targetPrn} (${visitTypeStr}) in ${docTabName}`);
       return await appendRow(spreadsheetId, docTabName, rowValues);
     }
   }
@@ -535,7 +684,9 @@ export async function syncClinicEvent(spreadsheetId, eventType, payload) {
 export const DEFAULT_SPREADSHEET_ID = '1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM2828Pg';
 
 /**
- * Syncs all patients and consultations for a doctor to their personal tab in Google Sheets
+ * Syncs all patients and consultations for a doctor to their personal tab in Google Sheets.
+ * Combines patient demographics and visit clinical data into complete 32-column rows without duplicate entries.
+ * Automatically cleans up any duplicate rows on the sheet.
  */
 export async function syncDoctorDataToGoogleSheets(doctorName, patients = [], visits = [], customSpreadsheetId = null, userEmail = '') {
   const activeDoc = doctorName || 'Dr. Ekram Qureshi';
@@ -554,127 +705,307 @@ export async function syncDoctorDataToGoogleSheets(doctorName, patients = [], vi
 
   const token = await getGoogleAccessToken();
 
-  // Fetch existing rows from doctor tab to avoid duplicate appends
-  const checkRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(docTabName)}!A2:C5000`, {
+  // Fetch existing rows from doctor tab
+  const checkRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(docTabName)}!A2:AF5000`, {
     headers: { Authorization: `Bearer ${token}` }
   });
   const checkData = await checkRes.json();
   const existingRows = checkData.values || [];
-  const existingKeys = new Set(existingRows.map(r => `${r[1] || ''}_${r[2] || ''}`)); // RecordType_PRN
 
-  const rowsToAppend = [];
-
-  // 1. Process patients
+  // Group visits by patient
+  const patientVisitsMap = new Map();
   for (const p of patients) {
-    const key = `New Client Registration_${p.prn}`;
-    if (!existingKeys.has(key)) {
-      const fullName = `${p.title || ''} ${p.firstName || ''} ${p.middleName || ''} ${p.surname || ''}`.trim();
-      const address = [p.houseNo, p.streetBuilding, p.villageArea, p.city, p.state].filter(Boolean).join(', ') || p.address || '';
-      rowsToAppend.push([
-        p.registeredDate ? `${p.registeredDate} ${p.registeredTime || ''}`.trim() : new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
-        'New Client Registration',
-        p.prn || '',
-        fullName || p.prn,
-        p.age || '-',
-        p.gender || '-',
-        p.phone || '-',
-        p.city || '-',
-        address || '-',
-        p.bloodGroup || '-',
-        p.occupation || '-',
-        p.maritalStatus || '-',
-        p.refByDoctor || 'Self Registration',
-        '1 (Initial)',
-        '-',
-        '-',
-        '-',
-        '-',
-        '-',
-        '-',
-        '-',
-        '-',
-        '-',
-        '-',
-        '-',
-        '-',
-        '-',
-        '-',
-        p.refByDoctor ? `Ref By: ${p.refByDoctor}` : 'Self Registration',
-        '-',
-        '-',
-        '-'
-      ]);
-      existingKeys.add(key);
-    }
+    patientVisitsMap.set(p.id, []);
   }
 
-  // 2. Process visits
+  const unassignedVisits = [];
   for (const v of visits) {
-    const key = `Consultation & Prescription_${v.prn}_v${v.visitNo || 1}`;
-    // If visit not yet in existing keys
-    if (!existingKeys.has(key)) {
-      const patient = patients.find(p => p.id === v.patientId || p.prn === v.prn);
-      const fullName = patient ? `${patient.title || ''} ${patient.firstName || ''} ${patient.middleName || ''} ${patient.surname || ''}`.trim() : v.prn;
-      const address = patient ? [patient.houseNo, patient.streetBuilding, patient.villageArea, patient.city, patient.state].filter(Boolean).join(', ') || patient.address || '-' : '-';
-
-      const rxSummary = (v.prescriptions || []).map(r => `${r.medicineName || ''} ${r.potency || ''}`.trim()).filter(Boolean).join(', ') || '-';
-      const dosageSummary = (v.prescriptions || []).map(r => `${r.medicineName || ''}: ${r.dosage || r.prescription || ''}`.trim()).filter(Boolean).join(' | ') || '-';
-
-      rowsToAppend.push([
-        v.date ? `${v.date} ${v.time || ''}`.trim() : new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
-        'Consultation & Prescription',
-        v.prn || '',
-        fullName,
-        patient?.age || '-',
-        patient?.gender || '-',
-        patient?.phone || '-',
-        patient?.city || '-',
-        address,
-        patient?.bloodGroup || '-',
-        patient?.occupation || '-',
-        patient?.maritalStatus || '-',
-        patient?.refByDoctor || 'SELF',
-        v.visitNo || 1,
-        v.opdNo || '',
-        v.caseHistory?.chiefComplaints || '-',
-        v.caseHistory?.associatedComplaints || '-',
-        v.caseHistory?.familyHistory || '-',
-        v.caseHistory?.diseaseHistoryAndPattern || '-',
-        v.caseHistory?.ongoingMedicine || '-',
-        v.caseHistory?.sexualAndSurgicalHistory || '-',
-        v.caseHistory?.turningAndTriggeringPoints || '-',
-        formatPhysicalGenerals(v.physicalGenerals),
-        formatMindLanguages(v.mindLanguages),
-        rxSummary,
-        dosageSummary,
-        formatVitals(v.vitals),
-        v.caseHistory?.investigationDietAdvised || '-',
-        v.doctorNotes || v.caseHistory?.remediesAndReviewCase || '-',
-        v.caseHistory?.summaryOfTheCase || (v.symptoms || []).map(s => s.rubricName || s.symptom).join(', ') || '-',
-        v.feesCharged !== undefined ? v.feesCharged : 600,
-        v.voiceTranscript || '-'
-      ]);
-      existingKeys.add(key);
+    let matchedPatient = patients.find(p => p.id === v.patientId);
+    if (!matchedPatient && v.prn) {
+      const vNormPrn = normalizePrn(v.prn);
+      matchedPatient = patients.find(p => normalizePrn(p.prn) === vNormPrn);
+    }
+    if (matchedPatient) {
+      const list = patientVisitsMap.get(matchedPatient.id) || [];
+      list.push(v);
+      patientVisitsMap.set(matchedPatient.id, list);
+    } else {
+      unassignedVisits.push(v);
     }
   }
 
-  if (rowsToAppend.length > 0) {
-    const range = `${encodeURIComponent(docTabName)}!A:A`;
-    const sanitizedRows = rowsToAppend.map(row => row.map(safeCell));
+  // Build the list of canonical 32-column records to sync
+  const recordsToSync = [];
 
-    await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${range}:append?valueInputOption=USER_ENTERED`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        values: sanitizedRows
-      })
+  for (const p of patients) {
+    const pVisits = patientVisitsMap.get(p.id) || [];
+    const fullName = [p.title, p.firstName, p.middleName, p.surname]
+      .filter(Boolean).map(s => String(s).trim()).filter(Boolean).join(' ');
+    const address = [p.houseNo, p.streetBuilding, p.villageArea, p.city, p.state]
+      .filter(Boolean).map(s => String(s).trim()).filter(Boolean).join(', ') || p.address || '-';
+
+    if (pVisits.length === 0) {
+      // Patient registered with no visits yet -> 1 row: Visit 1 (Initial)
+      recordsToSync.push({
+        prn: p.prn || '',
+        fullName: fullName || p.prn,
+        phone: p.phone || '-',
+        age: p.age || '-',
+        gender: p.gender || '-',
+        city: p.city || '-',
+        address: address,
+        bloodGroup: p.bloodGroup || '-',
+        occupation: p.occupation || '-',
+        maritalStatus: p.maritalStatus || '-',
+        refBy: p.refByDoctor || 'Self Registration',
+        visitNo: 1,
+        isNew: true,
+        dateTime: p.registeredDate ? `${p.registeredDate} ${p.registeredTime || ''}`.trim() : null,
+        opdNo: '-',
+        chiefComplaints: '-',
+        associatedComplaints: '-',
+        familyHistory: '-',
+        diseaseHistoryAndPattern: '-',
+        ongoingMedicine: '-',
+        sexualAndSurgicalHistory: '-',
+        turningAndTriggeringPoints: '-',
+        physicalGenerals: '-',
+        mindLanguages: '-',
+        prescriptions: '-',
+        dosageInstructions: '-',
+        vitals: '-',
+        investigationDietAdvised: '-',
+        doctorNotes: p.refByDoctor ? `Ref By: ${p.refByDoctor}` : 'Self Registration',
+        summaryOfTheCase: '-',
+        feesCharged: 600,
+        audioTranscript: '-'
+      });
+    } else {
+      // Patient has visits -> 1 row per visit (Visit 1, Visit 2, etc.)
+      for (const v of pVisits) {
+        const vNum = parseInt(v.visitNo, 10) || 1;
+        const isInitial = vNum <= 1 || v.isNewPatient === true;
+        const rxSummary = (v.prescriptions || []).map(r => `${r.medicineName || ''} ${r.potency || ''}`.trim()).filter(Boolean).join(', ') || '-';
+        const dosageSummary = (v.prescriptions || []).map(r => `${r.medicineName || ''}: ${r.dosage || r.prescription || ''}`.trim()).filter(Boolean).join(' | ') || '-';
+
+        recordsToSync.push({
+          prn: p.prn || v.prn || '',
+          fullName: fullName || p.prn,
+          phone: p.phone || '-',
+          age: p.age || '-',
+          gender: p.gender || '-',
+          city: p.city || '-',
+          address: address,
+          bloodGroup: p.bloodGroup || '-',
+          occupation: p.occupation || '-',
+          maritalStatus: p.maritalStatus || '-',
+          refBy: p.refByDoctor || 'SELF',
+          visitNo: vNum,
+          isNew: isInitial,
+          dateTime: v.date ? `${v.date} ${v.time || ''}`.trim() : null,
+          opdNo: v.opdNo || '',
+          chiefComplaints: v.caseHistory?.chiefComplaints || '-',
+          associatedComplaints: v.caseHistory?.associatedComplaints || '-',
+          familyHistory: v.caseHistory?.familyHistory || '-',
+          diseaseHistoryAndPattern: v.caseHistory?.diseaseHistoryAndPattern || '-',
+          ongoingMedicine: v.caseHistory?.ongoingMedicine || '-',
+          sexualAndSurgicalHistory: v.caseHistory?.sexualAndSurgicalHistory || '-',
+          turningAndTriggeringPoints: v.caseHistory?.turningAndTriggeringPoints || '-',
+          physicalGenerals: formatPhysicalGenerals(v.physicalGenerals),
+          mindLanguages: formatMindLanguages(v.mindLanguages),
+          prescriptions: rxSummary,
+          dosageInstructions: dosageSummary,
+          vitals: formatVitals(v.vitals),
+          investigationDietAdvised: v.caseHistory?.investigationDietAdvised || '-',
+          doctorNotes: v.doctorNotes || v.caseHistory?.remediesAndReviewCase || '-',
+          summaryOfTheCase: v.caseHistory?.summaryOfTheCase || (v.symptoms || []).map(s => s.rubricName || s.symptom).join(', ') || '-',
+          feesCharged: v.feesCharged !== undefined ? v.feesCharged : 600,
+          audioTranscript: v.voiceTranscript || '-'
+        });
+      }
+    }
+  }
+
+  // Handle any unassigned visits
+  for (const v of unassignedVisits) {
+    const vNum = parseInt(v.visitNo, 10) || 1;
+    const isInitial = vNum <= 1 || v.isNewPatient === true;
+    const rxSummary = (v.prescriptions || []).map(r => `${r.medicineName || ''} ${r.potency || ''}`.trim()).filter(Boolean).join(', ') || '-';
+    const dosageSummary = (v.prescriptions || []).map(r => `${r.medicineName || ''}: ${r.dosage || r.prescription || ''}`.trim()).filter(Boolean).join(' | ') || '-';
+
+    recordsToSync.push({
+      prn: v.prn || '',
+      fullName: v.prn || 'Patient',
+      phone: '-',
+      age: '-',
+      gender: '-',
+      city: '-',
+      address: '-',
+      bloodGroup: '-',
+      occupation: '-',
+      maritalStatus: '-',
+      refBy: 'SELF',
+      visitNo: vNum,
+      isNew: isInitial,
+      dateTime: v.date ? `${v.date} ${v.time || ''}`.trim() : null,
+      opdNo: v.opdNo || '',
+      chiefComplaints: v.caseHistory?.chiefComplaints || '-',
+      associatedComplaints: v.caseHistory?.associatedComplaints || '-',
+      familyHistory: v.caseHistory?.familyHistory || '-',
+      diseaseHistoryAndPattern: v.caseHistory?.diseaseHistoryAndPattern || '-',
+      ongoingMedicine: v.caseHistory?.ongoingMedicine || '-',
+      sexualAndSurgicalHistory: v.caseHistory?.sexualAndSurgicalHistory || '-',
+      turningAndTriggeringPoints: v.caseHistory?.turningAndTriggeringPoints || '-',
+      physicalGenerals: formatPhysicalGenerals(v.physicalGenerals),
+      mindLanguages: formatMindLanguages(v.mindLanguages),
+      prescriptions: rxSummary,
+      dosageInstructions: dosageSummary,
+      vitals: formatVitals(v.vitals),
+      investigationDietAdvised: v.caseHistory?.investigationDietAdvised || '-',
+      doctorNotes: v.doctorNotes || v.caseHistory?.remediesAndReviewCase || '-',
+      summaryOfTheCase: v.caseHistory?.summaryOfTheCase || (v.symptoms || []).map(s => s.rubricName || s.symptom).join(', ') || '-',
+      feesCharged: v.feesCharged !== undefined ? v.feesCharged : 600,
+      audioTranscript: v.voiceTranscript || '-'
     });
   }
 
-  return { success: true, appendedCount: rowsToAppend.length };
+  // Match records against existingRows and upsert
+  const rowsToAppend = [];
+  const duplicateRowIndices = [];
+  const updatedRowIndices = new Set();
+  let updatedCount = 0;
+
+  for (const rec of recordsToSync) {
+    const normTargetPrn = normalizePrn(rec.prn);
+    const normTargetName = normalizeName(rec.fullName);
+    const normTargetPhone = normalizePhone(rec.phone);
+    const isNew = rec.isNew;
+    const visitNum = rec.visitNo;
+
+    let matchedRowIndex = -1;
+    const allMatchingRows = [];
+
+    for (let i = 0; i < existingRows.length; i++) {
+      const sheetRowIndex = i + 2;
+      const r = existingRows[i];
+      const rVisitType = (r[1] || '').trim().toLowerCase();
+      const rPrn = normalizePrn(r[2]);
+      const rName = normalizeName(r[3]);
+      const rPhone = normalizePhone(r[6]);
+      const rVisitRaw = (r[13] || '').trim();
+      const rVisitNum = parseInt(rVisitRaw, 10) || 1;
+      const rIsInitial = rVisitNum <= 1 || rVisitType.includes('new') || rVisitType.includes('initial');
+
+      const prnMatches = Boolean(normTargetPrn && rPrn && normTargetPrn === rPrn);
+      const phoneMatches = Boolean(normTargetPhone && rPhone && normTargetPhone === rPhone);
+      const nameMatches = Boolean(normTargetName && rName && (
+        normTargetName === rName ||
+        normTargetName.includes(rName) ||
+        rName.includes(normTargetName)
+      ));
+
+      const prnConflict = Boolean(normTargetPrn && rPrn && normTargetPrn !== rPrn);
+      const phoneConflict = Boolean(normTargetPhone && rPhone && normTargetPhone !== rPhone);
+
+      const isPatientMatch = prnMatches || phoneMatches || (nameMatches && !prnConflict && !phoneConflict);
+      const isVisitMatch = isNew ? rIsInitial : (rVisitNum === visitNum);
+
+      if (isPatientMatch && isVisitMatch) {
+        allMatchingRows.push({ rowIndex: sheetRowIndex, data: r });
+        if (matchedRowIndex === -1 && !updatedRowIndices.has(sheetRowIndex)) {
+          matchedRowIndex = sheetRowIndex;
+        } else if (matchedRowIndex !== sheetRowIndex) {
+          duplicateRowIndices.push(sheetRowIndex);
+        }
+      }
+    }
+
+    const mergeVal = (colIndex, newVal, fallbackVal = '-') => {
+      if (newVal !== undefined && newVal !== null) {
+        const str = String(newVal).trim();
+        if (str !== '' && str !== '-' && str !== '--' && str !== 'null' && str !== 'undefined') {
+          return str;
+        }
+      }
+      for (const m of allMatchingRows) {
+        if (m.data && m.data[colIndex] !== undefined && m.data[colIndex] !== null) {
+          const str = String(m.data[colIndex]).trim();
+          if (str !== '' && str !== '-' && str !== '--' && str !== 'null' && str !== 'undefined') {
+            return str;
+          }
+        }
+      }
+      return fallbackVal;
+    };
+
+    const timestamp = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+    const visitTypeStr = isNew ? 'New Client' : `Follow-up (Visit #${visitNum})`;
+
+    const rowValues = [
+      rec.dateTime || timestamp,
+      visitTypeStr,
+      mergeVal(2, rec.prn, ''),
+      mergeVal(3, rec.fullName, 'Patient'),
+      mergeVal(4, rec.age, '-'),
+      mergeVal(5, rec.gender, '-'),
+      mergeVal(6, rec.phone, '-'),
+      mergeVal(7, rec.city, '-'),
+      mergeVal(8, rec.address, '-'),
+      mergeVal(9, rec.bloodGroup, '-'),
+      mergeVal(10, rec.occupation, '-'),
+      mergeVal(11, rec.maritalStatus, '-'),
+      mergeVal(12, rec.refBy, 'SELF'),
+      isNew ? '1 (Initial)' : String(visitNum),
+      mergeVal(14, rec.opdNo, '-'),
+      mergeVal(15, rec.chiefComplaints, '-'),
+      mergeVal(16, rec.associatedComplaints, '-'),
+      mergeVal(17, rec.familyHistory, '-'),
+      mergeVal(18, rec.diseaseHistoryAndPattern, '-'),
+      mergeVal(19, rec.ongoingMedicine, '-'),
+      mergeVal(20, rec.sexualAndSurgicalHistory, '-'),
+      mergeVal(21, rec.turningAndTriggeringPoints, '-'),
+      mergeVal(22, rec.physicalGenerals, '-'),
+      mergeVal(23, rec.mindLanguages, '-'),
+      mergeVal(24, rec.prescriptions, '-'),
+      mergeVal(25, rec.dosageInstructions, '-'),
+      mergeVal(26, rec.vitals, '-'),
+      mergeVal(27, rec.investigationDietAdvised, '-'),
+      mergeVal(28, rec.doctorNotes, '-'),
+      mergeVal(29, rec.summaryOfTheCase, '-'),
+      mergeVal(30, rec.feesCharged, 600),
+      mergeVal(31, rec.audioTranscript, '-')
+    ];
+
+    if (matchedRowIndex > 0) {
+      await updateRow(spreadsheetId, docTabName, matchedRowIndex, rowValues);
+      updatedRowIndices.add(matchedRowIndex);
+      updatedCount++;
+    } else {
+      rowsToAppend.push(rowValues);
+    }
+  }
+
+  // 1. Append truly new records
+  if (rowsToAppend.length > 0) {
+    await appendRows(spreadsheetId, docTabName, rowsToAppend);
+  }
+
+  // 2. Clean up detected duplicate rows
+  if (duplicateRowIndices.length > 0) {
+    console.log(`[syncDoctorDataToGoogleSheets] 🧹 Cleaning up ${duplicateRowIndices.length} duplicate rows in ${docTabName}`);
+    try {
+      await deleteMultipleRows(spreadsheetId, docTabName, duplicateRowIndices);
+    } catch (e) {
+      console.warn('[syncDoctorDataToGoogleSheets] Warning deleting duplicate rows:', e.message);
+    }
+  }
+
+  return { 
+    success: true, 
+    updatedCount, 
+    appendedCount: rowsToAppend.length, 
+    deduplicatedCount: duplicateRowIndices.length 
+  };
 }
 
 /**

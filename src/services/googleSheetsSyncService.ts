@@ -154,43 +154,32 @@ export async function syncAllDataToGoogleSheet(
   try {
     let synced = 0;
 
-    // 1. Sync Patients
-    for (const p of patients) {
-      const address = [p.houseNo, p.streetBuilding, p.villageArea, p.city, p.state].filter(Boolean).join(', ') || p.address || '';
-      await fetch('/api/sheets/sync-event', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          spreadsheetId,
-          eventType: 'patient',
-          payload: {
-            doctorName: activeDoc,
-            registeredDate: `${p.registeredDate} ${p.registeredTime}`,
-            prn: p.prn,
-            fullName: `${p.title || ''} ${p.firstName} ${p.middleName || ''} ${p.surname}`.trim(),
-            age: p.age,
-            gender: p.gender,
-            phone: p.phone,
-            city: p.city,
-            address,
-            bloodGroup: p.bloodGroup || '-',
-            occupation: p.occupation || '-',
-            maritalStatus: p.maritalStatus || '-',
-            refBy: p.refByDoctor || 'Self Registration'
-          }
-        })
-      });
-      synced++;
-    }
+    // Track which patients have associated visits
+    const patientsWithVisits = new Set<string>();
 
-    // 2. Sync Consultations
+    // 1. Sync Consultations with complete patient totality
     for (const v of visits) {
-      const patient = patients.find(p => p.id === v.patientId);
+      let patient = patients.find(p => p.id === v.patientId);
+      if (!patient && v.prn) {
+        patient = patients.find(p => p.prn.trim().toLowerCase() === v.prn.trim().toLowerCase());
+      }
+      if (patient) {
+        patientsWithVisits.add(patient.id);
+      }
+
       const rxSummary = (v.prescriptions || []).map(r => `${r.medicineName} ${r.potency || ''}`.trim()).filter(Boolean).join(', ');
       const dosageSummary = (v.prescriptions || []).map(r => `${r.medicineName}: ${r.dosage || r.prescription || ''}`.trim()).filter(Boolean).join(' | ');
       const patientAddress = patient 
-        ? [patient.houseNo, patient.streetBuilding, patient.villageArea, patient.city, patient.state].filter(Boolean).join(', ') || patient.address || '-' 
+        ? [patient.houseNo, patient.streetBuilding, patient.villageArea, patient.city, patient.state].filter(Boolean).map(s => String(s).trim()).filter(Boolean).join(', ') || patient.address || '-' 
         : '-';
+
+      const cleanFullName = patient 
+        ? [patient.title, patient.firstName, patient.middleName, patient.surname].filter(Boolean).map(s => String(s).trim()).filter(Boolean).join(' ')
+        : (v.prn || 'Patient');
+
+      const visitNum = v.visitNo || 1;
+      const isNew = visitNum <= 1 || v.isNewPatient === true;
+      const visitTypeStr = isNew ? 'New Client' : `Follow-up (Visit #${visitNum})`;
 
       await fetch('/api/sheets/sync-event', {
         method: 'POST',
@@ -201,10 +190,13 @@ export async function syncAllDataToGoogleSheet(
           payload: {
             doctorName: activeDoc,
             dateTime: `${v.date} ${v.time}`,
-            visitNo: v.visitNo || 1,
+            visitType: visitTypeStr,
+            isNewClient: isNew,
+            visitNo: visitNum,
             opdNo: v.opdNo || '',
-            prn: v.prn,
-            patientName: patient ? `${patient.title || ''} ${patient.firstName} ${patient.surname}`.trim() : v.prn,
+            prn: v.prn || patient?.prn || '',
+            fullName: cleanFullName,
+            patientName: cleanFullName,
             age: patient?.age || '-',
             gender: patient?.gender || '-',
             phone: patient?.phone || '-',
@@ -229,11 +221,51 @@ export async function syncAllDataToGoogleSheet(
             investigationDietAdvised: v.caseHistory?.investigationDietAdvised || '-',
             doctorNotes: v.doctorNotes || v.caseHistory?.remediesAndReviewCase || '-',
             summaryOfTheCase: v.caseHistory?.summaryOfTheCase || (v.symptoms || []).map(s => s.rubricName || s.symptom).join(', ') || '-',
-            feesCharged: v.feesCharged !== undefined ? v.feesCharged : 600
+            feesCharged: v.feesCharged !== undefined ? v.feesCharged : 600,
+            audioTranscript: v.audioTranscript || (v as any).voiceTranscript || v.caseHistory?.audioTranscript || '-'
           }
         })
       });
       synced++;
+    }
+
+    // 2. Sync any patients who have NO visits yet (e.g. front-desk registration only)
+    for (const p of patients) {
+      if (!patientsWithVisits.has(p.id)) {
+        const address = [p.houseNo, p.streetBuilding, p.villageArea, p.city, p.state]
+          .filter(Boolean).map(s => String(s).trim()).filter(Boolean).join(', ') || p.address || '-';
+        const cleanFullName = [p.title, p.firstName, p.middleName, p.surname]
+          .filter(Boolean).map(s => String(s).trim()).filter(Boolean).join(' ');
+
+        await fetch('/api/sheets/sync-event', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            spreadsheetId,
+            eventType: 'patient',
+            payload: {
+              doctorName: activeDoc,
+              registeredDate: `${p.registeredDate} ${p.registeredTime || ''}`.trim(),
+              visitType: 'New Client',
+              isNewClient: true,
+              visitNo: 1,
+              prn: p.prn,
+              fullName: cleanFullName,
+              patientName: cleanFullName,
+              age: p.age || '-',
+              gender: p.gender || '-',
+              phone: p.phone || '-',
+              city: p.city || '-',
+              address,
+              bloodGroup: p.bloodGroup || '-',
+              occupation: p.occupation || '-',
+              maritalStatus: p.maritalStatus || '-',
+              refBy: p.refByDoctor || 'Self Registration'
+            }
+          })
+        });
+        synced++;
+      }
     }
 
     return { success: true, count: synced };

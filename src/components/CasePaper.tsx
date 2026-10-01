@@ -215,7 +215,7 @@ export const CasePaper: React.FC = () => {
 
     const resolvedPrn = selectedPatient?.prn || currentVisit?.prn || '';
     const resolvedName = selectedPatient 
-      ? `${selectedPatient.title || ''} ${selectedPatient.firstName} ${selectedPatient.surname}`.trim() 
+      ? [selectedPatient.title, selectedPatient.firstName, selectedPatient.middleName, selectedPatient.surname].filter(Boolean).map(s => String(s).trim()).filter(Boolean).join(' ')
       : (currentVisit?.prn || 'Patient');
     const visitNum = currentVisit?.visitNo || 1;
     const isNew = visitNum <= 1;
@@ -229,6 +229,7 @@ export const CasePaper: React.FC = () => {
       opdNo: currentVisit.opdNo || '',
       prn: resolvedPrn,
       patientName: resolvedName,
+      fullName: resolvedName,
       age: selectedPatient?.age || '-',
       gender: selectedPatient?.gender || '-',
       phone: selectedPatient?.phone || '-',
