@@ -382,7 +382,7 @@ export const DOCTOR_TAB_HEADERS = [
   'Summary of Case & Rubrics',
   'Fees Charged (INR)',
   'Voice Audio Transcript & Totality',
-  'Receptionist Triage & Patient Behavior (Before Case Taking)'
+  'Before Case Taking'
 ];
 
 export function getColumnLetter(colNum) {
@@ -398,16 +398,11 @@ export function getColumnLetter(colNum) {
 export function formatPatientBehavior(v) {
   if (!v) return '-';
   if (typeof v === 'string') return v.trim() || '-';
-  const parts = [];
-  const b = v.patientBehavior || v.behavior;
-  const c = v.caseBeforeTaking || v.triageNote || v.observation;
-  if (b && String(b).trim() && String(b).trim() !== '-') {
-    parts.push(`Behavior: ${String(b).trim()}`);
-  }
+  const c = v.caseBeforeTaking || v.patientBehavior || v.triageNote || v.observation;
   if (c && String(c).trim() && String(c).trim() !== '-') {
-    parts.push(`Observation: ${String(c).trim()}`);
+    return String(c).trim();
   }
-  return parts.length > 0 ? parts.join(' | ') : '-';
+  return '-';
 }
 
 export function formatPhysicalGenerals(pg) {
