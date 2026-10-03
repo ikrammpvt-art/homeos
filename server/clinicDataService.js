@@ -352,9 +352,15 @@ export function saveClinicData(data, clinicCode, userEmail) {
       const targetSpreadsheetId = currentClinic?.googleSpreadsheetId || (isOwner ? DEFAULT_SPREADSHEET_ID : null);
 
       if (targetSpreadsheetId) {
-        syncDoctorDataToGoogleSheets(doctorName, payload.patients, payload.visits, targetSpreadsheetId, cleanUserEmail).catch(err => {
-          console.warn(`[Google Sheets Auto-Sync Warning for ${doctorName}]:`, err.message);
-        });
+        syncDoctorDataToGoogleSheets(doctorName, payload.patients, payload.visits, targetSpreadsheetId, cleanUserEmail)
+          .then(res => {
+            if (res?.queued) {
+              console.log(`[ClinicDataService] 📬 Enqueued background Google Sheets sync for ${doctorName} (Job: ${res.jobId}).`);
+            }
+          })
+          .catch(err => {
+            console.warn(`[Google Sheets Auto-Sync Warning for ${doctorName}]:`, err.message);
+          });
       }
     } catch (gErr) {
       // Non-blocking background pass
