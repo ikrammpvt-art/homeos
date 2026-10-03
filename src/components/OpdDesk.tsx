@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { ExportDataModal } from './ExportDataModal';
 import { pushEventToGoogleSheet } from '../services/googleSheetsSyncService';
+import { PatientAvatar } from './PatientAvatar';
 
 export const OpdDesk: React.FC = () => {
   const { 
@@ -259,29 +260,38 @@ export const OpdDesk: React.FC = () => {
           </div>
 
           {/* Active Patient Dossier */}
-          <div className="bg-slate-50/60 dark:bg-slate-800/40 p-4 rounded-lg border border-slate-200 dark:border-slate-700/60 grid grid-cols-2 md:grid-cols-12 gap-3 text-xs transition-colors">
-            <div className="col-span-2 md:col-span-3">
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">PRN Number</div>
-              <div className="font-mono font-bold text-teal-900 dark:text-teal-300 mt-0.5">{activePatient?.prn || '---'}</div>
-            </div>
-
-            <div className="col-span-2 md:col-span-5">
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Patient Full Name</div>
-              <div className="font-semibold text-slate-900 dark:text-slate-100 mt-0.5 truncate">
-                {activePatient ? `${activePatient.title} ${activePatient.firstName} ${activePatient.middleName || ''} ${activePatient.surname}`.trim() : 'Patient Record'}
+          <div className="bg-slate-50/60 dark:bg-slate-800/40 p-4 rounded-lg border border-slate-200 dark:border-slate-700/60 flex flex-wrap items-center justify-between gap-4 text-xs transition-colors">
+            <div className="flex items-center gap-3">
+              <PatientAvatar
+                photoUrl={activePatient?.photoUrl}
+                name={activePatient ? `${activePatient.title} ${activePatient.firstName} ${activePatient.surname}` : ''}
+                size="lg"
+              />
+              <div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Patient Full Name</div>
+                <div className="font-semibold text-slate-900 dark:text-slate-100 text-sm mt-0.5">
+                  {activePatient ? `${activePatient.title} ${activePatient.firstName} ${activePatient.middleName || ''} ${activePatient.surname}`.trim() : 'Patient Record'}
+                </div>
               </div>
             </div>
 
-            <div className="col-span-1 md:col-span-2">
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Age & Gender</div>
-              <div className="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">
-                {activePatient?.age ? `${activePatient.age}y / ${activePatient.gender?.charAt(0) || 'M'}` : '—'}
+            <div className="flex items-center gap-6">
+              <div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">PRN Number</div>
+                <div className="font-mono font-bold text-teal-900 dark:text-teal-300 mt-0.5">{activePatient?.prn || '---'}</div>
               </div>
-            </div>
 
-            <div className="col-span-1 md:col-span-2">
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Contact</div>
-              <div className="font-mono text-slate-700 dark:text-slate-300 mt-0.5">{activePatient?.phone || '—'}</div>
+              <div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Age & Gender</div>
+                <div className="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">
+                  {activePatient?.age ? `${activePatient.age}y / ${activePatient.gender?.charAt(0) || 'M'}` : '—'}
+                </div>
+              </div>
+
+              <div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Contact</div>
+                <div className="font-mono text-slate-700 dark:text-slate-300 mt-0.5">{activePatient?.phone || '—'}</div>
+              </div>
             </div>
           </div>
 

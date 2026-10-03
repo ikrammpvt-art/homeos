@@ -26,6 +26,7 @@ import {
   ExternalLink
 } from 'lucide-react';
 import { ExportDataModal } from './ExportDataModal';
+import { PatientAvatar } from './PatientAvatar';
 
 export const ClientMasterData: React.FC = () => {
   const { patients, visits, setSelectedPatientId, setCurrentVisitId, setActiveTab, doctorSheetUrl } = useClinic();
@@ -416,19 +417,28 @@ export const ClientMasterData: React.FC = () => {
 
                       {/* Name & Demographics */}
                       <td className="py-3 px-4 whitespace-nowrap">
-                        <div className="font-bold text-slate-900 dark:text-slate-100 group-hover:text-teal-800 dark:group-hover:text-teal-400 transition-colors">
-                          {client.title || ''} {client.firstName} {client.middleName || ''} {client.surname}
-                        </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5 font-medium">
-                          <span>{client.age} {client.ageUnit}</span>
-                          <span>•</span>
-                          <span>{client.gender}</span>
-                          {client.refByDoctor && client.refByDoctor !== 'SELF' && (
-                            <>
+                        <div className="flex items-center gap-3">
+                          <PatientAvatar
+                            photoUrl={client.photoUrl}
+                            name={`${client.title || ''} ${client.firstName} ${client.surname}`}
+                            size="sm"
+                          />
+                          <div>
+                            <div className="font-bold text-slate-900 dark:text-slate-100 group-hover:text-teal-800 dark:group-hover:text-teal-400 transition-colors">
+                              {client.title || ''} {client.firstName} {client.middleName || ''} {client.surname}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5 font-medium">
+                              <span>{client.age} {client.ageUnit}</span>
                               <span>•</span>
-                              <span className="text-[10px] text-teal-700 dark:text-teal-400">Ref: {client.refByDoctor}</span>
-                            </>
-                          )}
+                              <span>{client.gender}</span>
+                              {client.refByDoctor && client.refByDoctor !== 'SELF' && (
+                                <>
+                                  <span>•</span>
+                                  <span className="text-[10px] text-teal-700 dark:text-teal-400">Ref: {client.refByDoctor}</span>
+                                </>
+                              )}
+                            </div>
+                          </div>
                         </div>
                       </td>
 
@@ -563,9 +573,11 @@ export const ClientMasterData: React.FC = () => {
             {/* Dossier Header */}
             <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/80 dark:bg-slate-950/80">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-teal-800 text-white flex items-center justify-center font-bold">
-                  <User className="w-5 h-5" />
-                </div>
+                <PatientAvatar
+                  photoUrl={selectedClient.photoUrl}
+                  name={`${selectedClient.title || ''} ${selectedClient.firstName} ${selectedClient.surname}`}
+                  size="lg"
+                />
                 <div>
                   <div className="flex items-center gap-2">
                     <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100">

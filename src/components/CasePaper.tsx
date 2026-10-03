@@ -10,6 +10,7 @@ import { PrescriptionPrintModal } from './PrescriptionPrintModal';
 import { AiVoiceCaseTakingModal } from './AiVoiceCaseTakingModal';
 import { PatientTimelineTrajectory } from './PatientTimelineTrajectory';
 import { PatientPastHistoryModal } from './PatientPastHistoryModal';
+import { PatientAvatar } from './PatientAvatar';
 import { 
   Trash2, 
   Save, 
@@ -327,6 +328,11 @@ export const CasePaper: React.FC = () => {
         {/* Patient Summary Header Row */}
         <div className="px-5 py-2.5 bg-slate-50/50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-3 flex-wrap">
+            <PatientAvatar
+              photoUrl={selectedPatient.photoUrl}
+              name={`${selectedPatient.title} ${selectedPatient.firstName} ${selectedPatient.surname}`}
+              size="sm"
+            />
             <span className="text-slate-500 dark:text-slate-400">Patient:</span>
             <span className="font-bold text-slate-900 dark:text-slate-100">
               {selectedPatient.title} {selectedPatient.firstName} {selectedPatient.middleName || ''} {selectedPatient.surname}

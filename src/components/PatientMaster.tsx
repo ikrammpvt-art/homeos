@@ -20,9 +20,16 @@ import {
   MapPin,
   Clock,
   Heart,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Camera,
+  Upload,
+  X,
+  Loader2,
+  Trash2
 } from 'lucide-react';
 import { ExportDataModal } from './ExportDataModal';
+import { uploadPatientPhoto, getPatientPhotoSrc } from '../services/photoStorageService';
+import { PatientAvatar } from './PatientAvatar';
 
 export const PatientMaster: React.FC = () => {
   const { 
@@ -36,7 +43,8 @@ export const PatientMaster: React.FC = () => {
     setActiveTab, 
     setSelectedPatientId
   } = useClinic();
-  const { isDoctor, isReceptionist } = useAuth();
+  const { isDoctor, isReceptionist, user } = useAuth();
+  const clinicCode = user?.clinicCode || 'PEACE';
 
   // Intake Mode: 'new' = New Patient Registration, 'followup' = Follow-up Patient Triage
   const [intakeMode, setIntakeMode] = useState<'new' | 'followup'>('new');
@@ -79,6 +87,124 @@ export const PatientMaster: React.FC = () => {
   const [refToDoctor, setRefToDoctor] = useState('SELF');
 
   const [photoUrl, setPhotoUrl] = useState<string>('');
+  const [previewSrc, setPreviewSrc] = useState<string>('');
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const [isWebcamOpen, setIsWebcamOpen] = useState(false);
+  const [webcamError, setWebcamError] = useState<string | null>(null);
+
+  const videoRef = React.useRef<HTMLVideoElement | null>(null);
+  const streamRef = React.useRef<MediaStream | null>(null);
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+  const pendingUploadPromiseRef = React.useRef<Promise<string> | null>(null);
+
+  // Start webcam stream
+  const startWebcam = async () => {
+    setWebcamError(null);
+    setIsWebcamOpen(true);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          width: { ideal: 640 },
+          height: { ideal: 640 },
+          facingMode: 'user',
+        },
+        audio: false,
+      });
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+      }
+    } catch (err: any) {
+      console.warn('[Webcam] Could not access camera:', err);
+      setWebcamError('Unable to access webcam. Please check camera permissions or upload an image file.');
+    }
+  };
+
+  // Stop webcam stream cleanly
+  const stopWebcam = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+    }
+    setIsWebcamOpen(false);
+    setWebcamError(null);
+  };
+
+  // Ensure stream attaches when video element mounts
+  useEffect(() => {
+    if (isWebcamOpen && videoRef.current && streamRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+    }
+  }, [isWebcamOpen]);
+
+  // Clean up webcam stream on unmount
+  useEffect(() => {
+    return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach(track => track.stop());
+      }
+    };
+  }, []);
+
+  const processAndUploadPhoto = (source: Blob | File) => {
+    // 1. Instant 0ms preview for receptionist
+    const localPreview = URL.createObjectURL(source);
+    setPreviewSrc(localPreview);
+
+    // 2. Background upload to patient-photos/${clinicCode}/${cleanPrn}.jpg
+    setIsUploadingPhoto(true);
+    const uploadPromise = uploadPatientPhoto(source, clinicCode, prn, 2500)
+      .then(uploadedUrl => {
+        setPhotoUrl(uploadedUrl);
+        return uploadedUrl;
+      })
+      .catch(err => {
+        console.warn('[PatientMaster] Photo upload failed, using fallback:', err);
+        return '';
+      })
+      .finally(() => {
+        setIsUploadingPhoto(false);
+        pendingUploadPromiseRef.current = null;
+      });
+
+    pendingUploadPromiseRef.current = uploadPromise;
+  };
+
+  const handleCaptureFrame = () => {
+    if (!videoRef.current) return;
+    const video = videoRef.current;
+    const canvas = document.createElement('canvas');
+    const size = Math.min(video.videoWidth, video.videoHeight) || 400;
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const sx = (video.videoWidth - size) / 2;
+    const sy = (video.videoHeight - size) / 2;
+    ctx.drawImage(video, sx, sy, size, size, 0, 0, size, size);
+
+    stopWebcam();
+
+    canvas.toBlob(blob => {
+      if (!blob) return;
+      processAndUploadPhoto(blob);
+    }, 'image/jpeg', 0.88);
+  };
+
+  const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    processAndUploadPhoto(file);
+    e.target.value = '';
+  };
+
+  const handleRemovePhoto = () => {
+    setPhotoUrl('');
+    setPreviewSrc('');
+    pendingUploadPromiseRef.current = null;
+  };
+
   const [saveNotification, setSaveNotification] = useState<string | null>(null);
 
   // Live date and time for header
@@ -139,6 +265,7 @@ export const PatientMaster: React.FC = () => {
   }, [patients, editingPatientId]);
 
   const resetForm = () => {
+    stopWebcam();
     setEditingPatientId(null);
     setPrn(generateNextPrn());
     setTitle('Mr.');
@@ -158,9 +285,10 @@ export const PatientMaster: React.FC = () => {
     setRefByDoctor('SELF');
     setRefToDoctor('SELF');
     setPhotoUrl('');
+    setPreviewSrc('');
   };
 
-  const handleSavePatient = (andGoToOpd = false) => {
+  const handleSavePatient = async (andGoToOpd = false) => {
     if (!firstName.trim() || !surname.trim()) {
       alert('Please enter at least First Name and Surname.');
       return;
@@ -169,6 +297,20 @@ export const PatientMaster: React.FC = () => {
     if (isDuplicatePrn && conflictingPatient) {
       alert(`PRN NO "${prn}" is already assigned to ${conflictingPatient.title || ''} ${conflictingPatient.firstName} ${conflictingPatient.surname}. Each patient must have a unique PRN.`);
       return;
+    }
+
+    // Await any in-flight background photo upload with quick safeguard timeout
+    let finalPhotoUrl = photoUrl;
+    if (pendingUploadPromiseRef.current) {
+      try {
+        const uploaded = await Promise.race([
+          pendingUploadPromiseRef.current,
+          new Promise<string>(resolve => setTimeout(() => resolve(photoUrl || previewSrc), 2500))
+        ]);
+        if (uploaded) finalPhotoUrl = uploaded;
+      } catch {
+        finalPhotoUrl = photoUrl || previewSrc;
+      }
     }
 
     const now = new Date();
@@ -199,7 +341,7 @@ export const PatientMaster: React.FC = () => {
         city: city || 'Pune',
         refByDoctor: refByDoctor || 'SELF',
         refToDoctor: refToDoctor || 'SELF',
-        photoUrl: photoUrl || '',
+        photoUrl: finalPhotoUrl || '',
       });
 
       setSaveNotification(`Patient ${title} ${firstName} ${surname} (PRN: ${prn}) updated successfully!`);
@@ -236,7 +378,7 @@ export const PatientMaster: React.FC = () => {
         country: 'India',
         refByDoctor: refByDoctor || 'SELF',
         refToDoctor: refToDoctor || 'SELF',
-        photoUrl: photoUrl || '',
+        photoUrl: finalPhotoUrl || '',
         registeredDate: dateStr,
         registeredTime: timeStr,
       });
@@ -278,6 +420,7 @@ export const PatientMaster: React.FC = () => {
     setRefByDoctor(p.refByDoctor || 'SELF');
     setRefToDoctor(p.refToDoctor || 'SELF');
     setPhotoUrl(p.photoUrl || '');
+    setPreviewSrc('');
     setSelectedPatientId(p.id);
     setIntakeMode('new');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -756,6 +899,76 @@ export const PatientMaster: React.FC = () => {
                 )}
               </div>
 
+              {/* Patient Photo Avatar & Webcam/Upload Controls */}
+              <div className="flex items-center gap-3 bg-white dark:bg-slate-900 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+                <div className="relative">
+                  <PatientAvatar
+                    photoUrl={previewSrc || photoUrl}
+                    name={`${firstName} ${surname}`.trim() || 'Patient'}
+                    size="lg"
+                  />
+                  {isUploadingPhoto && (
+                    <div className="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center">
+                      <Loader2 className="w-5 h-5 text-white animate-spin" />
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                      Patient Photo
+                    </span>
+                    {photoUrl && !previewSrc && photoUrl.startsWith('https://') && (
+                      <span className="text-[9px] font-mono px-1.5 py-0.2 bg-teal-50 dark:bg-teal-950/80 text-teal-700 dark:text-teal-300 rounded border border-teal-200 dark:border-teal-800">
+                        Cloud Synced
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={startWebcam}
+                      title="Open Webcam to capture patient photo"
+                      className="px-2.5 py-1 bg-teal-50 dark:bg-teal-950/70 hover:bg-teal-100 dark:hover:bg-teal-900 border border-teal-200 dark:border-teal-800/80 text-teal-800 dark:text-teal-300 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>Camera</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      title="Upload photo from computer"
+                      className="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Upload</span>
+                    </button>
+
+                    {(previewSrc || photoUrl) && (
+                      <button
+                        type="button"
+                        onClick={handleRemovePhoto}
+                        title="Remove photo"
+                        className="p-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleFileInputChange}
+                    className="hidden"
+                  />
+                </div>
+              </div>
+
               <div className="w-40">
                 <BarcodeView value={prn} />
               </div>
@@ -1123,6 +1336,67 @@ export const PatientMaster: React.FC = () => {
           </table>
         </div>
       </div>
+
+      {/* Webcam Viewfinder Modal */}
+      {isWebcamOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-300 dark:border-slate-800 shadow-2xl overflow-hidden max-w-sm w-full animate-in fade-in zoom-in-95 duration-150">
+            <div className="bg-slate-900 text-white px-4 py-3 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Camera className="w-4 h-4 text-teal-400" />
+                <h3 className="font-bold text-xs">Patient Webcam Capture</h3>
+              </div>
+              <button
+                type="button"
+                onClick={stopWebcam}
+                className="text-slate-400 hover:text-white p-1 rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3">
+              {webcamError ? (
+                <div className="p-4 text-xs text-rose-600 bg-rose-50 dark:bg-rose-950/50 rounded-xl border border-rose-200 dark:border-rose-900 text-center">
+                  {webcamError}
+                </div>
+              ) : (
+                <div className="relative aspect-square w-full rounded-xl overflow-hidden bg-black flex items-center justify-center">
+                  <video
+                    ref={videoRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    className="w-full h-full object-cover"
+                  />
+                  {/* Target frame guide */}
+                  <div className="absolute inset-5 border-2 border-dashed border-teal-400/60 rounded-full pointer-events-none" />
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={stopWebcam}
+                  className="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                {!webcamError && (
+                  <button
+                    type="button"
+                    onClick={handleCaptureFrame}
+                    className="px-4 py-1.5 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>Capture Photo</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Export Records Modal */}
       <ExportDataModal
