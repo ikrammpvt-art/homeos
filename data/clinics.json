@@ -58,5 +58,19 @@
     "doctorPassword": "PonamSecurePass123!",
     "createdAt": "2026-09-24T23:26:38.398Z",
     "updatedAt": "2026-09-24T23:26:38.398Z"
+  },
+  {
+    "id": "clinic-1791062435972",
+    "clinicCode": "MEDIA",
+    "clinicName": "MEDIA Homeopathy Clinic",
+    "doctorName": "Attending Doctor",
+    "email": "",
+    "phone": "",
+    "receptionStaffName": "Front Desk Staff",
+    "receptionLoginId": "",
+    "receptionPassword": "",
+    "receptionPin": "1234",
+    "doctorPassword": "",
+    "updatedAt": "2026-10-03T21:21:00.000Z"
   }
 ]

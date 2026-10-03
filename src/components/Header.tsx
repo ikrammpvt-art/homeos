@@ -2,9 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { Search, LogOut, Moon, Sun, Menu, Share2, Command, FileSpreadsheet, ExternalLink } from 'lucide-react';
+import { Search, LogOut, Moon, Sun, Menu, Share2, Command, FileSpreadsheet, ExternalLink, Settings } from 'lucide-react';
 import { CommandPaletteModal } from './CommandPaletteModal';
-import { GoogleSheetsCrmModal } from './GoogleSheetsCrmModal';
 
 export const Header: React.FC = () => {
   const { 
@@ -58,20 +57,31 @@ export const Header: React.FC = () => {
 
         {/* Right Section: Theme Toggle + User Identity & Actions */}
         <div className="flex items-center gap-2 sm:gap-3">
-          {/* Doctor: Google Sheet Live Backup Direct Link */}
+          {/* Doctor: Google Sheet Live Backup Direct Link / Connect Option */}
           {isDoctor && (
             doctorSheetUrl ? (
-              <a
-                href={doctorSheetUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer bg-emerald-50 hover:bg-emerald-100/80 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/80 shadow-2xs group"
-                title="Open Your Dedicated Live Google Sheet Tab (32 Clinical Columns)"
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 group-hover:scale-110 transition-transform" />
-                <span className="hidden sm:inline">My Google Sheet</span>
-                <ExternalLink className="w-3 h-3 text-emerald-600/70 dark:text-emerald-400/70" />
-              </a>
+              <div className="flex items-center gap-1">
+                <a
+                  href={doctorSheetUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer bg-emerald-50 hover:bg-emerald-100/80 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/80 shadow-2xs group"
+                  title="Open Your Dedicated Live Google Sheet (32 Clinical Columns)"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 group-hover:scale-110 transition-transform" />
+                  <span className="hidden sm:inline">My Google Sheet</span>
+                  <ExternalLink className="w-3 h-3 text-emerald-600/70 dark:text-emerald-400/70" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setIsSheetModalOpen(true)}
+                  className="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+                  title="Manage Google Sheet Connection Settings"
+                  aria-label="Manage Google Sheet Connection Settings"
+                >
+                  <Settings className="w-3.5 h-3.5" />
+                </button>
+              </div>
             ) : (
               <button
                 type="button"
@@ -190,14 +200,6 @@ export const Header: React.FC = () => {
         isOpen={isCommandPaletteOpen}
         onClose={() => setIsCommandPaletteOpen(false)}
       />
-
-      {/* Google Sheets CRM Sync Modal */}
-      {isSheetModalOpen && (
-        <GoogleSheetsCrmModal
-          isOpen={isSheetModalOpen}
-          onClose={() => setIsSheetModalOpen(false)}
-        />
-      )}
     </header>
   );
 };

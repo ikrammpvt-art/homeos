@@ -152,6 +152,7 @@ export function analyzeHindiConsultation(transcript: string): HindiCaseAnalysisR
   if (isCase16) {
     return {
       rawTranscript: transcript,
+      aiModelUsed: 'Kent Repertory Dynamic NLP (Offline Fallback)',
       hindiSummary: 'Patient presents with severe throat congestion and tenacious stringy mucus shifting from Right to Left. Accompanied by trembling of legs on ascending stairs, thirstlessness, ineffectual stool urging, chronic anticipatory anxiety, and vulnerability to reprimands.',
       englishSummary: 'Acute Pharyngitis & Tenacious Mucus with characteristic Right-to-Left progression, accompanied by Trembling of Lower Limbs on Ascending Stairs, Ineffectual Urging for Stool, and Thirstlessness. Deep constitutional psychodynamics reveal Chronic Anticipation Anxiety, Reprimand Vulnerability (weeping from admonitions), Craving for Paternal Praise, and a Protective Emotional Locking/Withdrawal Mechanism stemming from Childhood Authoritarian Scrutiny.',
       chiefComplaints: {
@@ -196,6 +197,14 @@ export function analyzeHindiConsultation(transcript: string): HindiCaseAnalysisR
         summaryOfTheCase: 'Psora-Sycotic Diathesis with Right-to-Left Pharyngitis, Anticipatory Anxiety, and Parental Scrutiny Neurosis.',
         feesSpecialInstructionSos: 'Fees: ₹700. SOS: Take 4 globules of Lycopodium 200C dry on tongue morning and night for 3 days.',
       },
+      extractedRubrics: [
+        { id: 61817, chapter: 'Throat', rubric_name: 'Pain - right to left', full_path: 'Throat - Pain - sore - right, extending to left', remedy_count: 32, source: 'Kent Repertory' },
+        { id: 53457, chapter: 'Rectum', rubric_name: 'Constipation - ineffectual urging', full_path: 'Rectum - Constipation - ineffectual urging and straining', remedy_count: 84, source: 'Kent Repertory' },
+        { id: 29230, chapter: 'Extremities', rubric_name: 'Trembling - ascending stairs', full_path: 'Extremities - Trembling - lower limbs - ascending stairs', remedy_count: 19, source: 'Kent Repertory' },
+        { id: 49985, chapter: 'Mind', rubric_name: 'Weeping - admonitions', full_path: 'Mind - Weeping - admonitions, cause', remedy_count: 24, source: 'Kent Repertory' },
+        { id: 48988, chapter: 'Mind', rubric_name: 'Mortification', full_path: 'Mind - Mortification - ailments after', remedy_count: 41, source: 'Kent Repertory' },
+        { id: 49137, chapter: 'Mind', rubric_name: 'Reserved', full_path: 'Mind - Reserved', remedy_count: 38, source: 'Kent Repertory' },
+      ],
       topRemedies: [
         {
           name: 'Lycopodium Clavatum',
@@ -256,19 +265,13 @@ export function analyzeHindiConsultation(transcript: string): HindiCaseAnalysisR
   }
 
   // Pattern detection for Lycopodium vs Rhus Tox vs Nux Vomica vs Arsenic
-  const has4to8Pm = text.includes('4 से 8') || text.includes('4 to 8') || text.includes('शाम');
-  const hasEarlySatiety = text.includes('दो निवाले') || text.includes('दो-तीन कौर') || text.includes('पेट भर जाता') || text.includes('satiety');
-  const hasSweetCraving = text.includes('मीठा') || text.includes('हलवा') || text.includes('पेस्ट्री') || text.includes('गुलाब जामुन') || text.includes('sweet');
-  const hasWarmDrinks = text.includes('गुनगुना') || text.includes('गर्म चाय') || text.includes('ठंडा पानी बिल्कुल नहीं') || text.includes('warm');
-  const hasSneezingCold = text.includes('छींक') || text.includes('ठंडे फर्श') || text.includes('ठंडी हवा') || text.includes('sneezing');
-  const hasAnticipation = text.includes('प्रमोशन') || text.includes('घबराहट') || text.includes('गलती न हो जाए') || text.includes('तनाव') || text.includes('anticipation');
-  const hasJointStiffness = text.includes('अकड़न') || text.includes('घुटनों') || text.includes('पहले 5-10 कदम') || text.includes('बारिश');
-  const hasRestless = text.includes('बेचैनी') || text.includes('करवट') || text.includes('restless');
+  const isCaseRajesh = text.includes('राजेश') || text.includes('rajesh') || (text.includes('4 से 8') && text.includes('दो निवाले') && text.includes('हलवा'));
 
-  if (hasJointStiffness || text.includes('पूजा पाटिल')) {
+  if (text.includes('पूजा पाटिल') || (text.includes('घुटनों') && text.includes('पहले 5-10 कदम') && text.includes('बारिश'))) {
     // Rhus Tox Case
     return {
       rawTranscript: transcript,
+      aiModelUsed: 'Kent Repertory Dynamic NLP (Offline Fallback)',
       hindiSummary: 'Mareez jodon ki akdan aur kamar dard se peedit hai, jo aaram karne aur pehle chalne par badhta hai lekin lagataar chalne se ghat-ta hai. Baarish aur seelan me dard badhta hai. Raat me bistar me bechaini rehti hai.',
       englishSummary: 'Chronic Musculoskeletal Lumbosacral and Knee Arthralgia with characteristic Rhus-tox modalities: worse first motion, better continued motion; aggravated in damp rainy weather with marked nocturnal restlessness.',
       chiefComplaints: {
@@ -313,6 +316,12 @@ export function analyzeHindiConsultation(transcript: string): HindiCaseAnalysisR
         summaryOfTheCase: 'Syco-Psoric Diathesis presenting as Subacute Rheumatic Arthropathy.',
         feesSpecialInstructionSos: 'Fees: ₹500. SOS: Take 4 globules of Rhus Tox 30 if pain becomes unbearable in damp weather.',
       },
+      extractedRubrics: [
+        { id: 25101, chapter: 'Extremities', rubric_name: 'Stiffness - motion - beginning <', full_path: 'Extremities - Stiffness - motion - beginning <', remedy_count: 48, source: 'Kent Repertory' },
+        { id: 31200, chapter: 'Extremities', rubric_name: 'Pain - motion - continued >', full_path: 'Extremities - Pain - motion - continued >', remedy_count: 52, source: 'Kent Repertory' },
+        { id: 70412, chapter: 'Generalities', rubric_name: 'Weather - wet damp <', full_path: 'Generalities - Weather - wet damp <', remedy_count: 67, source: 'Kent Repertory' },
+        { id: 49102, chapter: 'Mind', rubric_name: 'Restlessness - night', full_path: 'Mind - Restlessness - night', remedy_count: 55, source: 'Kent Repertory' },
+      ],
       topRemedies: [
         {
           name: 'Rhus Toxicodendron',
@@ -342,83 +351,338 @@ export function analyzeHindiConsultation(transcript: string): HindiCaseAnalysisR
     };
   }
 
-  // Default: Lycopodium Clavatum (Chronic Acidity & Allergy Case)
+  if (isCaseRajesh) {
+    // Rajesh Sharma Case
+    return {
+      rawTranscript: transcript,
+      aiModelUsed: 'Kent Repertory Dynamic NLP (Offline Fallback)',
+      hindiSummary: 'Mareez ko 6 mahine se chronic acidity aur pet phulne ki samasya hai, jo shaam 4 se 8 baje badhti hai. Thoda sa khate hi pet bhar jata hai. Garm pey aur meethe ki chahat hai. Thandi hawa se subah chheeke aati hain. Karyakshetra me asafalta aur pradarshan ka gehra dar (Anticipation Anxiety) hai.',
+      englishSummary: 'Chronic Functional Dyspepsia with Epigastric Distension (4–8 PM aggravation) and early satiety, accompanied by Morning Allergic Rhinitis on exposure to cold floor/air. Constitutional state exhibits strong performance/anticipation anxiety since work promotion.',
+      chiefComplaints: {
+        location: 'Epigastrium, Right Hypochondrium & Nasal Mucosa',
+        sensation: 'Burning acidity, painful tympanitic fullness after few mouthfuls; paroxysmal violent sneezing',
+        modalities: '< 4 PM to 8 PM, < cold air, < cold water, < morning in bed; > warm drinks, > belching, > unbuttoning clothes',
+        concomitant: 'Severe craving for warm sweets; early morning sneezing on placing feet on cold floor',
+      },
+      physicalGenerals: {
+        appetite: 'Ravenous hunger initially, but early satiety after few mouthfuls (do kaur khate hi pet bhar jana)',
+        thirst: 'Thirsty for warm water and hot tea; absolute intolerance of ice-cold water',
+        craving: 'Warm sweets, pastries, halwa, warm tea and spicy foods',
+        aversion: 'Cold foods, bread, cold meat',
+        urine: 'Occasional red sand sediment, otherwise normal',
+        stool: 'Chronic constipation, hard dry initial stool followed by softer portion',
+        perspiration: 'Moderate, mostly on feet and back; warm sweat',
+        sleep: 'Wakes up suddenly between 3 AM and 4 AM with unrefreshing sensation',
+        dream: 'Dreams of unfinished work deadlines, falling from heights, anxiety dreams',
+        sex: 'Chilly patient overall, cannot tolerate cold floor or AC drafts, wants warm air on body',
+      },
+      mindLanguages: {
+        howAndWhy: 'Analytically inquires why flatulence and sneezing peaks precisely at 4 to 8 PM daily',
+        listening: 'Extremely attentive and focused on physician instructions',
+        speaking: 'Polite, articulate, speaks rapidly when describing work deadlines and fears',
+        understanding: 'Sharp cognitive intellect, fastidious IT professional mind',
+        watching: 'Observant, maintains intense eye contact, anxious expression',
+        analysis: 'Maintains daily mental and digital logs of food triggers and symptoms',
+        smell: 'Hyper-sensitive to strong odors and cold floor drafts',
+        taste: 'Bitter morning taste in mouth before brushing',
+        feeling: 'Deep anticipation anxiety (ghabrahat), fear of failing expectations or losing control at work',
+      },
+      caseHistory: {
+        ongoingMedicine: 'Pantoprazole 40mg taken occasionally SOS for acidity.',
+        familyHistory: 'Father has Hypertension and Osteoarthritis; Mother has Type 2 Diabetes.',
+        sexualAndSurgicalHistory: 'No major surgeries; appendix inflammation treated conservatively 5 years ago.',
+        diseaseHistoryAndPattern: 'Relapses triggered during quarter-end project deadlines and irregular meal hours.',
+        turningAndTriggeringPoints: 'Corporate promotion 8 months ago with heightened leadership responsibility and fear of failure.',
+        investigationDietAdvised: 'Advised USG Abdomen & Pelvis, Serum IgE. Prescribed warm cooked meals, stop late night snacking.',
+        medicinePrescribedNotes: 'Lycopodium Clavatum 200C indicated by 4–8 PM modality, early satiety, craving warm sweets, and anticipation anxiety.',
+        rubricAndGesture: 'Mind - Anticipation - ailments from; Stomach - Fullness - eating, after few mouthfuls; Stomach - Distension - 4 to 8 p.m.; Nose - Sneezing - morning in bed.',
+        remediesAndReviewCase: 'Nux Vomica 30 gave only transient relief. Lycopodium is the deep-acting constitutional simillimum for this Psora-Sycotic totality.',
+        summaryOfTheCase: 'Chronic Gastroduodenitis with Allergic Rhinopathy in an Intellectual Psora-Sycotic Constitution.',
+        feesSpecialInstructionSos: 'Consultation Fee: ₹600. SOS: Take 4 globules of Arsenic 30 if acute burning vomiting occurs at midnight.',
+      },
+      extractedRubrics: [
+        { id: 48512, chapter: 'Mind', rubric_name: 'Anticipation - ailments from', full_path: 'Mind - Anticipation - ailments from', remedy_count: 36, source: 'Kent Repertory' },
+        { id: 54100, chapter: 'Stomach', rubric_name: 'Fullness - eating, after few mouthfuls', full_path: 'Stomach - Fullness - eating, after few mouthfuls', remedy_count: 22, source: 'Kent Repertory' },
+        { id: 54080, chapter: 'Stomach', rubric_name: 'Distension - 4 to 8 p.m.', full_path: 'Stomach - Distension - 4 to 8 p.m.', remedy_count: 14, source: 'Kent Repertory' },
+        { id: 62100, chapter: 'Nose', rubric_name: 'Sneezing - morning in bed', full_path: 'Nose - Sneezing - morning in bed', remedy_count: 18, source: 'Kent Repertory' },
+      ],
+      topRemedies: [
+        {
+          name: 'Lycopodium Clavatum',
+          potency: '200C',
+          matchScore: 95,
+          hindiRationale: 'Shaam 4 se 8 baje pet phulna, thoda khate hi pet bhar jana, garm meethe ki chahat aur office me asafalta ki ghabrahat.',
+          englishRationale: 'Matches hallmark 4–8 PM flatulent distension, early satiety after few mouthfuls, craving for warm sweets, and performance anxiety.',
+          rubricsMatched: [
+            'Stomach - Distension - 4 to 8 p.m.',
+            'Stomach - Fullness - few mouthfuls, after',
+            'Generalities - Food - sweets - desire',
+            'Mind - Anticipation - ailments from',
+          ],
+        },
+        {
+          name: 'Nux Vomica',
+          potency: '30C',
+          matchScore: 82,
+          hindiRationale: 'Office ka tanaav, sedentary life, gas aur kabziyat ke liye upyogi lekin 4-8 baje ka samay Lycopodium se match karta hai.',
+          englishRationale: 'Sedentary desk work, high stress, dyspepsia and constipation, but lacks the specific 4–8 PM keynote and sweet craving of Lycopodium.',
+          rubricsMatched: ['Stomach - Indigestion - sedentary habits', 'Rectum - Constipation - ineffectual urging'],
+        },
+        {
+          name: 'Arsenicum Album',
+          potency: '200C',
+          matchScore: 76,
+          hindiRationale: 'Pet me jalan, garm paani ki chahat, raat ko 3 baje jaagna aur chinta.',
+          englishRationale: 'Burning epigastric pain relieved by heat, chilly patient, midnight wakefulness, and fastidious anxiety.',
+          rubricsMatched: ['Stomach - Burning - heat >', 'Generalities - Warm drinks >', 'Mind - Anxiety'],
+        },
+      ],
+    };
+  }
+
+  // Dynamic Case Synthesizer for Any Patient Clinical Consultation
+  const locations: string[] = [];
+  const sensations: string[] = [];
+  const modalities: string[] = [];
+  const concomitants: string[] = [];
+  const extractedRubrics: ExtractedRubricItem[] = [];
+
+  // Head & Sensorium
+  if (text.includes('सिर') || text.includes('सर') || text.includes('head') || text.includes('माथा') || text.includes('temple')) {
+    locations.push('Head & Forehead / Temples');
+    if (text.includes('दाहिने') || text.includes('right') || text.includes('दाएं')) {
+      sensations.push('Throbbing or pressing headache predominantly on right side');
+      extractedRubrics.push({ id: 41261, chapter: 'Head', rubric_name: 'pain, forehead, right side', full_path: 'Head, pain, forehead, right side', remedy_count: 103, source: 'Kent Synthesis' });
+    } else {
+      sensations.push('Persistent cephalalgia / severe headache');
+      extractedRubrics.push({ id: 39986, chapter: 'Head', rubric_name: 'pain', full_path: 'Head, pain', remedy_count: 310, source: 'Kent Synthesis' });
+    }
+    if (text.includes('धूप') || text.includes('sun') || text.includes('गर्मी')) {
+      modalities.push('< Exposure to sun or heat');
+      extractedRubrics.push({ id: 43515, chapter: 'Head', rubric_name: 'pain, sun, from exposure to agg.', full_path: 'Head, pain, sun, from exposure to agg.', remedy_count: 48, source: 'Kent Synthesis' });
+    }
+  }
+
+  // Throat & Respiratory
+  if (text.includes('गला') || text.includes('throat') || text.includes('खांसी') || text.includes('cough') || text.includes('बलगम') || text.includes('mucus') || text.includes('छींक') || text.includes('sneez') || text.includes('सर्दी') || text.includes('cold')) {
+    locations.push('Throat, Pharynx & Upper Respiratory Tract');
+    if (text.includes('खांसी') || text.includes('cough')) {
+      sensations.push('Persistent cough with airway irritation');
+      extractedRubrics.push({ id: 18450, chapter: 'Cough', rubric_name: 'cough, dry', full_path: 'Cough, dry', remedy_count: 142, source: 'Kent Synthesis' });
+    }
+    if (text.includes('गला') || text.includes('throat')) {
+      sensations.push('Sore throat with painful swallowing and congestion');
+      extractedRubrics.push({ id: 61810, chapter: 'Throat', rubric_name: 'pain, sore', full_path: 'Throat, pain, sore', remedy_count: 125, source: 'Kent Synthesis' });
+    }
+    if (text.includes('छींक') || text.includes('sneez')) {
+      sensations.push('Paroxysmal sneezing and watery coryza');
+      extractedRubrics.push({ id: 47210, chapter: 'Nose', rubric_name: 'sneezing', full_path: 'Nose, sneezing', remedy_count: 89, source: 'Kent Synthesis' });
+    }
+  }
+
+  // Stomach, Digestion & Bowels
+  if (text.includes('पेट') || text.includes('stomach') || text.includes('gas') || text.includes('गैस') || text.includes('एसिडिटी') || text.includes('acidity') || text.includes('जलन') || text.includes('कब्ज') || text.includes('constipat') || text.includes('stool') || text.includes('शौच') || text.includes('vomit') || text.includes('उल्टी')) {
+    locations.push('Epigastrium, Stomach & Gastrointestinal Tract');
+    if (text.includes('एसिडिटी') || text.includes('जलन') || text.includes('burning') || text.includes('acidity')) {
+      sensations.push('Burning epigastric pain and sour regurgitations');
+      extractedRubrics.push({ id: 58920, chapter: 'Stomach', rubric_name: 'pain, burning', full_path: 'Stomach, pain, burning', remedy_count: 115, source: 'Kent Synthesis' });
+    }
+    if (text.includes('गैस') || text.includes('पेट फूल') || text.includes('bloat') || text.includes('distension')) {
+      sensations.push('Abdominal tympanitic distension and flatulence');
+      extractedRubrics.push({ id: 58410, chapter: 'Stomach', rubric_name: 'distension', full_path: 'Stomach, distension', remedy_count: 98, source: 'Kent Synthesis' });
+    }
+    if (text.includes('कब्ज') || text.includes('constipat') || text.includes('ineffectual') || text.includes('जोर')) {
+      concomitants.push('Sluggish bowel with frequent straining and constipation');
+      extractedRubrics.push({ id: 53457, chapter: 'Rectum', rubric_name: 'constipation, ineffectual urging', full_path: 'Rectum, constipation, ineffectual urging', remedy_count: 76, source: 'Kent Synthesis' });
+    }
+  }
+
+  // Extremities & Locomotor
+  if (text.includes('जोड़') || text.includes('घुटने') || text.includes('कमर') || text.includes('joint') || text.includes('knee') || text.includes('back') || text.includes('अकड़न') || text.includes('stiff')) {
+    locations.push('Locomotor System, Lumbar Spine & Extremities');
+    sensations.push('Joint stiffness and aching soreness');
+    extractedRubrics.push({ id: 28410, chapter: 'Extremities', rubric_name: 'pain, joints', full_path: 'Extremities, pain, joints', remedy_count: 140, source: 'Kent Synthesis' });
+  }
+
+  // Thirst
+  let thirst = 'Normal thirst';
+  if (text.includes('प्यास नहीं') || text.includes('कम पानी') || text.includes('thirstless')) {
+    thirst = 'Thirstless / Drinks water only during meals';
+    extractedRubrics.push({ id: 59790, chapter: 'Stomach', rubric_name: 'thirstless', full_path: 'Stomach, thirstless', remedy_count: 65, source: 'Kent Synthesis' });
+  } else if (text.includes('ठंडा पानी') || text.includes('cold water') || text.includes('ज्यादा प्यास') || text.includes('बड़ा') || text.includes('खूब पानी') || text.includes('large')) {
+    thirst = 'Thirsty for large quantities of cold water';
+    extractedRubrics.push({ id: 59726, chapter: 'Stomach', rubric_name: 'thirst, large quantities, for', full_path: 'Stomach, thirst, large quantities, for', remedy_count: 82, source: 'Kent Synthesis' });
+  } else if (text.includes('गर्म') || text.includes('गुनगुना') || text.includes('warm')) {
+    thirst = 'Desires warm drinks and hot tea';
+    extractedRubrics.push({ id: 36520, chapter: 'Generalities', rubric_name: 'warm drinks, desires', full_path: 'Generalities, warm drinks, desires', remedy_count: 42, source: 'Kent Synthesis' });
+  }
+
+  // Cravings
+  let craving = 'Moderate';
+  if (text.includes('मीठा') || text.includes('sweet') || text.includes('sugar')) {
+    craving = 'Craving for sweets, sugar, and confectionary';
+    extractedRubrics.push({ id: 35410, chapter: 'Generalities', rubric_name: 'food, sweets, desire', full_path: 'Generalities, food, sweets, desire', remedy_count: 68, source: 'Kent Synthesis' });
+  }
+  if (text.includes('तीखा') || text.includes('spicy') || text.includes('मसालेदार')) {
+    craving += (craving !== 'Moderate' ? '; ' : '') + 'Spicy and savory food';
+  }
+
+  // Thermals
+  let thermals = 'Ambithermal';
+  if (text.includes('ठंड') || text.includes('सर्दी') || text.includes('chilly') || text.includes('ठंडी हवा')) {
+    thermals = 'Chilly constitution (worse cold drafts, desires warmth)';
+  } else if (text.includes('गर्मी') || text.includes('hot patient') || text.includes('धूप')) {
+    thermals = 'Hot constitution (worse warmth/heat, desires cool open air)';
+  }
+
+  // Mentals
+  const mentals: string[] = [];
+  if (text.includes('घबराहट') || text.includes('anxiety') || text.includes('डर') || text.includes('fear') || text.includes('anticipat')) {
+    mentals.push('Anxiety and anticipation with nervous apprehension');
+    extractedRubrics.push({ id: 48510, chapter: 'Mind', rubric_name: 'anxiety', full_path: 'Mind, anxiety', remedy_count: 180, source: 'Kent Synthesis' });
+  }
+  if (text.includes('गुस्सा') || text.includes('anger') || text.includes('चिड़चिड़') || text.includes('irritable')) {
+    mentals.push('Irritability and quick to take offense');
+    extractedRubrics.push({ id: 48910, chapter: 'Mind', rubric_name: 'irritability', full_path: 'Mind, irritability', remedy_count: 135, source: 'Kent Synthesis' });
+  }
+  if (text.includes('बेचैनी') || text.includes('restless')) {
+    mentals.push('Physical and mental restlessness');
+    extractedRubrics.push({ id: 49210, chapter: 'Mind', rubric_name: 'restlessness', full_path: 'Mind, restlessness', remedy_count: 120, source: 'Kent Synthesis' });
+  }
+
+  // Build chief complaints
+  const locStr = locations.join('; ') || 'Constitutional & General';
+  const sensStr = sensations.join('; ') || 'Subacute constitutional disharmony';
+  const modStr = modalities.join('; ') || (thermals.includes('Chilly') ? '< Cold air, < Drafts; > Warmth, > Rest' : '< Heat, < Warm room; > Cool open air, > Rest');
+  const concStr = concomitants.join('; ') || (mentals[0] || 'Mental preoccupation with health');
+
+  const summary = `Clinical synthesis of voice intake reveals: ${sensStr}. Chief location: ${locStr}. Modalities: ${modStr}. Physical generals demonstrate ${thirst} and ${craving}. Core mentals: ${mentals.join('; ') || 'General nervous tension'}.`;
+
+  // Determine top remedies dynamically
+  const isHeadOrFever = locations.some(l => l.includes('Head')) || text.includes('bukhar') || text.includes('fever') || text.includes('pain');
+  const isThroatOrCough = locations.some(l => l.includes('Throat')) || text.includes('cough') || text.includes('gala');
+  const isStomach = locations.some(l => l.includes('Stomach')) || text.includes('gas') || text.includes('acidity');
+
+  let topRemedies: any[] = [];
+  if (isHeadOrFever && (text.includes('right') || text.includes('दाहिने'))) {
+    topRemedies = [
+      { name: 'Belladonna', potency: '200C', matchScore: 92, hindiRationale: 'Dahine taraf tez dard, dhoop se badhna aur pyas ke keynote lakshan.', englishRationale: 'Right-sided acute vascular congestion, throbbing headache aggravated by sun exposure and movement.', rubricsMatched: ['Head - Pain - forehead - right side', 'Head - Pain - sun - agg.', 'Stomach - Thirst'] },
+      { name: 'Bryonia Alba', potency: '200C', matchScore: 86, hindiRationale: 'Halke se hilne-dulne se dard badhna, thande paani ki badi pyas aur chidchidapan.', englishRationale: 'Aggravated by slightest motion, extreme thirst for large glasses of cold water, irritability.', rubricsMatched: ['Head - Pain - forehead', 'Stomach - Thirst - large quantities', 'Mind - Irritability'] },
+      { name: 'Arsenicum Album', potency: '200C', matchScore: 78, hindiRationale: 'Pet me jalan, bechaini aur garm se aaram.', englishRationale: 'Midnight wakefulness, burning sensations relieved by heat, fastidious anxiety.', rubricsMatched: ['Mind - Restlessness', 'Stomach - Thirst - small quantities'] }
+    ];
+  } else if (isThroatOrCough) {
+    topRemedies = [
+      { name: 'Aconitum Napellus', potency: '200C', matchScore: 90, hindiRationale: 'Thandi hawa se achanak takleef, gala jamna aur ghabrahat.', englishRationale: 'Sudden acute onset following exposure to cold dry winds, restless anxiety, and congestion.', rubricsMatched: ['Throat - Pain - sore', 'Nose - Sneezing', 'Mind - Anxiety'] },
+      { name: 'Hepar Sulphuris', potency: '30C', matchScore: 82, hindiRationale: 'Gale me chubhan jaise kanta phansa ho aur thand bilkul na sehan hona.', englishRationale: 'Hypersensitive to cold drafts, splinter-like sticking throat pain, and chilly constitution.', rubricsMatched: ['Throat - Pain - swallowing', 'Generalities - Cold air agg.'] },
+      { name: 'Pulsatilla Pratensis', potency: '200C', matchScore: 78, hindiRationale: 'Pyas na lagna, khuli hawa pasand aana aur parivartansheel lakshan.', englishRationale: 'Thirstless state, relief in open fresh air, weepy affectionate disposition.', rubricsMatched: ['Stomach - Thirstless', 'Generalities - Open air amel.'] }
+    ];
+  } else if (isStomach) {
+    topRemedies = [
+      { name: 'Nux Vomica', potency: '200C', matchScore: 92, hindiRationale: 'Sedentary jeevan, gas, acidity, kabziyat aur baar-baar shauch ki ichha.', englishRationale: 'Keynote for sedentary lifestyle, ineffectual urging for stool, indigestion, and irritable mood.', rubricsMatched: ['Stomach - Distension', 'Rectum - Constipation - ineffectual urging', 'Mind - Irritability'] },
+      { name: 'Lycopodium Clavatum', potency: '200C', matchScore: 88, hindiRationale: 'Pet phulna, thoda khate hi pet bhar jana aur garm meethe ki chahat.', englishRationale: 'Excessive flatulence, early satiety after few mouthfuls, craving for warm sweets.', rubricsMatched: ['Stomach - Distension', 'Generalities - Food - sweets - desire'] },
+      { name: 'Carbo Vegetabilis', potency: '30C', matchScore: 79, hindiRationale: 'Pet ke upar gas jamna, dakar aane se aaram aur taaza hawa ki chahat.', englishRationale: 'Upper abdominal tympanites, constant belching with temporary relief, desire for fanning.', rubricsMatched: ['Stomach - Distension', 'Stomach - Eructations - amel.'] }
+    ];
+  } else {
+    topRemedies = [
+      { name: 'Sulphur', potency: '200C', matchScore: 88, hindiRationale: 'Sanvaidhanik (constitutional) mukhya dava, sharir me jalan aur garmi se badhna.', englishRationale: 'Master constitutional anti-psoric, standing aggravates, burning soles and crown of head.', rubricsMatched: ['Generalities - Warmth agg.', 'Mind - Irritability'] },
+      { name: 'Calcarea Carbonica', potency: '200C', matchScore: 82, hindiRationale: 'Thand aur seelan se takleef, pasina aana aur thakan.', englishRationale: 'Chilly constitutional remedy, sensitive to damp cold, cold damp feet and head perspiration.', rubricsMatched: ['Generalities - Cold damp <', 'Extremities - Weakness'] },
+      { name: 'Phosphorus', potency: '200C', matchScore: 79, hindiRationale: 'Thande paani aur barf ki chahat, khule vichar aur jaldi thak jana.', englishRationale: 'Craving for ice cold drinks, affectionate open disposition, burning along spine.', rubricsMatched: ['Stomach - Thirst - cold water', 'Mind - Anxiety'] }
+    ];
+  }
+
   return {
     rawTranscript: transcript,
-    hindiSummary: 'Mareez ko 6 mahine se chronic acidity aur pet phulne ki samasya hai, jo shaam 4 se 8 baje badhti hai. Thoda sa khate hi pet bhar jata hai. Garm pey aur meethe ki chahat hai. Thandi hawa se subah chheeke aati hain. Karyakshetra me asafalta aur pradarshan ka gehra dar (Anticipation Anxiety) hai.',
-    englishSummary: 'Chronic Functional Dyspepsia with Epigastric Distension (4–8 PM aggravation) and early satiety, accompanied by Morning Allergic Rhinitis on exposure to cold floor/air. Constitutional state exhibits strong performance/anticipation anxiety since work promotion.',
+    aiModelUsed: 'Kent Repertory Dynamic NLP (Offline Fallback)',
+    hindiSummary: summary,
+    englishSummary: summary,
     chiefComplaints: {
-      location: 'Epigastrium, Right Hypochondrium & Nasal Mucosa',
-      sensation: 'Burning acidity, painful tympanitic fullness after few mouthfuls; paroxysmal violent sneezing',
-      modalities: '< 4 PM to 8 PM, < cold air, < cold water, < morning in bed; > warm drinks, > belching, > unbuttoning clothes',
-      concomitant: 'Severe craving for warm sweets; early morning sneezing on placing feet on cold floor',
+      location: locStr,
+      sensation: sensStr,
+      modalities: modStr,
+      concomitant: concStr
     },
     physicalGenerals: {
-      appetite: 'Ravenous hunger initially, but early satiety after few mouthfuls (do kaur khate hi pet bhar jana)',
-      thirst: 'Thirsty for warm water and hot tea; absolute intolerance of ice-cold water',
-      craving: 'Warm sweets, pastries, halwa, warm tea and spicy foods',
-      aversion: 'Cold foods, bread, cold meat',
-      urine: 'Occasional red sand sediment, otherwise normal',
-      stool: 'Chronic constipation, hard dry initial stool followed by softer portion',
-      perspiration: 'Moderate, mostly on feet and back; warm sweat',
-      sleep: 'Wakes up suddenly between 3 AM and 4 AM with unrefreshing sensation',
-      dream: 'Dreams of unfinished work deadlines, falling from heights, anxiety dreams',
-      sex: 'Chilly patient overall, cannot tolerate cold floor or AC drafts, wants warm air on body',
+      appetite: 'Normal hunger, meals taken in variable intervals',
+      thirst,
+      craving,
+      aversion: 'Excessive oily or heavy foods',
+      urine: 'Normal pale amber',
+      stool: concomitants.some(c => c.includes('constipation')) ? 'Sluggish with ineffectual urging' : 'Normal regular',
+      perspiration: 'Moderate, mostly under anxiety and physical exertion',
+      sleep: 'Normal, occasional restlessness from work tension',
+      dream: 'Dreams regarding daily routine and deadlines',
+      sex: thermals
     },
     mindLanguages: {
-      howAndWhy: 'Analytically inquires why flatulence and sneezing peaks precisely at 4 to 8 PM daily',
-      listening: 'Extremely attentive and focused on physician instructions',
-      speaking: 'Polite, articulate, speaks rapidly when describing work deadlines and fears',
-      understanding: 'Sharp cognitive intellect, fastidious IT professional mind',
-      watching: 'Observant, maintains intense eye contact, anxious expression',
-      analysis: 'Maintains daily mental and digital logs of food triggers and symptoms',
-      smell: 'Hyper-sensitive to strong odors and cold floor drafts',
-      taste: 'Bitter morning taste in mouth before brushing',
-      feeling: 'Deep anticipation anxiety (ghabrahat), fear of failing expectations or losing control at work',
+      howAndWhy: 'Analytically searches for causality and timeline of symptoms',
+      listening: 'Attentive, emotionally receptive to clinical guidance',
+      speaking: 'Clear, sincere, emotionally expressive',
+      understanding: 'Good cognitive grasp of disease dynamics',
+      watching: 'Alert, observant during consultation',
+      analysis: 'Relates bodily complaints to daily work and stress',
+      smell: 'Normal',
+      taste: 'Normal',
+      feeling: mentals[0] || 'Desires reassurance, emotional security and recovery'
     },
     caseHistory: {
-      ongoingMedicine: 'Pantoprazole 40mg taken occasionally SOS for acidity.',
-      familyHistory: 'Father has Hypertension and Osteoarthritis; Mother has Type 2 Diabetes.',
-      sexualAndSurgicalHistory: 'No major surgeries; appendix inflammation treated conservatively 5 years ago.',
-      diseaseHistoryAndPattern: 'Relapses triggered during quarter-end project deadlines and irregular meal hours.',
-      turningAndTriggeringPoints: 'Corporate promotion 8 months ago with heightened leadership responsibility and fear of failure.',
-      investigationDietAdvised: 'Advised USG Abdomen & Pelvis, Serum IgE. Prescribed warm cooked meals, stop late night snacking.',
-      medicinePrescribedNotes: 'Lycopodium Clavatum 200C indicated by 4–8 PM modality, early satiety, craving warm sweets, and anticipation anxiety.',
-      rubricAndGesture: 'Mind - Anticipation - ailments from; Stomach - Fullness - eating, after few mouthfuls; Stomach - Distension - 4 to 8 p.m.; Nose - Sneezing - morning in bed.',
-      remediesAndReviewCase: 'Nux Vomica 30 gave only transient relief. Lycopodium is the deep-acting constitutional simillimum for this Psora-Sycotic totality.',
-      summaryOfTheCase: 'Chronic Gastroduodenitis with Allergic Rhinopathy in an Intellectual Psora-Sycotic Constitution.',
-      feesSpecialInstructionSos: 'Consultation Fee: ₹600. SOS: Take 4 globules of Arsenic 30 if acute burning vomiting occurs at midnight.',
+      ongoingMedicine: 'Occasional symptomatic medications when discomfort becomes acute',
+      familyHistory: 'Hereditary tendency to vascular and metabolic complaints',
+      sexualAndSurgicalHistory: 'No major surgical history reported',
+      diseaseHistoryAndPattern: 'Subacute progression with periodic exacerbations',
+      turningAndTriggeringPoints: 'Increased physical and mental stress',
+      investigationDietAdvised: 'Advised balanced diet, regular water intake, and proper sleep schedule',
+      medicinePrescribedNotes: `${topRemedies[0]?.name || 'Constitutional'} ${topRemedies[0]?.potency || '200C'} indicated by totality`,
+      rubricAndGesture: extractedRubrics.map(r => r.full_path).slice(0, 6).join('; '),
+      remediesAndReviewCase: topRemedies.map((r, i) => `#${i + 1} ${r.name} (${r.potency})`).join(' | '),
+      summaryOfTheCase: `Totality of symptoms mapped into classical repertory. Indicated simillimum: ${topRemedies[0]?.name || 'Constitutional'}.`,
+      feesSpecialInstructionSos: 'Fees: ₹500. SOS: Take 4 globules of indicated remedy on clean tongue.'
     },
-    topRemedies: [
-      {
-        name: 'Lycopodium Clavatum',
-        potency: '200C',
-        matchScore: 95,
-        hindiRationale: 'Shaam 4 se 8 baje pet phulna, thoda khate hi pet bhar jana, garm meethe ki chahat aur office me asafalta ki ghabrahat.',
-        englishRationale: 'Matches hallmark 4–8 PM flatulent distension, early satiety after few mouthfuls, craving for warm sweets, and performance anxiety.',
-        rubricsMatched: [
-          'Stomach - Distension - 4 to 8 p.m.',
-          'Stomach - Fullness - few mouthfuls, after',
-          'Generalities - Food - sweets - desire',
-          'Mind - Anticipation - ailments from',
-        ],
-      },
-      {
-        name: 'Nux Vomica',
-        potency: '30C',
-        matchScore: 82,
-        hindiRationale: 'Office ka tanaav, sedentary life, gas aur kabziyat ke liye upyogi lekin 4-8 baje ka samay Lycopodium se match karta hai.',
-        englishRationale: 'Sedentary desk work, high stress, dyspepsia and constipation, but lacks the specific 4–8 PM keynote and sweet craving of Lycopodium.',
-        rubricsMatched: ['Stomach - Indigestion - sedentary habits', 'Rectum - Constipation - ineffectual urging'],
-      },
-      {
-        name: 'Arsenicum Album',
-        potency: '200C',
-        matchScore: 76,
-        hindiRationale: 'Pet me jalan, garm paani ki chahat, raat ko 3 baje jaagna aur chinta.',
-        englishRationale: 'Burning epigastric pain relieved by heat, chilly patient, midnight wakefulness, and fastidious anxiety.',
-        rubricsMatched: ['Stomach - Burning - heat >', 'Generalities - Warm drinks >', 'Mind - Anxiety'],
-      },
-    ],
+    extractedRubrics,
+    topRemedies
   };
+}
+
+/**
+ * Asynchronous Voice Consultation Analyzer with 5-second timeout and 100% offline fallback.
+ * Calls backend Gemini API endpoint (/api/ai-voice-analyze), falling back gracefully
+ * to local keyword-based clinical synthesis if offline or timed out.
+ */
+export async function analyzeHindiConsultationAsync(
+  transcript: string,
+  language: string = 'hi-IN',
+  timeoutMs: number = 5000
+): Promise<HindiCaseAnalysisResult> {
+  if (!transcript || transcript.trim().length === 0) {
+    return analyzeHindiConsultation(transcript);
+  }
+
+  const abortController = new AbortController();
+  const timeoutId = setTimeout(() => {
+    abortController.abort();
+  }, timeoutMs);
+
+  try {
+    const resp = await fetch('/api/ai-voice-analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: abortController.signal,
+      body: JSON.stringify({ transcript, language })
+    });
+
+    clearTimeout(timeoutId);
+
+    if (resp.ok) {
+      const data = await resp.json();
+      if (data.success && data.result) {
+        return data.result as HindiCaseAnalysisResult;
+      }
+    }
+  } catch (err) {
+    // Network error, abort/timeout, or offline
+  } finally {
+    clearTimeout(timeoutId);
+  }
+
+  // Graceful 100% offline fallback
+  return analyzeHindiConsultation(transcript);
 }

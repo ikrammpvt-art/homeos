@@ -18,6 +18,7 @@ const ClientMasterData = React.lazy(() => import('./components/ClientMasterData'
 const DoctorGatekeeper = React.lazy(() => import('./components/DoctorGatekeeper').then(m => ({ default: m.DoctorGatekeeper })));
 const ScreenLockOverlay = React.lazy(() => import('./components/ScreenLockOverlay').then(m => ({ default: m.ScreenLockOverlay })));
 const StaffAccessModal = React.lazy(() => import('./components/StaffAccessModal').then(m => ({ default: m.StaffAccessModal })));
+const GoogleSheetsCrmModal = React.lazy(() => import('./components/GoogleSheetsCrmModal').then(m => ({ default: m.GoogleSheetsCrmModal })));
 
 const DeskLoadingFallback: React.FC = () => (
   <div className="flex flex-col items-center justify-center min-h-[50vh] gap-2.5">
@@ -27,7 +28,7 @@ const DeskLoadingFallback: React.FC = () => (
 );
 
 const MainLayout: React.FC = () => {
-  const { activeTab, setActiveTab } = useClinic();
+  const { activeTab, setActiveTab, isSheetModalOpen, setIsSheetModalOpen } = useClinic();
   const { user, isReceptionist, isStaffModalOpen, setIsStaffModalOpen } = useAuth();
 
   // Auto-steer receptionist to OPD Triage & Queue upon session activation
@@ -84,6 +85,9 @@ const MainLayout: React.FC = () => {
         <ScreenLockOverlay />
         {isStaffModalOpen && (
           <StaffAccessModal isOpen={isStaffModalOpen} onClose={() => setIsStaffModalOpen(false)} />
+        )}
+        {isSheetModalOpen && (
+          <GoogleSheetsCrmModal isOpen={isSheetModalOpen} onClose={() => setIsSheetModalOpen(false)} />
         )}
       </React.Suspense>
     </div>

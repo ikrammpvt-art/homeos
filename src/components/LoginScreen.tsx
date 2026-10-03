@@ -7,16 +7,125 @@ import {
   RefreshCw,
   AlertCircle,
   CheckCircle2,
-  ShieldCheck
+  ShieldCheck,
+  Building2,
+  Users,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  LogIn
 } from 'lucide-react';
 
 export const LoginScreen: React.FC = () => {
   const { 
     loginWithGoogle, 
+    loginReceptionistWithPin,
     registeredClinics 
   } = useAuth();
 
   const DEFAULT_GOOGLE_CLIENT_ID = '978928352706-bils6vsc3qvml9i8odptb5trq9n0qkoj.apps.googleusercontent.com';
+
+  // Parse URL search parameters for reception desk access
+  const [searchParams] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return new URLSearchParams(window.location.search);
+    }
+    return new URLSearchParams();
+  });
+
+  const urlDesk = searchParams.get('desk')?.toLowerCase();
+  const urlCode = (searchParams.get('code') || '').trim().toUpperCase();
+
+  // Mode: 'reception' if ?desk=reception or ?code= is present; otherwise 'doctor'
+  const [mode, setMode] = useState<'doctor' | 'reception'>(() => {
+    if (urlDesk === 'reception' || (urlCode && urlCode !== 'PEACE')) {
+      return 'reception';
+    }
+    return 'doctor';
+  });
+
+  // Receptionist Form State
+  const [clinicCodeInput, setClinicCodeInput] = useState<string>(() => {
+    if (urlCode) return urlCode;
+    const nonPeace = registeredClinics.find(c => c.clinicCode && c.clinicCode !== 'PEACE');
+    return nonPeace?.clinicCode || 'PEACE';
+  });
+  const [staffNameInput, setStaffNameInput] = useState<string>('Front Desk Staff');
+  const [pinInput, setPinInput] = useState<string>('');
+  const [showPin, setShowPin] = useState(false);
+  const [isSubmittingStaff, setIsSubmittingStaff] = useState(false);
+  const [receptionError, setReceptionError] = useState<string>('');
+  const [clinicLookupInfo, setClinicLookupInfo] = useState<{
+    clinicName?: string;
+    doctorName?: string;
+    receptionStaffName?: string;
+  } | null>(null);
+
+  // Pre-fetch clinic information for nice branding & feedback
+  useEffect(() => {
+    const query = clinicCodeInput.trim().toUpperCase();
+    if (!query) return;
+
+    // Check local clinics first
+    const matched = registeredClinics.find(c => c.clinicCode?.toUpperCase() === query);
+    if (matched) {
+      setClinicLookupInfo({
+        clinicName: matched.clinicName,
+        doctorName: matched.doctorName,
+        receptionStaffName: matched.receptionStaffName
+      });
+      if (matched.receptionStaffName && staffNameInput === 'Front Desk Staff') {
+        setStaffNameInput(matched.receptionStaffName);
+      }
+      return;
+    }
+
+    // Query server
+    fetch(`/api/clinics?code=${encodeURIComponent(query)}`)
+      .then(res => res.json())
+      .then(data => {
+        if (data.success && data.clinic) {
+          setClinicLookupInfo({
+            clinicName: data.clinic.clinicName,
+            doctorName: data.clinic.doctorName,
+            receptionStaffName: data.clinic.receptionStaffName
+          });
+          if (data.clinic.receptionStaffName && staffNameInput === 'Front Desk Staff') {
+            setStaffNameInput(data.clinic.receptionStaffName);
+          }
+        }
+      })
+      .catch(() => {});
+  }, [clinicCodeInput]);
+
+  const handleReceptionSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanCode = clinicCodeInput.trim().toUpperCase();
+    const cleanPin = pinInput.trim();
+
+    if (!cleanCode) {
+      setReceptionError('Please enter your Clinic Access Code.');
+      return;
+    }
+    if (!cleanPin) {
+      setReceptionError('Please enter the 4-digit Staff PIN.');
+      return;
+    }
+
+    setIsSubmittingStaff(true);
+    setReceptionError('');
+
+    try {
+      const res = await loginReceptionistWithPin(cleanCode, cleanPin, staffNameInput.trim());
+      if (!res.success) {
+        setReceptionError(res.message || 'Staff PIN verification failed.');
+      }
+    } catch (err: any) {
+      setReceptionError(err.message || 'Network error occurred. Please try again.');
+    } finally {
+      setIsSubmittingStaff(false);
+    }
+  };
 
   // Google OAuth State
   const [isConnectingGoogle, setIsConnectingGoogle] = useState(false);
@@ -182,7 +291,7 @@ export const LoginScreen: React.FC = () => {
         </div>
 
         <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-          Physician Portal
+          {mode === 'reception' ? 'Front Desk Access' : 'Physician Portal'}
         </div>
       </header>
 
@@ -190,59 +299,225 @@ export const LoginScreen: React.FC = () => {
       <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
         <div className="w-full max-w-md bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/90 dark:border-slate-800 rounded-2xl p-7 sm:p-9 shadow-xl space-y-6">
           
-          {/* Header */}
-          <div className="space-y-2 text-center">
-            <div className="w-14 h-14 rounded-2xl bg-teal-50 dark:bg-teal-950/80 border border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-300 flex items-center justify-center mx-auto mb-3 shadow-xs">
-              <Stethoscope className="w-7 h-7 text-teal-800 dark:text-teal-300" />
-            </div>
-            <h2 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
-              Sign In to Your Clinic
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs mx-auto leading-relaxed">
-              Sign in with your Google account to access patient records, consultations, and radar repertory.
-            </p>
-          </div>
+          {mode === 'reception' ? (
+            /* ===============================================================
+               FRONT DESK STAFF RECEPTIONIST ACCESS VIEW
+               =============================================================== */
+            <>
+              {/* Header */}
+              <div className="space-y-2 text-center">
+                <div className="w-14 h-14 rounded-2xl bg-teal-50 dark:bg-teal-950/80 border border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-300 flex items-center justify-center mx-auto mb-3 shadow-xs">
+                  <Users className="w-7 h-7 text-teal-800 dark:text-teal-300" />
+                </div>
+                <h2 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
+                  Front Desk Staff Access
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs mx-auto leading-relaxed">
+                  {clinicLookupInfo?.clinicName ? (
+                    <span>
+                      Welcome to <strong className="text-slate-800 dark:text-slate-200">{clinicLookupInfo.clinicName}</strong>
+                      {clinicLookupInfo.doctorName ? ` (${clinicLookupInfo.doctorName})` : ''}
+                    </span>
+                  ) : (
+                    'Enter your clinic code and 4-digit staff PIN to access patient registration, queue triage, and vitals.'
+                  )}
+                </p>
+              </div>
 
-          {/* Primary Google Auth Action */}
-          <div className="space-y-3 pt-2">
-            <button
-              type="button"
-              onClick={() => triggerGoogleAuth()}
-              disabled={isConnectingGoogle}
-              className="w-full py-3 px-4 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 active:scale-[0.98] border border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600 rounded-xl shadow-xs text-slate-800 dark:text-slate-200 text-sm font-semibold flex items-center justify-center gap-3 transition-all cursor-pointer"
-            >
-              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
-                <path
-                  fill="#4285F4"
-                  d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
-                />
-                <path
-                  fill="#34A853"
-                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.34 24 12 24z"
-                />
-                <path
-                  fill="#FBBC05"
-                  d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"
-                />
-                <path
-                  fill="#EA4335"
-                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.34 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
-                />
-              </svg>
-              <span>
-                {isConnectingGoogle ? 'Connecting to Google...' : 'Continue with Google'}
-              </span>
-            </button>
+              {/* Error Message */}
+              {receptionError && (
+                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-400 text-xs flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
+                  <span>{receptionError}</span>
+                </div>
+              )}
 
-            {/* GIS Native One-Tap Container */}
-            <div ref={googleBtnRef} className="flex justify-center w-full min-h-[40px]"></div>
-          </div>
+              {/* Form */}
+              <form onSubmit={handleReceptionSubmit} className="space-y-4">
+                {/* Clinic Code */}
+                <div className="space-y-1.5 text-left">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Clinic Access Code
+                  </label>
+                  <div className="relative">
+                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                      <Building2 className="w-4 h-4" />
+                    </div>
+                    <input
+                      type="text"
+                      required
+                      value={clinicCodeInput}
+                      onChange={e => setClinicCodeInput(e.target.value.toUpperCase())}
+                      placeholder="e.g. MEDIA"
+                      className="w-full pl-9 pr-3 py-2.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-100 focus:outline-teal-700 focus:bg-white dark:focus:bg-slate-900 transition-colors"
+                    />
+                  </div>
+                </div>
+
+                {/* Staff Name */}
+                <div className="space-y-1.5 text-left">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Staff Display Name
+                  </label>
+                  <div className="relative">
+                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                      <Users className="w-4 h-4" />
+                    </div>
+                    <input
+                      type="text"
+                      value={staffNameInput}
+                      onChange={e => setStaffNameInput(e.target.value)}
+                      placeholder="e.g. Front Desk Staff"
+                      className="w-full pl-9 pr-3 py-2.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-teal-700 focus:bg-white dark:focus:bg-slate-900 transition-colors"
+                    />
+                  </div>
+                </div>
+
+                {/* Staff PIN */}
+                <div className="space-y-1.5 text-left">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      4-Digit Staff PIN
+                    </label>
+                    <span className="text-[11px] text-slate-400">
+                      Default: 1234
+                    </span>
+                  </div>
+                  <div className="relative">
+                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                      <Lock className="w-4 h-4" />
+                    </div>
+                    <input
+                      type={showPin ? 'text' : 'password'}
+                      required
+                      autoFocus
+                      maxLength={10}
+                      inputMode="numeric"
+                      value={pinInput}
+                      onChange={e => setPinInput(e.target.value)}
+                      placeholder="••••"
+                      className="w-full pl-9 pr-10 py-2.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold tracking-widest text-slate-900 dark:text-slate-100 focus:outline-teal-700 focus:bg-white dark:focus:bg-slate-900 transition-colors"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPin(!showPin)}
+                      className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                    >
+                      {showPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Submit Button */}
+                <button
+                  type="submit"
+                  disabled={isSubmittingStaff}
+                  className="w-full py-3 px-4 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 active:scale-[0.98] text-white font-semibold text-xs rounded-xl shadow-xs flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50"
+                >
+                  {isSubmittingStaff ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <span>Verifying Staff Access...</span>
+                    </>
+                  ) : (
+                    <>
+                      <LogIn className="w-4 h-4" />
+                      <span>Enter Front Desk & OPD Queue</span>
+                    </>
+                  )}
+                </button>
+              </form>
+
+              {/* Toggle to Doctor Login */}
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 text-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReceptionError('');
+                    setMode('doctor');
+                  }}
+                  className="text-xs font-medium text-teal-800 dark:text-teal-400 hover:underline cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <span>Are you the attending doctor? Sign in with Google</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </>
+          ) : (
+            /* ===============================================================
+               DOCTOR GOOGLE SIGN-IN VIEW
+               =============================================================== */
+            <>
+              {/* Header */}
+              <div className="space-y-2 text-center">
+                <div className="w-14 h-14 rounded-2xl bg-teal-50 dark:bg-teal-950/80 border border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-300 flex items-center justify-center mx-auto mb-3 shadow-xs">
+                  <Stethoscope className="w-7 h-7 text-teal-800 dark:text-teal-300" />
+                </div>
+                <h2 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
+                  Sign In to Your Clinic
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs mx-auto leading-relaxed">
+                  Sign in with your Google account to access patient records, consultations, and radar repertory.
+                </p>
+              </div>
+
+              {/* Primary Google Auth Action */}
+              <div className="space-y-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => triggerGoogleAuth()}
+                  disabled={isConnectingGoogle}
+                  className="w-full py-3 px-4 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 active:scale-[0.98] border border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600 rounded-xl shadow-xs text-slate-800 dark:text-slate-200 text-sm font-semibold flex items-center justify-center gap-3 transition-all cursor-pointer"
+                >
+                  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                    <path
+                      fill="#4285F4"
+                      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.34 24 12 24z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.34 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
+                    />
+                  </svg>
+                  <span>
+                    {isConnectingGoogle ? 'Connecting to Google...' : 'Continue with Google'}
+                  </span>
+                </button>
+
+                {/* GIS Native One-Tap Container - kept hidden to avoid duplicate button */}
+                <div ref={googleBtnRef} className="hidden"></div>
+              </div>
+
+              {/* Toggle to Receptionist Staff Access */}
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 text-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReceptionError('');
+                    setMode('reception');
+                  }}
+                  className="text-xs font-medium text-teal-800 dark:text-teal-400 hover:underline cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <span>Front-Desk Staff? Access Reception Desk with PIN</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </>
+          )}
 
           {/* Secure Trust Badge */}
-          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 text-center">
+          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-center">
             <div className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500 font-medium">
               <ShieldCheck className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-              <span>Google OAuth 2.0 Verified Clinical Access</span>
+              <span>Multi-Tenant Encrypted Clinical Access</span>
             </div>
           </div>
         </div>

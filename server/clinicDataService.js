@@ -162,20 +162,30 @@ function getTenantFilePath(clinicCode) {
  */
 export async function loadClinicDataAsync(clinicCode = 'PEACE', userEmail = '') {
   const cleanCode = resolveClinicCode(clinicCode, userEmail);
+  const tenantFile = getTenantFilePath(cleanCode);
 
-  // 1. Try Supabase cloud database if configured
+  // 1. Authoritative Primary Source of Truth: Supabase Cloud PostgreSQL
   if (isSupabaseConfigured()) {
     try {
-      const cloudData = await fetchClinicDataFromSupabase(cleanCode);
-      if (cloudData && cloudData.patients && cloudData.patients.length > 0) {
+      const cloudData = await fetchClinicDataFromSupabase(cleanCode, 2500);
+      if (cloudData && Array.isArray(cloudData.patients)) {
+        // Cache to local tenant file for offline resilience
+        try {
+          if (!fs.existsSync(TENANTS_DIR)) {
+            fs.mkdirSync(TENANTS_DIR, { recursive: true });
+          }
+          fs.writeFileSync(tenantFile, JSON.stringify(cloudData, null, 2), 'utf-8');
+        } catch (cacheErr) {
+          console.warn(`[ClinicDataService] Failed to cache tenant file for ${cleanCode}:`, cacheErr.message);
+        }
         return cloudData;
       }
     } catch (err) {
-      console.warn(`[ClinicDataService] Supabase fetch for ${cleanCode} failed, falling back to local:`, err.message);
+      console.warn(`[ClinicDataService] Supabase cloud fetch for ${cleanCode} failed (${err.message}), immediately falling back to local tenant vault.`);
     }
   }
 
-  // 2. Read local tenant file
+  // 2. Immediate local offline fallback
   return loadClinicDataSync(cleanCode, userEmail);
 }
 
@@ -316,9 +326,15 @@ export function saveClinicData(data, clinicCode, userEmail) {
       }
     }
 
-    // 4. Asynchronous sync to Supabase Cloud PostgreSQL with clinic_code filter
+    // 4. Primary Authoritative Sync to Supabase Cloud PostgreSQL
     if (isSupabaseConfigured()) {
-      saveClinicDataToSupabase(payload, cleanCode).catch(err => {
+      saveClinicDataToSupabase(payload, cleanCode, 2500).then(res => {
+        if (res && res.success) {
+          console.log(`[ClinicDataService] ✅ Cloud PostgreSQL in sync for ${cleanCode} (${payload.patients.length} patients, ${payload.visits.length} visits).`);
+        } else {
+          console.warn(`[ClinicDataService] Supabase sync pending/failed for ${cleanCode}:`, res?.error || 'Unknown error');
+        }
+      }).catch(err => {
         console.warn(`[Supabase Cloud Sync Warning for ${cleanCode}]:`, err.message);
       });
     }
@@ -359,6 +375,9 @@ export function updateClinicStaff(clinicCode, staffData = {}) {
   if (idx < 0 && baseCode) {
     idx = clinics.findIndex(c => c.clinicCode?.toUpperCase() === baseCode);
   }
+  if (idx < 0 && staffData.clinicId) {
+    idx = clinics.findIndex(c => c.id === staffData.clinicId);
+  }
 
   let targetClinicCode = staffData.newClinicCode ? staffData.newClinicCode.trim().toUpperCase() : cleanCode;
   if (targetClinicCode.startsWith('PEACE')) {
@@ -367,7 +386,7 @@ export function updateClinicStaff(clinicCode, staffData = {}) {
 
   const updatedStaff = {
     clinicCode: targetClinicCode,
-    receptionStaffName: staffData.staffName !== undefined ? staffData.staffName : (idx >= 0 ? clinics[idx].receptionStaffName : 'Pooja (Front Desk)'),
+    receptionStaffName: staffData.staffName !== undefined ? staffData.staffName : (idx >= 0 ? clinics[idx].receptionStaffName : 'Front Desk Staff'),
     receptionLoginId: staffData.loginId !== undefined ? staffData.loginId.trim() : (idx >= 0 ? clinics[idx].receptionLoginId : ''),
     receptionPassword: staffData.password !== undefined ? staffData.password.trim() : (idx >= 0 ? clinics[idx].receptionPassword : ''),
     receptionPin: staffData.pin !== undefined ? staffData.pin.trim() : (idx >= 0 ? clinics[idx].receptionPin : '1234'),
@@ -382,11 +401,11 @@ export function updateClinicStaff(clinicCode, staffData = {}) {
     };
   } else {
     clinics.push({
-      id: `clinic-${Date.now()}`,
+      id: staffData.clinicId || `clinic-${Date.now()}`,
       clinicCode: targetClinicCode,
-      clinicName: staffData.clinicName || 'PEACE Clinical Homeopathy & Research Center',
-      doctorName: staffData.doctorName || 'Dr. Ekram Qureshi',
-      email: staffData.email || 'ekramqureshi@gmail.com',
+      clinicName: staffData.clinicName || `${targetClinicCode} Homeopathy Clinic`,
+      doctorName: staffData.doctorName || 'Attending Doctor',
+      email: staffData.email || '',
       phone: '',
       ...updatedStaff
     });
