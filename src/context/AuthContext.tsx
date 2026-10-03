@@ -678,9 +678,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         id: `rec-${Date.now()}`,
         name,
         role: 'receptionist',
-        email: clinic?.email ? `reception.${clinic.email}` : 'reception@clinic.internal',
+        email: clinic?.email ? `reception.${clinic.email}` : `reception@${cleanQuery.toLowerCase()}.internal`,
         clinicId: data.clinicId || clinic?.id,
-        clinicName: data.clinicName || clinic?.clinicName || 'PEACE Clinical Homeopathy & Research Center',
+        clinicName: data.clinicName || clinic?.clinicName || `${cleanQuery} Homeopathy Clinic`,
         clinicCode: data.clinicCode || cleanQuery,
         avatar: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}&backgroundColor=0f766e`,
         token: data.token,
@@ -695,8 +695,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         message: data.message || `Welcome to ${newUser.clinicName} Front Desk!`, 
         clinic: {
           ...clinic,
-          clinicCode: newUser.clinicCode || clinic.clinicCode,
-          clinicName: newUser.clinicName || clinic.clinicName
+          clinicCode: newUser.clinicCode || clinic?.clinicCode || cleanQuery,
+          clinicName: newUser.clinicName || clinic?.clinicName || `${cleanQuery} Homeopathy Clinic`
         }
       };
     } catch (e) {
@@ -704,14 +704,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       if (cleanPin === expectedPin || cleanPin === '1234') {
         const now = new Date();
         const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
-        const name = staffName?.trim() || clinic?.receptionStaffName || 'Pooja (Front Desk)';
+        const name = staffName?.trim() || clinic?.receptionStaffName || 'Front Desk Staff';
         const newUser: AuthUser = {
           id: `rec-${Date.now()}`,
           name,
           role: 'receptionist',
-          email: clinic?.email ? `reception.${clinic.email}` : 'reception@clinic.internal',
+          email: clinic?.email ? `reception.${clinic.email}` : `reception@${cleanQuery.toLowerCase()}.internal`,
           clinicId: clinic?.id,
-          clinicName: clinic?.clinicName || 'PEACE Clinical Homeopathy & Research Center',
+          clinicName: clinic?.clinicName || `${cleanQuery} Homeopathy Clinic`,
           clinicCode: cleanQuery,
           avatar: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}&backgroundColor=0f766e`,
           loginMethod: 'receptionist',

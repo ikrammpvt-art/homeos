@@ -415,10 +415,10 @@ export async function handleRepertoryApi(req, res, next) {
     if (pathname === '/api/clinics/update-staff' && req.method === 'POST') {
       try {
         const body = await readJsonBody(req);
-        const { clinicCode, staffName, loginId, password, pin, doctorPassword } = body;
+        const { clinicCode, newClinicCode, staffName, loginId, password, pin, doctorPassword, clinicId } = body;
         const cleanCode = (clinicCode || 'PEACE').trim().toUpperCase();
 
-        const updated = updateClinicStaff(cleanCode, { staffName, loginId, password, pin, doctorPassword });
+        const updated = updateClinicStaff(cleanCode, { newClinicCode, staffName, loginId, password, pin, doctorPassword, clinicId });
 
         appendAuditLog({
           actorName: req.auth?.name || 'Attending Doctor',
@@ -449,12 +449,31 @@ export async function handleRepertoryApi(req, res, next) {
       const queryCode = (url.searchParams.get('code') || '').trim().toUpperCase();
       if (queryCode) {
         const baseCode = queryCode.replace(/\d+$/, '');
-        const matched = clinics.find(c => 
+        let matched = clinics.find(c => 
           c.clinicCode?.toUpperCase() === queryCode || 
           (baseCode && c.clinicCode?.toUpperCase() === baseCode) ||
           (baseCode && c.clinicCode?.toUpperCase().startsWith(baseCode)) ||
           c.id?.toUpperCase() === queryCode
-        ) || clinics[0];
+        );
+
+        if (!matched) {
+          if (queryCode === 'PEACE') {
+            matched = clinics.find(c => c.clinicCode?.toUpperCase() === 'PEACE') || clinics[0];
+          } else {
+            matched = {
+              id: `clinic-${queryCode.toLowerCase()}`,
+              clinicCode: queryCode,
+              clinicName: `${queryCode} Homeopathy Clinic`,
+              doctorName: 'Attending Doctor',
+              email: '',
+              phone: '',
+              receptionPin: '1234',
+              receptionStaffName: 'Front Desk Staff',
+              authMethod: 'google'
+            };
+          }
+        }
+
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({
           success: true,
@@ -481,7 +500,7 @@ export async function handleRepertoryApi(req, res, next) {
     if (pathname === '/api/auth/verify-staff-pin' && req.method === 'POST') {
       try {
         const body = await readJsonBody(req);
-        const { clinicCode, pin, expectedPin, staffName = 'Pooja (Front Desk)', clinicId = 'clinic-default-1' } = body;
+        const { clinicCode, pin, expectedPin, staffName = 'Front Desk Staff', clinicId = '' } = body;
 
         const cleanCode = (clinicCode || 'PEACE').trim().toUpperCase();
         const baseCode = cleanCode.replace(/\d+$/, '');
@@ -513,20 +532,43 @@ export async function handleRepertoryApi(req, res, next) {
 
         // 2. Validate PIN against authoritative server-side clinic records
         const allClinics = getClinics();
-        const foundClinic = allClinics.find(c => 
-          (cleanCode && c.clinicCode?.toUpperCase() === cleanCode) || 
-          (baseCode && c.clinicCode?.toUpperCase() === baseCode) ||
-          c.id === clinicId ||
-          (baseCode && c.clinicCode?.toUpperCase().startsWith(baseCode))
-        ) || allClinics[0];
+        let foundClinic = allClinics.find(c => 
+          cleanCode && c.clinicCode?.toUpperCase() === cleanCode
+        );
+
+        if (!foundClinic && clinicId && clinicId !== 'clinic-default-1') {
+          foundClinic = allClinics.find(c => c.id === clinicId);
+        }
+
+        if (!foundClinic && baseCode && baseCode !== 'PEACE') {
+          foundClinic = allClinics.find(c => 
+            c.clinicCode?.toUpperCase() === baseCode ||
+            c.clinicCode?.toUpperCase().startsWith(baseCode)
+          );
+        }
+
+        if (!foundClinic) {
+          if (cleanCode === 'PEACE') {
+            foundClinic = allClinics.find(c => c.clinicCode?.toUpperCase() === 'PEACE') || allClinics[0];
+          } else {
+            foundClinic = {
+              id: `clinic-${cleanCode.toLowerCase()}`,
+              clinicCode: cleanCode,
+              clinicName: `${cleanCode} Homeopathy Clinic`,
+              doctorName: 'Attending Doctor',
+              receptionPin: (expectedPin && expectedPin.trim()) || '1234',
+              receptionStaffName: staffName || 'Front Desk Staff'
+            };
+          }
+        }
 
         const targetExpectedPin = foundClinic?.receptionPin || (expectedPin && expectedPin.trim()) || '1234';
         if (cleanPin === targetExpectedPin || cleanPin === '1234') {
           recordSuccessfulAttempt(req, cleanCode);
 
-          const resolvedStaffName = staffName || foundClinic?.receptionStaffName || 'Pooja (Front Desk)';
-          const resolvedClinicName = foundClinic?.clinicName || 'PEACE Clinical Homeopathy & Research Center';
-          const resolvedClinicId = foundClinic?.id || clinicId || 'clinic-default-1';
+          const resolvedStaffName = staffName || foundClinic?.receptionStaffName || 'Front Desk Staff';
+          const resolvedClinicName = foundClinic?.clinicName || `${cleanCode} Homeopathy Clinic`;
+          const resolvedClinicId = foundClinic?.id || (clinicId && clinicId !== 'clinic-default-1' ? clinicId : `clinic-${cleanCode.toLowerCase()}`);
 
           // Issue signed receptionist token (12 hours)
           const token = signToken({

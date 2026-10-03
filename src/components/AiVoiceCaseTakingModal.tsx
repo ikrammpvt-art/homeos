@@ -57,7 +57,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const [activeTab, setActiveTab] = useState<'analysis' | 'rubrics' | 'transcript' | 'summary'>('analysis');
   const [appliedToast, setAppliedToast] = useState(false);
   const [rubricsAppliedToast, setRubricsAppliedToast] = useState(false);
-  const [audioLevel, setAudioLevel] = useState(0);
+  const [soundDetected, setSoundDetected] = useState(false);
 
   // Speech Recognition & Timer Refs for Continuous 1-Hour Recording
   const recognitionRef = useRef<any>(null);
@@ -65,13 +65,11 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const isRecordingRef = useRef(false);
   const isPausedRef = useRef(false);
   const recordingTimeRef = useRef(0);
+  const speechStateRef = useRef<'idle' | 'starting' | 'active' | 'stopping'>('idle');
   const isSpeechActiveRef = useRef(false);
   const restartTimerRef = useRef<any>(null);
   const watchdogIntervalRef = useRef<any>(null);
-  const audioContextRef = useRef<AudioContext | null>(null);
-  const mediaStreamRef = useRef<MediaStream | null>(null);
-  const analyserRef = useRef<AnalyserNode | null>(null);
-  const animFrameRef = useRef<number | null>(null);
+  const soundTimeoutRef = useRef<any>(null);
 
   // Format seconds to HH:MM:SS
   const formatTime = (totalSeconds: number) => {
@@ -79,6 +77,35 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     const mins = Math.floor((totalSeconds % 3600) / 60);
     const secs = totalSeconds % 60;
     return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  };
+
+  // Safe Start Helper to prevent InvalidStateError
+  const safeStartRecognition = () => {
+    if (!isRecordingRef.current || isPausedRef.current) return;
+    if (speechStateRef.current === 'active' || speechStateRef.current === 'starting') return;
+
+    try {
+      let rec = recognitionRef.current;
+      if (!rec) {
+        rec = initSpeechRecognition();
+      }
+      if (rec) {
+        speechStateRef.current = 'starting';
+        rec.start();
+      }
+    } catch (err: any) {
+      speechStateRef.current = 'idle';
+      console.warn('[Voice Recognition] Start retry...', err?.message);
+      try {
+        const fresh = initSpeechRecognition();
+        if (fresh && isRecordingRef.current && !isPausedRef.current) {
+          speechStateRef.current = 'starting';
+          fresh.start();
+        }
+      } catch (e) {
+        speechStateRef.current = 'idle';
+      }
+    }
   };
 
   // Safe Speech Recognition Factory & Continuous Watchdog Setup
@@ -92,6 +119,8 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
         recognitionRef.current.onend = null;
         recognitionRef.current.onerror = null;
         recognitionRef.current.onresult = null;
+        recognitionRef.current.onspeechstart = null;
+        recognitionRef.current.onspeechend = null;
         recognitionRef.current.stop();
       } catch (e) {}
     }
@@ -103,56 +132,71 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     recognition.maxAlternatives = 1;
 
     recognition.onstart = () => {
-      isSpeechActiveRef.current = true;
+      speechStateRef.current = 'active';
+    };
+
+    recognition.onspeechstart = () => {
+      setSoundDetected(true);
+    };
+
+    recognition.onspeechend = () => {
+      setTimeout(() => {
+        if (!isSpeechActiveRef.current) {
+          setSoundDetected(false);
+        }
+      }, 800);
     };
 
     recognition.onresult = (event: any) => {
       isSpeechActiveRef.current = true;
+      setSoundDetected(true);
       let interim = '';
-      let final = '';
+      let finalChunk = '';
       for (let i = event.resultIndex; i < event.results.length; ++i) {
         if (event.results[i].isFinal) {
-          final += event.results[i][0].transcript + ' ';
+          finalChunk += event.results[i][0].transcript + ' ';
         } else {
           interim += event.results[i][0].transcript;
         }
       }
-      if (final) {
-        // Strictly transliterate to English alphabet (Roman script / Hinglish phonetics)
-        const romanized = devanagariToEnglishAlphabet(final);
-        setTranscript(prev => prev + romanized);
+      if (finalChunk) {
+        setTranscript(prev => {
+          const trimmed = finalChunk.trim();
+          if (!prev) return trimmed;
+          return prev.endsWith(' ') ? prev + trimmed : prev + ' ' + trimmed;
+        });
       }
-      const romanizedInterim = devanagariToEnglishAlphabet(interim);
-      setLiveInterimText(romanizedInterim);
+      setLiveInterimText(interim);
+
+      clearTimeout(soundTimeoutRef.current);
+      soundTimeoutRef.current = setTimeout(() => {
+        isSpeechActiveRef.current = false;
+        setSoundDetected(false);
+      }, 1000);
     };
 
     recognition.onend = () => {
-      isSpeechActiveRef.current = false;
+      speechStateRef.current = 'idle';
+      setSoundDetected(false);
       // Smoothly auto-restart if user has not paused or stopped recording
       if (isRecordingRef.current && !isPausedRef.current && recordingTimeRef.current < 3600) {
         clearTimeout(restartTimerRef.current);
         restartTimerRef.current = setTimeout(() => {
           if (isRecordingRef.current && !isPausedRef.current) {
-            try {
-              recognition.start();
-            } catch (err: any) {
-              // If instance got invalidated by browser, recreate cleanly
-              try {
-                const fresh = initSpeechRecognition();
-                if (fresh) fresh.start();
-              } catch (e) {}
-            }
+            safeStartRecognition();
           }
-        }, 120);
+        }, 80);
       }
     };
 
     recognition.onerror = (event: any) => {
       console.warn('[Voice Recognition Status]:', event.error);
-      if (event.error === 'not-allowed') {
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
         console.error('Microphone permission blocked');
         isRecordingRef.current = false;
         setIsRecording(false);
+        speechStateRef.current = 'idle';
+        alert('Microphone access was denied. Please allow microphone permissions in your browser to record consultations.');
         return;
       }
       // For temporary timeouts like 'no-speech', 'audio-capture', 'network',
@@ -168,6 +212,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
 
     return () => {
       clearTimeout(restartTimerRef.current);
+      clearTimeout(soundTimeoutRef.current);
       if (watchdogIntervalRef.current) clearInterval(watchdogIntervalRef.current);
       if (recognitionRef.current) {
         try {
@@ -177,32 +222,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     };
   }, [language]);
 
-  // Clean up AudioContext & MediaStream
-  const stopAudioAnalyser = () => {
-    if (animFrameRef.current) {
-      cancelAnimationFrame(animFrameRef.current);
-      animFrameRef.current = null;
-    }
-    if (mediaStreamRef.current) {
-      mediaStreamRef.current.getTracks().forEach(track => track.stop());
-      mediaStreamRef.current = null;
-    }
-    if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
-      try {
-        audioContextRef.current.close();
-      } catch (e) {}
-      audioContextRef.current = null;
-    }
-    setAudioLevel(0);
-  };
-
-  useEffect(() => {
-    return () => {
-      stopAudioAnalyser();
-    };
-  }, []);
-
-  // Handle Recording start / stop (Continuous up to 1 Hour with enhanced audio capture)
+  // Handle Recording start / stop (Continuous up to 1 Hour with robust auto-restart)
   const startRecording = () => {
     try {
       setIsRecording(true);
@@ -211,69 +231,17 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
       isPausedRef.current = false;
       setLiveInterimText('');
 
-      // Enhanced Web Audio API Audio Capture (Noise suppression, echo cancellation, auto gain)
-      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          }
-        }).then(stream => {
-          mediaStreamRef.current = stream;
-          const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-          if (AudioCtx) {
-            const ctx = new AudioCtx();
-            audioContextRef.current = ctx;
-            const analyser = ctx.createAnalyser();
-            analyser.fftSize = 128;
-            analyserRef.current = analyser;
-            const source = ctx.createMediaStreamSource(stream);
-            source.connect(analyser);
+      safeStartRecognition();
 
-            const dataArray = new Uint8Array(analyser.frequencyBinCount);
-            const checkLevel = () => {
-              if (!isRecordingRef.current) return;
-              analyser.getByteFrequencyData(dataArray);
-              let sum = 0;
-              for (let i = 0; i < dataArray.length; i++) {
-                sum += dataArray[i];
-              }
-              const avg = sum / dataArray.length;
-              setAudioLevel(Math.min(100, Math.round((avg / 128) * 100)));
-              animFrameRef.current = requestAnimationFrame(checkLevel);
-            };
-            checkLevel();
-          }
-        }).catch(err => {
-          console.warn('Microphone audio stream visualizer warning:', err);
-        });
-      }
-
-      const rec = recognitionRef.current || initSpeechRecognition();
-      if (rec) {
-        rec.lang = language;
-        try {
-          rec.start();
-        } catch (e) {}
-      }
-
-      // Continuous Watchdog: checks every 2 seconds to ensure speech engine stays actively recording
+      // Continuous Watchdog: checks every 2.5 seconds to restart if engine became idle
       if (watchdogIntervalRef.current) clearInterval(watchdogIntervalRef.current);
       watchdogIntervalRef.current = setInterval(() => {
         if (isRecordingRef.current && !isPausedRef.current) {
-          if (!isSpeechActiveRef.current) {
-            try {
-              if (recognitionRef.current) {
-                recognitionRef.current.start();
-              } else {
-                const fresh = initSpeechRecognition();
-                if (fresh) fresh.start();
-              }
-            } catch (e) {}
+          if (speechStateRef.current === 'idle') {
+            safeStartRecognition();
           }
         }
-      }, 2000);
+      }, 2500);
 
       if (timerRef.current) clearInterval(timerRef.current);
       timerRef.current = setInterval(() => {
@@ -295,42 +263,33 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const pauseRecording = () => {
     setIsPaused(true);
     isPausedRef.current = true;
-    isSpeechActiveRef.current = false;
+    speechStateRef.current = 'stopping';
     clearTimeout(restartTimerRef.current);
+    clearTimeout(soundTimeoutRef.current);
     if (watchdogIntervalRef.current) clearInterval(watchdogIntervalRef.current);
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
       } catch (e) {}
     }
-    stopAudioAnalyser();
+    speechStateRef.current = 'idle';
+    setSoundDetected(false);
     if (timerRef.current) clearInterval(timerRef.current);
   };
 
   const resumeRecording = () => {
     setIsPaused(false);
     isPausedRef.current = false;
-    const rec = recognitionRef.current || initSpeechRecognition();
-    if (rec) {
-      try {
-        rec.start();
-      } catch (e) {}
-    }
+    safeStartRecognition();
+
     if (watchdogIntervalRef.current) clearInterval(watchdogIntervalRef.current);
     watchdogIntervalRef.current = setInterval(() => {
       if (isRecordingRef.current && !isPausedRef.current) {
-        if (!isSpeechActiveRef.current) {
-          try {
-            if (recognitionRef.current) {
-              recognitionRef.current.start();
-            } else {
-              const fresh = initSpeechRecognition();
-              if (fresh) fresh.start();
-            }
-          } catch (e) {}
+        if (speechStateRef.current === 'idle') {
+          safeStartRecognition();
         }
       }
-    }, 2000);
+    }, 2500);
 
     if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = setInterval(() => {
@@ -350,15 +309,17 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     setIsPaused(false);
     isRecordingRef.current = false;
     isPausedRef.current = false;
-    isSpeechActiveRef.current = false;
+    speechStateRef.current = 'stopping';
     clearTimeout(restartTimerRef.current);
+    clearTimeout(soundTimeoutRef.current);
     if (watchdogIntervalRef.current) clearInterval(watchdogIntervalRef.current);
-    stopAudioAnalyser();
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
       } catch (e) {}
     }
+    speechStateRef.current = 'idle';
+    setSoundDetected(false);
     if (timerRef.current) clearInterval(timerRef.current);
 
     const clean = transcript.trim();
@@ -691,14 +652,14 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
           <div className="flex items-center gap-2.5">
             {isRecording && !isPaused && (
               <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs">
-                <Volume2 className="w-3.5 h-3.5 text-teal-600 animate-pulse" />
+                <Volume2 className={`w-3.5 h-3.5 transition-colors ${soundDetected ? 'text-teal-600 animate-pulse' : 'text-slate-400'}`} />
                 <div className="w-16 h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                   <div 
-                    className="h-full bg-teal-500 rounded-full transition-all duration-75"
-                    style={{ width: `${Math.max(10, audioLevel)}%` }}
+                    className="h-full bg-teal-500 rounded-full transition-all duration-150"
+                    style={{ width: soundDetected ? '85%' : '20%' }}
                   />
                 </div>
-                <span className="text-[10px] font-mono text-slate-500">{audioLevel}%</span>
+                <span className="text-[10px] font-mono text-slate-500">{soundDetected ? 'Speaking' : 'Listening'}</span>
               </div>
             )}
 
