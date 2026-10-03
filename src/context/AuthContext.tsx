@@ -139,7 +139,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const saved = localStorage.getItem('homoeo_auth_user');
     if (saved) {
       try {
-        return JSON.parse(saved);
+        const parsed = JSON.parse(saved);
+        if (parsed?.email) {
+          const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
+          if (OWNER_EMAILS.includes(parsed.email.toLowerCase().trim())) {
+            parsed.clinicCode = 'PEACE';
+          }
+        }
+        return parsed;
       } catch (e) {
         console.error('Failed to parse saved user', e);
       }
@@ -277,8 +284,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const isOwnerEmail = OWNER_EMAILS.includes(cleanEmail);
 
     const matched = registeredClinics.find(c => c.email.toLowerCase() === cleanEmail);
-    const defaultClinicName = name.startsWith('Dr.') ? `${name}'s Homeopathy Clinic` : `Dr. ${name}'s Homeopathy Clinic`;
-    const clinicName = details?.clinicName || matched?.clinicName || defaultClinicName;
+    const defaultClinicName = isOwnerEmail
+      ? 'PEACE Clinical Homeopathy & Research Center'
+      : (name.startsWith('Dr.') ? `${name}'s Homeopathy Clinic` : `Dr. ${name}'s Homeopathy Clinic`);
+    const clinicName = isOwnerEmail ? 'PEACE Clinical Homeopathy & Research Center' : (details?.clinicName || matched?.clinicName || defaultClinicName);
     const registrationNo = details?.registrationNo || matched?.registrationNo;
     const avatar = details?.avatar || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}&backgroundColor=0f766e`;
 
@@ -286,8 +295,29 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     let clinicCode = matched?.clinicCode;
     const receptionPin = matched?.receptionPin || '1234';
 
-    // If new Google user or non-owner attempting to use PEACE clinic code:
-    if (!matched || (!isOwnerEmail && clinicCode === 'PEACE')) {
+    if (isOwnerEmail) {
+      clinicCode = 'PEACE';
+      clinicId = matched?.id || (cleanEmail === 'ikrammpvt@gmail.com' ? 'clinic-default-1-pvt' : 'clinic-default-1');
+      if (!matched) {
+        const ownerEntry: RegisteredClinic = {
+          id: clinicId,
+          doctorName: name,
+          clinicName: 'PEACE Clinical Homeopathy & Research Center',
+          clinicCode: 'PEACE',
+          receptionPin: '1234',
+          email: cleanEmail,
+          registrationNo: registrationNo || 'MCH/2020/5512',
+          createdAt: now.toISOString(),
+          authMethod: 'google',
+        };
+        setRegisteredClinics(prev => {
+          const updated = [ownerEntry, ...prev.filter(c => c.email.toLowerCase() !== cleanEmail)];
+          localStorage.setItem('homoeo_registered_clinics', JSON.stringify(updated));
+          return updated;
+        });
+      }
+    } else if (!matched || clinicCode === 'PEACE') {
+      // If new Google user or non-owner attempting to use PEACE clinic code:
       clinicCode = generateClinicCode(clinicName, registeredClinics.filter(c => c.clinicCode !== 'PEACE'));
       if (clinicCode === 'PEACE' || !clinicCode) {
         clinicCode = `CLN${Math.floor(100 + Math.random() * 900)}`;
@@ -329,8 +359,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       role: 'doctor',
       email: cleanEmail,
       clinicId,
-      clinicName,
-      clinicCode,
+      clinicName: isOwnerEmail ? 'PEACE Clinical Homeopathy & Research Center' : clinicName,
+      clinicCode: isOwnerEmail ? 'PEACE' : clinicCode,
       registrationNo,
       avatar,
       loginMethod: 'google',
@@ -364,12 +394,15 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
 
     const cleanEmail = details.email.toLowerCase().trim();
-    const clinicCode = generateClinicCode(details.clinicName, registeredClinics);
-    const clinicId = `clinic-${Date.now()}`;
+    const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
+    const isOwnerEmail = OWNER_EMAILS.includes(cleanEmail);
+    const clinicCode = isOwnerEmail ? 'PEACE' : generateClinicCode(details.clinicName, registeredClinics.filter(c => c.clinicCode !== 'PEACE'));
+    const clinicId = isOwnerEmail ? (cleanEmail === 'ikrammpvt@gmail.com' ? 'clinic-default-1-pvt' : 'clinic-default-1') : `clinic-${Date.now()}`;
+    const clinicName = isOwnerEmail ? 'PEACE Clinical Homeopathy & Research Center' : details.clinicName.trim();
     const newClinic: RegisteredClinic = {
       id: clinicId,
       doctorName: details.doctorName.trim(),
-      clinicName: details.clinicName.trim(),
+      clinicName,
       clinicCode,
       receptionPin: '1234',
       email: cleanEmail,
@@ -424,15 +457,19 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     const matched = registeredClinics.find(c => c.email.toLowerCase() === cleanEmail);
     const name = matched ? matched.doctorName : 'Dr. ' + cleanEmail.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
-    const clinicName = matched ? matched.clinicName : `${name}'s Homeopathy Clinic`;
+    const clinicName = isOwnerEmail ? 'PEACE Clinical Homeopathy & Research Center' : (matched ? matched.clinicName : `${name}'s Homeopathy Clinic`);
     let clinicCode = matched?.clinicCode;
-    if (!matched || (!isOwnerEmail && clinicCode === 'PEACE')) {
+    let clinicId = matched?.id;
+    if (isOwnerEmail) {
+      clinicCode = 'PEACE';
+      clinicId = matched?.id || (cleanEmail === 'ikrammpvt@gmail.com' ? 'clinic-default-1-pvt' : 'clinic-default-1');
+    } else if (!matched || clinicCode === 'PEACE') {
       clinicCode = generateClinicCode(clinicName, registeredClinics.filter(c => c.clinicCode !== 'PEACE'));
       if (clinicCode === 'PEACE' || !clinicCode) {
         clinicCode = `CLN${Math.floor(100 + Math.random() * 900)}`;
       }
+      clinicId = `clinic-otp-${Date.now()}`;
     }
-    const clinicId = matched?.id || `clinic-otp-${Date.now()}`;
     const avatar = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}&backgroundColor=0f766e`;
 
     const newUser: AuthUser = {
@@ -441,8 +478,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       role: 'doctor',
       email: cleanEmail,
       clinicId,
-      clinicName,
-      clinicCode,
+      clinicName: isOwnerEmail ? 'PEACE Clinical Homeopathy & Research Center' : clinicName,
+      clinicCode: isOwnerEmail ? 'PEACE' : clinicCode,
       registrationNo: matched?.registrationNo,
       phone: matched?.phone,
       avatar,
@@ -842,14 +879,17 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       const now = new Date();
       const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
       const role: UserRole = data.role === 'doctor' ? 'doctor' : 'receptionist';
+      const cleanEmail = cleanId.toLowerCase().trim();
+      const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
+      const isOwnerEmail = OWNER_EMAILS.includes(cleanEmail);
 
       const newUser: AuthUser = {
         id: `${role === 'doctor' ? 'doc' : 'rec'}-${Date.now()}`,
         name: data.name || (role === 'doctor' ? 'Dr. Attending Physician' : 'Front Desk Staff'),
         role,
-        clinicId: data.clinicId,
-        clinicName: data.clinicName,
-        clinicCode: data.clinicCode,
+        clinicId: (isOwnerEmail && role === 'doctor') ? (cleanEmail === 'ikrammpvt@gmail.com' ? 'clinic-default-1-pvt' : 'clinic-default-1') : data.clinicId,
+        clinicName: (isOwnerEmail && role === 'doctor') ? 'PEACE Clinical Homeopathy & Research Center' : data.clinicName,
+        clinicCode: (isOwnerEmail && role === 'doctor') ? 'PEACE' : data.clinicCode,
         email: cleanId.includes('@') ? cleanId : (role === 'doctor' ? 'doctor@clinic.internal' : 'reception@clinic.internal'),
         avatar: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(data.name || 'User')}&backgroundColor=${role === 'doctor' ? '0f766e' : 'd97706'}`,
         token: data.token,

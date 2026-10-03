@@ -118,6 +118,11 @@ export function resolveClinicCode(clinicCode, userEmail) {
   const cleanEmail = (userEmail || '').trim().toLowerCase();
   const rawCode = (clinicCode || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
 
+  // Strict: owner emails ALWAYS map directly to PEACE
+  if (cleanEmail && OWNER_EMAILS.includes(cleanEmail)) {
+    return 'PEACE';
+  }
+
   // Strict check: non-owners can NEVER access PEACE clinic data
   if (rawCode === 'PEACE') {
     if (cleanEmail && !OWNER_EMAILS.includes(cleanEmail)) {
@@ -132,9 +137,6 @@ export function resolveClinicCode(clinicCode, userEmail) {
   }
 
   if (cleanEmail) {
-    if (OWNER_EMAILS.includes(cleanEmail)) {
-      return 'PEACE';
-    }
     const clinics = getClinics();
     const matched = clinics.find(c => c.email && c.email.toLowerCase() === cleanEmail);
     if (matched && matched.clinicCode && matched.clinicCode.toUpperCase() !== 'PEACE') {
@@ -169,6 +171,21 @@ export async function loadClinicDataAsync(clinicCode = 'PEACE', userEmail = '') 
     try {
       const cloudData = await fetchClinicDataFromSupabase(cleanCode, 2500);
       if (cloudData && Array.isArray(cloudData.patients)) {
+        // CRITICAL FIX: If Supabase returns 0 patients for PEACE, but local storage
+        // (tenantFile or clinic_data.json) has existing master patients:
+        // Do NOT return an empty list and do NOT overwrite peace.json with empty data!
+        // Return existing local patients and sync them to Supabase in the background.
+        if (cleanCode === 'PEACE' && cloudData.patients.length === 0) {
+          const localData = loadClinicDataSync('PEACE', userEmail);
+          if (localData && Array.isArray(localData.patients) && localData.patients.length > 0) {
+            console.log(`[ClinicDataService] Supabase returned 0 patients for PEACE, but local storage has ${localData.patients.length} patients. Returning local data and syncing to Supabase in background.`);
+            saveClinicDataToSupabase(localData, 'PEACE').catch(err => {
+              console.warn('[ClinicDataService] Background Supabase seed for PEACE failed:', err.message);
+            });
+            return localData;
+          }
+        }
+
         // Cache to local tenant file for offline resilience
         try {
           if (!fs.existsSync(TENANTS_DIR)) {
@@ -205,6 +222,29 @@ export function loadClinicDataSync(clinicCode = 'PEACE', userEmail = '') {
     if (fs.existsSync(tenantFile)) {
       const raw = fs.readFileSync(tenantFile, 'utf-8');
       const data = JSON.parse(raw);
+
+      // If PEACE tenant file somehow has 0 patients, check if clinic_data.json has the original master data to recover
+      if (cleanCode === 'PEACE' && (!Array.isArray(data.patients) || data.patients.length === 0) && fs.existsSync(CLINIC_DATA_FILE)) {
+        try {
+          const legacyRaw = fs.readFileSync(CLINIC_DATA_FILE, 'utf-8');
+          const legacyData = JSON.parse(legacyRaw);
+          if (Array.isArray(legacyData.patients) && legacyData.patients.length > 0) {
+            const restoredData = {
+              clinicCode: 'PEACE',
+              patients: (legacyData.patients || []).filter(p => !p.clinicCode || p.clinicCode === 'PEACE'),
+              visits: legacyData.visits || [],
+              certificates: legacyData.certificates || [],
+              lastSavedAt: legacyData.lastSavedAt || new Date().toISOString(),
+              version: '1.0'
+            };
+            fs.writeFileSync(tenantFile, JSON.stringify(restoredData, null, 2), 'utf-8');
+            return restoredData;
+          }
+        } catch (rErr) {
+          console.warn('[ClinicDataService] Legacy recovery error for PEACE:', rErr.message);
+        }
+      }
+
       return {
         clinicCode: cleanCode,
         patients: Array.isArray(data.patients) ? data.patients : [],

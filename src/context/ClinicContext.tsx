@@ -70,7 +70,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
   const userEmail = (user?.email || '').toLowerCase().trim();
   const rawClinicCode = (user?.clinicCode || '').toUpperCase().trim();
-  const isMaster = OWNER_EMAILS.includes(userEmail) && (rawClinicCode === 'PEACE' || !rawClinicCode);
+  const isMaster = OWNER_EMAILS.includes(userEmail);
 
   // Normalized multi-tenant clinic code: non-owners can NEVER access PEACE
   const activeClinicCode = isMaster
@@ -137,10 +137,10 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     const defaultSpreadsheetId = '1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM2828Pg';
     const email = (user?.email || '').toLowerCase().trim();
     const code = (user?.clinicCode || '').toUpperCase().trim();
-    const isOwner = OWNER_EMAILS.includes(email) && code === 'PEACE';
+    const isOwner = OWNER_EMAILS.includes(email);
 
     // Check clinic-specific saved custom sheet URL
-    if (code && code !== 'PEACE') {
+    if (code && code !== 'PEACE' && !isOwner) {
       const savedCustomUrl = localStorage.getItem(`homoeo_sheet_url_${code}`);
       if (savedCustomUrl) return savedCustomUrl;
     }
@@ -168,7 +168,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     const defaultSpreadsheetId = '1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM2828Pg';
     const email = (user.email || '').toLowerCase().trim();
     const code = (user.clinicCode || '').toUpperCase().trim();
-    const isOwner = OWNER_EMAILS.includes(email) && code === 'PEACE';
+    const isOwner = OWNER_EMAILS.includes(email);
 
     if (isOwner) {
       if (email === 'ikrammpvt@gmail.com') {

@@ -35,4 +35,6 @@ data_source/*.csv
 
 # Ignore uncompressed 143MB db (git tracks the 46MB compressed data/homeopathy_master.db.gz)
 data/homeopathy_master.db
+scratch/
+check_supabase.js
 

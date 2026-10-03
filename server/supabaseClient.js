@@ -359,10 +359,10 @@ export async function saveClinicDataToSupabase(data, clinicCode = 'PEACE', timeo
  */
 export async function saveAuditLogToSupabase(logEntry) {
   const client = getSupabaseClient();
-  if (!client) return;
+  if (!client) return { success: false, error: 'Supabase client not configured' };
 
   try {
-    await client.from('audit_logs').insert([{
+    const { error } = await client.from('audit_logs').insert([{
       id: logEntry.id || `audit-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       timestamp: logEntry.timestamp || new Date().toISOString(),
       actor_name: logEntry.actorName || 'System',
@@ -373,7 +373,13 @@ export async function saveAuditLogToSupabase(logEntry) {
       severity: logEntry.severity || 'info',
       ip_address: logEntry.ipAddress || null
     }]);
+    if (error) {
+      console.warn('[Supabase Audit Log Warning]:', error.message);
+      return { success: false, error: error.message };
+    }
+    return { success: true };
   } catch (err) {
     console.warn('[Supabase Audit Log Warning]:', err.message);
+    return { success: false, error: err.message };
   }
 }
