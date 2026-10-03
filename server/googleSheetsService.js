@@ -163,8 +163,10 @@ export async function appendRow(spreadsheetId, sheetName, rowValues) {
   });
 
   const data = await res.json();
-  if (data.error) {
-    throw new Error(data.error.message || 'Failed to append row to Google Sheet');
+  if (!res.ok || data.error) {
+    const err = new Error(data.error?.message || `Failed to append row to Google Sheet (${res.status})`);
+    err.status = res.status || data.error?.code || 500;
+    throw err;
   }
   return data;
 }
@@ -190,8 +192,10 @@ export async function updateRow(spreadsheetId, sheetName, rowIndex, rowValues) {
   });
 
   const data = await res.json();
-  if (data.error) {
-    throw new Error(data.error.message || 'Failed to update row in Google Sheet');
+  if (!res.ok || data.error) {
+    const err = new Error(data.error?.message || `Failed to update row in Google Sheet (${res.status})`);
+    err.status = res.status || data.error?.code || 500;
+    throw err;
   }
   return data;
 }
@@ -230,7 +234,13 @@ export async function deleteRows(spreadsheetId, sheetName, startRowIndex, endRow
       ]
     })
   });
-  return await res.json();
+  const data = await res.json();
+  if (!res.ok || data.error) {
+    const err = new Error(data.error?.message || `Failed to delete rows in Google Sheet (${res.status})`);
+    err.status = res.status || data.error?.code || 500;
+    throw err;
+  }
+  return data;
 }
 
 /**
@@ -269,7 +279,13 @@ export async function deleteMultipleRows(spreadsheetId, sheetName, rowIndices = 
     },
     body: JSON.stringify({ requests })
   });
-  return await res.json();
+  const data = await res.json();
+  if (!res.ok || data.error) {
+    const err = new Error(data.error?.message || `Failed to delete duplicate rows in Google Sheet (${res.status})`);
+    err.status = res.status || data.error?.code || 500;
+    throw err;
+  }
+  return data;
 }
 
 /**
@@ -293,8 +309,10 @@ export async function appendRows(spreadsheetId, sheetName, rowsArray = []) {
   });
 
   const data = await res.json();
-  if (data.error) {
-    throw new Error(data.error.message || 'Failed to append rows to Google Sheet');
+  if (!res.ok || data.error) {
+    const err = new Error(data.error?.message || `Failed to append rows to Google Sheet (${res.status})`);
+    err.status = res.status || data.error?.code || 500;
+    throw err;
   }
   return data;
 }
@@ -522,15 +540,232 @@ export async function ensureDoctorTab(spreadsheetId, doctorName) {
   return tabName;
 }
 
+// =========================================================================
+// IN-MEMORY BACKGROUND QUEUE & RATE-LIMIT RESILIENCE ENGINE
+// =========================================================================
+
 /**
- * Dispatches a clinical event to the appropriate Google Sheet tab and doctor's personal tab
+ * Checks whether an error is due to Google Sheets rate limits (HTTP 429) or quota exhaustion
  */
+export function isRateLimitError(err) {
+  if (!err) return false;
+  const status = err.status || err.statusCode || err.code;
+  if (status === 429) return true;
+  const msg = (err.message || '').toLowerCase();
+  return (
+    msg.includes('429') ||
+    msg.includes('rate limit') ||
+    msg.includes('quota') ||
+    msg.includes('resource_exhausted') ||
+    msg.includes('too many requests')
+  );
+}
+
+// In-Memory Task Queue
+const sheetsQueue = [];
+let isProcessingQueue = false;
+let queueCooldownUntil = 0;
+
 /**
- * Dispatches a clinical event to the appropriate Google Sheet tab and doctor's personal tab.
+ * Returns current status and telemetry of the Google Sheets background queue
+ */
+export function getSheetsQueueStatus() {
+  return {
+    queueLength: sheetsQueue.length,
+    isProcessing: isProcessingQueue,
+    isRateLimited: Date.now() < queueCooldownUntil,
+    cooldownRemainingMs: Math.max(0, queueCooldownUntil - Date.now()),
+    pendingJobs: sheetsQueue.map(j => ({
+      id: j.id,
+      type: j.type,
+      spreadsheetId: j.spreadsheetId ? `${j.spreadsheetId.slice(0, 6)}...` : null,
+      prn: j.payload?.prn || null,
+      visitNo: j.payload?.visitNo || null,
+      attempts: j.attempts,
+      inFlight: j.inFlight,
+      nextRunInMs: Math.max(0, (j.nextRunAt || 0) - Date.now())
+    }))
+  };
+}
+
+/**
+ * Enqueues a clinical event for background execution with smart coalescing
+ */
+export function enqueueClinicEvent(spreadsheetId, eventType, payload) {
+  const normTargetPrn = normalizePrn(payload?.prn);
+  const visitNum = parseInt(payload?.visitNo, 10) || 1;
+
+  // Smart coalesce: if an un-started event job for the same spreadsheet, PRN, and visit exists, merge payload
+  if (normTargetPrn && eventType !== 'login') {
+    const existingJob = sheetsQueue.find(j =>
+      !j.inFlight &&
+      j.spreadsheetId === spreadsheetId &&
+      j.type === 'event' &&
+      normalizePrn(j.payload?.prn) === normTargetPrn &&
+      (parseInt(j.payload?.visitNo, 10) || 1) === visitNum
+    );
+
+    if (existingJob) {
+      console.log(`[Google Sheets Queue] 🔄 Coalescing rapid updates for PRN ${normTargetPrn} (Visit ${visitNum}) into job ${existingJob.id}`);
+      existingJob.payload = {
+        ...existingJob.payload,
+        ...payload,
+      };
+      existingJob.updatedAt = Date.now();
+      return existingJob.id;
+    }
+  }
+
+  const job = {
+    id: `evt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    type: 'event',
+    spreadsheetId,
+    eventType,
+    payload,
+    attempts: 0,
+    maxAttempts: 5,
+    nextRunAt: Date.now(),
+    createdAt: Date.now(),
+    inFlight: false,
+  };
+
+  sheetsQueue.push(job);
+  setImmediate(() => triggerQueueProcessing());
+  return job.id;
+}
+
+/**
+ * Enqueues a full doctor sync job with smart coalescing
+ */
+export function enqueueDoctorSync(doctorName, patients = [], visits = [], spreadsheetId, userEmail = '') {
+  const activeDoc = doctorName || 'Dr. Ekram Qureshi';
+
+  // Coalesce: if an unstarted doctor_sync job exists for this spreadsheet and doctor, update datasets
+  const existingJob = sheetsQueue.find(j =>
+    !j.inFlight &&
+    j.spreadsheetId === spreadsheetId &&
+    j.type === 'doctor_sync' &&
+    j.doctorName === activeDoc
+  );
+
+  if (existingJob) {
+    console.log(`[Google Sheets Queue] 🔄 Coalescing doctor sync for ${activeDoc} into pending job ${existingJob.id}`);
+    existingJob.patients = patients;
+    existingJob.visits = visits;
+    existingJob.userEmail = userEmail;
+    existingJob.updatedAt = Date.now();
+    return existingJob.id;
+  }
+
+  const job = {
+    id: `doc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    type: 'doctor_sync',
+    spreadsheetId,
+    doctorName: activeDoc,
+    patients,
+    visits,
+    userEmail,
+    attempts: 0,
+    maxAttempts: 5,
+    nextRunAt: Date.now(),
+    createdAt: Date.now(),
+    inFlight: false,
+  };
+
+  sheetsQueue.push(job);
+  setImmediate(() => triggerQueueProcessing());
+  return job.id;
+}
+
+/**
+ * Single-worker queue processor with pacing, rate-limit backoff, and automatic retries
+ */
+async function triggerQueueProcessing() {
+  if (isProcessingQueue) return;
+  isProcessingQueue = true;
+
+  try {
+    while (sheetsQueue.length > 0) {
+      const now = Date.now();
+
+      // If global rate-limit cooldown is active, sleep until it expires
+      if (now < queueCooldownUntil) {
+        const waitMs = queueCooldownUntil - now;
+        await new Promise(r => setTimeout(r, Math.min(waitMs, 5000)));
+        continue;
+      }
+
+      // Find the next eligible job (not inFlight, nextRunAt <= now)
+      const job = sheetsQueue.find(j => !j.inFlight && (j.nextRunAt || 0) <= Date.now());
+
+      if (!job) {
+        // If there are future scheduled retries, wait for the earliest one
+        const pendingRetries = sheetsQueue.filter(j => !j.inFlight);
+        if (pendingRetries.length > 0) {
+          const earliest = Math.min(...pendingRetries.map(j => j.nextRunAt || 0));
+          const sleepMs = Math.max(100, earliest - Date.now());
+          await new Promise(r => setTimeout(r, Math.min(sleepMs, 2000)));
+          continue;
+        } else {
+          // No ready jobs
+          break;
+        }
+      }
+
+      job.inFlight = true;
+
+      try {
+        if (job.type === 'event') {
+          await executeSyncClinicEvent(job.spreadsheetId, job.eventType, job.payload);
+        } else if (job.type === 'doctor_sync') {
+          await executeSyncDoctorData(job.doctorName, job.patients, job.visits, job.spreadsheetId, job.userEmail);
+        }
+
+        // Job succeeded! Remove from queue
+        const idx = sheetsQueue.findIndex(j => j.id === job.id);
+        if (idx !== -1) {
+          sheetsQueue.splice(idx, 1);
+        }
+
+        // Pacing delay (350ms) between successful operations to respect Google quota
+        await new Promise(r => setTimeout(r, 350));
+
+      } catch (err) {
+        job.inFlight = false;
+        job.attempts++;
+
+        const is429 = isRateLimitError(err);
+        console.warn(`[Google Sheets Queue] ⚠️ Job ${job.id} failed (attempt ${job.attempts}/${job.maxAttempts}):`, err.message);
+
+        if (job.attempts < job.maxAttempts) {
+          const baseDelay = is429 ? 5000 : 2000;
+          const backoffMs = Math.min(60000, baseDelay * Math.pow(2, job.attempts - 1) + Math.random() * 1000);
+          job.nextRunAt = Date.now() + backoffMs;
+
+          if (is429) {
+            console.warn(`[Google Sheets Rate Limit 429] 🛑 Global backoff activated for ${(backoffMs / 1000).toFixed(1)}s`);
+            queueCooldownUntil = Date.now() + backoffMs;
+          }
+        } else {
+          console.error(`[Google Sheets Queue] ❌ Dropping job ${job.id} after ${job.maxAttempts} failed attempts:`, err.message);
+          const idx = sheetsQueue.findIndex(j => j.id === job.id);
+          if (idx !== -1) {
+            sheetsQueue.splice(idx, 1);
+          }
+        }
+      }
+    }
+  } finally {
+    isProcessingQueue = false;
+  }
+}
+
+/**
+ * Synchronous core executor for clinical event totality (35 canonical columns).
  * Performs smart in-place upsert: If this patient and visit already exist, it updates the existing row in place
  * (merging demographic and clinical totality, and cleaning up any duplicate rows). If it's a new client or follow-up visit, it appends a new row.
  */
-export async function syncClinicEvent(spreadsheetId, eventType, payload) {
+export async function executeSyncClinicEvent(spreadsheetId, eventType, payload) {
   if (!spreadsheetId) return { error: 'Spreadsheet ID not configured' };
 
   const timestamp = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
@@ -698,14 +933,34 @@ export async function syncClinicEvent(spreadsheetId, eventType, payload) {
   throw new Error(`Unknown eventType: ${eventType}`);
 }
 
+/**
+ * Dispatches a clinical event to Google Sheets via non-blocking in-memory queue.
+ * Returns immediately in milliseconds so doctor/receptionist saves never lag.
+ */
+export async function syncClinicEvent(spreadsheetId, eventType, payload, options = { async: true }) {
+  if (!spreadsheetId) return { error: 'Spreadsheet ID not configured' };
+
+  if (options && options.async === false) {
+    return await executeSyncClinicEvent(spreadsheetId, eventType, payload);
+  }
+
+  const jobId = enqueueClinicEvent(spreadsheetId, eventType, payload);
+  return {
+    success: true,
+    queued: true,
+    jobId,
+    timestamp: new Date().toISOString()
+  };
+}
+
 export const DEFAULT_SPREADSHEET_ID = '1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM2828Pg';
 
 /**
- * Syncs all patients and consultations for a doctor to their personal tab in Google Sheets.
+ * Synchronous core executor for full doctor dataset sync to Google Sheets.
  * Combines patient demographics and visit clinical data into complete 32-column rows without duplicate entries.
  * Automatically cleans up any duplicate rows on the sheet.
  */
-export async function syncDoctorDataToGoogleSheets(doctorName, patients = [], visits = [], customSpreadsheetId = null, userEmail = '') {
+export async function executeSyncDoctorData(doctorName, patients = [], visits = [], customSpreadsheetId = null, userEmail = '') {
   const activeDoc = doctorName || 'Dr. Ekram Qureshi';
   const cleanEmail = (userEmail || '').toLowerCase().trim();
   const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
@@ -1034,6 +1289,34 @@ export async function syncDoctorDataToGoogleSheets(doctorName, patients = [], vi
     updatedCount, 
     appendedCount: rowsToAppend.length, 
     deduplicatedCount: duplicateRowIndices.length 
+  };
+}
+
+/**
+ * Syncs doctor data to Google Sheets via non-blocking in-memory queue.
+ * Returns immediately so caller does not block.
+ */
+export async function syncDoctorDataToGoogleSheets(doctorName, patients = [], visits = [], customSpreadsheetId = null, userEmail = '', options = { async: true }) {
+  const activeDoc = doctorName || 'Dr. Ekram Qureshi';
+  const cleanEmail = (userEmail || '').toLowerCase().trim();
+  const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
+  const isOwner = cleanEmail ? OWNER_EMAILS.includes(cleanEmail) : (activeDoc === 'Dr. Ekram Qureshi' || activeDoc === 'Dr. ikramm pvt');
+  
+  const spreadsheetId = customSpreadsheetId || (isOwner ? DEFAULT_SPREADSHEET_ID : null);
+  if (!spreadsheetId) {
+    return { success: true, skipped: true, message: 'No target spreadsheet configured for external doctor' };
+  }
+
+  if (options && options.async === false) {
+    return await executeSyncDoctorData(activeDoc, patients, visits, spreadsheetId, cleanEmail);
+  }
+
+  const jobId = enqueueDoctorSync(activeDoc, patients, visits, spreadsheetId, cleanEmail);
+  return {
+    success: true,
+    queued: true,
+    jobId,
+    timestamp: new Date().toISOString()
   };
 }
 
