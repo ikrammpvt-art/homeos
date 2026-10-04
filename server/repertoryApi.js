@@ -9,6 +9,7 @@ import { getAuditLogs, appendAuditLog } from './auditService.js';
 import { loadClinicData, loadClinicDataAsync, saveClinicData, getClinics, updateClinicStaff, registerOrUpdateDoctor, resolveClinicCode, saveClinicsList } from './clinicDataService.js';
 import { ensureSheetStructure, syncClinicEvent, getDoctorSheetLink, DEFAULT_SPREADSHEET_ID } from './googleSheetsService.js';
 import { analyzeVoiceConsultationDynamically, analyzeVoiceWithGemini } from './aiVoiceSynthesizer.js';
+import { transcribeAudioWithGroq } from './groqWhisperService.js';
 
 let db = null;
 
@@ -1441,16 +1442,30 @@ export async function handleRepertoryApi(req, res, next) {
       return;
     }
 
-    // 12. Dynamic AI Voice Clinical Synthesis (Kent / Boenninghausen 178,000 Rubrics Database + Gemini 3.8 Flash Pro)
+    // 12. Dynamic AI Voice Clinical Synthesis (Groq Whisper Large-v3 Scribe + Gemini Flash Repertory Engine)
     if (pathname === '/api/ai-voice-analyze' && req.method === 'POST') {
       try {
-        const body = await readJsonBody(req, 1024 * 1024);
-        const transcript = body.transcript || '';
+        const body = await readJsonBody(req, 60 * 1024 * 1024);
+        let transcript = body.transcript || '';
+
+        // If audioBase64 is provided, transcribe with Groq Whisper Large-v3
+        if (body.audioBase64) {
+          const cleanBase64 = body.audioBase64.replace(/^data:audio\/\w+;base64,/, '');
+          const audioBuffer = Buffer.from(cleanBase64, 'base64');
+          console.log(`[AI Voice Groq] Transcribing ${audioBuffer.length} bytes with Groq Whisper Large-v3 (${body.language || 'auto'})...`);
+          transcript = await transcribeAudioWithGroq(audioBuffer, body.mimeType || 'audio/webm', body.language);
+          console.log(`[AI Voice Groq] Transcription complete (${transcript.length} chars).`);
+        }
+
         const apiKey = body.geminiApiKey || process.env.GEMINI_API_KEY || 'AQ.Ab8RN6Jk-iryKypB-elXcfgi4Ifgi8LzNVn9VZCnOEXGPICPcw';
         const database = getDatabase();
         const result = await analyzeVoiceWithGemini(database, transcript, apiKey);
+        if (result) {
+          result.rawTranscript = transcript;
+        }
+
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ success: true, result }));
+        res.end(JSON.stringify({ success: true, result, transcript }));
       } catch (err) {
         console.error('[AI Voice Analyze Error]:', err.message);
         res.statusCode = 500;

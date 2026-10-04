@@ -9,6 +9,7 @@ export interface ExtractedRubricItem {
 
 export interface HindiCaseAnalysisResult {
   rawTranscript: string;
+  reconstructedTranscript?: string;
   hindiSummary: string;
   englishSummary: string;
   chiefComplaints: {

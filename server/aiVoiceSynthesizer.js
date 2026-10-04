@@ -648,11 +648,13 @@ ${transcript.slice(0, 30000)}
 """
 
 CRITICAL INSTRUCTIONS:
-1. Translate conversational nuances accurately (e.g. throat pain right-to-left, ineffectual stool urging, trembling ascending stairs, weeping from reprimands, father accountability trauma).
-2. OUTPUT EVERY FIELD AND VALUE STRICTLY IN THE ENGLISH ALPHABET (LATIN CHARACTERS A-Z, a-z). DO NOT USE DEVANAGARI SCRIPT.
-3. Keep text concise (1-2 sentences per field).
-4. Return ONLY a strict, valid JSON object matching this schema:
+1. SPEECH RECONSTRUCTION & PHONETIC POLISHING: The input transcript was recorded live in a busy clinic and may contain rapid speech phonetic artifacts, spoken abbreviations, and colloquial Hinglish phrasing. First, reconstruct the accurate clinical dialogue, correcting any garbled words phonetically. Second, extract the authentic homeopathic totality and repertory rubrics.
+2. Translate conversational nuances accurately (e.g. throat pain right-to-left, ineffectual stool urging, trembling ascending stairs, weeping from reprimands, father accountability trauma).
+3. OUTPUT EVERY FIELD AND VALUE STRICTLY IN THE ENGLISH ALPHABET (LATIN CHARACTERS A-Z, a-z). DO NOT USE DEVANAGARI SCRIPT.
+4. Keep text concise (1-2 sentences per field).
+5. Return ONLY a strict, valid JSON object matching this schema:
 {
+  "reconstructedTranscript": "Phonetically corrected, accurate clinical dialogue in English alphabet resolving rapid speech artifacts and colloquial Hinglish phrasing.",
   "englishSummary": "Concise 2-sentence clinical synthesis of totality.",
   "consultationSummary": "Concise 2-sentence patient case summary.",
   "chiefComplaints": {
@@ -843,6 +845,7 @@ CRITICAL INSTRUCTIONS:
 
     return {
       rawTranscript: transcript,
+      reconstructedTranscript: String(parsed.reconstructedTranscript || transcript).trim(),
       aiModelUsed: aiModelLabel,
       hindiSummary: String(parsed.consultationSummary || parsed.englishSummary || 'Consultation totality synthesized.').trim(),
       englishSummary: String(parsed.englishSummary || parsed.consultationSummary || 'Clinical totality synthesized.').trim(),
