@@ -35,7 +35,11 @@ export function getSavedSpreadsheetId(clinicCode?: string, email?: string): stri
     } catch {}
   }
 
-  const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
+  const OWNER_EMAILS = [
+    'ikrammpvt@gmail.com',
+    'ekramqureshi@gmail.com',
+    'ekramqureshi2001@gmail.com'
+  ];
   const isOwner = code === 'PEACE' && OWNER_EMAILS.includes(mail.trim().toLowerCase());
 
   // Check clinic-specific saved ID first

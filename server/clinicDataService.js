@@ -31,6 +31,21 @@ const DEFAULT_CLINICS = [
     authMethod: 'google'
   },
   {
+    id: 'clinic-default-1-ekram2001',
+    clinicCode: 'PEACE',
+    clinicName: 'PEACE Clinical Homeopathy & Research Center',
+    doctorName: 'Dr. Ekram Qureshi',
+    email: 'ekramqureshi2001@gmail.com',
+    phone: '+91 98765 43210',
+    receptionPin: '1234',
+    receptionLoginId: 'reception@peaceclinic.in',
+    receptionPassword: 'peace123',
+    receptionStaffName: 'Pooja (Front Desk)',
+    doctorPin: 'DR-2026',
+    doctorPassword: '',
+    authMethod: 'google'
+  },
+  {
     id: 'clinic-default-1-pvt',
     clinicCode: 'PEACE',
     clinicName: 'PEACE Clinical Homeopathy & Research Center',
@@ -114,7 +129,11 @@ export function saveClinicsList(clinics) {
  * @returns {string}
  */
 export function resolveClinicCode(clinicCode, userEmail) {
-  const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
+  const OWNER_EMAILS = [
+    'ikrammpvt@gmail.com',
+    'ekramqureshi@gmail.com',
+    'ekramqureshi2001@gmail.com'
+  ];
   const cleanEmail = (userEmail || '').trim().toLowerCase();
   const rawCode = (clinicCode || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
 
@@ -171,6 +190,19 @@ export async function loadClinicDataAsync(clinicCode = 'PEACE', userEmail = '') 
     try {
       const cloudData = await fetchClinicDataFromSupabase(cleanCode, 2500);
       if (cloudData && Array.isArray(cloudData.patients)) {
+        // Multi-Tenant Shield: Check if local tenant has data while cloud returned 0
+        const localData = loadClinicDataSync(cleanCode, userEmail);
+        const localPatientCount = (localData.patients || []).length;
+        const cloudPatientCount = cloudData.patients.length;
+
+        if (cloudPatientCount === 0 && localPatientCount > 0) {
+          console.log(`[ClinicDataService Shield] Supabase returned 0 patients for ${cleanCode}, but local tenant has ${localPatientCount}. Preserving local and syncing to Supabase.`);
+          saveClinicDataToSupabase(localData, cleanCode, 2500).catch(err => {
+            console.warn(`[ClinicDataService] Background restore to Supabase failed for ${cleanCode}:`, err.message);
+          });
+          return localData;
+        }
+
         // Cache to local tenant file for offline resilience
         try {
           if (!fs.existsSync(TENANTS_DIR)) {
@@ -282,12 +314,40 @@ export function saveClinicData(data, clinicCode, userEmail) {
       fs.mkdirSync(TENANTS_DIR, { recursive: true });
     }
 
+    // Anti-wipe shield: Read existing local tenant file if present
+    let existingData = null;
+    if (fs.existsSync(tenantFile)) {
+      try {
+        existingData = JSON.parse(fs.readFileSync(tenantFile, 'utf-8'));
+      } catch (e) {}
+    }
+
+    let incomingPatients = Array.isArray(data.patients) ? data.patients : [];
+    let incomingVisits = Array.isArray(data.visits) ? data.visits : [];
+    let incomingCerts = Array.isArray(data.certificates) ? data.certificates : [];
+
+    // Never purge or overwrite a clinic's existing JSON file with empty arrays unless explicitly instructed by a doctor deletion action
+    if (!data.allowEmptyOverwrite) {
+      if (incomingPatients.length === 0 && existingData?.patients?.length > 0) {
+        console.warn(`[ClinicDataService Shield] Prevented empty patient wipe for clinic ${cleanCode}. Preserved ${existingData.patients.length} existing patients.`);
+        incomingPatients = existingData.patients;
+      }
+      if (incomingVisits.length === 0 && existingData?.visits?.length > 0) {
+        console.warn(`[ClinicDataService Shield] Prevented empty visit wipe for clinic ${cleanCode}. Preserved ${existingData.visits.length} existing visits.`);
+        incomingVisits = existingData.visits;
+      }
+      if (incomingCerts.length === 0 && existingData?.certificates?.length > 0) {
+        console.warn(`[ClinicDataService Shield] Prevented empty certificate wipe for clinic ${cleanCode}. Preserved ${existingData.certificates.length} existing certs.`);
+        incomingCerts = existingData.certificates;
+      }
+    }
+
     const payload = {
       clinicCode: cleanCode,
       email: userEmail || data.email || '',
-      patients: Array.isArray(data.patients) ? data.patients : [],
-      visits: Array.isArray(data.visits) ? data.visits : [],
-      certificates: Array.isArray(data.certificates) ? data.certificates : [],
+      patients: incomingPatients,
+      visits: incomingVisits,
+      certificates: incomingCerts,
       lastSavedAt: new Date().toISOString(),
       version: '1.0'
     };
@@ -349,7 +409,11 @@ export function saveClinicData(data, clinicCode, userEmail) {
       const doctorName = currentClinic?.doctorName || (cleanCode === 'PEACE' ? 'Dr. Ekram Qureshi' : `Dr. ${cleanCode}`);
 
       // STRICT PRIVACY: Master sheet is reserved exclusively for verified owner emails. Other clinics only sync to their OWN sheet.
-      const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
+      const OWNER_EMAILS = [
+        'ikrammpvt@gmail.com',
+        'ekramqureshi@gmail.com',
+        'ekramqureshi2001@gmail.com'
+      ];
       const cleanUserEmail = (userEmail || '').toLowerCase().trim();
       const isOwner = cleanCode === 'PEACE' && OWNER_EMAILS.includes(cleanUserEmail);
       const targetSpreadsheetId = currentClinic?.googleSpreadsheetId || (isOwner ? DEFAULT_SPREADSHEET_ID : null);

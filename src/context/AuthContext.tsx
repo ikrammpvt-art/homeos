@@ -99,6 +99,22 @@ const DEFAULT_CLINICS: RegisteredClinic[] = [
     authMethod: 'google',
   },
   {
+    id: 'clinic-default-1-ekram2001',
+    doctorName: 'Dr. Ekram Qureshi',
+    clinicName: 'PEACE Clinical Homeopathy & Research Center',
+    clinicCode: 'PEACE',
+    receptionPin: '1234',
+    receptionLoginId: 'reception@peaceclinic.in',
+    receptionPassword: 'peace123',
+    receptionStaffName: 'Pooja (Front Desk)',
+    email: 'ekramqureshi2001@gmail.com',
+    phone: '+91 98765 43210',
+    registrationNo: 'MCH/2020/5512',
+    doctorPin: 'DR-2026',
+    createdAt: '2026-09-01T00:00:00.000Z',
+    authMethod: 'google',
+  },
+  {
     id: 'clinic-default-1-pvt',
     doctorName: 'Dr. ikramm pvt',
     clinicName: 'PEACE Clinical Homeopathy & Research Center',
@@ -141,7 +157,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       try {
         const parsed = JSON.parse(saved);
         if (parsed?.email) {
-          const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
+          const OWNER_EMAILS = [
+            'ikrammpvt@gmail.com',
+            'ekramqureshi@gmail.com',
+            'ekramqureshi2001@gmail.com'
+          ];
           if (OWNER_EMAILS.includes(parsed.email.toLowerCase().trim())) {
             parsed.clinicCode = 'PEACE';
           }
@@ -280,7 +300,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
 
     const cleanEmail = email.toLowerCase().trim();
-    const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
+    const OWNER_EMAILS = [
+      'ikrammpvt@gmail.com',
+      'ekramqureshi@gmail.com',
+      'ekramqureshi2001@gmail.com'
+    ];
     const isOwnerEmail = OWNER_EMAILS.includes(cleanEmail);
 
     const matched = registeredClinics.find(c => c.email.toLowerCase() === cleanEmail);
@@ -394,7 +418,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
 
     const cleanEmail = details.email.toLowerCase().trim();
-    const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
+    const OWNER_EMAILS = [
+      'ikrammpvt@gmail.com',
+      'ekramqureshi@gmail.com',
+      'ekramqureshi2001@gmail.com'
+    ];
     const isOwnerEmail = OWNER_EMAILS.includes(cleanEmail);
     const clinicCode = isOwnerEmail ? 'PEACE' : generateClinicCode(details.clinicName, registeredClinics.filter(c => c.clinicCode !== 'PEACE'));
     const clinicId = isOwnerEmail ? (cleanEmail === 'ikrammpvt@gmail.com' ? 'clinic-default-1-pvt' : 'clinic-default-1') : `clinic-${Date.now()}`;
@@ -452,7 +480,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const now = new Date();
     const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
     const cleanEmail = email.toLowerCase().trim();
-    const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
+    const OWNER_EMAILS = [
+      'ikrammpvt@gmail.com',
+      'ekramqureshi@gmail.com',
+      'ekramqureshi2001@gmail.com'
+    ];
     const isOwnerEmail = OWNER_EMAILS.includes(cleanEmail);
 
     const matched = registeredClinics.find(c => c.email.toLowerCase() === cleanEmail);
@@ -880,7 +912,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
       const role: UserRole = data.role === 'doctor' ? 'doctor' : 'receptionist';
       const cleanEmail = cleanId.toLowerCase().trim();
-      const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
+      const OWNER_EMAILS = [
+        'ikrammpvt@gmail.com',
+        'ekramqureshi@gmail.com',
+        'ekramqureshi2001@gmail.com'
+      ];
       const isOwnerEmail = OWNER_EMAILS.includes(cleanEmail);
 
       const newUser: AuthUser = {

@@ -963,7 +963,11 @@ export const DEFAULT_SPREADSHEET_ID = '1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM282
 export async function executeSyncDoctorData(doctorName, patients = [], visits = [], customSpreadsheetId = null, userEmail = '') {
   const activeDoc = doctorName || 'Dr. Ekram Qureshi';
   const cleanEmail = (userEmail || '').toLowerCase().trim();
-  const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
+  const OWNER_EMAILS = [
+    'ikrammpvt@gmail.com',
+    'ekramqureshi@gmail.com',
+    'ekramqureshi2001@gmail.com'
+  ];
   const isOwner = cleanEmail ? OWNER_EMAILS.includes(cleanEmail) : (activeDoc === 'Dr. Ekram Qureshi' || activeDoc === 'Dr. ikramm pvt');
   
   const spreadsheetId = customSpreadsheetId || (isOwner ? DEFAULT_SPREADSHEET_ID : null);
@@ -1299,7 +1303,11 @@ export async function executeSyncDoctorData(doctorName, patients = [], visits = 
 export async function syncDoctorDataToGoogleSheets(doctorName, patients = [], visits = [], customSpreadsheetId = null, userEmail = '', options = { async: true }) {
   const activeDoc = doctorName || 'Dr. Ekram Qureshi';
   const cleanEmail = (userEmail || '').toLowerCase().trim();
-  const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
+  const OWNER_EMAILS = [
+    'ikrammpvt@gmail.com',
+    'ekramqureshi@gmail.com',
+    'ekramqureshi2001@gmail.com'
+  ];
   const isOwner = cleanEmail ? OWNER_EMAILS.includes(cleanEmail) : (activeDoc === 'Dr. Ekram Qureshi' || activeDoc === 'Dr. ikramm pvt');
   
   const spreadsheetId = customSpreadsheetId || (isOwner ? DEFAULT_SPREADSHEET_ID : null);
@@ -1325,7 +1333,11 @@ export async function syncDoctorDataToGoogleSheets(doctorName, patients = [], vi
  */
 export async function getDoctorSheetLink(doctorName, email, customSpreadsheetId) {
   const cleanEmail = (email || '').toLowerCase().trim();
-  const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
+  const OWNER_EMAILS = [
+    'ikrammpvt@gmail.com',
+    'ekramqureshi@gmail.com',
+    'ekramqureshi2001@gmail.com'
+  ];
   const isOwner = OWNER_EMAILS.includes(cleanEmail);
 
   const spreadsheetId = customSpreadsheetId || (isOwner ? DEFAULT_SPREADSHEET_ID : null);
