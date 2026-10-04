@@ -1450,9 +1450,11 @@ export async function handleRepertoryApi(req, res, next) {
 
         // If audioBase64 is provided, transcribe with Groq Whisper Large-v3
         if (body.audioBase64) {
-          const cleanBase64 = body.audioBase64.replace(/^data:audio\/\w+;base64,/, '');
+          // Use split(',') to reliably strip the data URL prefix regardless of codecs or parameters
+          const cleanBase64 = (body.audioBase64.includes(',') ? body.audioBase64.split(',')[1] : body.audioBase64).trim();
           const audioBuffer = Buffer.from(cleanBase64, 'base64');
-          console.log(`[AI Voice Groq] Transcribing ${audioBuffer.length} bytes with Groq Whisper Large-v3 (${body.language || 'auto'})...`);
+          const magicBytes = audioBuffer.slice(0, 4).toString('hex');
+          console.log(`[AI Voice Groq] Transcribing ${audioBuffer.length} bytes (magic: ${magicBytes}) with Groq Whisper Large-v3 (${body.language || 'auto'})...`);
           transcript = await transcribeAudioWithGroq(audioBuffer, body.mimeType || 'audio/webm', body.language);
           console.log(`[AI Voice Groq] Transcription complete (${transcript.length} chars).`);
         }

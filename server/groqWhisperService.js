@@ -8,8 +8,10 @@ export async function transcribeAudioWithGroq(audioBuffer, mimeType = 'audio/web
   
   // Use native Node 18+ Blob & FormData
   const formData = new FormData();
-  const audioBlob = new Blob([audioBuffer], { type: mimeType });
-  formData.append('file', audioBlob, 'consultation.webm');
+  const cleanMime = (mimeType || 'audio/webm').split(';')[0];
+  const ext = cleanMime.includes('mp4') ? 'mp4' : (cleanMime.includes('ogg') ? 'ogg' : 'webm');
+  const audioBlob = new Blob([audioBuffer], { type: cleanMime });
+  formData.append('file', audioBlob, `consultation.${ext}`);
   formData.append('model', 'whisper-large-v3');
   formData.append('temperature', '0');
   formData.append('response_format', 'json');
