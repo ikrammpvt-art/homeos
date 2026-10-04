@@ -1,8 +1,45 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode, useRef } from 'react';
 import { Patient, OpdVisit, CertificateRecord, SymptomEntry, PrescriptionItem, Vitals } from '../types';
-import { INITIAL_PATIENTS, INITIAL_VISITS, INITIAL_CERTIFICATES } from '../data/mockData';
 import { useAuth } from './AuthContext';
 import { pushEventToGoogleSheet } from '../services/googleSheetsSyncService';
+
+// Helpers to permanently filter out legacy dummy records (Rajesh, Pooja, Aarav)
+const isDummyPatient = (p: any): boolean => {
+  if (!p) return true;
+  const id = String(p.id || '').toLowerCase();
+  const prn = String(p.prn || '').toLowerCase();
+  const firstName = String(p.firstName || '').toLowerCase();
+  const surname = String(p.surname || '').toLowerCase();
+  const fullName = `${firstName} ${surname}`.trim();
+  if (id === 'pat-001' || id === 'pat-002' || id === 'pat-003') return true;
+  if (prn.startsWith('peace2609/')) return true;
+  if (fullName.includes('rajesh sharma') || fullName.includes('pooja patil') || fullName.includes('aarav kulkarni')) return true;
+  return false;
+};
+
+const sanitizeLoadedPatients = (list: any[]): Patient[] => {
+  if (!Array.isArray(list)) return [];
+  return list.filter(p => !isDummyPatient(p));
+};
+
+const sanitizeLoadedVisits = (list: any[]): OpdVisit[] => {
+  if (!Array.isArray(list)) return [];
+  return list.filter(v => {
+    if (!v) return false;
+    const pid = String(v.patientId || '').toLowerCase();
+    const prn = String(v.prn || '').toLowerCase();
+    return !['pat-001', 'pat-002', 'pat-003'].includes(pid) && !prn.startsWith('peace2609/');
+  });
+};
+
+const sanitizeLoadedCerts = (list: any[]): CertificateRecord[] => {
+  if (!Array.isArray(list)) return [];
+  return list.filter(c => {
+    if (!c) return false;
+    const pid = String(c.patientId || '').toLowerCase();
+    return !['pat-001', 'pat-002', 'pat-003'].includes(pid);
+  });
+};
 
 interface ClinicContextType {
   patients: Patient[];
@@ -86,7 +123,14 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const [patients, setPatients] = useState<Patient[]>(() => {
     try {
       const saved = localStorage.getItem(`homoeo_tenant_${activeClinicCode}_patients`);
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        const clean = sanitizeLoadedPatients(parsed);
+        if (Array.isArray(parsed) && clean.length !== parsed.length) {
+          localStorage.setItem(`homoeo_tenant_${activeClinicCode}_patients`, JSON.stringify(clean));
+        }
+        return clean;
+      }
     } catch (e) {}
     return [];
   });
@@ -94,7 +138,14 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const [visits, setVisits] = useState<OpdVisit[]>(() => {
     try {
       const saved = localStorage.getItem(`homoeo_tenant_${activeClinicCode}_visits`);
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        const clean = sanitizeLoadedVisits(parsed);
+        if (Array.isArray(parsed) && clean.length !== parsed.length) {
+          localStorage.setItem(`homoeo_tenant_${activeClinicCode}_visits`, JSON.stringify(clean));
+        }
+        return clean;
+      }
     } catch (e) {}
     return [];
   });
@@ -102,7 +153,14 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const [certificates, setCertificates] = useState<CertificateRecord[]>(() => {
     try {
       const saved = localStorage.getItem(`homoeo_tenant_${activeClinicCode}_certificates`);
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        const clean = sanitizeLoadedCerts(parsed);
+        if (Array.isArray(parsed) && clean.length !== parsed.length) {
+          localStorage.setItem(`homoeo_tenant_${activeClinicCode}_certificates`, JSON.stringify(clean));
+        }
+        return clean;
+      }
     } catch (e) {}
     return [];
   });
@@ -202,18 +260,23 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     loadedClinicCodeRef.current = activeClinicCode;
     setIsServerLoaded(false);
 
-    // 1. Instant local cache load
+    // 1. Instant local cache load with permanent dummy data sanitization
     let localPatients: Patient[] = [];
     let localVisits: OpdVisit[] = [];
     let localCerts: CertificateRecord[] = [];
 
     try {
       const p = localStorage.getItem(patientsStorageKey);
-      if (p) localPatients = JSON.parse(p) || [];
+      if (p) localPatients = sanitizeLoadedPatients(JSON.parse(p) || []);
       const v = localStorage.getItem(visitsStorageKey);
-      if (v) localVisits = JSON.parse(v) || [];
+      if (v) localVisits = sanitizeLoadedVisits(JSON.parse(v) || []);
       const c = localStorage.getItem(certsStorageKey);
-      if (c) localCerts = JSON.parse(c) || [];
+      if (c) localCerts = sanitizeLoadedCerts(JSON.parse(c) || []);
+
+      // If local cache had dummy patients, purge it immediately
+      localStorage.setItem(patientsStorageKey, JSON.stringify(localPatients));
+      localStorage.setItem(visitsStorageKey, JSON.stringify(localVisits));
+      localStorage.setItem(certsStorageKey, JSON.stringify(localCerts));
     } catch (e) {}
 
     if (localPatients.length > 0 || localVisits.length > 0) {
@@ -246,9 +309,9 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       .then(res => res.json())
       .then(result => {
         if (result?.success && result?.data && loadedClinicCodeRef.current === activeClinicCode) {
-          const sPatients = Array.isArray(result.data.patients) ? result.data.patients : [];
-          const sVisits = Array.isArray(result.data.visits) ? result.data.visits : [];
-          const sCerts = Array.isArray(result.data.certificates) ? result.data.certificates : [];
+          const sPatients = sanitizeLoadedPatients(result.data.patients);
+          const sVisits = sanitizeLoadedVisits(result.data.visits);
+          const sCerts = sanitizeLoadedCerts(result.data.certificates);
 
           setPatients(sPatients);
           setVisits(sVisits);
@@ -257,7 +320,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
           setSelectedPatientId(prev => (sPatients.some((p: Patient) => p.id === prev) ? prev : (sPatients[0]?.id || null)));
           setCurrentVisitId(prev => (sVisits.some((v: OpdVisit) => v.id === prev) ? prev : (sVisits[0]?.id || null)));
 
-          // Cache authoritative data locally
+          // Cache authoritative clean data locally
           try {
             localStorage.setItem(patientsStorageKey, JSON.stringify(sPatients));
             localStorage.setItem(visitsStorageKey, JSON.stringify(sVisits));
