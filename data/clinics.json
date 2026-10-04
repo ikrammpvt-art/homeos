@@ -15,6 +15,21 @@
     "updatedAt": "2026-09-25T23:50:00.742Z"
   },
   {
+    "id": "clinic-default-1-ekram2001",
+    "clinicCode": "PEACE",
+    "clinicName": "PEACE Clinical Homeopathy & Research Center",
+    "doctorName": "Dr. Ekram Qureshi",
+    "email": "ekramqureshi2001@gmail.com",
+    "phone": "+91 98765 43210",
+    "receptionPin": "1234",
+    "receptionLoginId": "reception@peaceclinic.in",
+    "receptionPassword": "peace123",
+    "receptionStaffName": "Pooja (Front Desk)",
+    "doctorPin": "DR-2026",
+    "doctorPassword": "",
+    "updatedAt": "2026-10-04T12:00:00.000Z"
+  },
+  {
     "id": "clinic-default-1-pvt",
     "clinicCode": "PEACE",
     "clinicName": "PEACE Clinical Homeopathy & Research Center",

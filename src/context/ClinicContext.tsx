@@ -104,7 +104,11 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const { user } = useAuth();
   
   // Strict Master Owner verification (Exact email whitelist only)
-  const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
+  const OWNER_EMAILS = [
+    'ikrammpvt@gmail.com',
+    'ekramqureshi@gmail.com',
+    'ekramqureshi2001@gmail.com'
+  ];
   const userEmail = (user?.email || '').toLowerCase().trim();
   const rawClinicCode = (user?.clinicCode || '').toUpperCase().trim();
   const isMaster = OWNER_EMAILS.includes(userEmail);
@@ -309,23 +313,107 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       .then(res => res.json())
       .then(result => {
         if (result?.success && result?.data && loadedClinicCodeRef.current === activeClinicCode) {
-          const sPatients = sanitizeLoadedPatients(result.data.patients);
-          const sVisits = sanitizeLoadedVisits(result.data.visits);
-          const sCerts = sanitizeLoadedCerts(result.data.certificates);
+          const serverData = result.data;
+          const sPatients = sanitizeLoadedPatients(serverData.patients);
+          const sVisits = sanitizeLoadedVisits(serverData.visits);
+          const sCerts = sanitizeLoadedCerts(serverData.certificates);
 
-          setPatients(sPatients);
-          setVisits(sVisits);
-          setCertificates(sCerts);
+          let finalPatients = sPatients;
+          let finalVisits = sVisits;
+          let finalCerts = sCerts;
+          let needServerSync = false;
 
-          setSelectedPatientId(prev => (sPatients.some((p: Patient) => p.id === prev) ? prev : (sPatients[0]?.id || null)));
-          setCurrentVisitId(prev => (sVisits.some((v: OpdVisit) => v.id === prev) ? prev : (sVisits[0]?.id || null)));
+          // 1. Anti-Wipe Client-Side Hydration Shield for Patients
+          // NEVER overwrite existing cached patients with an empty array from the server
+          if (sPatients && sPatients.length > 0) {
+            finalPatients = sPatients;
+            setPatients(sPatients);
+            try {
+              localStorage.setItem(patientsStorageKey, JSON.stringify(sPatients));
+            } catch (e) {}
+          } else {
+            // If server returned 0 patients, check if the browser has cached patients
+            const cached = localStorage.getItem(patientsStorageKey);
+            if (cached) {
+              try {
+                const localPatients = sanitizeLoadedPatients(JSON.parse(cached));
+                if (localPatients.length > 0) {
+                  console.log(`[Data Shield] Preserving ${localPatients.length} cached patients for clinic ${activeClinicCode} and syncing to server.`);
+                  finalPatients = localPatients;
+                  setPatients(localPatients);
+                  needServerSync = true;
+                }
+              } catch (e) {}
+            }
+          }
 
-          // Cache authoritative clean data locally
-          try {
-            localStorage.setItem(patientsStorageKey, JSON.stringify(sPatients));
-            localStorage.setItem(visitsStorageKey, JSON.stringify(sVisits));
-            localStorage.setItem(certsStorageKey, JSON.stringify(sCerts));
-          } catch (e) {}
+          // 2. Anti-Wipe Client-Side Hydration Shield for Visits
+          if (sVisits && sVisits.length > 0) {
+            finalVisits = sVisits;
+            setVisits(sVisits);
+            try {
+              localStorage.setItem(visitsStorageKey, JSON.stringify(sVisits));
+            } catch (e) {}
+          } else {
+            const cached = localStorage.getItem(visitsStorageKey);
+            if (cached) {
+              try {
+                const localVisits = sanitizeLoadedVisits(JSON.parse(cached));
+                if (localVisits.length > 0) {
+                  console.log(`[Data Shield] Preserving ${localVisits.length} cached visits for clinic ${activeClinicCode} and syncing to server.`);
+                  finalVisits = localVisits;
+                  setVisits(localVisits);
+                  needServerSync = true;
+                }
+              } catch (e) {}
+            }
+          }
+
+          // 3. Anti-Wipe Client-Side Hydration Shield for Certificates
+          if (sCerts && sCerts.length > 0) {
+            finalCerts = sCerts;
+            setCertificates(sCerts);
+            try {
+              localStorage.setItem(certsStorageKey, JSON.stringify(sCerts));
+            } catch (e) {}
+          } else {
+            const cached = localStorage.getItem(certsStorageKey);
+            if (cached) {
+              try {
+                const localCerts = sanitizeLoadedCerts(JSON.parse(cached));
+                if (localCerts.length > 0) {
+                  console.log(`[Data Shield] Preserving ${localCerts.length} cached certificates for clinic ${activeClinicCode} and syncing to server.`);
+                  finalCerts = localCerts;
+                  setCertificates(localCerts);
+                  needServerSync = true;
+                }
+              } catch (e) {}
+            }
+          }
+
+          setSelectedPatientId(prev => (finalPatients.some((p: Patient) => p.id === prev) ? prev : (finalPatients[0]?.id || null)));
+          setCurrentVisitId(prev => (finalVisits.some((v: OpdVisit) => v.id === prev) ? prev : (finalVisits[0]?.id || null)));
+
+          if (needServerSync) {
+            // Auto-sync cached data back to the server so the new container restores it
+            const syncHeaders: Record<string, string> = {
+              'Content-Type': 'application/json',
+              'x-clinic-code': activeClinicCode,
+              'x-user-email': user?.email || '',
+              ...(user?.token ? { 'Authorization': `Bearer ${user.token}` } : {})
+            };
+            fetch(`/api/clinic-data?clinicCode=${encodeURIComponent(activeClinicCode)}&email=${encodeURIComponent(user?.email || '')}`, {
+              method: 'POST',
+              headers: syncHeaders,
+              body: JSON.stringify({
+                clinicCode: activeClinicCode,
+                email: user?.email || '',
+                patients: finalPatients,
+                visits: finalVisits,
+                certificates: finalCerts
+              })
+            }).catch(e => console.warn(`[ClinicContext] Auto-sync cached data back to server failed:`, e));
+          }
 
           setIsServerLoaded(true);
         }
@@ -340,6 +428,20 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   useEffect(() => {
     // CRITICAL: Block autosave until server data has loaded to prevent overwriting with stale/empty data!
     if (!isServerLoaded || loadedClinicCodeRef.current !== activeClinicCode) return;
+
+    // Safety shield: Never overwrite local storage or server with empty arrays if cached data exists
+    if (patients.length === 0) {
+      const cached = localStorage.getItem(patientsStorageKey);
+      if (cached) {
+        try {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            console.warn(`[ClinicContext] Autosave blocked: attempted to wipe ${parsed.length} cached patients with empty state.`);
+            return;
+          }
+        } catch (e) {}
+      }
+    }
 
     localStorage.setItem(patientsStorageKey, JSON.stringify(patients));
     localStorage.setItem(visitsStorageKey, JSON.stringify(visits));

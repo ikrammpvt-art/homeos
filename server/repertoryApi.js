@@ -1317,7 +1317,11 @@ export async function handleRepertoryApi(req, res, next) {
 
         const cleanEmail = (email || '').trim().toLowerCase();
         const cleanCode = resolveClinicCode(clinicCode, email);
-        const OWNER_EMAILS = ['ikrammpvt@gmail.com', 'ekramqureshi@gmail.com'];
+        const OWNER_EMAILS = [
+          'ikrammpvt@gmail.com',
+          'ekramqureshi@gmail.com',
+          'ekramqureshi2001@gmail.com'
+        ];
         const isOwner = cleanCode === 'PEACE' && OWNER_EMAILS.includes(cleanEmail);
 
         const clinics = getClinics();
