@@ -218,8 +218,9 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     return null;
   });
 
-  // Track the clinic code we currently have in state to prevent save-before-load race conditions
-  const loadedClinicCodeRef = useRef<string>(activeClinicCode);
+  // Track the clinic code we currently have authoritative data for to prevent save-before-load leaks
+  const loadedClinicCodeRef = useRef<string>('');
+  const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Fetch Doctor's dedicated Google Sheet direct link
   useEffect(() => {
@@ -259,12 +260,61 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       .catch(err => console.warn('[ClinicContext] Could not fetch doctor sheet URL:', err));
   }, [user?.name, user?.email, user?.clinicCode]);
 
-  // Reactively hydrate when active clinic / user changes
+  // 1. Immediate Synchronous State Reset on Clinic Change or Logout
   useEffect(() => {
-    loadedClinicCodeRef.current = activeClinicCode;
+    // Invalidate loaded status and cancel pending autosaves immediately
     setIsServerLoaded(false);
+    loadedClinicCodeRef.current = '';
+    if (autosaveTimerRef.current) {
+      clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
 
-    // 1. Instant local cache load with permanent dummy data sanitization
+    // Purge in-memory state so previous doctor's data never leaks
+    setPatients([]);
+    setVisits([]);
+    setCertificates([]);
+    setSelectedPatientId(null);
+    setCurrentVisitId(null);
+  }, [activeClinicCode]);
+
+  // 2. Global logout event handler
+  useEffect(() => {
+    const handleLogout = () => {
+      setIsServerLoaded(false);
+      loadedClinicCodeRef.current = '';
+      if (autosaveTimerRef.current) {
+        clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
+      setPatients([]);
+      setVisits([]);
+      setCertificates([]);
+      setSelectedPatientId(null);
+      setCurrentVisitId(null);
+    };
+    window.addEventListener('clinic-logout', handleLogout);
+    return () => window.removeEventListener('clinic-logout', handleLogout);
+  }, []);
+
+  // 3. Reactively hydrate when active clinic / user changes
+  useEffect(() => {
+    if (!activeClinicCode || activeClinicCode === 'GUEST') {
+      setIsServerLoaded(false);
+      loadedClinicCodeRef.current = '';
+      setPatients([]);
+      setVisits([]);
+      setCertificates([]);
+      setSelectedPatientId(null);
+      setCurrentVisitId(null);
+      return;
+    }
+
+    const currentTargetCode = activeClinicCode;
+    setIsServerLoaded(false);
+    loadedClinicCodeRef.current = '';
+
+    // Instant local cache load for THIS SPECIFIC clinic code
     let localPatients: Patient[] = [];
     let localVisits: OpdVisit[] = [];
     let localCerts: CertificateRecord[] = [];
@@ -277,7 +327,6 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       const c = localStorage.getItem(certsStorageKey);
       if (c) localCerts = sanitizeLoadedCerts(JSON.parse(c) || []);
 
-      // If local cache had dummy patients, purge it immediately
       localStorage.setItem(patientsStorageKey, JSON.stringify(localPatients));
       localStorage.setItem(visitsStorageKey, JSON.stringify(localVisits));
       localStorage.setItem(certsStorageKey, JSON.stringify(localCerts));
@@ -290,7 +339,6 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       setSelectedPatientId(localPatients[0]?.id || null);
       setCurrentVisitId(localVisits[0]?.id || null);
     } else {
-      // Clean slate: Never auto-inject mock data!
       setPatients([]);
       setVisits([]);
       setCertificates([]);
@@ -298,21 +346,22 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       setCurrentVisitId(null);
     }
 
-    // 2. Fetch authoritative latest server/cloud state for this specific clinic & email
+    // Fetch authoritative latest server/cloud state for this specific clinic & email
     const headers: Record<string, string> = {
-      'x-clinic-code': activeClinicCode,
+      'x-clinic-code': currentTargetCode,
       'x-user-email': user?.email || '',
     };
     if (user?.token) {
       headers['Authorization'] = `Bearer ${user.token}`;
     }
 
-    fetch(`/api/clinic-data?clinicCode=${encodeURIComponent(activeClinicCode)}&email=${encodeURIComponent(user?.email || '')}`, {
+    fetch(`/api/clinic-data?clinicCode=${encodeURIComponent(currentTargetCode)}&email=${encodeURIComponent(user?.email || '')}`, {
       headers
     })
       .then(res => res.json())
       .then(result => {
-        if (result?.success && result?.data && loadedClinicCodeRef.current === activeClinicCode) {
+        // Strict guard: verify user has not switched to another clinic while fetch was in flight
+        if (result?.success && result?.data && activeClinicCode === currentTargetCode) {
           const serverData = result.data;
           const sPatients = sanitizeLoadedPatients(serverData.patients);
           const sVisits = sanitizeLoadedVisits(serverData.visits);
@@ -324,7 +373,6 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
           let needServerSync = false;
 
           // 1. Anti-Wipe Client-Side Hydration Shield for Patients
-          // NEVER overwrite existing cached patients with an empty array from the server
           if (sPatients && sPatients.length > 0) {
             finalPatients = sPatients;
             setPatients(sPatients);
@@ -332,13 +380,12 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
               localStorage.setItem(patientsStorageKey, JSON.stringify(sPatients));
             } catch (e) {}
           } else {
-            // If server returned 0 patients, check if the browser has cached patients
             const cached = localStorage.getItem(patientsStorageKey);
             if (cached) {
               try {
                 const localPatients = sanitizeLoadedPatients(JSON.parse(cached));
                 if (localPatients.length > 0) {
-                  console.log(`[Data Shield] Preserving ${localPatients.length} cached patients for clinic ${activeClinicCode} and syncing to server.`);
+                  console.log(`[Data Shield] Preserving ${localPatients.length} cached patients for clinic ${currentTargetCode} and syncing to server.`);
                   finalPatients = localPatients;
                   setPatients(localPatients);
                   needServerSync = true;
@@ -360,7 +407,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
               try {
                 const localVisits = sanitizeLoadedVisits(JSON.parse(cached));
                 if (localVisits.length > 0) {
-                  console.log(`[Data Shield] Preserving ${localVisits.length} cached visits for clinic ${activeClinicCode} and syncing to server.`);
+                  console.log(`[Data Shield] Preserving ${localVisits.length} cached visits for clinic ${currentTargetCode} and syncing to server.`);
                   finalVisits = localVisits;
                   setVisits(localVisits);
                   needServerSync = true;
@@ -382,7 +429,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
               try {
                 const localCerts = sanitizeLoadedCerts(JSON.parse(cached));
                 if (localCerts.length > 0) {
-                  console.log(`[Data Shield] Preserving ${localCerts.length} cached certificates for clinic ${activeClinicCode} and syncing to server.`);
+                  console.log(`[Data Shield] Preserving ${localCerts.length} cached certificates for clinic ${currentTargetCode} and syncing to server.`);
                   finalCerts = localCerts;
                   setCertificates(localCerts);
                   needServerSync = true;
@@ -395,18 +442,17 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
           setCurrentVisitId(prev => (finalVisits.some((v: OpdVisit) => v.id === prev) ? prev : (finalVisits[0]?.id || null)));
 
           if (needServerSync) {
-            // Auto-sync cached data back to the server so the new container restores it
             const syncHeaders: Record<string, string> = {
               'Content-Type': 'application/json',
-              'x-clinic-code': activeClinicCode,
+              'x-clinic-code': currentTargetCode,
               'x-user-email': user?.email || '',
               ...(user?.token ? { 'Authorization': `Bearer ${user.token}` } : {})
             };
-            fetch(`/api/clinic-data?clinicCode=${encodeURIComponent(activeClinicCode)}&email=${encodeURIComponent(user?.email || '')}`, {
+            fetch(`/api/clinic-data?clinicCode=${encodeURIComponent(currentTargetCode)}&email=${encodeURIComponent(user?.email || '')}`, {
               method: 'POST',
               headers: syncHeaders,
               body: JSON.stringify({
-                clinicCode: activeClinicCode,
+                clinicCode: currentTargetCode,
                 email: user?.email || '',
                 patients: finalPatients,
                 visits: finalVisits,
@@ -415,19 +461,31 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             }).catch(e => console.warn(`[ClinicContext] Auto-sync cached data back to server failed:`, e));
           }
 
+          // Authoritative load complete: ONLY now unlock autosave!
+          loadedClinicCodeRef.current = currentTargetCode;
           setIsServerLoaded(true);
         }
       })
       .catch(err => {
-        console.warn(`[ClinicContext] Cloud hydration for ${activeClinicCode} skipped:`, err);
-        setIsServerLoaded(true);
+        console.warn(`[ClinicContext] Cloud hydration for ${currentTargetCode} skipped:`, err);
+        if (activeClinicCode === currentTargetCode) {
+          loadedClinicCodeRef.current = currentTargetCode;
+          setIsServerLoaded(true);
+        }
       });
   }, [activeClinicCode, user?.email, patientsStorageKey, visitsStorageKey, certsStorageKey]);
 
-  // Persist strictly to active clinic's scoped storage and tenant backend
+  // 4. Strict Autosave Guard (blocks saving when switching accounts, unverified state, or guest)
   useEffect(() => {
-    // CRITICAL: Block autosave until server data has loaded to prevent overwriting with stale/empty data!
-    if (!isServerLoaded || loadedClinicCodeRef.current !== activeClinicCode) return;
+    // CRITICAL: Block autosave until server data has strictly loaded for THIS SPECIFIC clinic!
+    if (
+      !isServerLoaded || 
+      loadedClinicCodeRef.current !== activeClinicCode || 
+      !activeClinicCode || 
+      activeClinicCode === 'GUEST'
+    ) {
+      return;
+    }
 
     // Safety shield: Never overwrite local storage or server with empty arrays if cached data exists
     if (patients.length === 0) {
@@ -447,7 +505,20 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     localStorage.setItem(visitsStorageKey, JSON.stringify(visits));
     localStorage.setItem(certsStorageKey, JSON.stringify(certificates));
 
-    const timeout = setTimeout(() => {
+    if (autosaveTimerRef.current) {
+      clearTimeout(autosaveTimerRef.current);
+    }
+
+    autosaveTimerRef.current = setTimeout(() => {
+      // Re-verify guards inside timer callback to prevent post-delay race condition
+      if (
+        loadedClinicCodeRef.current !== activeClinicCode || 
+        !activeClinicCode || 
+        activeClinicCode === 'GUEST'
+      ) {
+        return;
+      }
+
       const headers: Record<string, string> = { 
         'Content-Type': 'application/json',
         'x-clinic-code': activeClinicCode,
@@ -470,7 +541,11 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       }).catch(e => console.warn(`[ClinicContext] Auto-save for ${activeClinicCode} skipped:`, e));
     }, 1500);
 
-    return () => clearTimeout(timeout);
+    return () => {
+      if (autosaveTimerRef.current) {
+        clearTimeout(autosaveTimerRef.current);
+      }
+    };
   }, [patients, visits, certificates, activeClinicCode, patientsStorageKey, visitsStorageKey, certsStorageKey, user?.token, user?.email, isServerLoaded]);
 
   // Helper to record medical audit trail

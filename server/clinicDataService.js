@@ -183,6 +183,17 @@ function getTenantFilePath(clinicCode) {
  */
 export async function loadClinicDataAsync(clinicCode = 'PEACE', userEmail = '') {
   const cleanCode = resolveClinicCode(clinicCode, userEmail);
+  if (!cleanCode || cleanCode === 'GUEST') {
+    return {
+      clinicCode: 'GUEST',
+      patients: [],
+      visits: [],
+      certificates: [],
+      lastSavedAt: new Date().toISOString(),
+      version: '1.0'
+    };
+  }
+
   const tenantFile = getTenantFilePath(cleanCode);
 
   // 1. Authoritative Primary Source of Truth: Supabase Cloud PostgreSQL
@@ -229,6 +240,17 @@ export function loadClinicData(clinicCode = 'PEACE', userEmail = '') {
 
 export function loadClinicDataSync(clinicCode = 'PEACE', userEmail = '') {
   const cleanCode = resolveClinicCode(clinicCode, userEmail);
+  if (!cleanCode || cleanCode === 'GUEST') {
+    return {
+      clinicCode: 'GUEST',
+      patients: [],
+      visits: [],
+      certificates: [],
+      lastSavedAt: new Date().toISOString(),
+      version: '1.0'
+    };
+  }
+
   const tenantFile = getTenantFilePath(cleanCode);
 
   try {
@@ -307,6 +329,10 @@ export function loadClinicDataSync(clinicCode = 'PEACE', userEmail = '') {
  */
 export function saveClinicData(data, clinicCode, userEmail) {
   const cleanCode = resolveClinicCode(clinicCode || data.clinicCode, userEmail || data.email);
+  if (!cleanCode || cleanCode === 'GUEST') {
+    return { success: false, skipped: true, clinicCode: 'GUEST', message: 'Guest session data cannot be persisted' };
+  }
+
   const tenantFile = getTenantFilePath(cleanCode);
 
   try {

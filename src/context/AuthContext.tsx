@@ -1016,7 +1016,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const logout = () => {
     localStorage.removeItem('homoeo_auth_user');
     localStorage.removeItem('homoeo_jwt_token');
+    try {
+      window.dispatchEvent(new Event('clinic-logout'));
+    } catch (e) {}
     setUser(null);
+    window.location.href = '/';
   };
 
   const switchRole = (newRole: UserRole) => {
