@@ -281,41 +281,49 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     }
     setSoundDetected(false);
 
+    const finishAndAnalyze = () => {
+      stopMediaStream();
+      mediaRecorderRef.current = null;
+
+      const mimeType = supportedMimeTypeRef.current || 'audio/webm';
+      const audioBlob = new Blob(audioChunksRef.current, { type: mimeType });
+
+      if (audioBlob.size === 0) {
+        const existing = (transcript || accumulatedTranscriptRef.current || '').trim();
+        if (existing) {
+          handleAnalyzePayload({ transcript: existing, language });
+        } else {
+          alert('No audio was captured. Please ensure your microphone is connected and allowed.');
+        }
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.readAsDataURL(audioBlob);
+      reader.onloadend = () => {
+        const base64Audio = reader.result as string;
+        handleAnalyzePayload({
+          audioBase64: base64Audio,
+          mimeType: mimeType.split(';')[0] || 'audio/webm',
+          language
+        });
+      };
+    };
+
     const recorder = mediaRecorderRef.current;
     if (recorder && recorder.state !== 'inactive') {
+      recorder.onstop = () => {
+        finishAndAnalyze();
+      };
       try {
         recorder.requestData();
       } catch (e) {}
       try {
         recorder.stop();
       } catch (e) {}
+    } else {
+      finishAndAnalyze();
     }
-    mediaRecorderRef.current = null;
-    stopMediaStream();
-
-    const mimeType = supportedMimeTypeRef.current || 'audio/webm';
-    const audioBlob = new Blob(audioChunksRef.current, { type: mimeType });
-
-    if (audioBlob.size === 0) {
-      const existing = (transcript || accumulatedTranscriptRef.current || '').trim();
-      if (existing) {
-        handleAnalyzePayload({ transcript: existing, language });
-      } else {
-        alert('No audio was captured. Please ensure your microphone is connected and allowed.');
-      }
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.readAsDataURL(audioBlob);
-    reader.onloadend = () => {
-      const base64Audio = reader.result as string;
-      handleAnalyzePayload({
-        audioBase64: base64Audio,
-        mimeType: mimeType.split(';')[0] || 'audio/webm',
-        language
-      });
-    };
   };
 
   // High-Speed Groq Whisper Large-v3 Scribe + Gemini Flash Repertory Engine
