@@ -703,6 +703,48 @@ export async function handleRepertoryApi(req, res, next) {
       return;
     }
 
+    // 0w. Official Meta WhatsApp Cloud API Webhook Verification & Message Ingestion
+    if (pathname === '/api/whatsapp/webhook') {
+      const VERIFY_TOKEN = process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || 'homeos_wa_secure_2026';
+
+      // Meta Webhook Verification Challenge (GET)
+      if (req.method === 'GET') {
+        const mode = url.searchParams.get('hub.mode');
+        const token = url.searchParams.get('hub.verify_token');
+        const challenge = url.searchParams.get('hub.challenge');
+
+        if (mode === 'subscribe' && token === VERIFY_TOKEN) {
+          console.log('[WhatsApp Webhook] Meta Webhook verified successfully!');
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'text/plain');
+          res.end(challenge);
+          return;
+        } else {
+          console.warn('[WhatsApp Webhook] Verification token mismatch. Received:', token);
+          res.statusCode = 403;
+          res.end('Forbidden');
+          return;
+        }
+      }
+
+      // Meta Incoming Message Ingestion (POST)
+      if (req.method === 'POST') {
+        try {
+          const body = await readJsonBody(req, 5 * 1024 * 1024);
+          console.log('[WhatsApp Webhook] Received webhook event from Meta:', JSON.stringify(body).slice(0, 300));
+          // Always return 200 OK fast to acknowledge Meta
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ status: 'received' }));
+        } catch (webhookErr) {
+          console.error('[WhatsApp Webhook] Error processing incoming payload:', webhookErr);
+          res.statusCode = 200;
+          res.end(JSON.stringify({ status: 'error_logged' }));
+        }
+        return;
+      }
+    }
+
     // 0b. Audio streaming for Voice Recording 16 (Hardened with RFC 7233 range bounds checking)
     if (pathname === '/api/audio/recording-16') {
       const audioPath = path.resolve(process.cwd(), 'Standard recording 16.mp3');
