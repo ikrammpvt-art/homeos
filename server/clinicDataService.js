@@ -171,21 +171,6 @@ export async function loadClinicDataAsync(clinicCode = 'PEACE', userEmail = '') 
     try {
       const cloudData = await fetchClinicDataFromSupabase(cleanCode, 2500);
       if (cloudData && Array.isArray(cloudData.patients)) {
-        // CRITICAL FIX: If Supabase returns 0 patients for PEACE, but local storage
-        // (tenantFile or clinic_data.json) has existing master patients:
-        // Do NOT return an empty list and do NOT overwrite peace.json with empty data!
-        // Return existing local patients and sync them to Supabase in the background.
-        if (cleanCode === 'PEACE' && cloudData.patients.length === 0) {
-          const localData = loadClinicDataSync('PEACE', userEmail);
-          if (localData && Array.isArray(localData.patients) && localData.patients.length > 0) {
-            console.log(`[ClinicDataService] Supabase returned 0 patients for PEACE, but local storage has ${localData.patients.length} patients. Returning local data and syncing to Supabase in background.`);
-            saveClinicDataToSupabase(localData, 'PEACE').catch(err => {
-              console.warn('[ClinicDataService] Background Supabase seed for PEACE failed:', err.message);
-            });
-            return localData;
-          }
-        }
-
         // Cache to local tenant file for offline resilience
         try {
           if (!fs.existsSync(TENANTS_DIR)) {
@@ -223,60 +208,38 @@ export function loadClinicDataSync(clinicCode = 'PEACE', userEmail = '') {
       const raw = fs.readFileSync(tenantFile, 'utf-8');
       const data = JSON.parse(raw);
 
-      // If PEACE tenant file somehow has 0 patients, check if clinic_data.json has the original master data to recover
-      if (cleanCode === 'PEACE' && (!Array.isArray(data.patients) || data.patients.length === 0) && fs.existsSync(CLINIC_DATA_FILE)) {
-        try {
-          const legacyRaw = fs.readFileSync(CLINIC_DATA_FILE, 'utf-8');
-          const legacyData = JSON.parse(legacyRaw);
-          if (Array.isArray(legacyData.patients) && legacyData.patients.length > 0) {
-            const restoredData = {
-              clinicCode: 'PEACE',
-              patients: (legacyData.patients || []).filter(p => !p.clinicCode || p.clinicCode === 'PEACE'),
-              visits: legacyData.visits || [],
-              certificates: legacyData.certificates || [],
-              lastSavedAt: legacyData.lastSavedAt || new Date().toISOString(),
-              version: '1.0'
-            };
-            fs.writeFileSync(tenantFile, JSON.stringify(restoredData, null, 2), 'utf-8');
-            return restoredData;
-          }
-        } catch (rErr) {
-          console.warn('[ClinicDataService] Legacy recovery error for PEACE:', rErr.message);
-        }
-      }
+      // Clean filter to ensure dummy patients never resurface
+      const sanitizedPatients = (Array.isArray(data.patients) ? data.patients : []).filter(p => {
+        if (!p) return false;
+        const id = String(p.id || '').toLowerCase();
+        const prn = String(p.prn || '').toLowerCase();
+        return !['pat-001', 'pat-002', 'pat-003'].includes(id) && !prn.startsWith('peace2609/');
+      });
+
+      const sanitizedVisits = (Array.isArray(data.visits) ? data.visits : []).filter(v => {
+        if (!v) return false;
+        const pid = String(v.patientId || '').toLowerCase();
+        const prn = String(v.prn || '').toLowerCase();
+        return !['pat-001', 'pat-002', 'pat-003'].includes(pid) && !prn.startsWith('peace2609/');
+      });
+
+      const sanitizedCerts = (Array.isArray(data.certificates) ? data.certificates : []).filter(c => {
+        if (!c) return false;
+        const pid = String(c.patientId || '').toLowerCase();
+        return !['pat-001', 'pat-002', 'pat-003'].includes(pid);
+      });
 
       return {
         clinicCode: cleanCode,
-        patients: Array.isArray(data.patients) ? data.patients : [],
-        visits: Array.isArray(data.visits) ? data.visits : [],
-        certificates: Array.isArray(data.certificates) ? data.certificates : [],
+        patients: sanitizedPatients,
+        visits: sanitizedVisits,
+        certificates: sanitizedCerts,
         lastSavedAt: data.lastSavedAt || new Date().toISOString(),
         version: '1.0'
       };
     }
 
-    // Tenant file does not exist yet. Check if we should migrate from clinic_data.json
-    if (cleanCode === 'PEACE' && fs.existsSync(CLINIC_DATA_FILE)) {
-      try {
-        const legacyRaw = fs.readFileSync(CLINIC_DATA_FILE, 'utf-8');
-        const legacyData = JSON.parse(legacyRaw);
-        const peaceData = {
-          clinicCode: 'PEACE',
-          patients: (legacyData.patients || []).filter(p => !p.clinicCode || p.clinicCode === 'PEACE'),
-          visits: legacyData.visits || [],
-          certificates: legacyData.certificates || [],
-          lastSavedAt: legacyData.lastSavedAt || new Date().toISOString(),
-          version: '1.0'
-        };
-        // Persist to tenant file
-        fs.writeFileSync(tenantFile, JSON.stringify(peaceData, null, 2), 'utf-8');
-        return peaceData;
-      } catch (mErr) {
-        console.warn('[ClinicDataService] Legacy migration error:', mErr.message);
-      }
-    }
-
-    // Brand new clinic / doctor account: Initialize clean empty tenant vault
+    // Brand new clinic / doctor account: Initialize clean empty tenant vault (0 patients)
     const freshTenant = {
       clinicCode: cleanCode,
       email: userEmail || '',

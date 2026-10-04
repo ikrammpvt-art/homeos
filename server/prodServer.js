@@ -172,5 +172,13 @@ server.listen(PORT, HOST, () => {
   } catch (err) {
     console.warn('⚠️ Database pre-init notice:', err.message);
   }
+
+  // Purge any dummy records (pat-001, pat-002, pat-003, PEACE2609) from Supabase Cloud on boot
+  import('./supabaseClient.js').then(m => {
+    if (m.isSupabaseConfigured()) {
+      m.purgeDummyPatientsFromSupabase().catch(() => {});
+    }
+  }).catch(() => {});
+
   console.log('====================================================');
 });
