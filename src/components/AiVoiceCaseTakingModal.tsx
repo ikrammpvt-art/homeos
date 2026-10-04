@@ -61,6 +61,9 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
 
   // Speech Recognition & Timer Refs for Continuous 1-Hour Recording
   const recognitionRef = useRef<any>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const animationFrameRef = useRef<number | null>(null);
   const timerRef = useRef<any>(null);
   const isRecordingRef = useRef(false);
   const isPausedRef = useRef(false);
@@ -70,6 +73,26 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const restartTimerRef = useRef<any>(null);
   const watchdogIntervalRef = useRef<any>(null);
   const soundTimeoutRef = useRef<any>(null);
+
+  // Helper to release hardware microphone stream and audio context cleanly
+  const stopMediaStream = () => {
+    if (animationFrameRef.current) {
+      cancelAnimationFrame(animationFrameRef.current);
+      animationFrameRef.current = null;
+    }
+    if (audioContextRef.current) {
+      try {
+        audioContextRef.current.close();
+      } catch (e) {}
+      audioContextRef.current = null;
+    }
+    if (mediaStreamRef.current) {
+      try {
+        mediaStreamRef.current.getTracks().forEach(track => track.stop());
+      } catch (e) {}
+      mediaStreamRef.current = null;
+    }
+  };
 
   // Format seconds to HH:MM:SS
   const formatTime = (totalSeconds: number) => {
@@ -192,10 +215,23 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     recognition.onerror = (event: any) => {
       console.warn('[Voice Recognition Status]:', event.error);
       if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        // If hardware media stream is actively streaming, this is a transient race condition in Chrome/macOS
+        if (mediaStreamRef.current && mediaStreamRef.current.active && isRecordingRef.current) {
+          console.warn('[Voice Recognition] Transient speech engine not-allowed while stream is active. Retrying...');
+          speechStateRef.current = 'idle';
+          setTimeout(() => {
+            if (isRecordingRef.current && !isPausedRef.current) {
+              safeStartRecognition();
+            }
+          }, 300);
+          return;
+        }
+
         console.error('Microphone permission blocked');
         isRecordingRef.current = false;
         setIsRecording(false);
         speechStateRef.current = 'idle';
+        stopMediaStream();
         alert('Microphone access was denied. Please allow microphone permissions in your browser to record consultations.');
         return;
       }
@@ -219,12 +255,83 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
           recognitionRef.current.stop();
         } catch (e) {}
       }
+      stopMediaStream();
     };
   }, [language]);
 
+  // Clean up all streams and timers when modal is closed
+  useEffect(() => {
+    if (!isOpen) {
+      isRecordingRef.current = false;
+      setIsRecording(false);
+      isPausedRef.current = false;
+      setIsPaused(false);
+      speechStateRef.current = 'idle';
+      clearTimeout(restartTimerRef.current);
+      clearTimeout(soundTimeoutRef.current);
+      if (watchdogIntervalRef.current) clearInterval(watchdogIntervalRef.current);
+      if (timerRef.current) clearInterval(timerRef.current);
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.stop();
+        } catch (e) {}
+      }
+      stopMediaStream();
+    }
+  }, [isOpen]);
+
   // Handle Recording start / stop (Continuous up to 1 Hour with robust auto-restart)
-  const startRecording = () => {
+  const startRecording = async () => {
     try {
+      // 1. Explicitly acquire active hardware microphone stream first to prevent false "not-allowed" errors on Chrome/Mac
+      if (navigator?.mediaDevices?.getUserMedia) {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true
+            }
+          });
+          mediaStreamRef.current = stream;
+
+          // Attach stream to AudioContext for live sound & volume detection
+          try {
+            const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+            if (AudioCtx) {
+              const audioCtx = new AudioCtx();
+              audioContextRef.current = audioCtx;
+              const source = audioCtx.createMediaStreamSource(stream);
+              const analyser = audioCtx.createAnalyser();
+              analyser.fftSize = 256;
+              source.connect(analyser);
+
+              const dataArray = new Uint8Array(analyser.frequencyBinCount);
+              const checkVolume = () => {
+                if (!isRecordingRef.current) return;
+                analyser.getByteFrequencyData(dataArray);
+                let sum = 0;
+                for (let i = 0; i < dataArray.length; i++) {
+                  sum += dataArray[i];
+                }
+                const avg = sum / dataArray.length;
+                setSoundDetected(avg > 12);
+                animationFrameRef.current = requestAnimationFrame(checkVolume);
+              };
+              animationFrameRef.current = requestAnimationFrame(checkVolume);
+            }
+          } catch (audioErr) {
+            console.warn('[Voice Engine] AudioContext analyser init warning:', audioErr);
+          }
+        } catch (micErr: any) {
+          console.error('[Voice Engine] Microphone hardware access denied/failed:', micErr);
+          if (micErr?.name === 'NotAllowedError' || micErr?.name === 'PermissionDeniedError') {
+            alert('Microphone access was denied. Please allow microphone permissions in your browser or system settings to record consultations.');
+            return;
+          }
+        }
+      }
+
       setIsRecording(true);
       setIsPaused(false);
       isRecordingRef.current = true;
@@ -277,9 +384,28 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     if (timerRef.current) clearInterval(timerRef.current);
   };
 
-  const resumeRecording = () => {
+  const resumeRecording = async () => {
     setIsPaused(false);
     isPausedRef.current = false;
+
+    // Ensure hardware microphone stream is active before restarting recognition
+    if (!mediaStreamRef.current || !mediaStreamRef.current.active) {
+      if (navigator?.mediaDevices?.getUserMedia) {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true
+            }
+          });
+          mediaStreamRef.current = stream;
+        } catch (e) {
+          console.warn('[Voice Engine] Resume stream re-acquisition warning:', e);
+        }
+      }
+    }
+
     safeStartRecognition();
 
     if (watchdogIntervalRef.current) clearInterval(watchdogIntervalRef.current);
@@ -321,6 +447,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     speechStateRef.current = 'idle';
     setSoundDetected(false);
     if (timerRef.current) clearInterval(timerRef.current);
+    stopMediaStream();
 
     const clean = transcript.trim();
     if (clean) {
