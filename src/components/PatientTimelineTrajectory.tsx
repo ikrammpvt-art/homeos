@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { TimelineNode, LifePhaseStage } from '../types';
 import { analyzeCaseForTimeline, DetectedMilestone } from '../services/caseTimelineSynthesizer';
@@ -11,13 +11,16 @@ import {
   Check, 
   Clock, 
   ChevronRight, 
+  ChevronLeft,
   X, 
   AlertCircle, 
   Activity, 
   Filter,
   Stethoscope,
   Sparkles,
-  RefreshCw
+  RefreshCw,
+  GitCommit,
+  List
 } from 'lucide-react';
 
 interface LifePhaseConfig {
@@ -27,6 +30,10 @@ interface LifePhaseConfig {
   defaultAge: string;
   badgeColor: string;
   dotColor: string;
+  dotSolidColor: string;
+  dotBorderColor: string;
+  dotHaloColor: string;
+  stemColor: string;
   hint: string;
 }
 
@@ -38,6 +45,10 @@ const LIFE_PHASES: LifePhaseConfig[] = [
     defaultAge: '0', 
     badgeColor: 'bg-purple-50 dark:bg-purple-950/50 text-purple-800 dark:text-purple-300 border-purple-200 dark:border-purple-800/60',
     dotColor: 'bg-purple-600 ring-2 ring-purple-200 dark:ring-purple-900',
+    dotSolidColor: 'bg-purple-600 dark:bg-purple-400',
+    dotBorderColor: 'border-purple-300 dark:border-purple-700',
+    dotHaloColor: 'ring-purple-400/40',
+    stemColor: 'bg-purple-400 dark:bg-purple-600',
     hint: 'Maternal grief, frights, shocks, or illness during pregnancy' 
   },
   { 
@@ -47,6 +58,10 @@ const LIFE_PHASES: LifePhaseConfig[] = [
     defaultAge: '1', 
     badgeColor: 'bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-300 border-blue-200 dark:border-blue-800/60',
     dotColor: 'bg-blue-600 ring-2 ring-blue-200 dark:ring-blue-900',
+    dotSolidColor: 'bg-blue-600 dark:bg-blue-400',
+    dotBorderColor: 'border-blue-300 dark:border-blue-700',
+    dotHaloColor: 'ring-blue-400/40',
+    stemColor: 'bg-blue-400 dark:bg-blue-600',
     hint: 'Birth trauma, delayed milestones, teething troubles, early vaccines' 
   },
   { 
@@ -56,6 +71,10 @@ const LIFE_PHASES: LifePhaseConfig[] = [
     defaultAge: '7', 
     badgeColor: 'bg-sky-50 dark:bg-sky-950/50 text-sky-800 dark:text-sky-300 border-sky-200 dark:border-sky-800/60',
     dotColor: 'bg-sky-600 ring-2 ring-sky-200 dark:ring-sky-900',
+    dotSolidColor: 'bg-sky-500 dark:bg-sky-400',
+    dotBorderColor: 'border-sky-300 dark:border-sky-700',
+    dotHaloColor: 'ring-sky-400/40',
+    stemColor: 'bg-sky-400 dark:bg-sky-600',
     hint: 'School fears, suppressed skin eruptions, worms, family conflicts' 
   },
   { 
@@ -65,6 +84,10 @@ const LIFE_PHASES: LifePhaseConfig[] = [
     defaultAge: '15', 
     badgeColor: 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60',
     dotColor: 'bg-amber-600 ring-2 ring-amber-200 dark:ring-amber-900',
+    dotSolidColor: 'bg-amber-500 dark:bg-amber-400',
+    dotBorderColor: 'border-amber-300 dark:border-amber-700',
+    dotHaloColor: 'ring-amber-400/40',
+    stemColor: 'bg-amber-400 dark:bg-amber-600',
     hint: 'Hormonal onset, suppressed grief, heartbreak, academic anxiety' 
   },
   { 
@@ -74,6 +97,10 @@ const LIFE_PHASES: LifePhaseConfig[] = [
     defaultAge: '26', 
     badgeColor: 'bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300 border-teal-200 dark:border-teal-800/60',
     dotColor: 'bg-teal-600 ring-2 ring-teal-200 dark:ring-teal-900',
+    dotSolidColor: 'bg-teal-600 dark:bg-teal-400',
+    dotBorderColor: 'border-teal-300 dark:border-teal-700',
+    dotHaloColor: 'ring-teal-400/40',
+    stemColor: 'bg-teal-400 dark:bg-teal-600',
     hint: 'Career stress, marital conflicts, financial shock, relocations' 
   },
   { 
@@ -83,6 +110,10 @@ const LIFE_PHASES: LifePhaseConfig[] = [
     defaultAge: '45', 
     badgeColor: 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/60',
     dotColor: 'bg-indigo-600 ring-2 ring-indigo-200 dark:ring-indigo-900',
+    dotSolidColor: 'bg-indigo-600 dark:bg-indigo-400',
+    dotBorderColor: 'border-indigo-300 dark:border-indigo-700',
+    dotHaloColor: 'ring-indigo-400/40',
+    stemColor: 'bg-indigo-400 dark:bg-indigo-600',
     hint: 'Midlife burnout, family bereavement, menopause, physical overstrain' 
   },
   { 
@@ -92,6 +123,10 @@ const LIFE_PHASES: LifePhaseConfig[] = [
     defaultAge: '62', 
     badgeColor: 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-300 border-slate-300 dark:border-slate-700',
     dotColor: 'bg-slate-600 ring-2 ring-slate-200 dark:ring-slate-800',
+    dotSolidColor: 'bg-slate-600 dark:bg-slate-400',
+    dotBorderColor: 'border-slate-300 dark:border-slate-700',
+    dotHaloColor: 'ring-slate-400/40',
+    stemColor: 'bg-slate-400 dark:bg-slate-600',
     hint: 'Retirement, loneliness, chronic degenerative changes' 
   },
   { 
@@ -101,6 +136,10 @@ const LIFE_PHASES: LifePhaseConfig[] = [
     defaultAge: '', 
     badgeColor: 'bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800/60',
     dotColor: 'bg-rose-600 ring-2 ring-rose-200 dark:ring-rose-900',
+    dotSolidColor: 'bg-rose-500 dark:bg-rose-400',
+    dotBorderColor: 'border-rose-300 dark:border-rose-700',
+    dotHaloColor: 'ring-rose-400/40',
+    stemColor: 'bg-rose-400 dark:bg-rose-600',
     hint: 'Immediate triggering incident that provoked the current chief complaint' 
   },
 ];
@@ -112,6 +151,10 @@ interface FormattedTimelineItem {
   phaseIcon: string;
   badgeStyle: string;
   dotColor: string;
+  dotSolidColor: string;
+  dotBorderColor: string;
+  dotHaloColor: string;
+  stemColor: string;
   age: string;
   year: string;
   title: string;
@@ -127,8 +170,12 @@ export const PatientTimelineTrajectory: React.FC = () => {
   
   // UI States
   const [filter, setFilter] = useState<'all' | 'incidents' | 'visits'>('all');
+  const [viewMode, setViewMode] = useState<'scale' | 'list'>('scale');
   const [isAdding, setIsAdding] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Horizontal Scroll Reference
+  const timelineScrollRef = useRef<HTMLDivElement>(null);
 
   // Case Analysis States
   const [analyzedMilestones, setAnalyzedMilestones] = useState<DetectedMilestone[]>([]);
@@ -144,6 +191,17 @@ export const PatientTimelineTrajectory: React.FC = () => {
   const [formAge, setFormAge] = useState<string>('7');
   const [formYear, setFormYear] = useState<string>(() => String(currentYear - (patientAge - 7)));
   const [formIncident, setFormIncident] = useState<string>('');
+
+  // Horizontal Scroll Handlers
+  const handleScroll = (direction: 'left' | 'right') => {
+    if (timelineScrollRef.current) {
+      const scrollAmount = 320;
+      timelineScrollRef.current.scrollBy({
+        left: direction === 'left' ? -scrollAmount : scrollAmount,
+        behavior: 'smooth',
+      });
+    }
+  };
 
   // Auto-analyze case taking notes
   const handleRunAnalysis = () => {
@@ -297,6 +355,10 @@ export const PatientTimelineTrajectory: React.FC = () => {
         phaseIcon: phaseConfig.icon,
         badgeStyle: phaseConfig.badgeColor,
         dotColor: phaseConfig.dotColor,
+        dotSolidColor: phaseConfig.dotSolidColor,
+        dotBorderColor: phaseConfig.dotBorderColor,
+        dotHaloColor: phaseConfig.dotHaloColor,
+        stemColor: phaseConfig.stemColor,
         age: tl.age,
         year: tl.year,
         title: `${phaseConfig.icon} ${phaseConfig.label} (Age ${tl.age})`,
@@ -320,10 +382,16 @@ export const PatientTimelineTrajectory: React.FC = () => {
         type: 'visit',
         phase: isInitial ? 'Initial Visit' : 'Follow-up',
         phaseIcon: '🩺',
-        badgeStyle: isInitial 
-          ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-300 border-blue-200 dark:border-blue-800/60'
-          : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60',
-        dotColor: isCur ? 'bg-teal-500 ring-4 ring-teal-200 dark:ring-teal-900 scale-125' : 'bg-teal-700 ring-2 ring-teal-200 dark:ring-teal-900',
+        badgeStyle: isCur
+          ? 'bg-teal-100 dark:bg-teal-900/80 text-teal-950 dark:text-teal-100 border-teal-400 dark:border-teal-600'
+          : isInitial 
+            ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-300 border-blue-200 dark:border-blue-800/60'
+            : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60',
+        dotColor: isCur ? 'bg-teal-500 ring-4 ring-teal-200 dark:ring-teal-900 scale-125' : 'bg-emerald-600 ring-2 ring-emerald-200 dark:ring-emerald-900',
+        dotSolidColor: isCur ? 'bg-teal-500 dark:bg-teal-400' : 'bg-emerald-600 dark:bg-emerald-400',
+        dotBorderColor: isCur ? 'border-teal-400 dark:border-teal-500' : 'border-emerald-300 dark:border-emerald-700',
+        dotHaloColor: isCur ? 'ring-teal-400/50' : 'ring-emerald-400/40',
+        stemColor: isCur ? 'bg-teal-500 dark:bg-teal-400' : 'bg-emerald-400 dark:bg-emerald-600',
         age: approxAge,
         year: visitYear,
         title: isInitial ? `OPD Visit #1 (Initial Case)` : `OPD Visit #${v.visitNo} (Follow-up)`,
@@ -390,6 +458,91 @@ export const PatientTimelineTrajectory: React.FC = () => {
     updateCurrentVisitMatrix({ timeline: updated });
   };
 
+  // Reusable Milestone Clinical Card
+  const renderMilestoneCard = (item: FormattedTimelineItem, isVerticalList: boolean = false) => {
+    return (
+      <div
+        key={item.id}
+        className={`w-full p-3 rounded-xl border transition-all text-left relative ${
+          item.isCurrentVisit
+            ? 'bg-teal-50/70 dark:bg-teal-950/40 border-teal-400/80 dark:border-teal-600 shadow-sm ring-1 ring-teal-400/30'
+            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-teal-400/50 dark:hover:border-teal-600/50 shadow-2xs hover:shadow-md'
+        } ${isVerticalList ? '' : 'max-h-[160px] overflow-y-auto scrollbar-thin'}`}
+      >
+        {/* Header Row */}
+        <div className="flex items-center justify-between gap-1.5 mb-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+            <span className="font-mono text-[10px] font-bold text-slate-500 dark:text-slate-400 shrink-0">
+              Age {item.age} • {item.year}
+            </span>
+
+            <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold border truncate ${item.badgeStyle}`}>
+              {item.phaseIcon} {item.phase}
+            </span>
+
+            {item.isCurrentVisit && (
+              <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-teal-800 dark:bg-teal-600 text-white font-bold shrink-0">
+                Active Case
+              </span>
+            )}
+          </div>
+
+          <div className="shrink-0">
+            {item.type === 'life_incident' ? (
+              <button
+                type="button"
+                onClick={(e) => handleDeleteIncident(item.id, e)}
+                className="text-slate-300 dark:text-slate-600 hover:text-rose-600 dark:hover:text-rose-400 p-1 rounded-md cursor-pointer transition-colors"
+                title="Delete this incident"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setCurrentVisitId(item.id)}
+                className="text-[10px] text-teal-800 dark:text-teal-400 font-bold hover:underline cursor-pointer flex items-center gap-0.5"
+                title="Switch to this consultation case"
+              >
+                <span>Open Case</span>
+                <ChevronRight className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Narrative Summary */}
+        <p className="text-xs text-slate-800 dark:text-slate-200 font-medium leading-relaxed">
+          {item.incidentText}
+        </p>
+
+        {/* Prescribed Remedy Badge (for OPD visits) */}
+        {item.remedy && (
+          <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-1.5 text-xs">
+            <div className="inline-flex items-center gap-1 text-teal-900 dark:text-teal-300 font-bold bg-teal-50 dark:bg-teal-950/60 px-2 py-0.5 rounded-md border border-teal-200/80 dark:border-teal-800/80 text-[10px] max-w-full truncate">
+              <Pill className="w-3 h-3 text-teal-700 dark:text-teal-400 shrink-0" />
+              <span className="truncate">{item.remedy}</span>
+            </div>
+
+            {item.outcome && (
+              <span className="text-[10px] text-slate-500 dark:text-slate-400 italic truncate max-w-[130px]" title={item.outcome}>
+                {item.outcome}
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* Vitals Pill (ONLY when actual vitals exist) */}
+        {item.vitals && (
+          <div className="mt-1.5 inline-flex items-center gap-1 text-[9px] font-mono text-slate-500 dark:text-slate-400 bg-slate-100/70 dark:bg-slate-800/60 px-1.5 py-0.5 rounded border border-slate-200/60 dark:border-slate-700/60">
+            <Activity className="w-2.5 h-2.5 text-slate-400 shrink-0" />
+            <span>{item.vitals}</span>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs flex flex-col h-full space-y-3 transition-colors">
       {/* Header */}
@@ -408,7 +561,7 @@ export const PatientTimelineTrajectory: React.FC = () => {
               </span>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Map which life phase the problem or emotional shock occurred
+              Chronological horizontal trajectory & clinical milestones
             </p>
           </div>
         </div>
@@ -628,7 +781,7 @@ export const PatientTimelineTrajectory: React.FC = () => {
             </div>
 
             <div className="col-span-12 sm:col-span-6 text-[11px] text-slate-500 dark:text-slate-400 pt-3">
-              <span>Patient is currently <strong>{patientAge} years old</strong>. Timeline automatically connects chronologically.</span>
+              <span>Patient is currently <strong>{patientAge} years old</strong>. Timeline connects chronologically.</span>
             </div>
           </div>
 
@@ -664,8 +817,9 @@ export const PatientTimelineTrajectory: React.FC = () => {
         </form>
       )}
 
-      {/* Filter Tabs */}
-      <div className="flex items-center justify-between text-xs">
+      {/* Toolbar: Filter Tabs & View Mode Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1 border-t border-slate-100 dark:border-slate-800/80">
+        {/* Left: Filter Tabs */}
         <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
           <button
             type="button"
@@ -702,109 +856,206 @@ export const PatientTimelineTrajectory: React.FC = () => {
           </button>
         </div>
 
-        <span className="text-[11px] font-mono text-slate-400">
-          Patient Age: {patientAge}y
-        </span>
+        {/* Right: View Switcher, Scroll Controls, Patient Age */}
+        <div className="flex items-center gap-2">
+          {/* View Mode Switcher */}
+          <div className="flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700">
+            <button
+              type="button"
+              onClick={() => setViewMode('scale')}
+              className={`flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
+                viewMode === 'scale'
+                  ? 'bg-white dark:bg-slate-900 text-teal-800 dark:text-teal-300 shadow-2xs'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+              title="Horizontal Scale & Alternating Dot Timeline"
+            >
+              <GitCommit className="w-3.5 h-3.5" />
+              <span>Scale Timeline</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              className={`flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
+                viewMode === 'list'
+                  ? 'bg-white dark:bg-slate-900 text-teal-800 dark:text-teal-300 shadow-2xs'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+              title="Compact Vertical List View"
+            >
+              <List className="w-3.5 h-3.5" />
+              <span>List View</span>
+            </button>
+          </div>
+
+          {/* Horizontal Scroll Navigation Arrows (when in scale mode) */}
+          {viewMode === 'scale' && filteredItems.length > 2 && (
+            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
+              <button
+                type="button"
+                onClick={() => handleScroll('left')}
+                className="p-1 rounded text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-white dark:hover:bg-slate-900 transition-colors cursor-pointer"
+                title="Scroll Timeline Left"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleScroll('right')}
+                className="p-1 rounded text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-white dark:hover:bg-slate-900 transition-colors cursor-pointer"
+                title="Scroll Timeline Right"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/80 px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700">
+            Age: {patientAge}y
+          </span>
+        </div>
       </div>
 
-      {/* Main Connected Timeline Thread */}
-      <div className="flex-1 overflow-y-auto min-h-[300px] max-h-[460px] pr-1 relative">
-        <div className="relative pl-6 space-y-3 before:content-[''] before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200 dark:before:bg-slate-800">
-          {filteredItems.length === 0 ? (
-            <div className="p-8 text-center text-slate-400 dark:text-slate-500 text-xs space-y-2">
-              <Sparkles className="w-5 h-5 mx-auto text-slate-300 dark:text-slate-600" />
-              <p className="font-semibold text-slate-600 dark:text-slate-400">No events registered for this filter.</p>
-              <p className="text-[11px]">Click <strong>"Register Incident"</strong> above to record which life phase the patient's problem or emotional turning point occurred.</p>
+      {/* Main Content Area */}
+      {filteredItems.length === 0 ? (
+        <div className="p-8 text-center text-slate-400 dark:text-slate-500 text-xs space-y-2 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl my-4">
+          <Sparkles className="w-6 h-6 mx-auto text-slate-300 dark:text-slate-600" />
+          <p className="font-semibold text-slate-600 dark:text-slate-300">No events registered for this filter.</p>
+          <p className="text-[11px] max-w-sm mx-auto">
+            Click <strong>"Manual Entry"</strong> above to record a life event or <strong>"Auto-Analyze Case"</strong> to extract turning points from case notes.
+          </p>
+        </div>
+      ) : viewMode === 'scale' ? (
+        /* 1. Modern Horizontal Scale & Alternating Dot Timeline */
+        <div 
+          ref={timelineScrollRef}
+          className="relative overflow-x-auto pb-4 pt-2 px-6 select-none scrollbar-thin scrollbar-thumb-slate-300 dark:scrollbar-thumb-slate-700 rounded-xl border border-slate-100 dark:border-slate-800/60 bg-slate-50/50 dark:bg-slate-950/40"
+        >
+          <div 
+            className="relative flex items-stretch py-2"
+            style={{ minWidth: `${Math.max(filteredItems.length * 270, 680)}px` }}
+          >
+            {/* Continuous Central Horizontal Axis Line (Scale Ruler) */}
+            <div className="absolute left-4 right-4 top-[205px] -translate-y-1/2 flex items-center pointer-events-none z-0">
+              {/* Origin Start Cap */}
+              <div className="flex items-center gap-1.5 shrink-0 pr-3">
+                <span className="w-2.5 h-2.5 rounded-full bg-slate-300 dark:bg-slate-600" />
+                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                  Birth
+                </span>
+              </div>
+
+              {/* Central Axis Line */}
+              <div className="flex-1 h-1 bg-gradient-to-r from-purple-400 via-teal-500 to-emerald-500 dark:from-purple-500 dark:via-teal-500 dark:to-emerald-400 rounded-full shadow-2xs" />
+
+              {/* Today End Cap */}
+              <div className="flex items-center gap-1.5 shrink-0 pl-3">
+                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                  Today
+                </span>
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse ring-2 ring-emerald-300 dark:ring-emerald-800" />
+              </div>
             </div>
-          ) : (
-            filteredItems.map((item) => (
-              <div
-                key={item.id}
-                className={`relative group p-3 rounded-xl border transition-all ${
-                  item.isCurrentVisit
-                    ? 'bg-teal-50/60 dark:bg-teal-950/40 border-teal-300 dark:border-teal-700/80 shadow-xs'
-                    : 'bg-white dark:bg-slate-900/90 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-                }`}
-              >
-                {/* Node Dot on Connected Spine */}
-                <div
-                  className={`absolute -left-[1.85rem] top-3.5 w-3 h-3 rounded-full transition-transform ${item.dotColor} group-hover:scale-125`}
-                />
 
-                {/* Header Row */}
-                <div className="flex items-center justify-between gap-1.5 mb-1.5">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="font-mono text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                      Age {item.age} • {item.year}
-                    </span>
-
-                    <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${item.badgeStyle}`}>
-                      {item.phaseIcon} {item.phase}
-                    </span>
-
-                    {item.isCurrentVisit && (
-                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-teal-800 text-white font-bold">
-                        Current Visit
-                      </span>
+            {/* Alternating Top/Bottom Milestone Columns */}
+            {filteredItems.map((item, idx) => {
+              const isEven = idx % 2 === 0;
+              return (
+                <div 
+                  key={item.id} 
+                  className="w-[270px] shrink-0 flex flex-col items-center px-2 group relative z-10"
+                >
+                  {/* Top Lane (185px) */}
+                  <div className="h-[185px] w-full flex flex-col justify-end items-center pb-2">
+                    {isEven ? (
+                      <>
+                        <div className="w-full">
+                          {renderMilestoneCard(item)}
+                        </div>
+                        {/* Stem down to dot */}
+                        <div className={`w-0.5 h-4 shrink-0 ${item.stemColor} group-hover:scale-y-125 transition-transform origin-top`} />
+                      </>
+                    ) : (
+                      /* Top Ghost Age Pill for Odd items */
+                      <div className="flex flex-col items-center justify-end h-full pb-2 opacity-50 group-hover:opacity-90 transition-opacity">
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800 shadow-2xs">
+                          Age {item.age} • {item.year}
+                        </span>
+                        <div className="w-0.5 h-3 border-l border-dashed border-slate-300 dark:border-slate-700 mt-1" />
+                      </div>
                     )}
                   </div>
 
-                  {/* Actions */}
-                  <div>
-                    {item.type === 'life_incident' ? (
-                      <button
-                        type="button"
-                        onClick={(e) => handleDeleteIncident(item.id, e)}
-                        className="text-slate-300 dark:text-slate-600 hover:text-rose-600 dark:hover:text-rose-400 p-1 rounded cursor-pointer transition-colors"
-                        title="Delete this incident"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                  {/* Central Axis Node (40px) */}
+                  <div className="h-10 w-full relative flex items-center justify-center">
+                    {/* Concentric Ripple Dot on Axis */}
+                    <div 
+                      className="relative flex items-center justify-center cursor-pointer"
+                      title={`${item.title} (Age ${item.age}, ${item.year})`}
+                    >
+                      {/* Pulsing Emerald Halo for Current Visit */}
+                      {item.isCurrentVisit && (
+                        <span className="absolute w-8 h-8 rounded-full bg-teal-400/40 animate-ping pointer-events-none" />
+                      )}
+                      
+                      {/* Concentric Outer Ring */}
+                      <div className={`w-7 h-7 rounded-full flex items-center justify-center transition-all duration-200 group-hover:scale-125 z-10 bg-white dark:bg-slate-900 border-2 ${item.dotBorderColor} ${
+                        item.isCurrentVisit 
+                          ? 'ring-4 ring-teal-400/40 border-teal-500 shadow-md shadow-teal-500/20' 
+                          : 'group-hover:ring-4 ' + item.dotHaloColor
+                      }`}>
+                        {/* Inner Solid Circle */}
+                        <div className={`w-3 h-3 rounded-full ${item.dotSolidColor} transition-transform group-hover:scale-110`} />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Bottom Lane (185px) */}
+                  <div className="h-[185px] w-full flex flex-col justify-start items-center pt-2">
+                    {!isEven ? (
+                      <>
+                        {/* Stem down to card */}
+                        <div className={`w-0.5 h-4 shrink-0 ${item.stemColor} group-hover:scale-y-125 transition-transform origin-bottom`} />
+                        <div className="w-full">
+                          {renderMilestoneCard(item)}
+                        </div>
+                      </>
                     ) : (
-                      <button
-                        type="button"
-                        onClick={() => setCurrentVisitId(item.id)}
-                        className="text-[11px] text-teal-800 dark:text-teal-400 font-bold hover:underline cursor-pointer flex items-center gap-0.5"
-                      >
-                        <span>Open Case</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
+                      /* Bottom Ghost Age Pill for Even items */
+                      <div className="flex flex-col items-center justify-start h-full pt-2 opacity-50 group-hover:opacity-90 transition-opacity">
+                        <div className="w-0.5 h-3 border-l border-dashed border-slate-300 dark:border-slate-700 mb-1" />
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800 shadow-2xs">
+                          Age {item.age} • {item.year}
+                        </span>
+                      </div>
                     )}
                   </div>
                 </div>
-
-                {/* Incident Narrative / Problem Description */}
-                <p className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed font-medium">
-                  {item.incidentText}
-                </p>
-
-                {/* Prescribed Remedy Pill (for OPD Visits) */}
-                {item.remedy && (
-                  <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="inline-flex items-center gap-1.5 text-teal-900 dark:text-teal-300 font-bold bg-teal-50 dark:bg-teal-950/50 px-2 py-0.5 rounded-md border border-teal-200 dark:border-teal-800/80 text-[11px]">
-                      <Pill className="w-3 h-3 text-teal-700 dark:text-teal-400" />
-                      <span>Prescribed: {item.remedy}</span>
-                    </div>
-
-                    {item.outcome && (
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400 italic truncate max-w-xs">
-                        Review: {item.outcome}
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                {/* Vitals Snapshot (ONLY when actual vitals exist, avoiding empty ghosts) */}
-                {item.vitals && (
-                  <div className="mt-1.5 text-[10px] font-mono text-slate-400 dark:text-slate-500">
-                    Vitals: {item.vitals}
-                  </div>
-                )}
-              </div>
-            ))
-          )}
+              );
+            })}
+          </div>
         </div>
-      </div>
+      ) : (
+        /* 2. Compact Vertical List View */
+        <div className="flex-1 overflow-y-auto min-h-[300px] max-h-[460px] pr-1 relative">
+          <div className="relative pl-6 space-y-3 before:content-[''] before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200 dark:before:bg-slate-800">
+            {filteredItems.map((item) => (
+              <div key={item.id} className="relative group">
+                {/* Node Dot on Vertical Spine */}
+                <div
+                  className={`absolute -left-[1.85rem] top-3.5 w-4 h-4 rounded-full flex items-center justify-center transition-transform group-hover:scale-125 bg-white dark:bg-slate-900 border-2 ${item.dotBorderColor} ${
+                    item.isCurrentVisit ? 'ring-4 ring-teal-400/40 border-teal-500' : ''
+                  }`}
+                >
+                  <div className={`w-2 h-2 rounded-full ${item.dotSolidColor}`} />
+                </div>
+
+                {renderMilestoneCard(item, true)}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
