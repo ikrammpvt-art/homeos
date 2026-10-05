@@ -10,6 +10,19 @@ import { loadClinicData, loadClinicDataAsync, saveClinicData, getClinics, update
 import { ensureSheetStructure, syncClinicEvent, getDoctorSheetLink, DEFAULT_SPREADSHEET_ID } from './googleSheetsService.js';
 import { analyzeVoiceConsultationDynamically, analyzeVoiceWithGemini } from './aiVoiceSynthesizer.js';
 import { transcribeAudioWithGroq } from './groqWhisperService.js';
+import { 
+  getWhatsAppConfig, 
+  sendWhatsAppTextMessage, 
+  sendNewPatientWelcome, 
+  sendFollowupCheckin, 
+  generateAiDoctorReply, 
+  getClinicWhatsAppMessages, 
+  saveClinicWhatsAppMessage, 
+  getClinicWhatsAppThreads, 
+  handleIncomingMetaWebhook, 
+  processIncomingPatientMessage, 
+  runDailyFollowupCheck 
+} from './whatsappCloudService.js';
 
 let db = null;
 
@@ -705,7 +718,8 @@ export async function handleRepertoryApi(req, res, next) {
 
     // 0w. Official Meta WhatsApp Cloud API Webhook Verification & Message Ingestion
     if (pathname === '/api/whatsapp/webhook') {
-      const VERIFY_TOKEN = process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || 'homeos_wa_secure_2026';
+      const config = getWhatsAppConfig();
+      const VERIFY_TOKEN = config.verifyToken;
 
       // Meta Webhook Verification Challenge (GET)
       if (req.method === 'GET') {
@@ -736,6 +750,11 @@ export async function handleRepertoryApi(req, res, next) {
           res.statusCode = 200;
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({ status: 'received' }));
+
+          // Process incoming message asynchronously
+          handleIncomingMetaWebhook(body).catch(err => {
+            console.error('[WhatsApp Webhook] Async message processing error:', err);
+          });
         } catch (webhookErr) {
           console.error('[WhatsApp Webhook] Error processing incoming payload:', webhookErr);
           res.statusCode = 200;
@@ -743,6 +762,188 @@ export async function handleRepertoryApi(req, res, next) {
         }
         return;
       }
+    }
+
+    // 0w-1. WhatsApp Configuration Status Endpoint
+    if (pathname === '/api/whatsapp/config' && req.method === 'GET') {
+      const config = getWhatsAppConfig();
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({
+        success: true,
+        phoneNumberId: config.phoneNumberId,
+        wabaId: config.wabaId,
+        isConfigured: Boolean(config.accessToken),
+        verifyToken: config.verifyToken
+      }));
+      return;
+    }
+
+    // 0w-2. WhatsApp Messages List for Clinic Desk
+    if (pathname === '/api/whatsapp/messages' && req.method === 'GET') {
+      const clinicCode = resolveClinicCode(
+        url.searchParams.get('clinicCode') || req.headers['x-clinic-code'] || req.auth?.clinicCode || '',
+        url.searchParams.get('email') || req.headers['x-user-email'] || req.auth?.email || ''
+      );
+      const prn = url.searchParams.get('prn');
+      const phone = url.searchParams.get('phone');
+      const messages = getClinicWhatsAppMessages(clinicCode, { patientPrn: prn, phone });
+
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ success: true, clinicCode, messages }));
+      return;
+    }
+
+    // 0w-3. WhatsApp Conversation Threads for Clinic Desk
+    if (pathname === '/api/whatsapp/threads' && req.method === 'GET') {
+      const clinicCode = resolveClinicCode(
+        url.searchParams.get('clinicCode') || req.headers['x-clinic-code'] || req.auth?.clinicCode || '',
+        url.searchParams.get('email') || req.headers['x-user-email'] || req.auth?.email || ''
+      );
+      const threads = getClinicWhatsAppThreads(clinicCode);
+
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ success: true, clinicCode, threads }));
+      return;
+    }
+
+    // 0w-4. Send Manual WhatsApp Message / Prescription from Doctor
+    if (pathname === '/api/whatsapp/send' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const { toPhone, messageText, prn, patientId, patientName } = body;
+        const clinicCode = resolveClinicCode(
+          body.clinicCode || req.headers['x-clinic-code'] || req.auth?.clinicCode || '',
+          body.email || req.headers['x-user-email'] || req.auth?.email || ''
+        );
+
+        if (!toPhone || !messageText) {
+          res.statusCode = 400;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ success: false, error: 'Phone number and message text are required' }));
+          return;
+        }
+
+        const sendResult = await sendWhatsAppTextMessage(toPhone, messageText);
+        const savedMessage = saveClinicWhatsAppMessage(clinicCode, {
+          patientPrn: prn || '',
+          patientId: patientId || '',
+          patientName: patientName || 'Patient',
+          phone: toPhone,
+          direction: 'outbound',
+          senderType: 'doctor',
+          messageText,
+          status: sendResult.success ? 'sent' : 'failed',
+          metaMessageId: sendResult.data?.messages?.[0]?.id || ''
+        });
+
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true, sendResult, message: savedMessage }));
+      } catch (err) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, error: err.message }));
+      }
+      return;
+    }
+
+    // 0w-5. Trigger New Patient Registration Welcome Message
+    if (pathname === '/api/whatsapp/send-welcome' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const { patient, doctorName, clinicName, contactPhone } = body;
+        const clinicCode = resolveClinicCode(
+          body.clinicCode || req.headers['x-clinic-code'] || req.auth?.clinicCode || '',
+          body.email || req.headers['x-user-email'] || req.auth?.email || ''
+        );
+
+        const result = await sendNewPatientWelcome({
+          patient,
+          clinicCode,
+          doctorName,
+          clinicName,
+          contactPhone
+        });
+
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true, result }));
+      } catch (err) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, error: err.message }));
+      }
+      return;
+    }
+
+    // 0w-6. Trigger 14-Day Automated Health Follow-Up Check-in for a Patient
+    if (pathname === '/api/whatsapp/send-followup' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const { patient, doctorName, clinicName } = body;
+        const clinicCode = resolveClinicCode(
+          body.clinicCode || req.headers['x-clinic-code'] || req.auth?.clinicCode || '',
+          body.email || req.headers['x-user-email'] || req.auth?.email || ''
+        );
+
+        const result = await sendFollowupCheckin({
+          patient,
+          clinicCode,
+          doctorName,
+          clinicName
+        });
+
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true, result }));
+      } catch (err) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, error: err.message }));
+      }
+      return;
+    }
+
+    // 0w-7. Run Batch 14-Day Follow-Up Check Across Due Patients
+    if (pathname === '/api/whatsapp/run-followups' && (req.method === 'POST' || req.method === 'GET')) {
+      try {
+        const clinicCode = url.searchParams.get('clinicCode') || '';
+        const resolvedCode = clinicCode ? resolveClinicCode(clinicCode) : undefined;
+        const report = await runDailyFollowupCheck({ clinicCode: resolvedCode });
+
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true, report }));
+      } catch (err) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, error: err.message }));
+      }
+      return;
+    }
+
+    // 0w-8. Simulate Incoming Patient Message (Test AI Bot & Classical Modality Extraction)
+    if (pathname === '/api/whatsapp/simulate-incoming' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const { fromPhone, messageText, senderName } = body;
+        if (!fromPhone || !messageText) {
+          res.statusCode = 400;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ success: false, error: 'fromPhone and messageText are required' }));
+          return;
+        }
+
+        const result = await processIncomingPatientMessage({
+          fromPhone,
+          incomingText: messageText,
+          senderName
+        });
+
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(result));
+      } catch (err) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, error: err.message }));
+      }
+      return;
     }
 
     // 0b. Audio streaming for Voice Recording 16 (Hardened with RFC 7233 range bounds checking)
@@ -1531,3 +1732,19 @@ export async function handleRepertoryApi(req, res, next) {
     res.end(JSON.stringify({ success: false, error: 'Internal Server Error' }));
   }
 }
+
+// 0w-9. Schedule daily automated 14-day health follow-up check
+let followupIntervalInitialized = false;
+export function initWhatsAppScheduler() {
+  if (followupIntervalInitialized) return;
+  followupIntervalInitialized = true;
+  setTimeout(() => {
+    runDailyFollowupCheck().catch(e => console.warn('[WhatsApp Daily Follow-Up] Initial check notice:', e.message));
+  }, 15000);
+
+  // Every 24 hours
+  setInterval(() => {
+    runDailyFollowupCheck().catch(e => console.warn('[WhatsApp Daily Follow-Up] Cron error:', e.message));
+  }, 24 * 60 * 60 * 1000);
+}
+initWhatsAppScheduler();

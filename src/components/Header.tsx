@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { Search, LogOut, Moon, Sun, Menu, Share2, Command, FileSpreadsheet, ExternalLink, Settings } from 'lucide-react';
+import { Search, LogOut, Moon, Sun, Menu, Share2, Command, FileSpreadsheet, ExternalLink, Settings, MessageSquare } from 'lucide-react';
 import { CommandPaletteModal } from './CommandPaletteModal';
 
 export const Header: React.FC = () => {
@@ -17,6 +17,7 @@ export const Header: React.FC = () => {
     doctorSheetUrl,
     isSheetModalOpen,
     setIsSheetModalOpen,
+    setIsWhatsAppOpen,
   } = useClinic();
   const { user, isDoctor, isReceptionist, logout, setIsStaffModalOpen } = useAuth();
   const { isDark, toggleTheme } = useTheme();
@@ -94,6 +95,20 @@ export const Header: React.FC = () => {
               </button>
             )
           )}
+
+          {/* Meta WhatsApp Cloud CRM & AI Follow-Up Desk */}
+          <button
+            type="button"
+            onClick={() => setIsWhatsAppOpen(true)}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer bg-emerald-50 hover:bg-emerald-100/80 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/80 shadow-2xs group"
+            title="Open Meta WhatsApp Cloud CRM & AI Clinical Assistant Desk"
+          >
+            <MessageSquare className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 group-hover:scale-110 transition-transform" />
+            <span className="hidden sm:inline">WhatsApp Desk</span>
+            <span className="inline-flex items-center px-1.5 py-0.2 rounded-full text-[9px] bg-emerald-600 text-white font-mono font-bold">
+              AI Bot
+            </span>
+          </button>
 
           {/* Doctor: Share Front Desk Link */}
           {isDoctor && (

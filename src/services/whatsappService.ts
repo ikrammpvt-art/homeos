@@ -1,0 +1,214 @@
+import { WhatsAppMessage, WhatsAppThread, Patient } from '../types';
+
+export function formatSafeName(
+  title?: string, 
+  firstName?: string, 
+  middleName?: string, 
+  surname?: string
+): string {
+  return [title, firstName, middleName, surname]
+    .filter(Boolean)
+    .map(s => String(s).trim())
+    .filter(Boolean)
+    .join(' ');
+}
+
+export async function fetchWhatsAppConfig(): Promise<{
+  success: boolean;
+  phoneNumberId?: string;
+  wabaId?: string;
+  isConfigured?: boolean;
+  verifyToken?: string;
+}> {
+  try {
+    const res = await fetch('/api/whatsapp/config');
+    return await res.json();
+  } catch (err: any) {
+    return { success: false };
+  }
+}
+
+export async function fetchWhatsAppMessages(
+  clinicCode: string, 
+  params?: { prn?: string; phone?: string; token?: string }
+): Promise<WhatsAppMessage[]> {
+  try {
+    const query = new URLSearchParams();
+    if (clinicCode) query.set('clinicCode', clinicCode);
+    if (params?.prn) query.set('prn', params.prn);
+    if (params?.phone) query.set('phone', params.phone);
+
+    const headers: Record<string, string> = {
+      'X-Clinic-Code': clinicCode
+    };
+    if (params?.token) {
+      headers['Authorization'] = `Bearer ${params.token}`;
+    }
+
+    const res = await fetch(`/api/whatsapp/messages?${query.toString()}`, { headers });
+    const data = await res.json();
+    return data.success && Array.isArray(data.messages) ? data.messages : [];
+  } catch (err) {
+    console.error('[WhatsApp Service Client] Failed to fetch messages:', err);
+    return [];
+  }
+}
+
+export async function fetchWhatsAppThreads(
+  clinicCode: string, 
+  token?: string
+): Promise<WhatsAppThread[]> {
+  try {
+    const headers: Record<string, string> = {
+      'X-Clinic-Code': clinicCode
+    };
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const res = await fetch(`/api/whatsapp/threads?clinicCode=${encodeURIComponent(clinicCode)}`, { headers });
+    const data = await res.json();
+    return data.success && Array.isArray(data.threads) ? data.threads : [];
+  } catch (err) {
+    console.error('[WhatsApp Service Client] Failed to fetch threads:', err);
+    return [];
+  }
+}
+
+export async function sendWhatsAppMessage(params: {
+  clinicCode: string;
+  toPhone: string;
+  messageText: string;
+  prn?: string;
+  patientId?: string;
+  patientName?: string;
+  token?: string;
+}): Promise<{ success: boolean; message?: WhatsAppMessage; error?: string }> {
+  try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'X-Clinic-Code': params.clinicCode
+    };
+    if (params.token) {
+      headers['Authorization'] = `Bearer ${params.token}`;
+    }
+
+    const res = await fetch('/api/whatsapp/send', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(params)
+    });
+    return await res.json();
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+export async function sendPatientWelcome(params: {
+  clinicCode: string;
+  patient: Patient;
+  doctorName?: string;
+  clinicName?: string;
+  contactPhone?: string;
+  token?: string;
+}): Promise<{ success: boolean; result?: any; error?: string }> {
+  try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'X-Clinic-Code': params.clinicCode
+    };
+    if (params.token) {
+      headers['Authorization'] = `Bearer ${params.token}`;
+    }
+
+    const res = await fetch('/api/whatsapp/send-welcome', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(params)
+    });
+    return await res.json();
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+export async function sendPatientFollowup(params: {
+  clinicCode: string;
+  patient: Patient;
+  doctorName?: string;
+  clinicName?: string;
+  token?: string;
+}): Promise<{ success: boolean; result?: any; error?: string }> {
+  try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'X-Clinic-Code': params.clinicCode
+    };
+    if (params.token) {
+      headers['Authorization'] = `Bearer ${params.token}`;
+    }
+
+    const res = await fetch('/api/whatsapp/send-followup', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(params)
+    });
+    return await res.json();
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+export async function runBatchFollowups(clinicCode: string, token?: string): Promise<{
+  success: boolean;
+  report?: {
+    totalFollowupsSent: number;
+    dispatchLogs: any[];
+    checkedAt: string;
+  };
+  error?: string;
+}> {
+  try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'X-Clinic-Code': clinicCode
+    };
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const res = await fetch(`/api/whatsapp/run-followups?clinicCode=${encodeURIComponent(clinicCode)}`, {
+      method: 'POST',
+      headers
+    });
+    return await res.json();
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+export async function simulateIncomingPatientMessage(params: {
+  fromPhone: string;
+  messageText: string;
+  senderName?: string;
+}): Promise<{
+  success: boolean;
+  clinicCode?: string;
+  patientPrn?: string;
+  patientName?: string;
+  modalities?: string;
+  aiReply?: string;
+  sentViaWhatsApp?: boolean;
+  error?: string;
+}> {
+  try {
+    const res = await fetch('/api/whatsapp/simulate-incoming', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params)
+    });
+    return await res.json();
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}

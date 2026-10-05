@@ -261,6 +261,7 @@ export interface AuditLogEntry {
 export interface AuthUser {
   id: string;
   name: string;
+  doctorName?: string;
   role: UserRole;
   email?: string;
   clinicId?: string;
@@ -291,6 +292,40 @@ export interface RegisteredClinic {
   createdAt: string;
   lastLoginAt?: string;
   authMethod: 'google' | 'otp';
+}
+
+export type WhatsAppSenderType = 'patient' | 'doctor' | 'ai_assistant' | 'system';
+export type WhatsAppDirection = 'inbound' | 'outbound';
+export type WhatsAppStatus = 'sent' | 'delivered' | 'read' | 'failed';
+
+export interface WhatsAppMessage {
+  id: string;
+  clinicCode: string;
+  patientPrn?: string;
+  patientId?: string;
+  patientName: string;
+  phone: string;
+  direction: WhatsAppDirection;
+  senderType: WhatsAppSenderType;
+  messageText: string;
+  timestamp: string;
+  status?: WhatsAppStatus;
+  modalitySummary?: string;
+  metaMessageId?: string;
+}
+
+export interface WhatsAppThread {
+  threadId: string;
+  patientPrn: string;
+  patientId?: string;
+  patientName: string;
+  phone: string;
+  lastMessage: string;
+  lastTimestamp: string;
+  direction: WhatsAppDirection;
+  senderType: WhatsAppSenderType;
+  messageCount: number;
+  unreadCount: number;
 }
 
 declare global {

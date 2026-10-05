@@ -6,8 +6,6 @@ import {
   UserCheck,
   RefreshCw,
   AlertCircle,
-  CheckCircle2,
-  ShieldCheck,
   Building2,
   Users,
   Eye,
@@ -495,31 +493,8 @@ export const LoginScreen: React.FC = () => {
                 {/* GIS Native One-Tap Container - kept hidden to avoid duplicate button */}
                 <div ref={googleBtnRef} className="hidden"></div>
               </div>
-
-              {/* Toggle to Receptionist Staff Access */}
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 text-center">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setReceptionError('');
-                    setMode('reception');
-                  }}
-                  className="text-xs font-medium text-teal-800 dark:text-teal-400 hover:underline cursor-pointer inline-flex items-center gap-1.5"
-                >
-                  <span>Front-Desk Staff? Access Reception Desk with PIN</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
             </>
           )}
-
-          {/* Secure Trust Badge */}
-          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-center">
-            <div className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500 font-medium">
-              <ShieldCheck className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-              <span>Multi-Tenant Encrypted Clinical Access</span>
-            </div>
-          </div>
         </div>
       </main>
 
