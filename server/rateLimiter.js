@@ -6,7 +6,7 @@ const LOCKOUT_DURATION_MS = 5 * 60 * 1000; // 5 minutes
 const attemptsStore = new Map();
 
 // Periodically clean up records older than 1 hour to prevent memory growth
-setInterval(() => {
+const cleanupTimer = setInterval(() => {
   const now = Date.now();
   for (const [key, data] of attemptsStore.entries()) {
     if (now - data.lastAttempt > 60 * 60 * 1000 && now > data.lockoutUntil) {
@@ -14,6 +14,7 @@ setInterval(() => {
     }
   }
 }, 10 * 60 * 1000);
+cleanupTimer.unref?.();
 
 export function getClientIp(req) {
   const forwarded = req.headers['x-forwarded-for'];

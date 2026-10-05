@@ -622,7 +622,7 @@ export const LoginScreen: React.FC = () => {
 
       {/* Footer */}
       <footer className="px-6 py-3 border-t border-slate-200 dark:border-slate-800 text-center text-[11px] text-slate-400 dark:text-slate-500 bg-white dark:bg-slate-900">
-        HomeoOS Clinical Practice Suite
+        © 2026 HomeoOS. A unit of Media X Lab. All rights reserved.
       </footer>
     </div>
   );
