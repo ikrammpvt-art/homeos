@@ -1738,13 +1738,15 @@ let followupIntervalInitialized = false;
 export function initWhatsAppScheduler() {
   if (followupIntervalInitialized) return;
   followupIntervalInitialized = true;
-  setTimeout(() => {
+  const initTimer = setTimeout(() => {
     runDailyFollowupCheck().catch(e => console.warn('[WhatsApp Daily Follow-Up] Initial check notice:', e.message));
   }, 15000);
+  initTimer.unref?.();
 
   // Every 24 hours
-  setInterval(() => {
+  const dailyInterval = setInterval(() => {
     runDailyFollowupCheck().catch(e => console.warn('[WhatsApp Daily Follow-Up] Cron error:', e.message));
   }, 24 * 60 * 60 * 1000);
+  dailyInterval.unref?.();
 }
 initWhatsAppScheduler();
