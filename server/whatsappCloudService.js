@@ -1,0 +1,758 @@
+import fs from 'fs';
+import path from 'path';
+import { getClinics, loadClinicDataSync, saveClinicData } from './clinicDataService.js';
+
+const WHATSAPP_API_URL = 'https://graph.facebook.com/v21.0';
+const DATA_DIR = path.resolve(process.cwd(), 'data');
+const WA_DIR = path.join(DATA_DIR, 'whatsapp');
+
+export function getWhatsAppConfig() {
+  return {
+    phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || '1466793669841501',
+    wabaId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || '2046173482680309',
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN || '',
+    verifyToken: process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || 'homeos_wa_secure_2026'
+  };
+}
+
+/**
+ * Normalizes phone number into 10-digit standard Indian format or digits-only.
+ * @param {string} phone 
+ * @returns {string} 10-digit phone or cleaned digits
+ */
+export function normalizePhone(phone) {
+  if (!phone) return '';
+  const digits = String(phone).replace(/[^0-9]/g, '');
+  if (digits.length === 12 && digits.startsWith('91')) {
+    return digits.slice(2);
+  }
+  if (digits.length === 11 && digits.startsWith('0')) {
+    return digits.slice(1);
+  }
+  if (digits.length >= 10) {
+    return digits.slice(-10);
+  }
+  return digits;
+}
+
+/**
+ * Format phone for Meta WhatsApp API (e.g. 919876543210)
+ */
+export function formatPhoneForWhatsApp(phone) {
+  const digits = String(phone || '').replace(/[^0-9]/g, '');
+  if (digits.length === 10) {
+    return `91${digits}`;
+  }
+  if (digits.length === 12 && digits.startsWith('91')) {
+    return digits;
+  }
+  return digits;
+}
+
+/**
+ * Ensure storage directory for WhatsApp messages exists.
+ */
+function ensureWhatsAppDir() {
+  if (!fs.existsSync(WA_DIR)) {
+    fs.mkdirSync(WA_DIR, { recursive: true });
+  }
+}
+
+function getClinicWhatsAppFilePath(clinicCode) {
+  ensureWhatsAppDir();
+  const cleanCode = (clinicCode || 'PEACE').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  return path.join(WA_DIR, `${cleanCode}.json`);
+}
+
+/**
+ * Retrieves all stored WhatsApp messages for a specific clinic.
+ * Multi-tenant safe: only reads from the clinic's dedicated JSON file.
+ */
+export function getClinicWhatsAppMessages(clinicCode, { patientPrn, phone } = {}) {
+  const filePath = getClinicWhatsAppFilePath(clinicCode);
+  try {
+    if (!fs.existsSync(filePath)) {
+      return [];
+    }
+    const raw = fs.readFileSync(filePath, 'utf-8');
+    const messages = JSON.parse(raw);
+    if (!Array.isArray(messages)) return [];
+
+    let filtered = messages;
+    if (patientPrn) {
+      const cleanPrn = String(patientPrn).trim().toLowerCase();
+      filtered = filtered.filter(m => m.patientPrn && String(m.patientPrn).trim().toLowerCase() === cleanPrn);
+    } else if (phone) {
+      const norm = normalizePhone(phone);
+      filtered = filtered.filter(m => normalizePhone(m.phone) === norm);
+    }
+    return filtered.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+  } catch (err) {
+    console.error(`[WhatsApp Service] Error reading messages for clinic ${clinicCode}:`, err);
+    return [];
+  }
+}
+
+/**
+ * Saves a WhatsApp message into the clinic's private message history.
+ */
+export function saveClinicWhatsAppMessage(clinicCode, message) {
+  const filePath = getClinicWhatsAppFilePath(clinicCode);
+  try {
+    ensureWhatsAppDir();
+    let messages = [];
+    if (fs.existsSync(filePath)) {
+      try {
+        const raw = fs.readFileSync(filePath, 'utf-8');
+        messages = JSON.parse(raw);
+        if (!Array.isArray(messages)) messages = [];
+      } catch (e) {
+        messages = [];
+      }
+    }
+
+    const newMessage = {
+      id: message.id || `wa-msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      clinicCode: clinicCode || 'PEACE',
+      patientPrn: message.patientPrn || '',
+      patientId: message.patientId || '',
+      patientName: message.patientName || 'Patient',
+      phone: message.phone || '',
+      direction: message.direction || 'outbound', // 'inbound' | 'outbound'
+      senderType: message.senderType || 'system', // 'patient' | 'doctor' | 'ai_assistant' | 'system'
+      messageText: message.messageText || '',
+      timestamp: message.timestamp || new Date().toISOString(),
+      status: message.status || 'sent',
+      modalitySummary: message.modalitySummary || '',
+      metaMessageId: message.metaMessageId || ''
+    };
+
+    messages.push(newMessage);
+    fs.writeFileSync(filePath, JSON.stringify(messages, null, 2), 'utf-8');
+    return newMessage;
+  } catch (err) {
+    console.error(`[WhatsApp Service] Error saving message for clinic ${clinicCode}:`, err);
+    return null;
+  }
+}
+
+/**
+ * Returns grouped conversation threads for a clinic's WhatsApp Desk.
+ */
+export function getClinicWhatsAppThreads(clinicCode) {
+  const messages = getClinicWhatsAppMessages(clinicCode);
+  const threadsMap = new Map();
+
+  for (const msg of messages) {
+    const key = (msg.patientPrn && msg.patientPrn !== 'GUEST' ? `prn-${msg.patientPrn}` : `phone-${normalizePhone(msg.phone)}`) || 'unknown';
+    if (!threadsMap.has(key)) {
+      threadsMap.set(key, {
+        threadId: key,
+        patientPrn: msg.patientPrn || '',
+        patientId: msg.patientId || '',
+        patientName: msg.patientName || 'Patient',
+        phone: msg.phone || '',
+        lastMessage: msg.messageText,
+        lastTimestamp: msg.timestamp,
+        direction: msg.direction,
+        senderType: msg.senderType,
+        messageCount: 0,
+        unreadCount: 0
+      });
+    }
+
+    const thread = threadsMap.get(key);
+    thread.messageCount += 1;
+    if (new Date(msg.timestamp).getTime() >= new Date(thread.lastTimestamp).getTime()) {
+      thread.lastMessage = msg.messageText;
+      thread.lastTimestamp = msg.timestamp;
+      thread.direction = msg.direction;
+      thread.senderType = msg.senderType;
+    }
+    if (msg.direction === 'inbound' && msg.status !== 'read') {
+      thread.unreadCount += 1;
+    }
+  }
+
+  return Array.from(threadsMap.values()).sort(
+    (a, b) => new Date(b.lastTimestamp).getTime() - new Date(a.lastTimestamp).getTime()
+  );
+}
+
+/**
+ * Sends a raw text message to a WhatsApp number via Meta Cloud API.
+ */
+export async function sendWhatsAppTextMessage(toPhone, messageText) {
+  const config = getWhatsAppConfig();
+  if (!config.accessToken) {
+    console.warn('[WhatsApp Service] No WHATSAPP_ACCESS_TOKEN configured. Logging message:', { toPhone, messageText });
+    return { 
+      success: true, 
+      simulated: true, 
+      reason: 'No WHATSAPP_ACCESS_TOKEN configured (logged locally for demo/development)' 
+    };
+  }
+
+  // Clean phone number (strip spaces, dashes, plus)
+  const formattedPhone = formatPhoneForWhatsApp(toPhone);
+
+  const payload = {
+    messaging_product: 'whatsapp',
+    recipient_type: 'individual',
+    to: formattedPhone,
+    type: 'text',
+    text: { preview_url: false, body: messageText }
+  };
+
+  try {
+    const res = await fetch(`${WHATSAPP_API_URL}/${config.phoneNumberId}/messages`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${config.accessToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    return { success: res.ok, data };
+  } catch (err) {
+    console.error('[WhatsApp Service] Failed to send message:', err);
+    return { success: false, error: err.message };
+  }
+}
+
+/**
+ * 1. New Patient Registration Welcome Message
+ */
+export async function sendNewPatientWelcome({ patient, clinicCode = 'PEACE', doctorName, clinicName, contactPhone }) {
+  if (!patient || !patient.phone) {
+    return { success: false, reason: 'Patient phone number is missing' };
+  }
+
+  // Inviolable Safe Name Formatting
+  const patientName = [patient.title, patient.firstName, patient.middleName, patient.surname]
+    .filter(Boolean).map(s => String(s).trim()).filter(Boolean).join(' ') || 'Valued Patient';
+
+  const clinics = getClinics();
+  const currentClinic = clinics.find(c => c.clinicCode && c.clinicCode.toUpperCase() === clinicCode.toUpperCase());
+  const resolvedClinicName = clinicName || currentClinic?.clinicName || 'HomeoOS Clinical Center';
+  const resolvedDoctorName = doctorName || currentClinic?.doctorName || 'Dr. Ekram Qureshi';
+  const resolvedContact = contactPhone || currentClinic?.phone || '+91 96194 33185';
+
+  const text = 
+`🌿 *${resolvedClinicName}*
+*${resolvedDoctorName}*
+━━━━━━━━━━━━━━━━━━━━
+Namaste *${patientName}* ji,
+
+${resolvedClinicName} me aapka hardik swagat hai!
+Aapka Patient Registration Number (PRN) hai: *${patient.prn || 'Registered'}*
+
+${resolvedDoctorName} aur hamari clinical team aapki holistic healing ke liye dedicated hai.
+
+Agar aapko koi bhi sawal ho ya appointment schedule karni ho, aap is WhatsApp par direct message bhej sakte hain.
+
+Helpline: ${resolvedContact}`;
+
+  const sendResult = await sendWhatsAppTextMessage(patient.phone, text);
+
+  // Record in clinic WhatsApp desk
+  saveClinicWhatsAppMessage(clinicCode, {
+    patientPrn: patient.prn || '',
+    patientId: patient.id || '',
+    patientName,
+    phone: patient.phone,
+    direction: 'outbound',
+    senderType: 'system',
+    messageText: text,
+    status: sendResult.success ? 'sent' : 'failed',
+    metaMessageId: sendResult.data?.messages?.[0]?.id || ''
+  });
+
+  return sendResult;
+}
+
+/**
+ * 2. 14-Day Automated Health Follow-Up Check-in
+ */
+export async function sendFollowupCheckin({ patient, clinicCode = 'PEACE', doctorName, clinicName }) {
+  if (!patient || !patient.phone) {
+    return { success: false, reason: 'Patient phone number is missing' };
+  }
+
+  // Inviolable Safe Name Formatting
+  const patientName = [patient.title, patient.firstName, patient.middleName, patient.surname]
+    .filter(Boolean).map(s => String(s).trim()).filter(Boolean).join(' ') || 'Valued Patient';
+
+  const clinics = getClinics();
+  const currentClinic = clinics.find(c => c.clinicCode && c.clinicCode.toUpperCase() === clinicCode.toUpperCase());
+  const resolvedClinicName = clinicName || currentClinic?.clinicName || 'HomeoOS Clinical Center';
+  const resolvedDoctorName = doctorName || currentClinic?.doctorName || 'Dr. Ekram Qureshi';
+
+  const text = 
+`🌿 *${resolvedClinicName}*
+*${resolvedDoctorName}*
+━━━━━━━━━━━━━━━━━━━━
+Namaste *${patientName}* ji,
+
+${resolvedDoctorName} ke sath aapki homeopathic dawa shuru hue *14 din* ho gaye hain aur aaj aapka health review scheduled hai.
+
+Dawa lene ke baad aapko kaisa aaram hai? Kripya apna health update yahan reply karein (jaise: kya takleef kam hui, ya koi naya lakshan mehsoos hua).
+
+Hamara assistant doctor sahab ke liye aapka update note kar lega.`;
+
+  const sendResult = await sendWhatsAppTextMessage(patient.phone, text);
+
+  // Record in clinic WhatsApp desk
+  saveClinicWhatsAppMessage(clinicCode, {
+    patientPrn: patient.prn || '',
+    patientId: patient.id || '',
+    patientName,
+    phone: patient.phone,
+    direction: 'outbound',
+    senderType: 'system',
+    messageText: text,
+    status: sendResult.success ? 'sent' : 'failed',
+    metaMessageId: sendResult.data?.messages?.[0]?.id || ''
+  });
+
+  return sendResult;
+}
+
+/**
+ * 3. Doctor's AI Assistant Response Generator
+ */
+export async function generateAiDoctorReply({ incomingText, patient, doctorName, clinicName, latestRemedy }) {
+  // Inviolable Safe Name Formatting
+  const patientName = [patient.title, patient.firstName, patient.middleName, patient.surname]
+    .filter(Boolean).map(s => String(s).trim()).filter(Boolean).join(' ') || 'Patient';
+
+  const rawDoc = (doctorName || 'Dr. Ekram Qureshi').trim();
+  const cleanDoc = /^dr\.?\s+/i.test(rawDoc) ? rawDoc : `Dr. ${rawDoc}`;
+
+  const systemPrompt = `
+You are an empathetic, highly trained Clinical Homeopathic Assistant working for ${cleanDoc} at ${clinicName || 'HomeoOS Clinical Center'}.
+The patient you are messaging with on WhatsApp is ${patientName} (PRN: ${patient.prn || 'N/A'}).
+The doctor previously prescribed: ${latestRemedy || 'Constitutional Homeopathic Simillimum'}.
+
+Patient's incoming message: "${incomingText}"
+
+Your Objectives:
+1. Greet the patient warmly in the same language they used (Hindi, Hinglish, or English).
+2. Acknowledge their health progress or discomfort empathetically.
+3. If they describe symptoms, ask 1 or 2 classical homeopathic modality questions (e.g. time of aggravation, reaction to cold/warm food, thirst, or specific sensation).
+4. Strictly do NOT prescribe any new medicine, change dosage, or give final medical diagnoses.
+5. Conclude by reassuring them: "Maine aapka yeh update ${cleanDoc} ke clinical case paper me note kar diya hai."
+6. Keep the message concise (under 80 words) and clean for WhatsApp formatting with asterisks for bold.
+`;
+
+  // Use Gemini API to synthesize the response
+  const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
+  if (!GEMINI_API_KEY) {
+    return `Namaste ${patientName} ji, aapka health update note kar liya gaya hai aur ${cleanDoc} ke clinical paper me update kar diya gaya hai. Kya takleef thande ya garm mausam me badhti hai, aur pyas kaisi hai? Dr. sahab jald hi review karenge.`;
+  }
+
+  const candidateModels = [
+    process.env.GEMINI_MODEL || 'gemini-1.5-flash',
+    'gemini-2.5-flash',
+    'gemini-flash-latest'
+  ];
+
+  for (const model of candidateModels) {
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_API_KEY}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: systemPrompt }] }],
+          generationConfig: { maxOutputTokens: 250, temperature: 0.4 }
+        })
+      });
+      const data = await res.json();
+      const generated = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      if (generated) {
+        return generated;
+      }
+    } catch (err) {
+      console.warn(`[WhatsApp AI Assistant] Gemini model ${model} call failed:`, err.message);
+    }
+  }
+
+  return `Namaste ${patientName} ji, ${cleanDoc} ke assistant ki taraf se aapka health update note kar liya gaya hai. Kripya batayein kya dard kisi khas samay par badhta hai? Maine case paper me update kar diya hai.`;
+}
+
+/**
+ * Extracts classical homeopathic modalities from patient dialogue (aggravation, thermal, thirst, sensation).
+ */
+export function extractModalitiesFromText(text) {
+  const lower = String(text || '').toLowerCase();
+  const modalities = [];
+
+  if (lower.includes('subah') || lower.includes('morning') || lower.includes('early morning')) {
+    modalities.push('Aggravation: Morning / Waking');
+  }
+  if (lower.includes('shaam') || lower.includes('evening') || lower.includes('sunset')) {
+    modalities.push('Aggravation: Evening');
+  }
+  if (lower.includes('raat') || lower.includes('night') || lower.includes('bed')) {
+    modalities.push('Aggravation: Night / In Bed');
+  }
+  if (lower.includes('thanda') || lower.includes('cold') || lower.includes('chilly') || lower.includes('ac')) {
+    modalities.push('Thermal: Sensitive to Cold air/water');
+  }
+  if (lower.includes('garam') || lower.includes('warm') || lower.includes('heat') || lower.includes('dhoop')) {
+    modalities.push('Thermal: Sensitive to Heat / Warmth');
+  }
+  if (lower.includes('pyas') || lower.includes('thirst') || lower.includes('pani')) {
+    if (lower.includes('jyada') || lower.includes('bahut') || lower.includes('thirsty')) {
+      modalities.push('Thirst: Increased thirst for large quantities');
+    } else if (lower.includes('kam') || lower.includes('thirstless') || lower.includes('nahi')) {
+      modalities.push('Thirst: Thirstless');
+    }
+  }
+  if (lower.includes('dard') || lower.includes('pain') || lower.includes('burning') || lower.includes('jalan')) {
+    modalities.push('Sensation: Reported pain/burning sensation');
+  }
+
+  return modalities.length > 0 ? modalities.join(' • ') : 'General follow-up feedback reported';
+}
+
+/**
+ * Directly logs a structured WhatsApp follow-up summary into the patient's Case Record.
+ */
+export function logFollowupToCaseRecord(clinicCode, prn, patientName, incomingText, modalities, aiReply) {
+  try {
+    const data = loadClinicDataSync(clinicCode);
+    const cleanPrn = String(prn || '').trim();
+    if (!cleanPrn) return false;
+
+    const patient = (data.patients || []).find(
+      p => p.prn && String(p.prn).trim().toLowerCase() === cleanPrn.toLowerCase()
+    );
+    if (!patient) return false;
+
+    const timestamp = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+    const formattedEntry = 
+`[WhatsApp Follow-Up Review • ${timestamp}]
+• Patient WhatsApp Update: "${incomingText}"
+• Classical Modalities: ${modalities}
+• AI Assistant Response: "${aiReply.replace(/\n+/g, ' ')}"`;
+
+    // Find the latest OPD visit for this patient and append to doctor notes / after case taking
+    const visits = (data.visits || []).filter(
+      v => v.patientId === patient.id || (v.prn && String(v.prn).trim() === cleanPrn)
+    );
+
+    if (visits.length > 0) {
+      visits.sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime());
+      const latestVisit = visits[0];
+      if (!latestVisit.caseHistory) latestVisit.caseHistory = {};
+      const existingAfter = latestVisit.caseHistory.afterCaseTaking || '';
+      latestVisit.caseHistory.afterCaseTaking = existingAfter 
+        ? `${existingAfter}\n\n${formattedEntry}` 
+        : formattedEntry;
+
+      const existingDoc = latestVisit.doctorNotes || '';
+      latestVisit.doctorNotes = existingDoc 
+        ? `${existingDoc}\n\n${formattedEntry}` 
+        : formattedEntry;
+    } else {
+      // If no prior visits, record in patient's notes
+      patient.whatsappNotes = patient.whatsappNotes 
+        ? `${patient.whatsappNotes}\n\n${formattedEntry}`
+        : formattedEntry;
+    }
+
+    saveClinicData(data, clinicCode);
+    console.log(`[WhatsApp Service] ✅ Case record updated with WhatsApp follow-up for PRN ${cleanPrn} in ${clinicCode}`);
+    return true;
+  } catch (err) {
+    console.error(`[WhatsApp Service] Error logging follow-up to case record for ${prn}:`, err);
+    return false;
+  }
+}
+
+/**
+ * Searches across all clinics' patients to find a patient matching a phone number.
+ */
+export function findPatientByPhoneAcrossClinics(phone) {
+  const normTarget = normalizePhone(phone);
+  if (!normTarget || normTarget.length < 10) return null;
+
+  const clinics = getClinics();
+
+  // Search each clinic tenant file
+  for (const clinic of clinics) {
+    const code = clinic.clinicCode || 'PEACE';
+    const data = loadClinicDataSync(code);
+    const matched = (data.patients || []).find(p => normalizePhone(p.phone) === normTarget);
+    if (matched) {
+      // Find latest remedy prescribed to this patient
+      const patientVisits = (data.visits || []).filter(
+        v => v.patientId === matched.id || (v.prn && String(v.prn).trim() === String(matched.prn).trim())
+      );
+      patientVisits.sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime());
+      const latestVisit = patientVisits[0];
+      let latestRemedy = '';
+      if (latestVisit?.prescriptions?.length) {
+        latestRemedy = latestVisit.prescriptions.map(p => `${p.medicineName} ${p.potency || ''}`).join(', ');
+      }
+
+      return {
+        patient: matched,
+        clinicCode: code,
+        clinicName: clinic.clinicName || 'HomeoOS Clinical Center',
+        doctorName: clinic.doctorName || 'Dr. Ekram Qureshi',
+        contactPhone: clinic.phone || '+91 96194 33185',
+        latestRemedy
+      };
+    }
+  }
+
+  // Not found in existing records
+  return null;
+}
+
+/**
+ * Comprehensive incoming patient message processing pipeline:
+ * 1. Identifies patient and clinic.
+ * 2. Ingests patient incoming message.
+ * 3. Extracts classical homeopathic modalities.
+ * 4. Generates personalized AI assistant reply.
+ * 5. Dispatches reply via WhatsApp Cloud API.
+ * 6. Logs structured summary into the doctor's HomeoOS CRM Case Record.
+ */
+export async function processIncomingPatientMessage({ fromPhone, incomingText, senderName = 'Patient' }) {
+  console.log(`[WhatsApp Service] 📩 Processing incoming message from ${fromPhone}: "${incomingText}"`);
+
+  const matchedContext = findPatientByPhoneAcrossClinics(fromPhone);
+
+  if (matchedContext) {
+    const { patient, clinicCode, clinicName, doctorName, latestRemedy } = matchedContext;
+    
+    // Inviolable Safe Name Formatting
+    const cleanPatientName = [patient.title, patient.firstName, patient.middleName, patient.surname]
+      .filter(Boolean).map(s => String(s).trim()).filter(Boolean).join(' ') || senderName;
+
+    const modalities = extractModalitiesFromText(incomingText);
+
+    // Save inbound message
+    saveClinicWhatsAppMessage(clinicCode, {
+      patientPrn: patient.prn || '',
+      patientId: patient.id || '',
+      patientName: cleanPatientName,
+      phone: fromPhone,
+      direction: 'inbound',
+      senderType: 'patient',
+      messageText: incomingText,
+      status: 'delivered',
+      modalitySummary: modalities
+    });
+
+    // Generate AI doctor assistant reply
+    const aiReply = await generateAiDoctorReply({
+      incomingText,
+      patient,
+      doctorName,
+      clinicName,
+      latestRemedy
+    });
+
+    // Send AI reply back via WhatsApp
+    const sendResult = await sendWhatsAppTextMessage(fromPhone, aiReply);
+
+    // Save outbound AI assistant reply
+    saveClinicWhatsAppMessage(clinicCode, {
+      patientPrn: patient.prn || '',
+      patientId: patient.id || '',
+      patientName: cleanPatientName,
+      phone: fromPhone,
+      direction: 'outbound',
+      senderType: 'ai_assistant',
+      messageText: aiReply,
+      status: sendResult.success ? 'sent' : 'failed',
+      metaMessageId: sendResult.data?.messages?.[0]?.id || ''
+    });
+
+    // Log structured modalities & update directly into doctor's HomeoOS CRM Case Record
+    logFollowupToCaseRecord(clinicCode, patient.prn, cleanPatientName, incomingText, modalities, aiReply);
+
+    return {
+      success: true,
+      clinicCode,
+      patientPrn: patient.prn,
+      patientName: cleanPatientName,
+      incomingText,
+      modalities,
+      aiReply,
+      sentViaWhatsApp: sendResult.success
+    };
+  } else {
+    // Unregistered phone number inquiry
+    const defaultClinic = 'PEACE';
+    const fallbackDoctor = 'Dr. Ekram Qureshi';
+    const fallbackClinicName = 'PEACE Clinical Homeopathy & Research Center';
+
+    const unregisteredReply = 
+`🌿 *${fallbackClinicName}*
+Namaste! Aapka message Dr. ${fallbackDoctor} ke clinical center par prapt hua hai.
+Kripya apna *PRN number* ya *Pura Naam* reply karein taaki hum aapka clinical record nikaal sakein.`;
+
+    saveClinicWhatsAppMessage(defaultClinic, {
+      patientPrn: 'UNREGISTERED',
+      patientName: senderName || 'New Inquiry',
+      phone: fromPhone,
+      direction: 'inbound',
+      senderType: 'patient',
+      messageText: incomingText,
+      status: 'delivered'
+    });
+
+    const sendResult = await sendWhatsAppTextMessage(fromPhone, unregisteredReply);
+
+    saveClinicWhatsAppMessage(defaultClinic, {
+      patientPrn: 'UNREGISTERED',
+      patientName: senderName || 'New Inquiry',
+      phone: fromPhone,
+      direction: 'outbound',
+      senderType: 'ai_assistant',
+      messageText: unregisteredReply,
+      status: sendResult.success ? 'sent' : 'failed'
+    });
+
+    return {
+      success: true,
+      clinicCode: defaultClinic,
+      patientPrn: 'UNREGISTERED',
+      patientName: senderName,
+      aiReply: unregisteredReply,
+      sentViaWhatsApp: sendResult.success
+    };
+  }
+}
+
+/**
+ * Handles incoming Meta WhatsApp Webhook payload.
+ */
+export async function handleIncomingMetaWebhook(body) {
+  const entries = body?.entry || [];
+  const results = [];
+
+  for (const entry of entries) {
+    const changes = entry?.changes || [];
+    for (const change of changes) {
+      const val = change?.value;
+      if (!val || !Array.isArray(val.messages)) continue;
+
+      for (const msg of val.messages) {
+        if (msg.type !== 'text' || !msg.text?.body) continue;
+        const fromPhone = msg.from;
+        const incomingText = msg.text.body;
+        const senderName = val.contacts?.[0]?.profile?.name || 'Patient';
+
+        const proc = await processIncomingPatientMessage({
+          fromPhone,
+          incomingText,
+          senderName
+        });
+        results.push(proc);
+      }
+    }
+  }
+
+  return results;
+}
+
+/**
+ * Daily Scheduled 14-Day Automated Health Follow-Up Check-in Engine
+ * Finds patients whose latest visit was ~14 days ago or follow-up is scheduled for today.
+ */
+export async function runDailyFollowupCheck({ clinicCode } = {}) {
+  const clinics = getClinics();
+  const targetClinics = clinicCode 
+    ? clinics.filter(c => c.clinicCode && c.clinicCode.toUpperCase() === clinicCode.toUpperCase())
+    : clinics;
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const now = Date.now();
+  const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
+  const FIFTEEN_DAYS_MS = 15 * 24 * 60 * 60 * 1000;
+
+  let totalFollowupsSent = 0;
+  const dispatchLogs = [];
+
+  for (const clinic of targetClinics) {
+    const code = clinic.clinicCode || 'PEACE';
+    const data = loadClinicDataSync(code);
+    const patients = data.patients || [];
+    const visits = data.visits || [];
+
+    // Get messages sent in last 7 days to avoid duplicate followups
+    const recentMessages = getClinicWhatsAppMessages(code).filter(
+      m => m.direction === 'outbound' && (now - new Date(m.timestamp).getTime()) < 7 * 24 * 60 * 60 * 1000
+    );
+
+    for (const patient of patients) {
+      if (!patient.phone) continue;
+
+      // Find patient's visits
+      const patientVisits = visits.filter(
+        v => v.patientId === patient.id || (v.prn && String(v.prn).trim() === String(patient.prn).trim())
+      );
+      if (patientVisits.length === 0) continue;
+
+      patientVisits.sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime());
+      const latestVisit = patientVisits[0];
+      if (!latestVisit.date) continue;
+
+      const visitTime = new Date(latestVisit.date).getTime();
+      const diffDays = Math.floor((now - visitTime) / (24 * 60 * 60 * 1000));
+
+      // Check if followUpDate matches today OR if visit was 14 days ago
+      const isFourteenDays = diffDays >= 14 && diffDays <= 16;
+      let isFollowUpDateToday = false;
+      if (latestVisit.followUpDate) {
+        const fDate = new Date(latestVisit.followUpDate);
+        fDate.setHours(0, 0, 0, 0);
+        isFollowUpDateToday = Math.abs(fDate.getTime() - today.getTime()) < 24 * 60 * 60 * 1000;
+      }
+
+      if (isFourteenDays || isFollowUpDateToday) {
+        // Prevent duplicate followup in the last 7 days
+        const alreadySent = recentMessages.some(
+          m => (m.patientPrn && m.patientPrn === patient.prn) || normalizePhone(m.phone) === normalizePhone(patient.phone)
+        );
+
+        if (!alreadySent) {
+          console.log(`[WhatsApp Follow-Up Check] Dispatching 14-day check-in to PRN ${patient.prn} (${patient.phone}) in ${code}`);
+          const res = await sendFollowupCheckin({
+            patient,
+            clinicCode: code,
+            doctorName: clinic.doctorName,
+            clinicName: clinic.clinicName
+          });
+
+          if (res.success) {
+            totalFollowupsSent++;
+            dispatchLogs.push({
+              clinicCode: code,
+              patientPrn: patient.prn,
+              phone: patient.phone,
+              daysSinceVisit: diffDays,
+              followUpDate: latestVisit.followUpDate || ''
+            });
+          }
+        }
+      }
+    }
+  }
+
+  console.log(`[WhatsApp Service] Follow-up check finished. Dispatched ${totalFollowupsSent} 14-day check-ins.`);
+  return {
+    success: true,
+    totalFollowupsSent,
+    dispatchLogs,
+    checkedAt: new Date().toISOString()
+  };
+}

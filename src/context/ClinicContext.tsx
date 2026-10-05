@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, ReactNode, useRe
 import { Patient, OpdVisit, CertificateRecord, SymptomEntry, PrescriptionItem, Vitals } from '../types';
 import { useAuth } from './AuthContext';
 import { pushEventToGoogleSheet } from '../services/googleSheetsSyncService';
+import { sendPatientWelcome } from '../services/whatsappService';
 
 // Helpers to permanently filter out legacy dummy records (Rajesh, Pooja, Aarav)
 const isDummyPatient = (p: any): boolean => {
@@ -96,6 +97,11 @@ interface ClinicContextType {
   setDoctorSheetUrl: (url: string | null) => void;
   isSheetModalOpen: boolean;
   setIsSheetModalOpen: (open: boolean) => void;
+  isWhatsAppOpen: boolean;
+  setIsWhatsAppOpen: (open: boolean) => void;
+  whatsAppTargetPatient: Patient | null;
+  setWhatsAppTargetPatient: (patient: Patient | null) => void;
+  openWhatsAppForPatient: (patient: Patient) => void;
 }
 
 const ClinicContext = createContext<ClinicContextType | undefined>(undefined);
@@ -176,6 +182,13 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const [isServerLoaded, setIsServerLoaded] = useState(false);
   
   const [isSheetModalOpen, setIsSheetModalOpen] = useState(false);
+  const [isWhatsAppOpen, setIsWhatsAppOpen] = useState(false);
+  const [whatsAppTargetPatient, setWhatsAppTargetPatient] = useState<Patient | null>(null);
+
+  const openWhatsAppForPatient = (patient: Patient) => {
+    setWhatsAppTargetPatient(patient);
+    setIsWhatsAppOpen(true);
+  };
 
   // Synchronous in-memory lookup cache to prevent race conditions during patient creation & immediate visit setup
   const patientsMapRef = useRef<Map<string, Patient>>(new Map());
@@ -672,6 +685,17 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       refBy: newPatient.refByDoctor || 'Self Registration'
     });
 
+    // 1. Automated New Patient Welcome WhatsApp Message
+    if (newPatient.phone && newPatient.phone.replace(/[^0-9]/g, '').length >= 10) {
+      sendPatientWelcome({
+        clinicCode: activeClinicCode,
+        patient: newPatient,
+        doctorName: user?.doctorName || user?.name,
+        clinicName: user?.clinicName,
+        token: user?.token
+      }).catch(err => console.warn('[WhatsApp Auto-Welcome Notice]:', err.message));
+    }
+
     return newPatient;
   };
 
@@ -970,6 +994,11 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         setDoctorSheetUrl,
         isSheetModalOpen,
         setIsSheetModalOpen,
+        isWhatsAppOpen,
+        setIsWhatsAppOpen,
+        whatsAppTargetPatient,
+        setWhatsAppTargetPatient,
+        openWhatsAppForPatient,
       }}
     >
       {children}

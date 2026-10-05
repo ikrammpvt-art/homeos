@@ -19,6 +19,7 @@ const DoctorGatekeeper = React.lazy(() => import('./components/DoctorGatekeeper'
 const ScreenLockOverlay = React.lazy(() => import('./components/ScreenLockOverlay').then(m => ({ default: m.ScreenLockOverlay })));
 const StaffAccessModal = React.lazy(() => import('./components/StaffAccessModal').then(m => ({ default: m.StaffAccessModal })));
 const GoogleSheetsCrmModal = React.lazy(() => import('./components/GoogleSheetsCrmModal').then(m => ({ default: m.GoogleSheetsCrmModal })));
+const WhatsAppDeskModal = React.lazy(() => import('./components/WhatsAppDeskModal').then(m => ({ default: m.WhatsAppDeskModal })));
 
 const DeskLoadingFallback: React.FC = () => (
   <div className="flex flex-col items-center justify-center min-h-[50vh] gap-2.5">
@@ -28,7 +29,15 @@ const DeskLoadingFallback: React.FC = () => (
 );
 
 const MainLayout: React.FC = () => {
-  const { activeTab, setActiveTab, isSheetModalOpen, setIsSheetModalOpen } = useClinic();
+  const { 
+    activeTab, 
+    setActiveTab, 
+    isSheetModalOpen, 
+    setIsSheetModalOpen,
+    isWhatsAppOpen,
+    setIsWhatsAppOpen,
+    whatsAppTargetPatient
+  } = useClinic();
   const { user, isReceptionist, isStaffModalOpen, setIsStaffModalOpen } = useAuth();
 
   // Auto-steer receptionist to OPD Triage & Queue upon session activation
@@ -88,6 +97,13 @@ const MainLayout: React.FC = () => {
         )}
         {isSheetModalOpen && (
           <GoogleSheetsCrmModal isOpen={isSheetModalOpen} onClose={() => setIsSheetModalOpen(false)} />
+        )}
+        {isWhatsAppOpen && (
+          <WhatsAppDeskModal
+            isOpen={isWhatsAppOpen}
+            onClose={() => setIsWhatsAppOpen(false)}
+            targetPatient={whatsAppTargetPatient}
+          />
         )}
       </React.Suspense>
     </div>

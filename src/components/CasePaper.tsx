@@ -26,7 +26,8 @@ import {
   Copy,
   ArrowRight,
   Sparkles,
-  Eye
+  Eye,
+  MessageSquare
 } from 'lucide-react';
 import { analyzeCaseForTimeline } from '../services/caseTimelineSynthesizer';
 import { pushEventToGoogleSheet } from '../services/googleSheetsSyncService';
@@ -43,6 +44,7 @@ export const CasePaper: React.FC = () => {
     addPrescription, 
     deletePrescription, 
     setActiveTab,
+    openWhatsAppForPatient,
   } = useClinic();
 
   const [isPhysicalGeneralsOpen, setIsPhysicalGeneralsOpen] = useState(false);
@@ -316,6 +318,18 @@ export const CasePaper: React.FC = () => {
               <History className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
               <span>Previous History {previousVisits.length > 0 ? `(${previousVisits.length})` : ''}</span>
             </button>
+
+            {selectedPatient && (
+              <button
+                type="button"
+                onClick={() => openWhatsAppForPatient(selectedPatient)}
+                className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 border border-emerald-300 dark:border-emerald-700/60 text-emerald-800 dark:text-emerald-200 font-semibold text-xs rounded-md cursor-pointer flex items-center gap-1.5 transition-colors shadow-2xs"
+                title="Open WhatsApp chat & review AI follow-up notes for this patient"
+              >
+                <MessageSquare className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>WhatsApp Desk</span>
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-3 text-xs font-mono text-slate-500 dark:text-slate-400">
