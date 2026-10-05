@@ -11,7 +11,7 @@ import {
   Check, 
   Clock, 
   ChevronRight, 
-  ChevronLeft,
+  ChevronLeft, 
   X, 
   AlertCircle, 
   Activity, 
@@ -195,7 +195,7 @@ export const PatientTimelineTrajectory: React.FC = () => {
   // Horizontal Scroll Handlers
   const handleScroll = (direction: 'left' | 'right') => {
     if (timelineScrollRef.current) {
-      const scrollAmount = 320;
+      const scrollAmount = 260;
       timelineScrollRef.current.scrollBy({
         left: direction === 'left' ? -scrollAmount : scrollAmount,
         behavior: 'smooth',
@@ -463,48 +463,45 @@ export const PatientTimelineTrajectory: React.FC = () => {
     return (
       <div
         key={item.id}
-        className={`w-full p-3 rounded-xl border transition-all text-left relative ${
+        className={`w-full p-2.5 rounded-xl border transition-all text-left relative ${
           item.isCurrentVisit
-            ? 'bg-teal-50/70 dark:bg-teal-950/40 border-teal-400/80 dark:border-teal-600 shadow-sm ring-1 ring-teal-400/30'
-            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-teal-400/50 dark:hover:border-teal-600/50 shadow-2xs hover:shadow-md'
-        } ${isVerticalList ? '' : 'max-h-[160px] overflow-y-auto scrollbar-thin'}`}
+            ? 'bg-teal-50/70 dark:bg-teal-950/40 border-teal-400/80 dark:border-teal-600 shadow-xs ring-1 ring-teal-400/30'
+            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-teal-400/50 dark:hover:border-teal-600/50 shadow-2xs group-hover:shadow-md'
+        } ${isVerticalList ? '' : 'max-h-[96px] overflow-y-auto scrollbar-none'}`}
       >
-        {/* Header Row */}
-        <div className="flex items-center justify-between gap-1.5 mb-1.5">
-          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-            <span className="font-mono text-[10px] font-bold text-slate-500 dark:text-slate-400 shrink-0">
-              Age {item.age} • {item.year}
+        {/* Top Row: Year (Age) on Left, Phase Pill & Action on Right */}
+        <div className="flex items-center justify-between gap-1 mb-1">
+          <div className="flex items-center gap-1 shrink-0">
+            <span className="text-xs font-black font-mono text-slate-900 dark:text-slate-100">
+              {item.year}
             </span>
+            <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500">
+              ({item.age}y)
+            </span>
+          </div>
 
-            <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold border truncate ${item.badgeStyle}`}>
+          <div className="flex items-center gap-1 shrink-0">
+            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border truncate max-w-[110px] ${item.badgeStyle}`}>
               {item.phaseIcon} {item.phase}
             </span>
 
-            {item.isCurrentVisit && (
-              <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-teal-800 dark:bg-teal-600 text-white font-bold shrink-0">
-                Active Case
-              </span>
-            )}
-          </div>
-
-          <div className="shrink-0">
             {item.type === 'life_incident' ? (
               <button
                 type="button"
                 onClick={(e) => handleDeleteIncident(item.id, e)}
-                className="text-slate-300 dark:text-slate-600 hover:text-rose-600 dark:hover:text-rose-400 p-1 rounded-md cursor-pointer transition-colors"
+                className="text-slate-300 dark:text-slate-600 hover:text-rose-600 dark:hover:text-rose-400 p-0.5 rounded cursor-pointer transition-colors"
                 title="Delete this incident"
               >
-                <Trash2 className="w-3.5 h-3.5" />
+                <Trash2 className="w-3 h-3" />
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => setCurrentVisitId(item.id)}
-                className="text-[10px] text-teal-800 dark:text-teal-400 font-bold hover:underline cursor-pointer flex items-center gap-0.5"
+                className="text-[10px] text-teal-700 dark:text-teal-400 font-bold hover:underline cursor-pointer flex items-center gap-0.5 ml-0.5"
                 title="Switch to this consultation case"
               >
-                <span>Open Case</span>
+                <span>Open</span>
                 <ChevronRight className="w-3 h-3" />
               </button>
             )}
@@ -512,31 +509,30 @@ export const PatientTimelineTrajectory: React.FC = () => {
         </div>
 
         {/* Narrative Summary */}
-        <p className="text-xs text-slate-800 dark:text-slate-200 font-medium leading-relaxed">
+        <p className="text-xs text-slate-700 dark:text-slate-300 line-clamp-2 leading-relaxed font-medium">
           {item.incidentText}
         </p>
 
-        {/* Prescribed Remedy Badge (for OPD visits) */}
+        {/* Compact Remedy Pill & Review Note */}
         {item.remedy && (
-          <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-1.5 text-xs">
-            <div className="inline-flex items-center gap-1 text-teal-900 dark:text-teal-300 font-bold bg-teal-50 dark:bg-teal-950/60 px-2 py-0.5 rounded-md border border-teal-200/80 dark:border-teal-800/80 text-[10px] max-w-full truncate">
-              <Pill className="w-3 h-3 text-teal-700 dark:text-teal-400 shrink-0" />
+          <div className="mt-1.5 pt-1 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-1 text-[10px]">
+            <span className="inline-flex items-center gap-1 font-bold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 px-1.5 py-0.5 rounded border border-teal-200 dark:border-teal-800/80 truncate max-w-[140px]">
+              <Pill className="w-2.5 h-2.5 shrink-0 text-teal-600 dark:text-teal-400" />
               <span className="truncate">{item.remedy}</span>
-            </div>
+            </span>
 
             {item.outcome && (
-              <span className="text-[10px] text-slate-500 dark:text-slate-400 italic truncate max-w-[130px]" title={item.outcome}>
+              <span className="text-[10px] text-slate-400 dark:text-slate-500 italic truncate max-w-[80px]" title={item.outcome}>
                 {item.outcome}
               </span>
             )}
           </div>
         )}
 
-        {/* Vitals Pill (ONLY when actual vitals exist) */}
-        {item.vitals && (
-          <div className="mt-1.5 inline-flex items-center gap-1 text-[9px] font-mono text-slate-500 dark:text-slate-400 bg-slate-100/70 dark:bg-slate-800/60 px-1.5 py-0.5 rounded border border-slate-200/60 dark:border-slate-700/60">
-            <Activity className="w-2.5 h-2.5 text-slate-400 shrink-0" />
-            <span>{item.vitals}</span>
+        {/* Vitals Pill (if available and no remedy to keep height compact) */}
+        {!item.remedy && item.vitals && (
+          <div className="mt-1 text-[9px] font-mono text-slate-400 dark:text-slate-500 truncate">
+            {item.vitals}
           </div>
         )}
       </div>
@@ -544,9 +540,9 @@ export const PatientTimelineTrajectory: React.FC = () => {
   };
 
   return (
-    <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs flex flex-col h-full space-y-3 transition-colors">
+    <div className="bg-white dark:bg-slate-900 p-3.5 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs flex flex-col space-y-2.5 transition-colors">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
         <div className="flex items-center gap-2">
           <div className="w-7 h-7 rounded-lg bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800/60 flex items-center justify-center text-teal-800 dark:text-teal-300 font-bold">
             <History className="w-4 h-4" />
@@ -580,7 +576,7 @@ export const PatientTimelineTrajectory: React.FC = () => {
             ) : (
               <Sparkles className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
             )}
-            <span>{isAnalyzing ? 'Analyzing Case...' : 'Auto-Analyze Case'}</span>
+            <span>{isAnalyzing ? 'Analyzing...' : 'Auto-Analyze'}</span>
           </button>
 
           <button
@@ -817,9 +813,9 @@ export const PatientTimelineTrajectory: React.FC = () => {
         </form>
       )}
 
-      {/* Toolbar: Filter Tabs & View Mode Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1 border-t border-slate-100 dark:border-slate-800/80">
-        {/* Left: Filter Tabs */}
+      {/* Consolidated Single Clean Toolbar Row */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs py-1 border-t border-slate-100 dark:border-slate-800">
+        {/* Left: Event Filters */}
         <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
           <button
             type="button"
@@ -830,7 +826,7 @@ export const PatientTimelineTrajectory: React.FC = () => {
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
-            All Events ({unifiedStream.length})
+            All ({unifiedStream.length})
           </button>
           <button
             type="button"
@@ -841,7 +837,7 @@ export const PatientTimelineTrajectory: React.FC = () => {
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
-            Life Incidents ({unifiedStream.filter(i => i.type === 'life_incident').length})
+            Incidents ({unifiedStream.filter(i => i.type === 'life_incident').length})
           </button>
           <button
             type="button"
@@ -857,26 +853,26 @@ export const PatientTimelineTrajectory: React.FC = () => {
         </div>
 
         {/* Right: View Switcher, Scroll Controls, Patient Age */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
           {/* View Mode Switcher */}
           <div className="flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700">
             <button
               type="button"
               onClick={() => setViewMode('scale')}
-              className={`flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
+              className={`flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
                 viewMode === 'scale'
                   ? 'bg-white dark:bg-slate-900 text-teal-800 dark:text-teal-300 shadow-2xs'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
               }`}
-              title="Horizontal Scale & Alternating Dot Timeline"
+              title="Scale Timeline (Horizontal Alternating View)"
             >
               <GitCommit className="w-3.5 h-3.5" />
-              <span>Scale Timeline</span>
+              <span>Scale</span>
             </button>
             <button
               type="button"
               onClick={() => setViewMode('list')}
-              className={`flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
+              className={`flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
                 viewMode === 'list'
                   ? 'bg-white dark:bg-slate-900 text-teal-800 dark:text-teal-300 shadow-2xs'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
@@ -884,13 +880,13 @@ export const PatientTimelineTrajectory: React.FC = () => {
               title="Compact Vertical List View"
             >
               <List className="w-3.5 h-3.5" />
-              <span>List View</span>
+              <span>List</span>
             </button>
           </div>
 
           {/* Horizontal Scroll Navigation Arrows (when in scale mode) */}
           {viewMode === 'scale' && filteredItems.length > 2 && (
-            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
+            <div className="flex items-center gap-0.5 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
               <button
                 type="button"
                 onClick={() => handleScroll('left')}
@@ -910,7 +906,7 @@ export const PatientTimelineTrajectory: React.FC = () => {
             </div>
           )}
 
-          <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/80 px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700">
+          <span className="text-[11px] font-mono text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800/80 px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700">
             Age: {patientAge}y
           </span>
         </div>
@@ -918,42 +914,42 @@ export const PatientTimelineTrajectory: React.FC = () => {
 
       {/* Main Content Area */}
       {filteredItems.length === 0 ? (
-        <div className="p-8 text-center text-slate-400 dark:text-slate-500 text-xs space-y-2 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl my-4">
+        <div className="p-8 text-center text-slate-400 dark:text-slate-500 text-xs space-y-2 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl my-2">
           <Sparkles className="w-6 h-6 mx-auto text-slate-300 dark:text-slate-600" />
           <p className="font-semibold text-slate-600 dark:text-slate-300">No events registered for this filter.</p>
           <p className="text-[11px] max-w-sm mx-auto">
-            Click <strong>"Manual Entry"</strong> above to record a life event or <strong>"Auto-Analyze Case"</strong> to extract turning points from case notes.
+            Click <strong>"Manual Entry"</strong> above to record a life event or <strong>"Auto-Analyze"</strong> to extract turning points from case notes.
           </p>
         </div>
       ) : viewMode === 'scale' ? (
-        /* 1. Modern Horizontal Scale & Alternating Dot Timeline */
+        /* 1. Infographic-Grade Horizontal Scale & Alternating Dot Timeline */
         <div 
           ref={timelineScrollRef}
-          className="relative overflow-x-auto pb-4 pt-2 px-6 select-none scrollbar-thin scrollbar-thumb-slate-300 dark:scrollbar-thumb-slate-700 rounded-xl border border-slate-100 dark:border-slate-800/60 bg-slate-50/50 dark:bg-slate-950/40"
+          className="relative overflow-x-auto pb-2 pt-1 px-4 select-none scrollbar-thin scrollbar-thumb-slate-300 dark:scrollbar-thumb-slate-700 rounded-xl border border-slate-100 dark:border-slate-800/60 bg-slate-50/50 dark:bg-slate-950/40"
         >
           <div 
-            className="relative flex items-stretch py-2"
-            style={{ minWidth: `${Math.max(filteredItems.length * 270, 680)}px` }}
+            className="relative flex items-stretch py-1"
+            style={{ minWidth: `${Math.max(filteredItems.length * 240 + 40, 580)}px` }}
           >
             {/* Continuous Central Horizontal Axis Line (Scale Ruler) */}
-            <div className="absolute left-4 right-4 top-[205px] -translate-y-1/2 flex items-center pointer-events-none z-0">
+            <div className="absolute left-3 right-3 top-[141px] -translate-y-1/2 flex items-center pointer-events-none z-0">
               {/* Origin Start Cap */}
-              <div className="flex items-center gap-1.5 shrink-0 pr-3">
-                <span className="w-2.5 h-2.5 rounded-full bg-slate-300 dark:bg-slate-600" />
+              <div className="flex items-center gap-1.5 shrink-0 pr-2.5">
+                <span className="w-2 h-2 rounded-full bg-slate-400 dark:bg-slate-600" />
                 <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                   Birth
                 </span>
               </div>
 
-              {/* Central Axis Line */}
-              <div className="flex-1 h-1 bg-gradient-to-r from-purple-400 via-teal-500 to-emerald-500 dark:from-purple-500 dark:via-teal-500 dark:to-emerald-400 rounded-full shadow-2xs" />
+              {/* Central Axis Line: Crisp 2px line with gradient */}
+              <div className="flex-1 h-[2px] bg-gradient-to-r from-purple-400/80 via-teal-500 to-emerald-500 rounded-full" />
 
               {/* Today End Cap */}
-              <div className="flex items-center gap-1.5 shrink-0 pl-3">
+              <div className="flex items-center gap-1.5 shrink-0 pl-2.5">
                 <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                   Today
                 </span>
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse ring-2 ring-emerald-300 dark:ring-emerald-800" />
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse ring-2 ring-emerald-300 dark:ring-emerald-800" />
               </div>
             </div>
 
@@ -963,71 +959,63 @@ export const PatientTimelineTrajectory: React.FC = () => {
               return (
                 <div 
                   key={item.id} 
-                  className="w-[270px] shrink-0 flex flex-col items-center px-2 group relative z-10"
+                  className="w-[240px] shrink-0 flex flex-col items-center px-1.5 group relative z-10"
                 >
-                  {/* Top Lane (185px) */}
-                  <div className="h-[185px] w-full flex flex-col justify-end items-center pb-2">
+                  {/* Top Lane (125px) */}
+                  <div className="h-[125px] w-full flex flex-col justify-end items-center">
                     {isEven ? (
                       <>
                         <div className="w-full">
                           {renderMilestoneCard(item)}
                         </div>
                         {/* Stem down to dot */}
-                        <div className={`w-0.5 h-4 shrink-0 ${item.stemColor} group-hover:scale-y-125 transition-transform origin-top`} />
+                        <div className="w-0.5 h-7 shrink-0 bg-slate-300 dark:bg-slate-700 group-hover:bg-teal-500 transition-colors" />
                       </>
                     ) : (
-                      /* Top Ghost Age Pill for Odd items */
-                      <div className="flex flex-col items-center justify-end h-full pb-2 opacity-50 group-hover:opacity-90 transition-opacity">
-                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800 shadow-2xs">
-                          Age {item.age} • {item.year}
-                        </span>
-                        <div className="w-0.5 h-3 border-l border-dashed border-slate-300 dark:border-slate-700 mt-1" />
-                      </div>
+                      /* Clean empty spacer - zero ghost tags */
+                      <div className="h-[125px] w-full pointer-events-none" />
                     )}
                   </div>
 
-                  {/* Central Axis Node (40px) */}
-                  <div className="h-10 w-full relative flex items-center justify-center">
-                    {/* Concentric Ripple Dot on Axis */}
+                  {/* Central Axis Node (32px) */}
+                  <div className="h-8 w-full relative flex items-center justify-center">
+                    {/* Concentric Node Dot on Axis */}
                     <div 
                       className="relative flex items-center justify-center cursor-pointer"
-                      title={`${item.title} (Age ${item.age}, ${item.year})`}
+                      title={`${item.title} (${item.year}, Age ${item.age})`}
                     >
                       {/* Pulsing Emerald Halo for Current Visit */}
                       {item.isCurrentVisit && (
-                        <span className="absolute w-8 h-8 rounded-full bg-teal-400/40 animate-ping pointer-events-none" />
+                        <span className="absolute w-7 h-7 rounded-full bg-teal-400/40 animate-ping pointer-events-none" />
                       )}
                       
-                      {/* Concentric Outer Ring */}
-                      <div className={`w-7 h-7 rounded-full flex items-center justify-center transition-all duration-200 group-hover:scale-125 z-10 bg-white dark:bg-slate-900 border-2 ${item.dotBorderColor} ${
+                      {/* Outer circle w-5 h-5 */}
+                      <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-all duration-200 group-hover:scale-125 z-10 bg-white dark:bg-slate-900 border-2 shadow-xs ${
+                        item.dotBorderColor
+                      } ${
                         item.isCurrentVisit 
-                          ? 'ring-4 ring-teal-400/40 border-teal-500 shadow-md shadow-teal-500/20' 
+                          ? 'ring-4 ring-teal-400/40 animate-pulse border-teal-500' 
                           : 'group-hover:ring-4 ' + item.dotHaloColor
                       }`}>
-                        {/* Inner Solid Circle */}
-                        <div className={`w-3 h-3 rounded-full ${item.dotSolidColor} transition-transform group-hover:scale-110`} />
+                        {/* Inner core dot w-2 h-2 */}
+                        <div className={`w-2 h-2 rounded-full ${item.dotSolidColor} transition-transform group-hover:scale-110`} />
                       </div>
                     </div>
                   </div>
 
-                  {/* Bottom Lane (185px) */}
-                  <div className="h-[185px] w-full flex flex-col justify-start items-center pt-2">
+                  {/* Bottom Lane (125px) */}
+                  <div className="h-[125px] w-full flex flex-col justify-start items-center">
                     {!isEven ? (
                       <>
                         {/* Stem down to card */}
-                        <div className={`w-0.5 h-4 shrink-0 ${item.stemColor} group-hover:scale-y-125 transition-transform origin-bottom`} />
+                        <div className="w-0.5 h-7 shrink-0 bg-slate-300 dark:bg-slate-700 group-hover:bg-teal-500 transition-colors" />
                         <div className="w-full">
                           {renderMilestoneCard(item)}
                         </div>
                       </>
                     ) : (
-                      /* Bottom Ghost Age Pill for Even items */
-                      <div className="flex flex-col items-center justify-start h-full pt-2 opacity-50 group-hover:opacity-90 transition-opacity">
-                        <div className="w-0.5 h-3 border-l border-dashed border-slate-300 dark:border-slate-700 mb-1" />
-                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800 shadow-2xs">
-                          Age {item.age} • {item.year}
-                        </span>
-                      </div>
+                      /* Clean empty spacer - zero ghost tags */
+                      <div className="h-[125px] w-full pointer-events-none" />
                     )}
                   </div>
                 </div>
@@ -1037,17 +1025,17 @@ export const PatientTimelineTrajectory: React.FC = () => {
         </div>
       ) : (
         /* 2. Compact Vertical List View */
-        <div className="flex-1 overflow-y-auto min-h-[300px] max-h-[460px] pr-1 relative">
-          <div className="relative pl-6 space-y-3 before:content-[''] before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200 dark:before:bg-slate-800">
+        <div className="flex-1 overflow-y-auto min-h-[220px] max-h-[360px] pr-1 relative">
+          <div className="relative pl-6 space-y-2.5 before:content-[''] before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200 dark:before:bg-slate-800">
             {filteredItems.map((item) => (
               <div key={item.id} className="relative group">
                 {/* Node Dot on Vertical Spine */}
                 <div
-                  className={`absolute -left-[1.85rem] top-3.5 w-4 h-4 rounded-full flex items-center justify-center transition-transform group-hover:scale-125 bg-white dark:bg-slate-900 border-2 ${item.dotBorderColor} ${
+                  className={`absolute -left-[1.85rem] top-3 w-4 h-4 rounded-full flex items-center justify-center transition-transform group-hover:scale-125 bg-white dark:bg-slate-900 border-2 ${item.dotBorderColor} ${
                     item.isCurrentVisit ? 'ring-4 ring-teal-400/40 border-teal-500' : ''
                   }`}
                 >
-                  <div className={`w-2 h-2 rounded-full ${item.dotSolidColor}`} />
+                  <div className={`w-1.5 h-1.5 rounded-full ${item.dotSolidColor}`} />
                 </div>
 
                 {renderMilestoneCard(item, true)}
