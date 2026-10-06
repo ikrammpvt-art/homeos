@@ -1,0 +1,325 @@
+================================================================================
+HOMEOOS (homeos.in) - SENIOR DEVELOPER & SECURITY AUDITOR CODE REVIEW BRIEF
+================================================================================
+Document: Independent Human Code Review, Security Audit & Market Readiness Assessment
+Target Codebase: HomeoOS (Clinical Classical Homeopathy EMR, Super-Repertory & AI SaaS)
+Primary URL: https://homeos.in | https://www.homeos.in
+Target Reviewer: Senior Full-Stack Engineer / Cloud Architect / Security Auditor
+Date of Audit: October 2026
+================================================================================
+
+DEAR DEVELOPER / AUDITOR:
+The founder has created HomeoOS to replace legacy homeopathic software like
+RadarOpus, Hompath, and Zeus Soft (which cost ₹1,20,000–₹2,50,000+ per license and
+require physical USB hardware dongles). HomeoOS is web-native, zero-dongle, and
+serves real clinicians.
+
+Before launching commercially and onboarding paying doctors, the founder is 
+requesting an exhaustive, no-sugar-coating, independent human audit of this entire
+codebase. We need you to inspect every layer of the code, uncover every hidden bug,
+probe for security vulnerabilities, critique the database architecture, test data
+isolation between multiple doctors, and provide an honest verdict on whether this
+software is ready for commercial market launch.
+
+Please read through this questionnaire, test the code locally and against the
+cloud backend, and provide your findings directly against each question below.
+
+--------------------------------------------------------------------------------
+TABLE OF CONTENTS
+--------------------------------------------------------------------------------
+1. EXECUTIVE VERDICT & MARKET-READINESS ASSESSMENT
+2. MULTI-TENANT ISOLATION & DATA LEAKAGE VULNERABILITIES
+3. DATABASE ARCHITECTURE, DATA PERMANENCE & UPDATE SAFETY
+4. GOOGLE SHEETS 35-COLUMN SYNC & QUEUE RESILIENCE
+5. APPLICATION SECURITY, PENETRATION RISKS & ACCESS CONTROL
+6. CLINICAL VALUE & HOMEOPATHIC WORKFLOW USABILITY
+7. PERFORMANCE, CONCURRENCY & SCALABILITY UNDER REAL CLINIC LOAD
+8. ACTIONABLE DELIVERABLES & BUG REPORTING TEMPLATE FOR THE DEVELOPER
+================================================================================
+
+
+--------------------------------------------------------------------------------
+SECTION 1: EXECUTIVE VERDICT & MARKET-READINESS ASSESSMENT
+--------------------------------------------------------------------------------
+
+Q 1.1 - The Commercial Launch Verdict:
+    If a real clinical homeopathic practice starts using this software tomorrow
+    for paying patients, what are the top 3 fatal flaws or risks that could cause
+    a clinic shutdown, data loss, or legal liability?
+    - Are there any blocker bugs (P0/Critical) that MUST be fixed before charging
+      a single rupee?
+    - Rate the software's overall market readiness on a scale of 1 to 10.
+
+Q 1.2 - Code Quality & Architecture Sanity:
+    - How would you evaluate the overall code architecture across:
+      * Frontend (React 19, TypeScript, Vite 8, Tailwind CSS v4 in src/)
+      * Backend (Node.js ESM in server/)
+      * State Management (React Context with ref lookups in ClinicContext.tsx)
+      * Repertory SQLite Engine (server/repertoryApi.js)
+    - Is the code structured cleanly according to industry standards, or does it
+      have technical debt, anti-patterns, or fragile shortcuts?
+
+Q 1.3 - True Usefulness vs. Gimmick:
+    - Compared to existing desktop tools (RadarOpus, Hompath, MacRepertory),
+      does HomeoOS actually deliver a superior, faster, and more practical workflow
+      for a busy doctor seeing 20–40 patients a day?
+    - Which features provide massive clinical value, and which features (if any)
+      feel half-baked or need refinement?
+
+
+--------------------------------------------------------------------------------
+SECTION 2: MULTI-TENANT ISOLATION & DATA LEAKAGE VULNERABILITIES
+(THE FOUNDER'S #1 CRITICAL QUESTION)
+--------------------------------------------------------------------------------
+
+Q 2.1 - The Multi-Doctor Isolation Test:
+    "If Doctor A (e.g., Dr. Sharma at Clinic PEACE) and Doctor B (e.g., Dr. Kulkarni
+    at Clinic SANJEEVANI, or a brand new registered doctor) use this software at
+    the exact same time, is there ANY scenario where Doctor A can see, search, edit,
+    or delete Doctor B's patient records, consultation notes, or prescriptions?"
+    - Check the frontend state in `src/context/ClinicContext.tsx`
+    - Check the backend routing in `server/clinicDataService.js` (`resolveClinicCode`)
+    - Check the API endpoints in `server/repertoryApi.js`
+    - Check Supabase PostgreSQL Row Level Security (RLS) in `server/supabaseSchema.sql`
+
+Q 2.2 - New Doctor Onboarding Slate:
+    "When a completely new doctor signs up, enters their email, and opens the software
+    for the first time, are they 100% guaranteed to start with a clean slate
+    (0 patients, 0 visits, 0 certificates)?"
+    - Verify that no dummy/sample patients (such as Rajesh Sharma, Pooja Patil, or
+      Aarav Kulkarni) or another clinic's data ever leak or re-seed into their account.
+    - Inspect `server/clinicDataService.js` (`loadClinicDataSync` and `loadClinicDataAsync`).
+    - Inspect `src/context/ClinicContext.tsx` (`sanitizeLoadedPatients`).
+    - Inspect `src/data/mockData.ts` (are all initial arrays empty?).
+
+Q 2.3 - Privilege Separation (Owner vs. External Doctors):
+    - In `server/clinicDataService.js` and `src/context/AuthContext.tsx`, owner emails
+      (`ikrammpvt@gmail.com`, `ekramqureshi@gmail.com`) are hardcoded to access the
+      master `PEACE` clinic workspace and master Google Sheet.
+    - Can a malicious external doctor spoof their email header (`x-user-email`),
+      manipulate their JWT token, or modify their client storage to gain access to
+      `PEACE` or the owner's master records?
+    - What backend verification ensures an external doctor cannot read `/api/clinic-data?clinicCode=PEACE`?
+
+
+--------------------------------------------------------------------------------
+SECTION 3: DATABASE ARCHITECTURE, DATA PERMANENCE & UPDATE SAFETY
+(THE FOUNDER'S #2 CRITICAL QUESTION)
+--------------------------------------------------------------------------------
+
+Q 3.1 - Data Permanence Across Deployments & Updates:
+    "When the founder pushes a software update to Railway, rebuilds the Docker
+    container, or restarts the production server, is all patient clinical data
+    100% permanent, or is there ANY risk of patient records being wiped or deleted?"
+    - Analyze the relationship between:
+      1. Local disk JSON vaults (`data/tenants/*.json`)
+      2. Supabase Cloud PostgreSQL database (`patients`, `visits`, `certificates` tables)
+      3. Browser `localStorage` cache (`homoeo_tenant_${clinicCode}_patients`)
+    - On Railway PaaS, ephemeral containers lose their local file changes on new deploys
+      unless a persistent Railway volume is mounted, OR Supabase is the primary source
+      of truth. How does HomeoOS currently handle this, and is Supabase Cloud PostgreSQL
+      actively holding every record?
+    - If Supabase ever encounters a network timeout (2.5-second limit), how does the
+      offline fallback behave? Can an offline fallback accidentally overwrite newer
+      cloud data when reconnected?
+
+Q 3.2 - Database Normalization & Schema Integrity:
+    - Inspect `server/supabaseSchema.sql`:
+      * Are foreign keys, cascading rules, and unique constraints correctly designed?
+      * Is `clinic_code` indexed on all tables to prevent slow full-table scans
+        when the database grows to 100,000+ patient visits?
+      * Are JSONB columns (`vitals`, `symptoms`, `case_history`, `physical_generals`)
+        the right design choice, or should core clinical fields be normalized into
+        dedicated relational columns?
+    - Inspect the SQLite 3 Super-Repertory database (`data/homeopathy_master.db`):
+      * 178,815 rubrics, 1,929,119 remedy links, 2,477 remedies.
+      * Is using Node's native `node:sqlite` DatabaseSync safe under high concurrent
+        read traffic from dozens of simultaneous clinic sessions?
+      * Does FTS5 full-text search ever trigger database lock contention?
+
+Q 3.3 - Race Conditions & Overwrite Bugs:
+    - What happens if a receptionist saves updated vitals in Form 22 at 08:00:00 PM,
+      and the doctor saves a consultation prescription in Case Paper at 08:00:02 PM?
+    - Can the doctor's save inadvertently overwrite the receptionist's newly recorded
+      vitals due to stale in-memory state or asynchronous API delay?
+    - Inspect `patientsMapRef` and autosave debounce logic in `src/context/ClinicContext.tsx`.
+
+
+--------------------------------------------------------------------------------
+SECTION 4: GOOGLE SHEETS 35-COLUMN SYNC & QUEUE RESILIENCE
+(THE FOUNDER'S #3 CRITICAL QUESTION)
+--------------------------------------------------------------------------------
+
+Q 4.1 - Doctor Private Sheet vs. Owner Master Sheet:
+    "When an external doctor connects their own Google Sheet using the 'Connect Google Sheet'
+    modal, does the software reliably save everything to THEIR sheet? And is the
+    founder's master sheet completely protected?"
+    - Inspect `src/components/GoogleSheetsCrmModal.tsx` and `server/googleSheetsService.js`.
+    - How does the system resolve `targetSpreadsheetId`?
+    - Can an external doctor ever accidentally append rows into the owner's master
+      spreadsheet (`DEFAULT_SPREADSHEET_ID = 1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM2828Pg`)?
+    - Does the owner's Google Sheet mirror receive all visits from the owner's clinic
+      as expected?
+
+Q 4.2 - The 35-Column Single-Row Totality Law:
+    "Every visit MUST be exactly 1 row (Columns A to AI). Never 2 rows for the same visit."
+    - Inspect `server/googleSheetsService.js` (`syncClinicEvent`, `updateRow`, `mergeVal`).
+    - Does Form 22 registration create the row for Visit #1, and does Case Paper
+      consultation update that exact same row in-place?
+    - Do the normalizers (`normalizePrn`, `normalizeName`, `normalizePhone`) work
+      reliably under real-world human input (e.g., extra spaces, phone numbers with
+      or without +91, honorifics like 'Mr.' or 'Dr.')?
+    - What happens if duplicate rows already exist in the sheet? Does `deleteMultipleRows`
+      cleanly consolidate them without corrupting neighboring rows?
+
+Q 4.3 - Non-Blocking Queue & Rate-Limit (HTTP 429) Handling:
+    - When a doctor clicks "Save Consultation", does the UI return in < 50ms without
+      freezing or awaiting Google's network roundtrip?
+    - If Google Sheets API returns a 429 Rate Limit error or temporary outage, does the
+      in-memory queue with exponential backoff safely retry without dropping clinical notes?
+    - What happens if the server restarts while jobs are pending in the in-memory queue?
+      Is a persistent queue (e.g., Redis / BullMQ / database queue) required for 100%
+      enterprise delivery guarantees?
+
+
+--------------------------------------------------------------------------------
+SECTION 5: APPLICATION SECURITY, PENETRATION RISKS & ACCESS CONTROL
+--------------------------------------------------------------------------------
+
+Q 5.1 - API Route Authentication & Authorization:
+    - Inspect `server/repertoryApi.js` (lines 96 to 1750):
+      * Are all private endpoints (`/api/clinic-data`, `/api/sheets/*`, `/api/patients`,
+        `/api/whatsapp/*`, `/api/audit-logs`) protected by valid JWT token checks?
+      * Can an attacker send a forged `Authorization` header, or bypass auth by omitting
+        headers?
+      * Does the backend verify that the token's identity matches the requested
+        `clinicCode` (preventing IDOR - Insecure Direct Object References)?
+
+Q 5.2 - SQL Injection & Query Injection:
+    - In `server/repertoryApi.js`, rubric searches query SQLite FTS5:
+      * Are search terms safely parameterized via prepared statements, or is user input
+        concatenated into raw SQL strings?
+      * Can an attacker craft a malicious search string to execute arbitrary SQLite
+        commands or extract sensitive data?
+    - In `server/supabaseClient.js`, are Supabase queries constructed safely using
+      parameterized SDK methods?
+
+Q 5.3 - Secret Keys & Environment Variable Hygiene:
+    - Are sensitive secrets (Gemini API keys, Supabase Service Role Keys, Google Client
+      Secrets, JWT private keys, WhatsApp Access Tokens) committed anywhere in the git history?
+    - In `server/tokenService.js`, is the JWT secret key strong and sourced from
+      `process.env.JWT_SECRET`, or is there a fallback to a default string?
+
+Q 5.4 - SSRF (Server-Side Request Forgery):
+    - In `server/repertoryApi.js`, inspect `isValidExternalWebhook`:
+      * Does the SSRF filter completely block all loopback, local, internal, and private IP
+        ranges (`127.0.0.1`, `localhost`, `10.*`, `192.168.*`, `172.16.*`, `169.254.*`, `::1`)?
+      * Can DNS rebinding bypass this check?
+
+Q 5.5 - Cross-Site Scripting (XSS) & Content Security:
+    - Does the frontend sanitize audio transcripts, patient names, and clinical notes
+      before rendering them in the DOM?
+    - Does `dist/index.html` have adequate Security Headers (CSP, X-Frame-Options,
+      X-Content-Type-Options)?
+    - Is CORS in `server/prodServer.js` and `server/repertoryApi.js` set to `*`, and should
+      it be locked down specifically to `https://homeos.in` and trusted domains?
+
+Q 5.6 - Authentication Tokens & Session Security:
+    - How are doctor and receptionist sessions stored in the browser?
+    - If stored in `localStorage`, what is the exposure to XSS token theft?
+    - Should authentication tokens migrate to `httpOnly`, `Secure`, `SameSite=Strict` cookies?
+    - How does the Screen Lock overlay (`ScreenLockOverlay.tsx`) behave? Can it be bypassed
+      by deleting DOM elements via Chrome DevTools?
+
+
+--------------------------------------------------------------------------------
+SECTION 6: CLINICAL VALUE & HOMEOPATHIC WORKFLOW USABILITY
+--------------------------------------------------------------------------------
+
+Q 6.1 - The Radar Repertory Engine:
+    - Does the repertory search and grading algorithm accurately reflect classical
+      homeopathic methodology?
+    - Mathematical formula: Remedy Score = Sum(Grade x Clipboard Weight).
+      * Is the grade calculation (Grade 1, 2, 3, 4) mathematically correct?
+      * Does the Simillimum ranking table match the results of standard classical
+        tools like RadarOpus or Kent's Repertory?
+    - Can a doctor easily navigate between Kent's rubrics, Boericke's Materia Medica,
+      and patient clipboards with keyboard shortcuts?
+
+Q 6.2 - The AI Voice Case Taking Engine:
+    - In `src/components/AiVoiceCaseTakingModal.tsx` and `server/aiVoiceSynthesizer.js`:
+      * Does the Web Speech API recognizer capture conversational Hindi, Marathi, and
+        Hinglish clinical speech accurately?
+      * How well does the Gemini 1.5 Flash prompt translate colloquial Hindi/Marathi
+        symptoms into classical Kentian rubrics?
+      * What happens when the doctor consultation runs for 45–60 minutes? Does the
+        browser audio buffer leak memory, drop words, or disconnect?
+      * Is the 100% offline regex fallback sufficient when internet drops mid-consultation?
+
+Q 6.3 - Case Paper & Dual Print Engine:
+    - In `src/components/CasePaper.tsx`:
+      * Does the 80mm thermal prescription slip print cleanly on standard thermal
+        ESC/POS clinic printers?
+      * Does the full A4 Case Paper print without pagination breaks, truncated tables,
+        or overflowing margins?
+      * Are drug dosages, potency notations (30C, 200C, 1M, LM 0/1, Q), and dietetic
+        restrictions (avoid raw onions, garlic, camphor) clearly formatted for patients?
+
+
+--------------------------------------------------------------------------------
+SECTION 7: PERFORMANCE, CONCURRENCY & SCALABILITY UNDER REAL CLINIC LOAD
+--------------------------------------------------------------------------------
+
+Q 7.1 - Performance Under Load:
+    - What happens when 50 doctors simultaneously:
+      * Search the 178,815 rubric SQLite database
+      * Stream real-time speech recognition
+      * Save consultations that trigger background Google Sheets sync and Supabase writes
+    - Does `node:sqlite` handle concurrent read queries without blocking the Node event loop?
+    - Does the backend CPU or memory spike dangerously on Railway?
+
+Q 7.2 - Memory Leaks & Long-Running Sessions:
+    - Clinic computers stay on for 10–12 hours continuously without browser refreshes.
+    - Are there any memory leaks in:
+      * `AudioContext` and `MediaStream` tracks in `AiVoiceCaseTakingModal.tsx`?
+      * Interval timers, watchdog loops, or event listeners in `ClinicContext.tsx`?
+      * In-memory request logs or rate limiter maps in `server/rateLimiter.js`?
+
+
+--------------------------------------------------------------------------------
+SECTION 8: ACTIONABLE DELIVERABLES & BUG REPORTING TEMPLATE FOR THE DEVELOPER
+--------------------------------------------------------------------------------
+
+Please format your review report into the following structured sections:
+
+1. EXECUTIVE SUMMARY & VERDICT:
+   - Overall Verdict: [Ready for Market / Needs Critical Fixes / Not Ready]
+   - Architecture Score: [x/10]
+   - Security Score: [x/10]
+   - Clinical Usability Score: [x/10]
+
+2. CRITICAL (P0 / BLOCKER) BUGS FOUND:
+   - Description of Bug:
+   - File & Line Number:
+   - Impact (Data Loss, Security Breach, Clinic Lockout):
+   - Exact Proposed Code Fix:
+
+3. HIGH PRIORITY (P1) IMPROVEMENTS:
+   - Security Vulnerabilities (Auth, Injection, CORS, Data Isolation):
+   - Multi-Tenant & Database Durability Risks:
+   - Proposed Remediation:
+
+4. MEDIUM / LOW (P2 / P3) REFINEMENTS:
+   - Performance Optimizations:
+   - UI/UX Polish for Doctors:
+   - Code Cleanup & Modernization:
+
+5. FOUNDER'S SPECIFIC ANSWERS:
+   - Answer to Q 2.1 (Can Doctor A ever see Doctor B's data?):
+   - Answer to Q 2.2 (Does a new doctor start with a 100% clean slate?):
+   - Answer to Q 3.1 (Is data permanent after updates or can it get deleted?):
+   - Answer to Q 4.1 (Does Google Sheets sync to the doctor's sheet and protect the master sheet?):
+
+================================================================================
+END OF CODE REVIEW BRIEF - HOMEOOS (homeos.in)
+================================================================================
