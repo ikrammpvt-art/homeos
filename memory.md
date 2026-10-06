@@ -1,143 +1,329 @@
-# MEMORY & SYSTEM MASTER SPECIFICATION
-## Modern Homeopathy Clinic Management, EMR, Voice AI & Super-Repertory Platform
+# HOMEOOS MASTER MEMORY & ARCHITECTURAL VAULT
+## Production Clinical Homeopathy SaaS, EMR, Voice AI & Super-Repertory Platform
 
-> **Project Name:** Homeos (homeos.in) / ATS EMR Enterprise  
-> **Official Live Domain:** `https://homeos.in` (and `https://www.www.homeos.in`)  
-> **Workspace Path:** `/Users/ekramqureshi/Downloads/homopathy saas`  
-> **Local Server:** `http://localhost:3000/`  
-> **Wi-Fi Network URL:** `http://192.168.0.106:3000/`  
-> **Last Updated:** September 2026  
-> **Status:** Production-Ready & Deployed Live on Custom Domain  
-
----
-
-## 1. Executive Summary & Core Mission
-
-This platform is a unified, cloud-ready, and offline-first Homeopathy Clinical Practice Management and EMR Suite. It is engineered to replace two disconnected and expensive legacy workflows:
-1. **Legacy Windows 95/XP Clinic Management Software:** Clunky desktop software (like `Form22`, `WinChip`) used for patient registration, tokens, paper case papers, and basic prescription printing.
-2. **High-Cost Commercial Repertory Systems (RadarOpus / Zeus Soft / Hompath):** Proprietary software that charges doctors **₹1,20,000 to ₹2,50,000+** per license and forces the use of a physical USB hardware security dongle (HASP/Sentinel lock).
-
-### Core Pillars Built into This Platform:
-* **All-in-One Integration:** Seamless bridge connecting Patient Registration (PRN) $\rightarrow$ OPD Queue $\rightarrow$ Vitals & BMI Triage $\rightarrow$ Voice AI Case Taking in Hindi $\rightarrow$ Radar Synthesis Repertorization Matrix $\rightarrow$ Materia Medica Monographs $\rightarrow$ Printed Dual Prescriptions $\rightarrow$ Medical Certificates.
-* **Zero USB Dongle Lockout:** Operates 100% offline directly on any Windows laptop or desktop PC via local SQLite 3 without requiring any physical USB hardware key.
-* **Vernacular Voice AI Dictation:** Real-time Web Speech API listening for **Hindi (`hi-IN`)**, **Marathi (`mr-IN`)**, and **Indian English (`en-IN`)**, automatically converting conversational colloquial patient statements into structured Kentian rubrics and remedy scores.
-* **Radar Synthesis Parity & Super-Repertory Database:** Ingests **178,815 classical and clinical rubrics** and **1,929,119 remedy links** from all 5 classical masters (Kent, Boger, Bönninghausen, Boericke, and Allen).
+> **Product Name:** HomeoOS (homeos.in)  
+> **Official Domains:** [https://homeos.in](https://homeos.in) | [https://www.homeos.in](https://www.homeos.in)  
+> **GitHub Repository:** [https://github.com/ikrammpvt-art/homeos](https://github.com/ikrammpvt-art/homeos) (`main` branch)  
+> **Cloud Platform:** Railway Cloud PaaS (Project: `sanjeevani-homeocare`, Service: `sanjeevani-homeocare`)  
+> **Edge Proxy:** Railway Hikari Edge Proxy (Automated Let's Encrypt SSL, HTTP/2 enabled)  
+> **Primary Workspace:** `/Users/ekramqureshi/Desktop/homopathy saas`  
+> **Database Engines:** Native SQLite 3 (Super-Repertory) + Supabase Cloud PostgreSQL (Multi-Tenant EMR)  
+> **Last Updated:** October 2026  
+> **Operational Status:** Live Production & CI/CD Automated  
 
 ---
 
-## 2. The RadarOpus Truth & Technical Reality
+## 1. Executive Summary & Clinical Mission
 
-### A. The "USB Pendrive" Myth vs. Reality
-* **The Doctor's Myth:** Doctors believe the ₹1.5 Lakh USB pendrive is a high-capacity drive containing 1,000 medical books that cannot fit on a normal computer.
-* **The Technical Fact:** The pendrive is a **Hardware DRM Dongle (HASP / Sentinel USB Lock)** manufactured by Aladdin Knowledge Systems / Thales. It contains only a few kilobytes of cryptographic license keys. All medical books and data are actually installed on the computer's hard drive (`C:\`). The dongle acts only as an anti-piracy ignition key.
-* **Our Solution:** Software runs directly on the local machine with zero hardware key dependency.
+HomeoOS is a web-native, multi-tenant clinical operating system designed specifically for classical homeopathic practitioners, multi-specialty clinics, and medical researchers. It replaces two legacy paradigms that have burdened the homeopathic profession for over 30 years:
 
-### B. The 70k vs. 178k vs. 250k Rubrics Breakdown
-* **Kent's Repertory (1897):** Contains **74,667 rubrics**. This is the mandatory syllabus taught across every BHMS and MD (Homoeopathy) medical college in India. Over 95% of real-world clinical cures are made using these rubrics.
-* **Synthesis Repertory (RadarOpus):** Claims "220k to 250k rubrics". This number was achieved by merging Kent with Boericke, Bönninghausen, and Boger, plus adding ~40,000 cross-reference synonym pointers ("See Also"), time-subdivisions (15-minute intervals), and modern experimental provings.
-* **Our Database (178,815 Rubrics):** Combines the complete authentic clinical literature of all 5 masters:
-  1. *Kent's English Repertory (Publicum):* 74,667 rubrics
+1. **Legacy Windows Desktop EMRs (WinChip, Form22, MS-DOS software):** Antiquated software requiring local Windows machines, brittle MS Access/MDB databases, paper case files, and zero cloud synchronization or patient CRM.
+2. **Exorbitantly Expensive Repertory Systems (RadarOpus, Hompath, MacRepertory, Zeus Soft):** Commercial software packages costing **₹1,20,000 to ₹2,50,000+ ($1,500–$3,000 USD)** per single-seat license. These legacy tools force clinicians to use physical **USB Hardware Dongles (HASP / Sentinel USB keys)** that lock doctors out if damaged, lost, or incompatible with modern operating systems (macOS Sonoma/Sequoia, modern Windows 11).
+
+### Core Technological Pillars:
+* **Zero-Dongle Hardware Independence:** 100% web-native, operable from any browser (Mac, Windows, iPad, Linux) without USB license keys.
+* **Master Super-Repertory Engine:** Contains **178,815 classical and clinical rubrics** and **1,929,119 remedy links** derived from all 5 classical homeopathic masters (Kent, Boger, Bönninghausen, Boericke, and Allen).
+* **Vernacular AI Voice Case-Taking Engine:** Real-time Web Speech recognition in conversational Hindi (`hi-IN`), Marathi (`mr-IN`), and Indian English (`en-IN`), automatically synthesizing colloquial patient complaints into Kentian rubrics via Google Gemini 1.5 Flash.
+* **Dual-Mirror Data Architecture:** Patient records are held in Supabase Cloud PostgreSQL and synchronized in real time to the doctor's private Google Sheet via an automated 35-column single-row CRM mirror.
+* **Strict Multi-Tenant Isolation:** Complete cryptographic and database separation across different clinic workspaces (`clinic_code`). Doctors can never see, modify, or leak other doctors' clinical data.
+
+---
+
+## 2. High-Level System Architecture & The 4 Data Layers
+
+HomeoOS is architected across four distinct, decoupled layers. Understanding their data flows is mandatory for maintaining data integrity and multi-tenant security:
+
+```
+┌─────────────────────────────────────────────────────────────────────────┐
+│                      LAYER 1: FRONTEND CLIENT                           │
+│   • React 19 + TypeScript + Vite 8 + Tailwind CSS v4                    │
+│   • Global Context: ClinicContext.tsx (Reactive State & sync refs)      │
+│   • Authentication: AuthContext.tsx (Role-based access & owner routing) │
+│   • Resilience: Browser LocalStorage (Offline read/write buffer)        │
+└────────────────────────────────────┬────────────────────────────────────┘
+                                     │ HTTP REST API (JSON)
+                                     ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│                      LAYER 2: BACKEND SERVER                            │
+│   • Node.js v22/v24 ESM Runtime (Railway Cloud Container)               │
+│   • Static Asset Server & Security Headers (server/prodServer.js)       │
+│   • REST Router & SQLite Search Handler (server/repertoryApi.js)        │
+│   • Multi-Tenant Isolation Controller (server/clinicDataService.js)     │
+│   • Vernacular AI Voice Case Synthesizer (server/aiVoiceSynthesizer.js) │
+│   • Google Sheets Service Account OAuth2 JWT (server/googleSheetsService)│
+└───────────────────┬─────────────────────────────────┬───────────────────┘
+                    │                                 │
+                    ▼                                 ▼
+┌──────────────────────────────────────┐  ┌───────────────────────────────┐
+│       LAYER 3: DATABASE LAYER        │  │     LAYER 4: CRM & MIRROR     │
+│ • SQLite 3 Super-Repertory DB        │  │ • Google Sheets Cloud API v4  │
+│   (178,815 rubrics, 1.93M links)     │  │ • Doctor's Private Sheet Tab  │
+│ • Supabase Cloud PostgreSQL          │  │   (Canonical 35-Column Row)   │
+│   (patients, visits, certificates)   │  │ • Owner Master Backup Sheet   │
+│ • Local Disk JSON Vaults (data/tenants)│  │ • Non-blocking FIFO Queue   │
+└──────────────────────────────────────┘  └───────────────────────────────┘
+```
+
+### Detailed Layer Responsibilities:
+
+1. **Frontend Client (`src/`):**
+   - Renders clinical interfaces (Patient Registration Form 22, OPD Queue, 12-Tab Case Paper, Super-Repertory Radar Grid, 80mm/A4 Prescription Printer).
+   - Manages state via `ClinicContext.tsx`. Maintains `patientsMapRef` (synchronous in-memory lookup map) alongside React `useState` to prevent race conditions during rapid saves.
+   - Provides instant UI feedback (< 16ms) by updating local state and browser `localStorage` (`homoeo_tenant_${clinicCode}_patients`) before waiting for cloud network roundtrips.
+
+2. **Backend Server (`server/`):**
+   - Executes inside a Docker container on Railway.
+   - Routes every request through `resolveClinicCode(req)` to guarantee strict multi-tenant boundary enforcement.
+   - Executes sub-millisecond FTS5 rubric queries against local SQLite using Node's native `node:sqlite` (`DatabaseSync`).
+   - Dispatches background sync jobs to Supabase and Google Sheets without blocking the doctor's browser response.
+
+3. **Database Layer:**
+   - **Super-Repertory SQLite (`data/homeopathy_master.db`):** Read-only, ultra-high-speed repertory index (143 MB decompressed, 46 MB compressed `.db.gz`).
+   - **Supabase Cloud PostgreSQL:** Primary operational cloud database holding relational tables (`clinics`, `patients`, `visits`, `certificates`, `audit_logs`). Enforces Row Level Security (RLS) by `clinic_code`.
+   - **Local Disk JSON Vaults (`data/tenants/${clinicCode.toLowerCase()}.json`):** Atomically written local file fallback ensuring complete data durability even during cloud database connectivity interruptions.
+
+4. **CRM & Live Mirror Layer (`server/googleSheetsService.js`):**
+   - Integrates with Google Sheets API v4 using a Google Cloud Service Account (`homopathy-crm-sync@yt-3-498422.iam.gserviceaccount.com`) via JWT OAuth2 authentication.
+   - Maintains the **Canonical 35-Column Single-Row Totality** (Columns A to AI) for every patient consultation.
+   - Implements in-place row upserts, field merging (`mergeVal`), and automatic duplicate row deletion.
+
+---
+
+## 3. The 5 Inviolable System Laws & Core Guardrails
+
+All developers, AI agents, and system maintainers must strictly enforce these 5 laws:
+
+### Law 1: Absolute Multi-Tenant Isolation
+* **Directive:** Every clinical entity (patient record, OPD token, consultation note, prescription, certificate) MUST be tagged with a non-null `clinic_code` (e.g. `PEACE`, `SANJEEVANI`, `CLN519`).
+* **Owner vs. External Doctor Boundaries:**
+  - Owner emails (`ikrammpvt@gmail.com`, `ekramqureshi@gmail.com`) are mapped to the master clinic `PEACE` and owner master spreadsheet.
+  - External registered doctors receive an isolated workspace and `directUrl: null` until they connect their own Google Sheet.
+  - External doctors start with a **100% clean slate (0 patients)** and can **NEVER** view, search, edit, or leak records belonging to `PEACE` or any other clinic.
+* **Enforcement:**
+  - Frontend: `ClinicContext.tsx` partitions keys: `homoeo_tenant_${clinicCode}_patients`.
+  - Backend: `clinicDataService.js` routes all file I/O to `data/tenants/${clinicCode.toLowerCase()}.json`.
+
+### Law 2: Google Sheets Single-Row 35-Column Totality
+* **Directive:** Every patient visit is represented by **EXACTLY ONE ROW** in the doctor's spreadsheet tab. Never split registration and consultation into two rows.
+* **Canonical 35 Columns (A to AI):**
+  ```text
+  Col 0  (A)  : Date & Time
+  Col 1  (B)  : Visit Type (Initial / Repeat)
+  Col 2  (C)  : PRN (Patient Registration Number)
+  Col 3  (D)  : Client Full Name
+  Col 4  (E)  : Age
+  Col 5  (F)  : Gender
+  Col 6  (G)  : Phone
+  Col 7  (H)  : City
+  Col 8  (I)  : Address
+  Col 9  (J)  : Blood Group
+  Col 10 (K)  : Occupation
+  Col 11 (L)  : Marital Status
+  Col 12 (M)  : Ref By
+  Col 13 (N)  : Visit #
+  Col 14 (O)  : OPD Token
+  Col 15 (P)  : Chief Complaints
+  Col 16 (Q)  : Associated Complaints
+  Col 17 (R)  : Family History
+  Col 18 (S)  : Disease History & Pattern
+  Col 19 (T)  : Ongoing Medicine
+  Col 20 (U)  : Sexual & Surgical History
+  Col 21 (V)  : Turning & Triggering Points
+  Col 22 (W)  : Physical Generals
+  Col 23 (X)  : Mind Dispositions
+  Col 24 (Y)  : Prescribed Medicines & Potency
+  Col 25 (Z)  : Dosage & Instructions
+  Col 26 (AA) : Vitals (BP, Pulse, Weight, Height, BMI, BSL)
+  Col 27 (AB) : Investigation & Diet Advised
+  Col 28 (AC) : Doctor Notes & Review
+  Col 29 (AD) : Summary & Rubrics
+  Col 30 (AE) : Fees Charged (INR)
+  Col 31 (AF) : Audio Transcript
+  Col 32 (AG) : Before Case Taking
+  Col 33 (AH) : After Case Taking
+  Col 34 (AI) : Instructions to Follow
+  ```
+* **Smart In-Place Upsert:**
+  - Patient registration in Form 22 creates/updates Row for Visit #1 (Initial).
+  - Subsequent doctor consultation merges clinical fields into that **same existing row** in place via `updateRow`.
+  - Non-destructive merging (`mergeVal(existingVal, newVal)`) guarantees that demographics entered by the receptionist are never wiped by the doctor's consultation save.
+* **String Normalization:**
+  - PRN matching: `normalizePrn(prn)` strips leading zeroes (`"0001"` $\rightarrow$ `"1"`).
+  - Name matching: `normalizeName(name)` collapses whitespace and removes honorifics (`"Dr. Rajesh  Sharma"` $\rightarrow$ `"rajesh sharma"`).
+  - Phone matching: `normalizePhone(phone)` extracts the trailing 10 digits, handling `+91` or country prefixes.
+* **Auto-Deduplication:**
+  - If duplicate rows exist for the same patient visit, `deleteMultipleRows` merges data into the primary row and purges redundant duplicate rows.
+
+### Law 3: Single Source of Truth Hierarchy
+1. **Primary Operational Source:** Supabase Cloud PostgreSQL database (`patients`, `visits`, `certificates`).
+2. **Local Atomic Vault:** `data/tenants/${clinicCode.toLowerCase()}.json` on disk.
+3. **In-Memory Server Cache:** Active tenant memory cache in `clinicDataService.js`.
+4. **CRM Mirror & Doctor Backup:** Google Sheets Cloud API v4 (asynchronous non-blocking export).
+5. **Temporary Client Cache:** Browser `localStorage` (offline resilience buffer; overwritten upon successful server response).
+
+### Law 4: Name Formatting Safety
+* **Directive:** Never use naive string interpolation that can create double spaces (e.g. `${title} ${firstName} ${middleName || ''} ${surname}`).
+* **Standard Sanitization Formatter:**
+  ```javascript
+  const cleanFullName = [title, firstName, middleName, surname]
+    .filter(Boolean)
+    .map(s => String(s).trim())
+    .filter(Boolean)
+    .join(' ');
+  ```
+
+### Law 5: Modular Separation & Zero Regressions
+* **UI Components (`src/components/`):** Pure presentation and user interaction. No direct database mutations or raw HTTP requests.
+* **Services (`src/services/`):** API communication and business logic.
+* **Context (`src/context/`):** Reactive state management with `patientsMapRef` lookups.
+* **Zero-Error Build Standard:** Every modification must be validated with `npm run build` passing with zero TypeScript or Vite bundle errors.
+
+---
+
+## 4. Multi-Tenant Architecture & Data Cleanliness Engine
+
+### A. Tenant Code Resolution (`resolveClinicCode`)
+In `server/clinicDataService.js`, the backend determines the active clinic workspace via:
+1. `req.headers['x-clinic-code']`
+2. `req.query.clinicCode`
+3. Fallback: `req.headers['x-user-email']` checked against `OWNER_EMAILS`. If matched, defaults to `PEACE`. If unmatched, generates an isolated clinic code (e.g. `CLN` + hash).
+
+### B. Owner Email Mapping
+The owner accounts are hardcoded across `AuthContext.tsx`, `ClinicContext.tsx`, and `clinicDataService.js`:
+```typescript
+export const OWNER_EMAILS = [
+  'ikrammpvt@gmail.com',
+  'ekramqureshi@gmail.com'
+];
+```
+Logging in with any owner email automatically grants access to the master clinic workspace `PEACE` and owner master Google Sheet mirror.
+
+### C. Zero Dummy Data Guarantee (Clean Slate for New Doctors)
+* **The Problem:** Previously, sample patients (*Rajesh Sharma, Pooja Patil, Aarav Kulkarni*) were hardcoded into `mockData.ts` and auto-reseeding logic in `clinicDataService.js`. Whenever Supabase returned 0 rows, the system automatically injected these dummy patients back into the clinic.
+* **The Solution:**
+  1. All fallback reseeding logic was removed from `loadClinicDataSync` and `loadClinicDataAsync`.
+  2. `data/tenants/peace.json` and `data/clinic_data.json` were permanently purged:
+     ```json
+     { "patients": [], "visits": [], "certificates": [] }
+     ```
+  3. `mockData.ts` initial arrays were emptied: `initialPatients: []`, `initialVisits: []`.
+  4. New registered doctors are 100% guaranteed to start with 0 patients, 0 visits, and 0 certificates.
+
+---
+
+## 5. Super-Repertory Database & Simillimum Engine
+
+### A. The RadarOpus Truth & Technological Reality
+Legacy desktop software (RadarOpus, Hompath) charges ₹1.5L to ₹2.5L by claiming their USB pendrive holds "thousands of massive medical books that normal PCs cannot store." In reality:
+* The USB pendrive is merely an Aladdin HASP / Thales DRM dongle containing a few kilobytes of license keys.
+* The entire classical literature of all 5 masters comfortably compresses into a **46 MB file** and expands to **143 MB SQLite**.
+
+### B. Database Metrics & Literature Sources
+* **File Location:** `data/homeopathy_master.db` (decompressed from `data/homeopathy_master.db.gz`).
+* **Rubrics Count:** **178,815 distinct rubrics**.
+* **Remedies Count:** **2,477 remedies**.
+* **Remedy Links (Junction Rows):** **1,929,119 verified clinical connections**.
+* **Materia Medica Monographs:** **686 full William Boericke chapters**.
+* **Sources Integrated:**
+  1. *Kent's English Repertory (1897):* 74,667 rubrics
   2. *Kent's Continental Multilingual Repertory:* 68,741 rubrics
   3. *Boger Boenninghausen Characteristics & Repertory (BBCR):* 29,896 rubrics
   4. *Bönninghausen's Therapeutic Pocket Book (T.F. Allen):* 2,718 rubrics
   5. *Oscar E. Boericke Clinical Repertory:* 2,793 rubrics
-  * Total: **178,815 distinct rubrics** and **1,929,119 remedy links**.
 
-### C. What "1.93M Links" Means
-* In the SQLite junction table `rubric_remedies(rubric_id, remedy_id, grade)`, every single row represents a clinically verified connection between a human symptom and a healing remedy with a classical grade ($1, 2, 3, 4$).
-* The database holds **1,929,119 verified connections**, providing complete coverage for any symptom presented by a patient.
+### C. Native SQLite 3 Architecture (`node:sqlite`)
+In `server/repertoryApi.js`, queries are executed using Node.js native `DatabaseSync` from `node:sqlite`:
+* Zero external C++ npm compilation (`better-sqlite3` or `sqlite3` bindings not needed).
+* Full-Text Search via SQLite **FTS5** (`rubrics_fts` virtual table).
+* Query speed: **0.22 milliseconds** per search query.
 
 ### D. The Mathematical Scoring Formula (Law of Similars)
-RadarOpus does NOT have a secret AI algorithm. Both RadarOpus and our platform use Kent’s 1897 weighted point addition:
+HomeoOS implements classical weighted point scoring:
 
-$$\text{Remedy Score} = \sum_{i=1}^{n} (\text{Grade}_{i} \times \text{Weight}_{i})$$
+$$\text{Remedy Score} = \sum_{i=1}^{n} (\text{Grade}_{i} \times \text{Clipboard Weight}_{i})$$
 
-* **Grade 4:** 4 points (Highest keynote / constant clinical cure)
-* **Grade 3 (Bold Red):** 3 points (Cured in 80–90% of provings)
-* **Grade 2 (Blue):** 2 points (Cured in 50–70% of provings)
-* **Grade 1 (Grey):** 1 point (Occasional confirmation)
-* **Ranking Logic:** `ORDER BY is_eliminated ASC, symptoms_covered DESC, total_score DESC`.
-* **Simillimum:** The #1 remedy that covers the maximum symptoms with the highest points.
-
----
-
-## 3. Database Architecture & Data Pipelines
-
-### A. File Location & Storage
-* **Master SQLite Database:** `/Users/ekramqureshi/Desktop/homopathy saas/data/homeopathy_master.db`
-* **Size:** **143.07 MB**
-* **Tables Schema:**
-  * `remedies (id INTEGER PRIMARY KEY, abbrev TEXT UNIQUE, name TEXT)` $\rightarrow$ **2,477 remedies**
-  * `chapters (name TEXT PRIMARY KEY, rubric_count INTEGER)` $\rightarrow$ **214 chapters**
-  * `rubrics (id INTEGER PRIMARY KEY, chapter TEXT, rubric_name TEXT, full_path TEXT, source TEXT, remedy_count INTEGER)` $\rightarrow$ **178,815 rubrics**
-  * `rubric_remedies (rubric_id INTEGER, remedy_id INTEGER, grade INTEGER, PRIMARY KEY (rubric_id, remedy_id))` $\rightarrow$ **1,929,119 rows**
-  * `materia_medica (remedy_id INTEGER PRIMARY KEY, heading TEXT, sections_json TEXT)` $\rightarrow$ **686 Boericke monographs**
-  * `rubrics_fts USING fts5(full_path, chapter, source, content=rubrics, content_rowid=id)` $\rightarrow$ **FTS5 Full-Text Index**
-
-### B. Performance Metrics
-* **FTS5 Search Query Execution:** **0.22 milliseconds** ($0.00022$ seconds)
-* **Full Database Build Time from Raw Sources:** **3.65 seconds**
-* **Memory Footprint:** Under 150 MB RAM in runtime
-
-### C. Build Pipeline Scripts
-* `scripts/build_super_database.py`: The master ingestion script that reads `oorep.sql.gz`, `boenn_bogner.csv`, `boenn_allen.csv`, and `boericke_rep/*.htm` and compiles them into `homeopathy_master.db`.
-* Run command: `python3 scripts/build_super_database.py`
+* **Grade 4:** 4 points (Highest keynote / constant clinical confirmation)
+* **Grade 3 (Bold Red):** 3 points (Confirmed in 80–90% of provings)
+* **Grade 2 (Blue):** 2 points (Confirmed in 50–70% of provings)
+* **Grade 1 (Grey):** 1 point (Occasional clinical observation)
+* **Ranking Order:** `ORDER BY is_eliminated ASC, symptoms_covered DESC, total_score DESC`.
+* **The Simillimum:** The #1 ranked remedy covering maximum symptoms with highest total weight.
 
 ---
 
-## 4. Backend Server & Native SQLite API Engine
+## 6. Vernacular AI Voice Case-Taking Engine
 
-* **File:** `/Users/ekramqureshi/Desktop/homopathy saas/server/repertoryApi.js`
-* **Runtime:** Integrated directly into Vite dev server via custom plugin in `vite.config.ts`.
-* **SQLite Engine:** Uses Node.js v24 native `node:sqlite` (`DatabaseSync`), requiring zero external native C++ compilation modules.
+### A. Conversational Vernacular Recognition
+In `src/components/AiVoiceCaseTakingModal.tsx` and `server/aiVoiceSynthesizer.js`:
+* Listens via HTML5 Web Speech API configured for **Hindi (`hi-IN`)**, **Marathi (`mr-IN`)**, and **Indian English (`en-IN`)**.
+* Captures raw spoken speech during patient consultation and synthesizes it into Kentian rubrics and Boericke Materia Medica affinities using Google Gemini 1.5 Flash.
 
-### API Endpoints:
-1. `GET /api/stats`
-   * Returns live counts: `{ rubrics: 178815, remedies: 2477, chapters: 214, links: 1929119, materiaMedica: 686 }`.
-2. `GET /api/chapters`
-   * Returns all 214 chapters sorted by rubric count.
-3. `GET /api/tree-topics?chapter=Mind&limit=80`
-   * Returns top primary rubric topics (e.g. `anxiety (264 sub-rubrics)`, `fear (364 sub-rubrics)`, `delusions (1,375 sub-rubrics)`).
-4. `GET /api/tree-subrubrics?chapter=Mind&topic=fear&limit=150`
-   * Returns all sub-rubrics under that topic with remedy counts.
-5. `GET /api/rubrics?q=distension+evening&chapter=Stomach&limit=50`
-   * Sub-millisecond FTS5 text search across all 178,815 rubrics.
-6. `GET /api/rubric-details?ids=46109,200,61`
-   * Returns full remedy breakdowns and grades for selected rubrics.
-7. `GET /api/materia-medica/:id`
-   * Returns William Boericke's complete monograph sections (Dose, Mind, Head, Stomach, Modalities, Keynotes).
+### B. Hardware Microphone Initialization Fix (macOS/Chrome)
+* **The Problem:** Chrome on macOS threw false `"Microphone access was denied"` errors even when permissions were set to "Allow", because `SpeechRecognition.start()` was called cold without an active hardware audio track.
+* **The Solution:** In `AiVoiceCaseTakingModal.tsx`, `startRecording()` explicitly requests a hardware stream first:
+  ```typescript
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  // Attach stream to AudioContext for live volume metering
+  const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+  const analyser = audioContext.createAnalyser();
+  const microphone = audioContext.createMediaStreamSource(stream);
+  microphone.connect(analyser);
+  // Only start speech recognition after hardware track is active:
+  safeStartRecognition();
+  ```
+  On stop, all stream tracks (`stream.getTracks().forEach(t => t.stop())`) and audio contexts are cleanly closed to prevent memory leaks.
+
+### C. 100% Offline NLP Fallback Engine
+If internet drops during consultation, `src/services/hindiCaseSynthesizer.ts` provides an immediate offline regex dictionary matching over 200 common colloquial Hindi/Marathi symptom phrases (e.g. *"pet me gas aur jalan"* $\rightarrow$ `STOMACH - DISTENSION - 4 p.m. to 8 p.m.`, *"cheenkein aana"* $\rightarrow$ `NOSE - CORYZA - sneezing`).
 
 ---
 
-## 5. Frontend Architecture & Clinical Modules
+## 7. Google Sheets Automated 35-Column CRM Engine
 
-### A. Tech Stack
-* **Framework:** React 19 + TypeScript + Vite 8
-* **Styling:** Tailwind CSS v4 + Lucide React icons
-* **Barcodes:** `jsbarcode` (Code-128 format)
-* **Client Service:** `src/services/repertoryService.ts`
-* **Global Context:** `src/context/ClinicContext.tsx` with offline `localStorage` persistence
+### A. Minimalist Connection Modal (`GoogleSheetsCrmModal.tsx`)
+Redesigned to a clean, modern, minimalist interface:
+* **Single Prominent Input:** Paste Google Sheet Link or Spreadsheet ID.
+* **One-Click Connect Button:** Validates connection with spinner feedback.
+* **Service Account Helper:** Displays `homopathy-crm-sync@yt-3-498422.iam.gserviceaccount.com` with a 1-click copy icon for granting Editor permissions.
+* Zero unnecessary explanatory text or vertical scrolling.
 
-### B. Clinical Modules Breakdown
+### B. Target Spreadsheet Resolution Logic
+In `server/googleSheetsService.js`:
+* If an external doctor has saved their own `spreadsheetId`, all synchronization writes strictly to **THEIR spreadsheet**.
+* The owner's master sheet (`DEFAULT_SPREADSHEET_ID = 1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM2828Pg`) is used solely for the owner's `PEACE` clinic and master backup.
+* External doctors can never write to or read from the owner's master spreadsheet.
 
-#### 1. Patient Master Registration (`src/components/PatientMaster.tsx` - Legacy `Form22`)
-* Auto-generating PRN format: `PEACE2609/00019`.
-* Real-time Code-128 Barcode generation for patient smart cards.
-* Live HTML5 Webcam capture with Start, Capture, Clear, and File Upload fallback.
-* Demographics: Title, First Name, Middle Name, Surname, Relation, Gender, DOB with auto-age synchronization (Years, Months, Days), Address, Referral Doctor tracking.
-* 1-Click "PROCEED TO OPD" dispatch.
+### C. In-Place Upsert & Non-Destructive Field Merge (`mergeVal`)
+```javascript
+function mergeVal(existingVal, newVal) {
+  if (!newVal || String(newVal).trim() === '') return existingVal || '';
+  if (!existingVal || String(existingVal).trim() === '') return newVal;
+  if (String(existingVal).trim() === String(newVal).trim()) return existingVal;
+  return `${existingVal} | ${newVal}`;
+}
+```
+Ensures that registration demographics (phone, address, blood group) and consultation records (prescriptions, vitals, rubrics) merge seamlessly into the single row.
 
-#### 2. OPD Desk & Triage Queue (`src/components/OpdDesk.tsx` - Legacy `2.jpeg`)
-* Dynamic token numbers (e.g. `OPDNo9/7361/1`).
-* Rapid typeahead search by PRN, mobile, or name.
-* Clinical Vitals Entry: Height, Weight, Pulse, BP (Systolic/Diastolic), RR, SpO2, and **BSL R (Random Blood Sugar)**.
-* **Auto-Calculated BMI** with color-coded classification tags (*Underweight / Normal / Overweight / Obese*).
-* Initial presentation triage notes and consent checkboxes.
+---
 
-#### 3. Core Homeopathic Case Paper (`src/components/CasePaper.tsx` - Legacy `3.jpeg`)
-* **Kentian / Boenninghausen LSMC Totality Builder:** Location + Sensation + Modality ($< / >$) + Concomitant + Green "+ ADD" button.
-* Age-bar clinical chronology tracker.
-* **12 Detailed Clinical Case Tabs:**
+## 8. Frontend Clinical Modules Deep Dive
+
+### 1. Patient Master (Form 22 Registration - `PatientMaster.tsx`)
+* Generates permanent sequential PRN: `PEACE2609/0001` (or 4-digit `0001`).
+* Real-time Code-128 Barcode generation (`BarcodeView.tsx`).
+* HTML5 Webcam integration with instant photo capture and file upload fallback.
+* Patient demographics: Name, Age, Gender, Blood Group, Occupation, City, Address, Referral Doctor.
+* 1-Click "PROCEED TO OPD" dispatch button.
+
+### 2. OPD Desk & Triage Queue (`OpdDesk.tsx`)
+* Real-time token queue management (`OPDNo9/7361/1`).
+* Rapid search by PRN, mobile number, or patient name.
+* Comprehensive vitals entry: Height (cm), Weight (kg), Pulse, Blood Pressure (Systolic/Diastolic), Respiration Rate, SpO2, Random Blood Sugar (BSL R).
+* Auto-calculated BMI with clinical classification badges (*Underweight, Normal, Overweight, Obese*).
+
+### 3. Core 12-Tab Case Paper (`CasePaper.tsx`)
+* **Kentian / Boenninghausen LSMC Builder:** Location + Sensation + Modality ($< / >$) + Concomitant.
+* **12 Dedicated Clinical Case Tabs:**
   1. Repertory vs Detail Mode `(R/D)`
   2. Ongoing Allopathic Medications
   3. Family History & Miasmatic Diathesis
@@ -150,439 +336,147 @@ $$\text{Remedy Score} = \sum_{i=1}^{n} (\text{Grade}_{i} \times \text{Weight}_{i
   10. Differential Remedy Review
   11. Case Summary
   12. Special Instructions & SOS Dosage
-* **Prescription Engine:** Potencies (`6C`, `30C`, `200C`, `1M`, `10M`, `50M`, `CM`, `Mother Tinctures (Q)`, `LM 0/1`), duration, and multilingual directions in **English, Marathi, and Hindi**.
-* **Dual Print Engine:** `(P)` Patient Copy (clean letterhead) vs `(DR)` Doctor Record Copy (confidential potencies and rubrics).
 
-#### 4. Native Hindi AI Voice Case Dictation (`src/components/AiVoiceCaseTakingModal.tsx` & `src/services/hindiCaseSynthesizer.ts`)
-* Built-in Web Speech API listening for Hindi (`hi-IN`), Indian English (`en-IN`), and Marathi (`mr-IN`).
-* Live audio timer, waveform visualizer, and interim text stream.
-* **Conversational NLP Translation:**
-  * *"Shaam 4 se 8 baje pet me gas aur jalan"* $\rightarrow$ `STOMACH - DISTENSION - 4 p.m. to 8 p.m.`
-  * *"Thoda sa khate hi pet bhar jana"* $\rightarrow$ Early satiety after few mouthfuls.
-  * *"Garm meetha aur chai pasand, thanda paani nahi peete"* $\rightarrow$ Cravings: Warm sweets, Thirst: Warm drinks.
-  * *"Subah thandi hawa me 15-20 cheenkein"* $\rightarrow$ Paroxysmal sneezing in cold air.
-  * *"Office me promotion ke baad failure ka darr"* $\rightarrow$ Anticipation anxiety, fear of failure.
-* Differential remedy scoring (e.g. Lycopodium 95%, Nux Vomica 80%, Arsenic 75%) with bilingual clinical justifications.
-* 1-Click auto-fill into Chief Complaints, Physical Generals, Mind Languages, and Prescriptions.
+### 4. Interactive Clinical Trajectory Scale (Timeline)
+* Located in `CasePaper.tsx`. Displays a horizontal chronological scale of all patient visits.
+* Color-coded visit dots:
+  - Blue: Initial Comprehensive Consultation
+  - Green: Repeat / Follow-Up Visit
+  - Amber: Acute Intercurrent Episode
+* Visualizes remedy response trajectory (Amelioration $\uparrow$, Aggravation $\downarrow$, Status Quo $\rightarrow$).
 
-#### 5. Radar Synthesis Repertory Desk (`src/components/RadarRepertoryDesk.tsx`)
-* **Dual Explorer Mode:**
-  * `[Tree Book]`: Collapsible hierarchical browser (Chapter $\rightarrow$ Topic $\rightarrow$ Sub-rubrics).
-  * `[Fast Search]`: Sub-millisecond FTS5 search across all 178,815 rubrics.
-* **Radar Multi-Clipboard System:**
-  * `Master Totality`: All active rubrics combined.
-  * `CB1: Mentals`: Mind, emotions, fears, delusions.
-  * `CB2: Generals`: Thermals, thirst, food cravings, sleep.
-  * `CB3: Particulars`: Local organ complaints, headaches, cough.
-  * `CB4: Causation`: Triggering stress factors, ailments from grief.
-* **Clinical Controls on Active Rubrics:**
-  * **Weight Multipliers (`1x, 2x, 3x`):** Multiplies remedy points.
-  * **Eliminative / Underline Filter (`☑`):** Eliminates remedies that do not cover this mandatory symptom.
-* **Comparative Repertorization Grid:**
-  * Rows = Remedies, Columns = Active Rubrics.
-  * Real-time dynamic grade pill badges (Grade 4 = Purple, Grade 3 = Bold Red, Grade 2 = Blue, Grade 1 = Grey).
-  * Auto-calculated Symptoms Covered and Sum of Points.
-  * Golden `Simillimum` badge on top matching remedy.
-* **Boericke Materia Medica Drawer:**
-  * Slide-over drawer displaying William Boericke's exact monographs (Botanical names, affinities, keynotes, modalities, relationships).
-* **1-Click Prescribe:**
-  * Instantly sends the top remedy and potency to the patient's prescription slip.
+### 5. Dual Prescription Printing Engine
+* **80mm Thermal Slip:** Designed for standard thermal receipt printers (ESC/POS). Prints compact Rx instructions, dosage, and dietary advice.
+* **Full A4 Letterhead:** Formatted clinical case sheet with clinic branding, patient demographics, vitals, prescription table, and doctor signature block.
 
-#### 6. Physical Generals Modal (`src/components/PhysicalGeneralsModal.tsx` - Legacy `4.jpeg`)
-* Quick clinical insertion chips for Appetite, Thirst, Cravings (sweets, salt, spicy, warm), Aversions, Stool, Urine, Perspiration, Sleep, Dreams, and Thermals (Chilly / Hot / Ambithermal).
-
-#### 7. Languages of Mind Modal (`src/components/LanguagesOfMindModal.tsx` - Legacy `5.jpeg`)
-* Case analysis covering: Languages of How & Why, Listening, Speaking, Understanding, Watching, Analysis, Smell, Taste, and Feeling.
-
-#### 8. Functional Medicine Matrix & Lifeline (`src/components/FunctionalMatrixView.tsx` - IFM Standards)
-* 7 Biological Imbalance Nodes: Assimilation, Defense & Repair, Energy, Biotransformation, Communication, Transport, Structural Integrity.
-* Core Hub: Mental • Emotional • Spiritual.
-* Lifestyle factors: Sleep, Exercise, Nutrition, Stress, Relationships.
-* Multi-stage chronological health lifeline (Preconception $\rightarrow$ Current Concerns).
-
-#### 9. Medical Certificates Desk (`src/components/CertificatesDesk.tsx` - Legacy `6.jpeg`)
-* Printable official letterheads for:
-  1. Medical Fitness Certificate
-  2. Medical Leave / Sick Certificate (with date range)
-  3. Doctor Referral Letter
-  4. Doctor Thanking Letter
-  5. Detailed Fitness Examination
-  6. Diabetic Monitoring Log Chart
+### 6. Client Master Data & UTF-8 BOM Export (`ClientMasterData.tsx`, `ExportDataModal.tsx`)
+* Comprehensive directory of all registered patients with visit history and financial totals.
+* 1-Click export to CSV / Excel with UTF-8 Byte Order Mark (`\uFEFF`) to prevent garbled character encoding in Microsoft Excel.
 
 ---
 
-## 6. Project Directory Map
+## 9. Production Cloud Infrastructure & Deployment
 
-```
-/Users/ekramqureshi/Desktop/homopathy saas/
-├── data/
-│   └── homeopathy_master.db         # Master SQLite 3 database (143 MB, 178k rubrics, 1.93M links)
-├── data_source/
-│   ├── oorep.sql.gz                 # Raw OpenRep PostgreSQL dump (6.6 MB gzipped)
-│   ├── boenn_allen.csv              # Bönninghausen Therapeutic Pocket Book (4.8 MB)
-│   ├── boenn_bogner.csv             # Boger Boenninghausen Characteristics (24 MB)
-│   └── boericke_rep/                # 25 HTML chapters of Oscar Boericke Clinical Repertory
-├── scripts/
-│   ├── build_super_database.py      # Master database compiler script
-│   └── build_database.py            # Initial SQLite builder script
-├── server/
-│   └── repertoryApi.js              # Native node:sqlite API handler for Vite/Node
-├── src/
-│   ├── components/
-│   │   ├── AiVoiceCaseTakingModal.tsx  # Hindi Web Speech AI dictation modal
-│   │   ├── BarcodeView.tsx             # jsbarcode Code-128 renderer
-│   │   ├── CasePaper.tsx               # 12-tab classical case paper & prescription desk
-│   │   ├── CertificatesDesk.tsx        # 6 medical certificates engine
-│   │   ├── FunctionalMatrixView.tsx    # IFM 7-node functional matrix & lifeline
-│   │   ├── Header.tsx                  # Clinical HUD with PRN search & queue counters
-│   │   ├── LanguagesOfMindModal.tsx    # Sensory mind languages observer
-│   │   ├── OpdDesk.tsx                 # OPD token queue & vitals/BMI triage
-│   │   ├── PatientMaster.tsx           # Form22 patient registration & HTML5 webcam
-│   │   ├── PhysicalGeneralsModal.tsx   # Constitutional physical generals chips
-│   │   ├── PrescriptionPrintModal.tsx  # Printable A4 dual letterhead engine
-│   │   ├── RadarRepertoryDesk.tsx      # Radar synthesis grid, tree book & clipboards
-│   │   └── Sidebar.tsx                 # Clinical navigation sidebar
-│   ├── context/
-│   │   └── ClinicContext.tsx           # Global state & offline localStorage persistence
-│   ├── data/
-│   │   ├── mockData.ts                 # Default clinic sample data
-│   │   └── repertoryDatabase.ts        # Polychrest monographs & classical rubrics
-│   ├── services/
-│   │   ├── hindiCaseSynthesizer.ts     # NLP synthesizer for spoken Hindi to rubrics
-│   │   └── repertoryService.ts         # Client API client for SQLite database
-│   ├── types/
-│   │   └── index.ts                    # Full TypeScript clinical contracts
-│   ├── App.tsx                         # Master application router & layout
-│   ├── index.css                       # Tailwind CSS v4 styling rules
-│   └── main.tsx                        # React 19 entry point
-├── package.json                        # Dependencies and build scripts
-├── tsconfig.json                       # TypeScript compiler configuration
-├── vite.config.ts                      # Vite configuration with embedded repertory API
-└── memory.md                           # THIS MASTER SPECIFICATION FILE
+### A. Live Production Environment
+* **Platform:** Railway Cloud PaaS
+* **Project Name:** `sanjeevani-homeocare` (ID: `53af09ff-1273-4bf6-ad92-50b0f0f4af56`)
+* **Service Name:** `sanjeevani-homeocare` (ID: `1750acf9-c613-4c24-b31f-579ec6499b0e`)
+* **Production URLs:**
+  - `https://homeos.in`
+  - `https://www.homeos.in`
+* **Railway Edge Proxy:** Hikari proxy with automated SSL certificate renewal.
+
+### B. DNS Architecture (GoDaddy)
+* `A` Record: `@` $\rightarrow$ `69.46.46.64` (Railway ingress)
+* `CNAME` Record: `www` $\rightarrow$ `ptb6vf3v.up.railway.app`
+* `TXT` Records: `_railway-verify` and `_railway-verify.www` domain ownership hashes.
+
+### C. GitHub Repository & Automated CI/CD
+* **GitHub Repository:** [https://github.com/ikrammpvt-art/homeos](https://github.com/ikrammpvt-art/homeos) (Private)
+* **Branch:** `main`
+* **Automated CI/CD:** Connected directly to Railway via `railway service source connect --repo ikrammpvt-art/homeos --branch main`.
+* **Deployment Workflow:**
+  ```bash
+  # 1. Verify build
+  npm run build
+
+  # 2. Commit and push
+  git add .
+  git commit -m "feat: your changes"
+  git push origin main
+  ```
+  Railway automatically detects the push, builds the Docker container, and deploys live with zero downtime.
+
+---
+
+## 10. Security Architecture & Developer Audit Brief
+
+A senior developer review brief has been prepared in [`DEVELOPER_AUDIT_QUESTIONS.txt`](file:///Users/ekramqureshi/Desktop/homopathy%20saas/DEVELOPER_AUDIT_QUESTIONS.txt). Below is the authoritative architectural summary:
+
+### Q1: Can Doctor A ever see Doctor B's data?
+* **Verdict:** Strictly prevented at both application and database layers.
+* **Mechanism:** All queries partition data by `clinic_code`. Non-owner doctors cannot access the `PEACE` workspace. Supabase uses Row Level Security (RLS) to enforce isolation.
+
+### Q2: Does a new doctor start with a clean slate?
+* **Verdict:** 100% Yes.
+* **Mechanism:** All dummy datasets (Rajesh Sharma, Pooja Patil, Aarav Kulkarni) and fallback reseeding logic have been permanently removed. New accounts start with 0 patients, 0 visits, and 0 certificates.
+
+### Q3: Is patient data permanent across deployments?
+* **Verdict:** Yes, backed by multi-tier storage.
+* **Mechanism:** Supabase Cloud PostgreSQL is the permanent primary database. Even if Railway ephemeral containers rebuild, cloud data is never lost. Local JSON files serve as an additional immediate cache.
+* **Scaling Note:** For enterprise operations with 100–500 doctors, attaching a Railway Persistent Volume (`/app/data`) guarantees that local JSON caches also survive container rebuilds.
+
+### Q4: Does Google Sheets save to the doctor's sheet and protect the owner's sheet?
+* **Verdict:** 100% Yes.
+* **Mechanism:** When an external doctor connects their sheet, `targetSpreadsheetId` is set to their sheet ID. The owner's master sheet is used only for the owner's `PEACE` clinic.
+
+### Q5: Is Railway dependable for 100–500 doctors long-term?
+* **Analysis:**
+  - **Phase 1 (1–100 Doctors):** Railway Pro Plan with an attached persistent volume is fully capable of handling 50–100 active clinics with sub-100ms response times.
+  - **Phase 2 (100–500 Doctors):** Decouple into:
+    * **Frontend:** Cloudflare Pages / AWS S3 + CloudFront (0ms global CDN, free bandwidth).
+    * **Backend:** AWS ECS / App Runner or Google Cloud Run (auto-scaling container instances).
+    * **Database:** Supabase Pro PostgreSQL with connection pooling (PgBouncer).
+    * **Repertory SQLite:** Distributed read-only SQLite (Turso / Cloudflare D1) or in-memory SQLite replicas.
+
+---
+
+## 11. Developer Runbook & Common Operations
+
+### Starting Local Development:
+```bash
+npm install
+npm run dev
+# Accessible at http://localhost:3000/
 ```
 
----
-
-## 7. Operational Guidelines for Developers
-
-1. **Starting Development Server:**
-   ```bash
-   npm run dev
-   ```
-   Runs at `http://localhost:3000/` and binds to local network `http://192.168.1.111:3000/`.
-
-2. **Rebuilding Master Database:**
-   If new classical repertories or remedies are added, run:
-   ```bash
-   python3 scripts/build_super_database.py
-   ```
-   Compiles all 178,815 rubrics in ~3.6 seconds.
-
-3. **Verifying Production Build:**
-   ```bash
-   npm run build
-   ```
-   Runs TypeScript checking (`tsc`) and Vite production bundling (`vite build`).
-
-4. **Desktop Packaging (Windows `.exe`):**
-   * Configured for **Tauri** or **Electron**.
-   * Bundles `data/homeopathy_master.db` inside the installer so it runs 100% offline with zero external database configuration.
-
----
-
-## 8. Real-World Case Validation: Voice Recording 16 (18:22 Hindi Consultation)
-
-### A. Patient Profile & Consultation Background
-* **Audio File:** `/Users/ekramqureshi/Desktop/homopathy saas/Standard recording 16.mp3` (42 MB, 18 min 22 sec)
-* **Patient:** Ekram Qureshi (Male, Tech Founder / Developer)
-* **Physician:** Classical Senior Homeopathic Physician
-* **Language:** Conversational Hindi / Hindustani / Hinglish
-
-### B. Complete Chronological Consultation Transcript
-
-#### Phase 1 (00:00 – 03:00): Chief Complaints & Throat Symptoms
-* **Doctor:** "Kaisa lag raha hai abhi? Kya chal raha hai?"
-* **Ekram:** "Do-teen din se gala bohot zyada jam ho gaya hai. Aisa lag raha hai andar bohot sara balgham bhara hua hai. Pehle right side thoda sa tha, par aaj subah jab utha to left side idhar gala dard de raha hai."
-* **Ekram:** "Aur do floor seedhi chadha na, to upar aane ke baad pair shake kar rahe the... pair kaanp rahe the, extreme weakness lag rahi thi."
-
-#### Phase 2 (03:00 – 06:00): Physical Generals, Bowels & Phlegm Characteristics
-* **Doctor:** "Paani kitna peeta hai? Pyaas kaisi hai?"
-* **Ekram:** "Paani bohot kam peeta hoon. Sirf khana khate waqt hi paani peeta hoon, waise bhool jata hoon."
-* **Ekram:** "Pichhle do-teen din se neend bohot zyada aa rahi hai, lethargic feel ho raha hai."
-* **Ekram:** "Stool ka aisa hai ki washroom jaane ka man karta hai, lagta hai motion aayega, lekin jab jata hoon toh hota nahi hai, zor lagana padta hai (ineffectual urging)."
-* **Ekram:** "Balgham itna thick aur sticky hai ki kheencho toh lamba kheenchta hai... thookne par asaani se nikalta nahi hai."
-
-#### Phase 3 (06:00 – 09:00): Mind Core – Anticipatory Anxiety & Sensitivity to Reprimands
-* **Doctor:** "Dimag mein kya chalta rehta hai? Background tension kya hai?"
-* **Ekram:** "Antenna hamesha chalu rehta hai (hypervigilance). Abhi yahan baithe baithe darr hai ki baapu phone karega... kidhar hai, kyun nahi pahuncha."
-* **Doctor:** "Jab koi daantta hai ya chilla ke bolta hai toh kya hota hai?"
-* **Ekram:** "Gussa nahi aata, rona aata hai, dukh lagta hai, chubh ti hai... bahut zyada chubh ti hai (weeping from reprimands/admonitions)."
-
-#### Phase 4 (09:00 – 12:00): Craving for Approval & Secretive Defense
-* **Ekram:** "Agar baapu ek baar tareef kar de, toh ek crore rupaye ya kisi bhi achievement se zyada khushi hoti hai (craving for appreciation/validation)."
-* **Ekram:** "Lekin main unke aage confront nahi karta. Abba ko nahi lagna chahiye unke aage gaya. Main tala laga deta hoon, chaabi apne paas rakh leta hoon (reserved, secretive, internal defense)."
-
-#### Phase 5 (12:00 – 15:00): Childhood Deprivation & Forsaken Feeling
-* **Ekram:** "Bachpan mein baapu nahi the, Nana ne pala. Fatherly connection aur validation ki kami hamesha mehsoos hui."
-
-#### Phase 6 (15:00 – 18:22): The Accountability Trauma & Doctor's Synthesis
-* **Doctor:** "Tera pattern hai—relationship mein tu pura involve hona chahta hai, fir kuch hurt hota hai, tu sensitive hoke withdraw kar leta hai aur lock laga deta hai. Phone pe tu kuch galat nahi kar raha tha, jhoot nahi bol raha tha, lekin tujhe ek-ek minute ka hisaab dena pad raha tha. Kitna pressure build-up hota hoga!"
-* **Ekram:** "Sir hisaab dene wali baat... Kalyan mein ek din gehri neend mein so raha tha, utha ke bolte hain, 'Pura din mein tu kya khata hai, kya peeta hai, uska hisaab dene ka... pura din kya kiya bata mere ko.' Yeh cheez mere dimag se delete nahi hoti."
-* **Doctor:** "Tera trauma udhar se hi shuru hua hai Ekram. Wahi solve karna padega."
-* **Ekram:** "Theek hai sir, aap dawai de do... samjha, abhi iska bhi rubric nikalta hoon!"
-
----
-
-### C. Clinical Totality & Repertory Rubric Mapping (`homeopathy_master.db`)
-
-| # | Clinical Symptom (Patient Hindi Quote) | Exact Repertory Rubric Full Path | DB Rubric ID | Source | Remedies Count |
-|---|---------------------------------------|----------------------------------|--------------|--------|----------------|
-| 1 | "Right se left gala dard shifted" | `Throat, pain, sore, right, extending to left` | `61817` | Kent Synthesis | 5 |
-| 2 | "Subah se left side gale mein dard" | `Throat, pain, sore, left` | `61800` | Kent Synthesis | 18 |
-| 3 | "Balgham itna sticky hai kheencho toh nikalta nahi" | `Throat, mucus, tenacious` | `61558` | Kent Synthesis | 101 |
-| 4 | "Washroom lagta hai par hota nahi, zor lagana padta hai" | `Rectum, constipation, ineffectual urging and straining` | `53457` | Kent Synthesis | 164 |
-| 5 | "Do floor seedhi chadha pair shake kar rahe the" | `Extremities, trembling, lower limbs, ascending stairs` | `29230` | Kent Synthesis | 4 |
-| 6 | "Paani bohot kam peeta hoon, khate waqt hi peeta hoon" | `Stomach, thirstless` | `59756` | Kent Synthesis | 107 |
-| 7 | "Darr hai baapu phone karega... antenna chalu rehta hai" | `Mind, anticipation, complaints from` | `46107` | Kent Synthesis | 11 |
-| 8 | "Gussa nahi aata, rona aata hai, chubh ti hai" | `Mind, weeping, admonitions, cause` | `49985` | Kent Synthesis | 10 |
-| 9 | "Ailments from mortification / humiliation" | `Mind, mortification, ailments after` | `48988` | Kent Synthesis | 29 |
-| 10 | "Ek-ek minute ka hisaab dena padna" | `Mind, conscientious about trifles` | `46587` | Kent Synthesis | 41 |
-| 11 | "Tala laga deta hoon, chaabi apne paas rakh leta hoon" | `Mind, reserved` | `49137` | Kent Synthesis | 58 |
-| 12 | "Abba ke aage confront nahi karna, suppress karna" | `Mind, anger, suppressed, from` | `46057` | Kent Synthesis | 7 |
-| 13 | "Emotional excitement from reproaches" | `Boenninghausen: Aggravations - excitement, emotional > reproaches` | `700149` | Boenninghausen | 18 |
-| 14 | "Ailments from rudeness of others" | `Mind, rudeness, ailments, from` | `49265` | Kent Synthesis | 7 |
-
----
-
-### D. Classical Repertorization Matrix & Remedy Rankings
-
-$$\text{Total Rubrics: 14} \quad | \quad \text{Formula: } \sum (\text{Grade} \times \text{Weight})$$
-
+### Decompressing Master Repertory Database:
+If setting up a fresh clone:
+```bash
+gzip -dk data/homeopathy_master.db.gz
+# Yields ~143 MB data/homeopathy_master.db
 ```
-Rank | Remedy Name                  | Abbrev  | Symptoms Covered | Total Score | Keynote Matches
-----------------------------------------------------------------------------------------------------------------------
- 1   | Lycopodium Clavatum          | Lyc.    | 10 / 14          | 22 points   | Right-to-left throat, ineffectual urging, 
-     |                              |         |                  |             | thirstless, weeping from reprimands, 
-     |                              |         |                  |             | mortification, conscientious trifles
- 2   | Natrium Muriaticum           | Nat-m.  | 10 / 14          | 15 points   | Trembling ascending stairs, reserved,
-     |                              |         |                  |             | weeping when scolded, mortification
- 3   | Ignatia Amara                | Ign.    |  9 / 14          | 17 points   | Mortification, suppressed anger,
-     |                              |         |                  |             | conscientious, silent grief, reserved
- 4   | Nux Vomica                   | Nux-v.  |  9 / 14          | 13 points   | Ineffectual urging, tenacious mucus,
-     |                              |         |                  |             | reproaches agg., ambitious anxiety
- 5   | Staphysagria                 | Staph.  |  7 / 14          | 15 points   | Suppressed anger (Gr 3), mortification (Gr 3),
-     |                              |         |                  |             | ailments from rudeness (Gr 3), reproaches agg.
- 6   | Pulsatilla Pratensis         | Puls.   |  7 / 14          | 15 points   | Thirstlessness, weeping disposition, yielding
- 7   | Phosphoricum Acidum          | Ph-ac.  |  8 / 14          | 13 points   | Ailments from grief/reproaches, debility
- 8   | Arsenicum Album              | Ars.    |  7 / 14          | 12 points   | Fastidious accounting, anticipation anxiety
+
+### Compiling Production Build:
+```bash
+npm run build
+# Must pass with 0 errors before pushing
+```
+
+### Deploying to Production:
+```bash
+git push origin main
+# Railway builds and deploys automatically
+```
+
+### Manual Emergency Railway Deployment:
+```bash
+railway up --detach -y
 ```
 
 ---
 
-### E. Clinical Prescription & Materia Medica Justification
+## 12. Key File Directory Index
 
-#### Primary Constitutional Simillimum: **Lycopodium Clavatum 200C**
-1. **Physical Affinities & Directionality:**
-   * Symptoms proceed from **right to left** (throat pain started right, shifted left overnight — hallmark keynote of Lycopodium).
-   * **Dryness of throat without thirst**; thirstless general state.
-   * **Ineffectual urging and straining for stool**; sluggish peristalsis.
-   * **Weak muscular endurance despite acute intellect**: Trembling of lower extremities upon ascending stairs.
-2. **Mind & Psychodynamics:**
-   * Constant **anticipatory dread** under an outer veneer of competence.
-   * Deep craving for **paternal recognition/praise** ("tareef kar de toh crore se zyada"), combined with cowardice/avoidance of confronting authority.
-   * **Conscientious about trifles**: The obsessive pressure of having to account for every single rupee, minute, and action.
-   * **Weeping from admonitions / reprimands** (Grade 2).
-   * Defense mechanism: **Withdrawal, secretive boundary ("chaabi apne paas")**.
-
-#### Intercurrent / Complementary Remedies:
-* **Staphysagria 200C / 1M:** Indicated for the acute etiology of **suppressed anger, mortification, and wounded honor** caused by tyrannical authoritarian demands.
-* **Natrum Muriaticum 200C:** Chronic silent grief, retaining emotional scars that cannot be erased ("delete nahi kar pata"), and walling oneself off from future hurt.
-
----
-
-## 9. Git Repository & Cloud Single-Link Deployment
-
-### A. Local Git Repository Initialized
-* Git tracking initialized on `main` branch.
-* Clean initial commit created: `c7f56d6`.
-* Compressed master repertory database `data/homeopathy_master.db.gz` (46 MB) tracked in git; auto-uncompresses to 143 MB SQLite DB on startup if uncompressed DB is not present.
-* Large raw audio `.mp3` files safely excluded via `.gitignore`.
-
-### B. Production Cloud Deployment (Railway + Custom Domain)
-* **Official Domain:** `https://homeos.in` & `https://www.homeos.in`
-* **Cloud Platform:** Railway (`sanjeevani-homeocare` project)
-* **GoDaddy DNS Configuration:**
-  * `A` record: `@` $\rightarrow$ `69.46.46.64`
-  * `CNAME` record: `www` $\rightarrow$ `ptb6vf3v.up.railway.app`
-  * `TXT` verification: `_railway-verify` $\rightarrow$ `railway-verify=0688f3e5e31c749a4d7906cdb3282d3aabf5af7d59d7230b50added4491a0c5e`
-  * `TXT` verification: `_railway-verify.www` $\rightarrow$ `railway-verify=db5fa2c6add852aef15037258e2e75a9dc372c92cabf0f8bb7226bfc14dc54ee`
-* **SSL Certificates:** Automatic Let's Encrypt certificates issued and verified active by Railway Hikari edge.
-
----
-
-## 10. Local Data Persistence & Zero-Cloud Offline Containment
-
-### A. Local Filesystem Architecture (`data/` directory)
-All clinical records, consultations, case papers, and repertory databases are strictly self-contained within this local workspace folder:
-1. `data/homeopathy_master.db` (150 MB): Master SQLite database containing all 178,815 rubrics, 2,477 remedies, and 1,929,119 verified clinical links.
-2. `data/clinic_data.json`: Master offline cache storing all patient demographics (PRN), OPD visits, LSMC totality symptoms, functional matrix timelines, prescriptions, and certificates.
-3. `data/audit_logs.json`: Tamper-evident medical audit trail tracking all clinical views, modifications, logins, and prescription printouts.
-4. `data/sheet_config.json`: Local clinic configuration for optional Google Sheets synchronization.
-5. `data/backups/`: Rolling automated backups of clinical data snapshots created on every update.
-
-### B. Bi-directional Synchronization Flow
-* On clinic startup, `src/context/ClinicContext.tsx` hydrates from `data/clinic_data.json` via `GET /api/clinic-data`.
-* Any addition or update to patients, visits, or prescriptions immediately updates the browser's `localStorage` (0ms instantaneous UI feedback) and triggers an auto-save to `data/clinic_data.json` via `POST /api/clinic-data`.
-* If moving to another machine or USB stick, copying this single project folder preserves 100% of the clinic's database, cases, and settings.
-
----
-
-## 11. Sequential PRN Numbering & Strict Patient Matching Engine
-
-### A. Core Architecture & Requirements
-* **Short Format:** Clean sequential 4-digit numbers: `0001`, `0002`, `0003`, `0004`...
-* **Zero Repeats (Strict 100% Uniqueness):** PRN numbers must never collide or duplicate across different patients.
-* **Generation Only with New Patients:** PRN generation occurs *only* when registering a brand-new patient. Existing patients retain their permanent PRN forever.
-* **Permanent Patient Matching:** Every patient's PRN is permanently bound to:
-  * Master Patient Record (`PatientMaster.tsx`, `ClientMasterData.tsx`)
-  * OPD Queue & Intake Visits (`OpdDesk.tsx`)
-  * Daily OPD Register (`DailyOpdSheet.tsx`)
-  * Consultation Desk & Case Papers (`CasePaper.tsx`)
-  * Printed Prescriptions & Barcodes (`PrescriptionPrintModal.tsx`, `BarcodeView.tsx`)
-  * Medical Certificates (`CertificatesDesk.tsx`)
-
-### B. Technical Implementation
-1. **Dynamic Sequential Calculation (`ClinicContext.tsx`):**
-   ```ts
-   const generateNextPrn = () => {
-     let max = 0;
-     const allRecords = [...patients, ...visits];
-     for (const r of allRecords) {
-       if (!r.prn) continue;
-       const match = r.prn.match(/(\d+)(?!.*\d)/);
-       if (match) {
-         const num = parseInt(match[1], 10);
-         if (!isNaN(num) && num > max) max = num;
-       }
-     }
-     let nextNum = max + 1;
-     let candidate = String(nextNum).padStart(4, '0');
-     while (patients.some(p => p.prn && p.prn.trim().toLowerCase() === candidate.toLowerCase())) {
-       nextNum++;
-       candidate = String(nextNum).padStart(4, '0');
-     }
-     return candidate;
-   };
-   ```
-2. **Form 22 Edit Mode vs. New Patient Mode (`PatientMaster.tsx`):**
-   * **New Patient Mode (`editingPatientId === null`):**
-     * Loads next sequential PRN (`0005`).
-     * Refresh button (`↻`) is active to cycle to next available sequential PRN if desired.
-     * Real-time duplicate validation: If user enters an existing PRN, a red alert banner appears and the Save button is disabled.
-   * **Edit Existing Patient Mode (`editingPatientId !== null`):**
-     * Form banner indicates: `Edit Patient Record: [Name]` with a `Cancel & Switch to New` button.
-     * PRN input is **locked (read-only)** with badge: `Permanent Matched PRN`.
-     * Refresh button is **completely hidden** to ensure no accidental regeneration.
-     * Saving updates the patient record in-place via `updatePatient(...)` without duplicating records or re-generating PRNs.
-
----
-
-## 12. Front Desk & Master Client Data Excel / CSV Export Engine
-
-### A. Purpose & User Access
-Designed to empower doctors, clinic administrators, and receptionists at the front desk to export complete patient directories and daily clinic registers directly into Microsoft Excel, Apple Numbers, or Google Sheets with 1 click.
-
-### B. Core Features & Capabilities (`ExportDataModal.tsx`)
-1. **Universal Access Across All Portals:**
-   * **Master Client Data (`ClientMasterData.tsx`):** `Export Excel / CSV` button in header.
-   * **Front Desk OPD Desk (`OpdDesk.tsx`):** `Export Sheet` button directly in the intake header.
-   * **Patient Master Registration (`PatientMaster.tsx`):** `Export Excel` button above recent registered patients.
-   * **Unlocked Navigation:** Unlocked `Master Client Data` in `Sidebar.tsx` and `MobileNav.tsx` for receptionists (`restricted: false`).
-2. **Date Range Filters:**
-   * ⚡ **Today:** 1-click export of all clients and OPD visits for the current clinic day.
-   * 📅 **Custom Date Range:** Flexible `From Date` and `To Date` pickers with quick presets:
-     * *Yesterday*
-     * *Last 7 Days*
-     * *This Month*
-     * *Custom Range*
-   * 🌐 **All Time:** Complete historical data dump across the entire clinic vault.
-3. **Data Scopes:**
-   * **Client Master Data (Full CRM):** PRN NO, Registration Date, Full Name, Gender, Age, Mobile, City, Full Address, Total Visits, Latest Visit Date, Chief Complaints Summary, Prescribed Remedies & Potencies, Total Fees Paid (INR), Referring Doctor.
-   * **Daily OPD Register:** Visit Date, Time, OPD Token No, PRN NO, Patient Name, Age/Gender, Mobile, Status, Weight (kg), BP (Sys/Dia), Pulse (bpm), Chief Complaints, Prescribed Remedies, Dosage Instructions, Fees (INR).
-4. **Excel Compatibility (UTF-8 BOM):**
-   * Encoded with byte order mark `\uFEFF` (`text/csv;charset=utf-8;`) so Microsoft Excel on Windows and macOS automatically detects UTF-8 encoding and correctly splits columns without garbled characters.
-
----
-
-## 13. Multi-Mac Migration & Zero-Setup Portability Guide
-
-### A. Transferring the Project Between Computers
-Since the application is 100% self-contained in this single folder (`homopathy saas`), it can be transferred between Macs via **AirDrop**, **External SSD / USB Drive**, or **Local Network**:
-1. Copy the entire `/Users/ekramqureshi/Desktop/homopathy saas` folder to your target Mac (e.g. to Desktop).
-2. The folder contains:
-   * All React/TypeScript frontend code (`src/`)
-   * Built production distribution (`dist/`)
-   * Production Node.js server (`server/prodServer.js`)
-   * Master SQLite database with 178,815 rubrics (`data/homeopathy_master.db`)
-   * Complete patient vault & consultation history (`data/clinic_data.json`)
-   * One-click double-clickable launcher script (`start_mac.command`)
-
-### B. Running on Any Mac with 1 Click
-1. Open the copied folder on the Mac.
-2. Double-click `start_mac.command`.
-3. The Terminal will automatically check Node.js, verify the 178k rubric database, start the local production server, and open `http://localhost:3000/` in the default browser.
-4. No internet connection or cloud dependency required. Runs 100% offline.
-
----
-
-## 14. Emil Kowalski Design Engineering & Micro-Interactions Upgrade
-
-Following Emil Kowalski's Design Engineering philosophy (`emilkowalski/skills`), the entire application UI was upgraded with tactile physics, refined cubic-bezier easing, and non-jarring state transitions:
-
-1. **Custom Easing Architecture (`src/index.css`):**
-   * `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)` for immediate responsiveness on entrances, dropdowns, and button releases.
-   * `--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)` for fluid iOS-style sheet transitions.
-   * `--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)` for on-screen movement.
-   * Strict ban on `ease-in` for interactive UI elements.
-2. **Press Feedback Physics:**
-   * Global tactile `:active` state on all buttons (`transform: scale(0.97)` over 160ms with `--ease-out`).
-   * Explicit property transitions avoiding `transition: all`.
-3. **Natural Modal & Dialog Entrances:**
-   * Never animate from `scale(0)`. Elements smoothly enter from `scale(0.95)` with `opacity: 0` to `scale(1)` over 220ms.
-   * Applied across `ExportDataModal`, `StaffAccessModal`, `LoginModal`, `PrescriptionPrintModal`, `PatientPastHistoryModal`, `PhysicalGeneralsModal`, `LanguagesOfMindModal`, `SecurityAuditModal`, and `AiVoiceCaseTakingModal`.
-4. **Origin-Aware Popovers & Toasts:**
-   * Search results dropdown enters with `scale(0.96) translateY(-4px)` with `transform-origin: top` over 160ms with click-outside and Escape dismissal.
-   * Toast notifications enter with smooth `translateY(-8px) scale(0.98)` over 200ms.
-5. **Mobile Native Drawer Physics:**
-   * Mobile menu drawer and 360° Client Master Dossier utilize `drawer-slide` with the iOS drawer curve (`cubic-bezier(0.32, 0.72, 0, 1)` over 260ms).
-6. **Accessibility:**
-   * Full `@media (prefers-reduced-motion: reduce)` integration.
-
----
-
-## 15. World-Class Landing Page & Railway Production Deployment
-
-1. **Root Cause Analysis (Why user previously saw no changes):**
-   * **Railway Cloud Deployment:** The live website at `https://www.homeos.in` was running a 3-day-old build (`index-Dmq5ZqAx.js`). The local changes had not been uploaded/deployed to Railway.
-   * **Port 3000 Conflict:** A foreign background process (`sceneflow`) was holding `localhost:3000`, preventing the local server from serving `homopathy saas`.
-   * **Missing Public Website:** Previously, visiting `homeos.in` directly showed an unstyled login box with no hero, no product showcase, no feature breakdown, and no rubric demonstration.
-2. **Implementation:**
-   * Built `src/components/LandingPage.tsx` adhering to Emil Kowalski's Design Engineering framework:
-     * High-contrast, calm, clinical typography.
-     * Announcement pill: `178,815 Classical Rubrics • Vernacular Voice AI • Zero Dongle Lockouts`.
-     * Live interactive tabbed preview: Super-Repertory search, Vernacular Voice AI intake, OPD Queue triage, and A4 clinical prescription print.
-     * Empirical feature comparison table: HomeoOS vs. RadarOpus / Hompath.
-     * 100% data sovereignty & offline vault security status breakdown.
-     * Doctor Sign In & Reception PIN buttons directly embedded in the navbar and hero.
-   * Wired into `src/App.tsx` and `src/components/LoginScreen.tsx` with smooth transitions and "$\leftarrow$ Back to Website" navigation.
-3. **Deployment Verification:**
-   * Freed port 3000 and launched local production server `server/prodServer.js`. Verified `http://localhost:3000`.
-   * Executed `railway up --detach -y` (Deployment ID: `927d69c8-7c43-45ee-865b-19ffcfada258`).
-   * Build succeeded and switched to `SUCCESS`.
-   * Verified `https://www.homeos.in` live response: now serving latest bundle `index-b3b6ss6l.js` and `index-CqVYr-Mp.css`.
-
-
-
-
-
-
+| File Path | Description |
+|---|---|
+| `ARCHITECTURE.md` | Core system design rules and the 5 Inviolable Laws |
+| `DEVELOPER_AUDIT_QUESTIONS.txt` | Comprehensive senior developer and security questionnaire |
+| `MEMORY.md` | THIS DOCUMENT: Permanent system memory and context vault |
+| `server/prodServer.js` | Production Node.js server with HTTP security headers |
+| `server/repertoryApi.js` | REST API routing and SQLite 3 rubric search engine |
+| `server/clinicDataService.js` | Multi-tenant isolation router and Supabase synchronization |
+| `server/googleSheetsService.js` | Google Sheets OAuth2 JWT, 35-column upsert, deduplication |
+| `server/aiVoiceSynthesizer.js` | Gemini 1.5 Flash speech-to-rubric synthesis engine |
+| `server/supabaseClient.js` | Supabase Cloud PostgreSQL client |
+| `src/context/ClinicContext.tsx` | Reactive client state and synchronous `patientsMapRef` |
+| `src/context/AuthContext.tsx` | Role authentication and owner email routing |
+| `src/components/PatientMaster.tsx` | Form 22 patient registration and webcam capture |
+| `src/components/OpdDesk.tsx` | OPD intake queue, token generation, vitals and BMI triage |
+| `src/components/CasePaper.tsx` | 12-tab classical case paper, trajectory scale, prescription |
+| `src/components/RadarRepertoryDesk.tsx` | Super-Repertory grid, 4 clipboards, Simillimum scoring |
+| `src/components/AiVoiceCaseTakingModal.tsx` | Hindi/Marathi voice dictation with hardware stream fix |
+| `src/components/GoogleSheetsCrmModal.tsx` | Minimalist 1-input Google Sheet connection modal |
+| `src/components/ClientMasterData.tsx` | Patient master CRM table and UTF-8 BOM Excel export |
+| `data/homeopathy_master.db.gz` | Compressed 178k rubric SQLite database (46 MB) |
+| `data/tenants/` | Multi-tenant isolated clinic storage files |
