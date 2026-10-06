@@ -285,6 +285,27 @@ Q 7.2 - Memory Leaks & Long-Running Sessions:
       * Interval timers, watchdog loops, or event listeners in `ClinicContext.tsx`?
       * In-memory request logs or rate limiter maps in `server/rateLimiter.js`?
 
+Q 7.3 - Cloud Hosting & Infrastructure: Is Railway Dependable for 100–500 Doctors Long-Term?
+    "HomeoOS backend is currently deployed on Railway (service: sanjeevani-homeocare,
+    domain: https://homeos.in). Is Railway completely okay and dependable for the long
+    term, or should we migrate to Cloudflare, AWS, or GCP as we scale to 100–500 doctors?"
+    - Railway Pros vs. Risks for HomeoOS:
+      * Ephemeral Container Risk: Railway containers rebuild on every deploy. Does HomeoOS
+        rely on local files (`data/tenants/*.json`, `data/homeopathy_master.db`), and what
+        happens without persistent volume mounts?
+      * Reliability & SLA: How dependable is Railway's uptime and network latency for
+        clinics actively seeing patients from 09:00 AM to 09:00 PM daily?
+      * Pricing & Scalability: Will costs spike on Railway under 100–500 active doctors
+        generating hundreds of concurrent searches and background sheet syncs?
+    - Architecture Recommendation:
+      * Should we stay on Railway (e.g., adding Railway Persistent Volume + Pro Plan)?
+      * Or should we decouple into a modern enterprise stack:
+        - Frontend: Cloudflare Pages / AWS S3 + CloudFront (free global CDN, 0ms latency)
+        - Backend: AWS ECS / AWS App Runner / Google Cloud Run / Railway Pro
+        - Repertory SQLite: Distributed read-only SQLite / Turso / Cloudflare D1
+        - Database: Supabase Cloud PostgreSQL / AWS RDS PostgreSQL
+      * What is the recommended roadmap and estimated monthly cloud cost for 100 vs. 500 doctors?
+
 
 --------------------------------------------------------------------------------
 SECTION 8: ACTIONABLE DELIVERABLES & BUG REPORTING TEMPLATE FOR THE DEVELOPER
@@ -319,6 +340,7 @@ Please format your review report into the following structured sections:
    - Answer to Q 2.2 (Does a new doctor start with a 100% clean slate?):
    - Answer to Q 3.1 (Is data permanent after updates or can it get deleted?):
    - Answer to Q 4.1 (Does Google Sheets sync to the doctor's sheet and protect the master sheet?):
+   - Answer to Q 7.3 (Is Railway dependable for 100–500 doctors or should we migrate to Cloudflare/AWS?):
 
 ================================================================================
 END OF CODE REVIEW BRIEF - HOMEOOS (homeos.in)
