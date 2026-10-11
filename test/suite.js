@@ -153,6 +153,12 @@ console.log('\n--- 4. WhatsApp Summary Queue Disk Durability ---');
 runTest('Queue scheduling writes to disk file data/whatsapp/summary_queue.json', () => {
   const testVisit = { id: 'test-v-999', date: '2026-10-12', prescriptions: [] };
   const testPatient = { id: 'test-p-999', prn: 'TEST0099', phone: '9619433185', firstName: 'Test', surname: 'Patient' };
+  assert.equal(scheduleConsultationSummaryQueue({ visit: testVisit, patient: testPatient, clinicCode: 'TESTCLINIC' }).success, false);
+  testPatient.age = 30;
+  testPatient.consent = { version: '2026-10-12', items: { whatsapp_communication: true } };
+  fs.mkdirSync('data/tenants', { recursive: true });
+  fs.writeFileSync('data/tenants/testclinic.json', JSON.stringify({ patients: [testPatient], visits: [], certificates: [] }));
+  process.env.PRIVACY_APPROVED_VENDORS = 'meta';
   
   const scheduleRes = scheduleConsultationSummaryQueue({
     visit: testVisit,
@@ -175,6 +181,7 @@ runTest('Queue scheduling writes to disk file data/whatsapp/summary_queue.json',
   const updatedContent = JSON.parse(fs.readFileSync(queueFile, 'utf-8'));
   const stillFound = updatedContent.some(item => item.queueKey === scheduleRes.queueKey);
   assert.strictEqual(stillFound, false, 'Cancelled item must be removed from summary_queue.json');
+  delete process.env.PRIVACY_APPROVED_VENDORS;
 });
 
 // ============================================================================

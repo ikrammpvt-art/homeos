@@ -1,3 +1,4 @@
+import { CLINICAL_DATA_DIR } from './dataPaths.js';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -144,6 +145,7 @@ export async function ensureSheetStructure(spreadsheetId, doctorName) {
     const checkHeader = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(req.title)}!A1:Z1`, {
       headers: { Authorization: `Bearer ${token}` }
     });
+    if (!checkHeader.ok) throw new Error(`Unable to read Google Sheet header (${checkHeader.status}).`);
     const headerData = await checkHeader.json();
     if (!headerData.values || headerData.values.length === 0) {
       await appendRow(spreadsheetId, req.title, req.headers);
@@ -555,6 +557,7 @@ export async function ensureDoctorTab(spreadsheetId, doctorName) {
     const checkHeader = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(tabName)}!A1:${endCol}1`, {
       headers: { Authorization: `Bearer ${token}` }
     });
+    if (!checkHeader.ok) throw new Error(`Unable to read Google Sheet header (${checkHeader.status}).`);
     const headerData = await checkHeader.json();
     if (!headerData.values || headerData.values.length === 0 || headerData.values[0].length < DOCTOR_TAB_HEADERS.length) {
       await setRow1Headers(spreadsheetId, tabName, DOCTOR_TAB_HEADERS);
@@ -586,7 +589,7 @@ export function isRateLimitError(err) {
 }
 
 // Persistent Task Queue
-const QUEUE_FILE = path.resolve(process.cwd(), 'data/sheets_queue.json');
+const QUEUE_FILE = path.join(CLINICAL_DATA_DIR, 'sheets_queue.json');
 
 function loadPersistedQueue() {
   try {
@@ -858,9 +861,10 @@ export async function executeSyncClinicEvent(spreadsheetId, eventType, payload) 
     const token = await getGoogleAccessToken();
 
     // 1. Fetch existing rows from doctor's tab to find if this client/visit already exists
-    const checkRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(docTabName)}!A2:AI5000`, {
+    const checkRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(docTabName)}!A2:AI`, {
       headers: { Authorization: `Bearer ${token}` }
     });
+    if (!checkRes.ok) throw new Error(`Unable to read Google Sheet (${checkRes.status}). Sync cancelled.`);
     const checkData = await checkRes.json();
     const existingRows = checkData.values || [];
 
@@ -887,7 +891,7 @@ export async function executeSyncClinicEvent(spreadsheetId, eventType, payload) 
       const rPhone = normalizePhone(r[6]);
       const rVisitRaw = (r[13] || '').trim();
       const rVisitNum = parseInt(rVisitRaw, 10) || 1;
-      const rIsInitial = rVisitNum <= 1 || rVisitType.includes('new') || rVisitType.includes('initial');
+      const rIsInitial = rVisitNum <= 1;
 
       const prnMatches = Boolean(normTargetPrn && rPrn && normTargetPrn === rPrn);
       const phoneMatches = Boolean(normTargetPhone && rPhone && normTargetPhone === rPhone);
@@ -900,7 +904,7 @@ export async function executeSyncClinicEvent(spreadsheetId, eventType, payload) 
       const prnConflict = Boolean(normTargetPrn && rPrn && normTargetPrn !== rPrn);
       const phoneConflict = Boolean(normTargetPhone && rPhone && normTargetPhone !== rPhone);
 
-      const isPatientMatch = prnMatches || phoneMatches || (nameMatches && !prnConflict && !phoneConflict);
+      const isPatientMatch = prnMatches || (!prnConflict && !phoneConflict && (phoneMatches || nameMatches));
       const isVisitMatch = isNew ? rIsInitial : (rVisitNum === visitNum);
 
       if (isPatientMatch && isVisitMatch) {
@@ -1049,9 +1053,10 @@ export async function executeSyncDoctorData(doctorName, patients = [], visits = 
   const token = await getGoogleAccessToken();
 
   // Fetch existing rows from doctor tab
-  const checkRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(docTabName)}!A2:AI5000`, {
+  const checkRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(docTabName)}!A2:AI`, {
     headers: { Authorization: `Bearer ${token}` }
   });
+  if (!checkRes.ok) throw new Error(`Unable to read Google Sheet (${checkRes.status}). Sync cancelled.`);
   const checkData = await checkRes.json();
   const existingRows = checkData.values || [];
 
@@ -1166,7 +1171,7 @@ export async function executeSyncDoctorData(doctorName, patients = [], visits = 
           doctorNotes: v.doctorNotes || v.caseHistory?.remediesAndReviewCase || '-',
           summaryOfTheCase: v.caseHistory?.summaryOfTheCase || (v.symptoms || []).map(s => s.rubricName || s.symptom).join(', ') || '-',
           feesCharged: v.feesCharged !== undefined ? v.feesCharged : 600,
-          audioTranscript: v.voiceTranscript || '-',
+          audioTranscript: v.audioTranscript || v.caseHistory?.audioTranscript || v.voiceTranscript || '-',
           patientBehavior: formatPatientBehavior(v.vitals) !== '-' ? formatPatientBehavior(v.vitals) : (v.patientBehavior || v.caseBeforeTaking || '-'),
           afterCaseTaking: v.caseHistory?.afterCaseTaking || v.afterCaseTaking || '-',
           instructionsToFollow: v.caseHistory?.instructionsToFollow || v.instructionsToFollow || '-'
@@ -1214,7 +1219,7 @@ export async function executeSyncDoctorData(doctorName, patients = [], visits = 
       doctorNotes: v.doctorNotes || v.caseHistory?.remediesAndReviewCase || '-',
       summaryOfTheCase: v.caseHistory?.summaryOfTheCase || (v.symptoms || []).map(s => s.rubricName || s.symptom).join(', ') || '-',
       feesCharged: v.feesCharged !== undefined ? v.feesCharged : 600,
-      audioTranscript: v.voiceTranscript || '-',
+      audioTranscript: v.audioTranscript || v.caseHistory?.audioTranscript || v.voiceTranscript || '-',
       patientBehavior: formatPatientBehavior(v.vitals) !== '-' ? formatPatientBehavior(v.vitals) : (v.patientBehavior || v.caseBeforeTaking || '-'),
       afterCaseTaking: v.caseHistory?.afterCaseTaking || v.afterCaseTaking || '-',
       instructionsToFollow: v.caseHistory?.instructionsToFollow || v.instructionsToFollow || '-'
@@ -1246,7 +1251,7 @@ export async function executeSyncDoctorData(doctorName, patients = [], visits = 
       const rPhone = normalizePhone(r[6]);
       const rVisitRaw = (r[13] || '').trim();
       const rVisitNum = parseInt(rVisitRaw, 10) || 1;
-      const rIsInitial = rVisitNum <= 1 || rVisitType.includes('new') || rVisitType.includes('initial');
+      const rIsInitial = rVisitNum <= 1;
 
       const prnMatches = Boolean(normTargetPrn && rPrn && normTargetPrn === rPrn);
       const phoneMatches = Boolean(normTargetPhone && rPhone && normTargetPhone === rPhone);
@@ -1259,12 +1264,12 @@ export async function executeSyncDoctorData(doctorName, patients = [], visits = 
       const prnConflict = Boolean(normTargetPrn && rPrn && normTargetPrn !== rPrn);
       const phoneConflict = Boolean(normTargetPhone && rPhone && normTargetPhone !== rPhone);
 
-      const isPatientMatch = prnMatches || phoneMatches || (nameMatches && !prnConflict && !phoneConflict);
+      const isPatientMatch = prnMatches || (!prnConflict && !phoneConflict && (phoneMatches || nameMatches));
       const isVisitMatch = isNew ? rIsInitial : (rVisitNum === visitNum);
 
       if (isPatientMatch && isVisitMatch) {
         allMatchingRows.push({ rowIndex: sheetRowIndex, data: r });
-        if (matchedRowIndex === -1 && !updatedRowIndices.has(sheetRowIndex)) {
+        if (matchedRowIndex === -1) {
           matchedRowIndex = sheetRowIndex;
         } else if (matchedRowIndex !== sheetRowIndex) {
           duplicateRowIndices.push(sheetRowIndex);
@@ -1332,11 +1337,14 @@ export async function executeSyncDoctorData(doctorName, patients = [], visits = 
     ];
 
     if (matchedRowIndex > 0) {
-      await updateRow(spreadsheetId, docTabName, matchedRowIndex, rowValues);
+      const pendingIndex = matchedRowIndex - 2 - (existingRows.length - rowsToAppend.length);
+      if (pendingIndex >= 0) rowsToAppend[pendingIndex] = rowValues;
+      else await updateRow(spreadsheetId, docTabName, matchedRowIndex, rowValues);
       updatedRowIndices.add(matchedRowIndex);
       updatedCount++;
     } else {
       rowsToAppend.push(rowValues);
+      existingRows.push(rowValues);
     }
   }
 

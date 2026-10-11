@@ -4,10 +4,20 @@ import path from 'path';
 import zlib from 'zlib';
 import { fileURLToPath } from 'url';
 import { handleRepertoryApi, getDatabase } from './repertoryApi.js';
+import { CLINICAL_DATA_DIR } from './dataPaths.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DIST_DIR = path.resolve(__dirname, '../dist');
+if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) throw new Error('Set JWT_SECRET to a random value of at least 32 characters before starting the server.');
+if (process.env.REQUIRE_CLINIC_REGISTRY === 'true') {
+  const registry = path.join(CLINICAL_DATA_DIR, 'clinics.json');
+  if (!fs.existsSync(registry) || !Array.isArray(JSON.parse(fs.readFileSync(registry, 'utf8')))) {
+    throw new Error('Restore the clinic registry into durable storage before starting production.');
+  }
+  fs.accessSync(CLINICAL_DATA_DIR, fs.constants.R_OK | fs.constants.W_OK);
+}
+
 const PORT = process.env.PORT || 3000;
 const HOST = '0.0.0.0';
 
@@ -134,6 +144,11 @@ function serveStaticFile(req, res, filePath) {
 }
 
 const server = http.createServer((req, res) => {
+  if (req.url?.split('?')[0] === '/healthz' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ ok: true }));
+    return;
+  }
   // Pass to Repertory & Clinic API handler
   handleRepertoryApi(req, res, () => {
     const cleanUrl = req.url.split('?')[0];
@@ -156,6 +171,10 @@ const server = http.createServer((req, res) => {
     const requestedFile = path.join(DIST_DIR, safePath === '/' ? 'index.html' : safePath);
 
     serveStaticFile(req, res, requestedFile);
+  }).catch(error => {
+    console.error('[HTTP] Request failed:', error.message);
+    if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'application/json' });
+    if (!res.writableEnded) res.end(JSON.stringify({ success: false, error: 'Request failed. Please retry.' }));
   });
 });
 
@@ -164,7 +183,7 @@ server.listen(PORT, HOST, () => {
   console.log(`🚀 Homeopathy SaaS Cloud Server is LIVE on Railway!`);
   console.log(`📡 URL: http://${HOST}:${PORT}`);
   console.log(`📁 Static files serving from: ${DIST_DIR} ->`, fs.existsSync(DIST_DIR) ? fs.readdirSync(DIST_DIR) : 'NOT FOUND');
-  console.log(`🔒 Security: JWT Protected & Multi-Tenant RLS Enabled`);
+  console.log('Security: signed sessions and tenant access checks enabled.');
   try {
     console.log('📦 Initializing Master Repertory Database...');
     getDatabase();
@@ -172,13 +191,6 @@ server.listen(PORT, HOST, () => {
   } catch (err) {
     console.warn('⚠️ Database pre-init notice:', err.message);
   }
-
-  // Purge any dummy records (pat-001, pat-002, pat-003, PEACE2609) from Supabase Cloud on boot
-  import('./supabaseClient.js').then(m => {
-    if (m.isSupabaseConfigured()) {
-      m.purgeDummyPatientsFromSupabase().catch(() => {});
-    }
-  }).catch(() => {});
 
   // Recover pending WhatsApp delayed consultation summaries from disk
   import('./whatsappCloudService.js').then(wa => {

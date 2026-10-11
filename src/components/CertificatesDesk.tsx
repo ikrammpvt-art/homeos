@@ -1,3 +1,4 @@
+import { clinicDate } from '../services/clinicDate';
 import React, { useState } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
@@ -75,7 +76,7 @@ export const CertificatesDesk: React.FC = () => {
       age: activePatient.age,
       gender: activePatient.gender,
       doctorName: treatDoctor,
-      date: new Date().toISOString().split('T')[0],
+      date: clinicDate(),
       diagnosis,
       daysOfRest,
       fromDate,

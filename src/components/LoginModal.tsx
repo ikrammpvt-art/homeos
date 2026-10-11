@@ -1,3 +1,4 @@
+import { apiFetch } from '../services/apiClient';
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { 
@@ -55,11 +56,9 @@ export const LoginModal: React.FC = () => {
   if (!isLoginModalOpen) return null;
 
   const handleGoogleLogin = (email: string, name?: string, clinicName?: string) => {
-    setIsAuthenticatingGoogle(true);
-    setTimeout(() => {
-      loginWithGoogle({ email, name, clinicName });
-      setIsAuthenticatingGoogle(false);
-    }, 400);
+    setOtpEmail(email);
+    setOtpStep('email');
+    setActiveSubTab('otp');
   };
 
   const handleSendOtp = async (e: React.FormEvent) => {
@@ -72,7 +71,7 @@ export const LoginModal: React.FC = () => {
     setIsSendingOtp(true);
 
     try {
-      const res = await fetch('/api/auth/send-otp', {
+      const res = await apiFetch('/api/auth/send-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: otpEmail.trim(), purpose: 'login' }),
@@ -102,7 +101,7 @@ export const LoginModal: React.FC = () => {
     setIsVerifyingOtp(true);
 
     try {
-      const res = await fetch('/api/auth/verify-otp', {
+      const res = await apiFetch('/api/auth/verify-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: otpEmail.trim(), otp: otpCode.trim(), purpose: 'login' }),
@@ -111,7 +110,7 @@ export const LoginModal: React.FC = () => {
       if (!res.ok || !data.success) {
         throw new Error(data.message || 'Invalid verification code.');
       }
-      loginWithOtp(otpEmail.trim());
+      loginWithOtp(otpEmail.trim(), data.user);
     } catch (err: any) {
       setOtpError(err.message || 'Verification failed.');
     } finally {

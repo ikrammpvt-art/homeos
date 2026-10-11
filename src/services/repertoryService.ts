@@ -1,3 +1,4 @@
+import { apiFetch } from './apiClient';
 // Service to interface with the SQLite Repertory Database
 import { CLASSICAL_RUBRICS, CLASSICAL_REMEDIES, REPERTORY_CHAPTERS } from '../data/repertoryDatabase';
 
@@ -83,7 +84,7 @@ function getAuthHeaders(): Record<string, string> {
 
 export async function fetchDatabaseStats() {
   try {
-    const res = await fetch('/api/stats', { headers: getAuthHeaders() });
+    const res = await apiFetch('/api/stats', { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('API failed');
     const data = await res.json();
     return data.stats;
@@ -100,7 +101,7 @@ export async function fetchDatabaseStats() {
 
 export async function fetchAllChapters(): Promise<ChapterItem[]> {
   try {
-    const res = await fetch('/api/chapters', { headers: getAuthHeaders() });
+    const res = await apiFetch('/api/chapters', { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('API failed');
     const data = await res.json();
     return data.chapters || [];
@@ -111,7 +112,7 @@ export async function fetchAllChapters(): Promise<ChapterItem[]> {
 
 export async function fetchChapterTreeTopics(chapter: string): Promise<TreeTopic[]> {
   try {
-    const res = await fetch(`/api/tree-topics?chapter=${encodeURIComponent(chapter)}&limit=80`, { headers: getAuthHeaders() });
+    const res = await apiFetch(`/api/tree-topics?chapter=${encodeURIComponent(chapter)}&limit=80`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('API failed');
     const data = await res.json();
     return data.topics || [];
@@ -122,7 +123,7 @@ export async function fetchChapterTreeTopics(chapter: string): Promise<TreeTopic
 
 export async function fetchTreeSubrubrics(chapter: string, topic: string): Promise<RubricSearchResult[]> {
   try {
-    const res = await fetch(`/api/tree-subrubrics?chapter=${encodeURIComponent(chapter)}&topic=${encodeURIComponent(topic)}&limit=150`, { headers: getAuthHeaders() });
+    const res = await apiFetch(`/api/tree-subrubrics?chapter=${encodeURIComponent(chapter)}&topic=${encodeURIComponent(topic)}&limit=150`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('API failed');
     const data = await res.json();
     return data.subrubrics || [];
@@ -142,7 +143,7 @@ export async function searchDatabaseRubrics(
     if (chapter && chapter !== 'ALL') params.set('chapter', chapter);
     params.set('limit', String(limit));
 
-    const res = await fetch(`/api/rubrics?${params.toString()}`, { headers: getAuthHeaders() });
+    const res = await apiFetch(`/api/rubrics?${params.toString()}`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('API failed');
     const data = await res.json();
     return data.rubrics || [];
@@ -173,7 +174,7 @@ export async function fetchRubricsDetails(ids: Array<number | string>): Promise<
 
   if (numericIds.length > 0) {
     try {
-      const res = await fetch(`/api/rubric-details?ids=${numericIds.join(',')}`, { headers: getAuthHeaders() });
+      const res = await apiFetch(`/api/rubric-details?ids=${numericIds.join(',')}`, { headers: getAuthHeaders() });
       if (res.ok) {
         const data = await res.json();
         apiRubrics = data.rubrics || [];
@@ -206,7 +207,7 @@ export async function fetchRubricsDetails(ids: Array<number | string>): Promise<
 
 export async function fetchRemedyMateriaMedica(param: string | number): Promise<MateriaMedicaMonograph | null> {
   try {
-    const res = await fetch(`/api/materia-medica/${encodeURIComponent(param)}`, { headers: getAuthHeaders() });
+    const res = await apiFetch(`/api/materia-medica/${encodeURIComponent(param)}`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('API failed');
     const data = await res.json();
     if (data.success && data.remedy) {
@@ -250,7 +251,7 @@ export interface RemedySuggestion {
 export async function searchRemedies(query: string): Promise<RemedySuggestion[]> {
   if (!query.trim()) return [];
   try {
-    const res = await fetch(`/api/remedies/search?q=${encodeURIComponent(query)}`, { headers: getAuthHeaders() });
+    const res = await apiFetch(`/api/remedies/search?q=${encodeURIComponent(query)}`, { headers: getAuthHeaders() });
     if (!res.ok) return [];
     const data = await res.json();
     return data.remedies || [];
@@ -271,7 +272,7 @@ export interface NewRubricPayload {
 }
 
 export async function addCustomRubric(payload: NewRubricPayload): Promise<{ success: boolean; rubric?: any; message: string }> {
-  const res = await fetch('/api/rubrics/add', {
+  const res = await apiFetch('/api/rubrics/add', {
     method: 'POST',
     headers: {
       ...getAuthHeaders(),
@@ -287,7 +288,7 @@ export async function addCustomRubric(payload: NewRubricPayload): Promise<{ succ
 }
 
 export async function bulkImportRubrics(items: NewRubricPayload[]): Promise<{ success: boolean; addedCount: number; message: string }> {
-  const res = await fetch('/api/rubrics/bulk-import', {
+  const res = await apiFetch('/api/rubrics/bulk-import', {
     method: 'POST',
     headers: {
       ...getAuthHeaders(),

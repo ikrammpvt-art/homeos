@@ -1,3 +1,4 @@
+import { apiFetch } from './apiClient';
 import { Patient, OpdVisit } from '../types';
 
 export const SERVICE_ACCOUNT_EMAIL = 'homeoos-sheets-sync@yt-3-498422.iam.gserviceaccount.com';
@@ -44,16 +45,7 @@ export function getSavedSpreadsheetId(clinicCode?: string, email?: string): stri
 
   // Check clinic-specific saved ID first
   const clinicSpecific = code ? localStorage.getItem(`homoeo_sheet_id_${code}`) : null;
-  if (clinicSpecific) return clinicSpecific;
-
-  const legacy = localStorage.getItem(STORAGE_KEY);
-  if (legacy) {
-    if (legacy === DEFAULT_SPREADSHEET_ID && !isOwner) {
-      // Never give owner's master sheet to an external clinic
-      return null;
-    }
-    return legacy;
-  }
+  if (clinicSpecific) return clinicSpecific === DEFAULT_SPREADSHEET_ID && !isOwner ? null : clinicSpecific;
 
   // Only the owner defaults to the master spreadsheet
   if (isOwner) {
@@ -81,7 +73,7 @@ export async function verifyGoogleSheet(sheetIdOrUrl: string, clinicCode?: strin
   }
 
   try {
-    const res = await fetch('/api/sheets/verify', {
+    const res = await apiFetch('/api/sheets/verify', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ spreadsheetId, clinicCode, email, doctorName })
@@ -127,7 +119,7 @@ export function pushEventToGoogleSheet(
   };
 
   // Execute in background
-  fetch('/api/sheets/sync-event', {
+  apiFetch('/api/sheets/sync-event', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -185,7 +177,7 @@ export async function syncAllDataToGoogleSheet(
       const isNew = visitNum <= 1 || v.isNewPatient === true;
       const visitTypeStr = isNew ? 'New Client' : `Follow-up (Visit #${visitNum})`;
 
-      await fetch('/api/sheets/sync-event', {
+      await apiFetch('/api/sheets/sync-event', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -244,7 +236,7 @@ export async function syncAllDataToGoogleSheet(
         const cleanFullName = [p.title, p.firstName, p.middleName, p.surname]
           .filter(Boolean).map(s => String(s).trim()).filter(Boolean).join(' ');
 
-        await fetch('/api/sheets/sync-event', {
+        await apiFetch('/api/sheets/sync-event', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

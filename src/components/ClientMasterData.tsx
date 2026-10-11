@@ -1,3 +1,4 @@
+import { clinicDate } from '../services/clinicDate';
 import React, { useState, useMemo } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
@@ -208,7 +209,7 @@ export const ClientMasterData: React.FC = () => {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Clients_Master_Database_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute('download', `Clients_Master_Database_${clinicDate()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

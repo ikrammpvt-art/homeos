@@ -8,7 +8,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "start": "node server/prodServer.js",
-    "test": "node test/suite.js"
+    "test": "node test/run.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.1",

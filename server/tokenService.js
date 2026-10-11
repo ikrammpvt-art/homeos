@@ -2,7 +2,13 @@ import crypto from 'node:crypto';
 
 // Server-side secret key for cryptographic JWT signing
 // In production, this is sourced from process.env.JWT_SECRET
-const JWT_SECRET = process.env.JWT_SECRET || 'ats_emr_clinical_jwt_secret_2026_homoeo_vault';
+const developmentSecret = crypto.randomBytes(48).toString('hex');
+function getJwtSecret() {
+  if (process.env.NODE_ENV === 'production' && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)) {
+    throw new Error('Production requires JWT_SECRET with at least 32 characters.');
+  }
+  return process.env.JWT_SECRET || developmentSecret;
+}
 
 function base64UrlEncode(str) {
   return Buffer.from(str)
@@ -44,7 +50,7 @@ export function signToken(payload, expiresInSeconds = 86400) {
   const dataToSign = `${encodedHeader}.${encodedPayload}`;
 
   const signature = crypto
-    .createHmac('sha256', JWT_SECRET)
+    .createHmac('sha256', getJwtSecret())
     .update(dataToSign)
     .digest('base64')
     .replace(/=/g, '')
@@ -70,10 +76,14 @@ export function verifyToken(token) {
   }
 
   const [encodedHeader, encodedPayload, signature] = parts;
+  try {
+    const header = JSON.parse(base64UrlDecode(encodedHeader));
+    if (header.alg !== 'HS256' || header.typ !== 'JWT') return { valid: false, error: 'Invalid token header' };
+  } catch { return { valid: false, error: 'Invalid token header' }; }
   const dataToSign = `${encodedHeader}.${encodedPayload}`;
 
   const expectedSignature = crypto
-    .createHmac('sha256', JWT_SECRET)
+    .createHmac('sha256', getJwtSecret())
     .update(dataToSign)
     .digest('base64')
     .replace(/=/g, '')
@@ -90,7 +100,7 @@ export function verifyToken(token) {
   try {
     const payload = JSON.parse(base64UrlDecode(encodedPayload));
     const now = Math.floor(Date.now() / 1000);
-    if (payload.exp && payload.exp < now) {
+    if (!Number.isFinite(payload.exp) || payload.exp <= now) {
       return { valid: false, error: 'Token has expired' };
     }
     return { valid: true, payload };

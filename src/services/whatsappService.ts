@@ -1,3 +1,4 @@
+import { apiFetch } from './apiClient';
 import { WhatsAppMessage, WhatsAppThread, Patient, OpdVisit } from '../types';
 
 export function formatSafeName(
@@ -21,7 +22,7 @@ export async function fetchWhatsAppConfig(): Promise<{
   verifyToken?: string;
 }> {
   try {
-    const res = await fetch('/api/whatsapp/config');
+    const res = await apiFetch('/api/whatsapp/config');
     return await res.json();
   } catch (err: any) {
     return { success: false };
@@ -45,7 +46,7 @@ export async function fetchWhatsAppMessages(
       headers['Authorization'] = `Bearer ${params.token}`;
     }
 
-    const res = await fetch(`/api/whatsapp/messages?${query.toString()}`, { headers });
+    const res = await apiFetch(`/api/whatsapp/messages?${query.toString()}`, { headers });
     const data = await res.json();
     return data.success && Array.isArray(data.messages) ? data.messages : [];
   } catch (err) {
@@ -66,7 +67,7 @@ export async function fetchWhatsAppThreads(
       headers['Authorization'] = `Bearer ${token}`;
     }
 
-    const res = await fetch(`/api/whatsapp/threads?clinicCode=${encodeURIComponent(clinicCode)}`, { headers });
+    const res = await apiFetch(`/api/whatsapp/threads?clinicCode=${encodeURIComponent(clinicCode)}`, { headers });
     const data = await res.json();
     return data.success && Array.isArray(data.threads) ? data.threads : [];
   } catch (err) {
@@ -93,7 +94,7 @@ export async function sendWhatsAppMessage(params: {
       headers['Authorization'] = `Bearer ${params.token}`;
     }
 
-    const res = await fetch('/api/whatsapp/send', {
+    const res = await apiFetch('/api/whatsapp/send', {
       method: 'POST',
       headers,
       body: JSON.stringify(params)
@@ -121,7 +122,7 @@ export async function sendPatientWelcome(params: {
       headers['Authorization'] = `Bearer ${params.token}`;
     }
 
-    const res = await fetch('/api/whatsapp/send-welcome', {
+    const res = await apiFetch('/api/whatsapp/send-welcome', {
       method: 'POST',
       headers,
       body: JSON.stringify(params)
@@ -148,7 +149,7 @@ export async function sendPatientFollowup(params: {
       headers['Authorization'] = `Bearer ${params.token}`;
     }
 
-    const res = await fetch('/api/whatsapp/send-followup', {
+    const res = await apiFetch('/api/whatsapp/send-followup', {
       method: 'POST',
       headers,
       body: JSON.stringify(params)
@@ -177,7 +178,7 @@ export async function runBatchFollowups(clinicCode: string, token?: string): Pro
       headers['Authorization'] = `Bearer ${token}`;
     }
 
-    const res = await fetch(`/api/whatsapp/run-followups?clinicCode=${encodeURIComponent(clinicCode)}`, {
+    const res = await apiFetch(`/api/whatsapp/run-followups?clinicCode=${encodeURIComponent(clinicCode)}`, {
       method: 'POST',
       headers
     });
@@ -202,7 +203,7 @@ export async function simulateIncomingPatientMessage(params: {
   error?: string;
 }> {
   try {
-    const res = await fetch('/api/whatsapp/simulate-incoming', {
+    const res = await apiFetch('/api/whatsapp/simulate-incoming', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params)
@@ -243,7 +244,7 @@ export async function scheduleConsultationSummary(params: {
       headers['Authorization'] = `Bearer ${params.token}`;
     }
 
-    const res = await fetch('/api/whatsapp/schedule-summary', {
+    const res = await apiFetch('/api/whatsapp/schedule-summary', {
       method: 'POST',
       headers,
       body: JSON.stringify(params)
@@ -271,7 +272,7 @@ export async function cancelConsultationSummary(params: {
       headers['Authorization'] = `Bearer ${params.token}`;
     }
 
-    const res = await fetch('/api/whatsapp/cancel-summary', {
+    const res = await apiFetch('/api/whatsapp/cancel-summary', {
       method: 'POST',
       headers,
       body: JSON.stringify(params)
@@ -297,7 +298,7 @@ export async function fetchScheduledSummaries(
       headers['Authorization'] = `Bearer ${token}`;
     }
 
-    const res = await fetch(`/api/whatsapp/scheduled-summaries?clinicCode=${encodeURIComponent(clinicCode)}`, { headers });
+    const res = await apiFetch(`/api/whatsapp/scheduled-summaries?clinicCode=${encodeURIComponent(clinicCode)}`, { headers });
     return await res.json();
   } catch (err: any) {
     return { success: false, summaries: [], error: err.message };
@@ -317,7 +318,7 @@ export async function triggerMissedFollowupScanner(
     if (clinicCode) headers['X-Clinic-Code'] = clinicCode;
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
-    const res = await fetch(`/api/whatsapp/run-missed-followups${query}`, {
+    const res = await apiFetch(`/api/whatsapp/run-missed-followups${query}`, {
       method: 'POST',
       headers
     });

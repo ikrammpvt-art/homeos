@@ -1,3 +1,5 @@
+import { clinicDate } from '../services/clinicDate';
+import { apiFetch } from '../services/apiClient';
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { AuditLogEntry } from '../types';
@@ -36,7 +38,7 @@ export const SecurityAuditModal: React.FC<SecurityAuditModalProps> = ({ isOpen, 
     setIsLoading(true);
     try {
       const clinicCode = user?.clinicCode || 'PEACE';
-      const res = await fetch(`/api/audit-logs?clinicCode=${encodeURIComponent(clinicCode)}`);
+      const res = await apiFetch(`/api/audit-logs?clinicCode=${encodeURIComponent(clinicCode)}`);
       if (res.ok) {
         const data = await res.json();
         setLogs(data.logs || []);
@@ -91,7 +93,7 @@ export const SecurityAuditModal: React.FC<SecurityAuditModalProps> = ({ isOpen, 
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Clinical_Audit_Trail_${user?.clinicCode || 'PEACE'}_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('download', `Clinical_Audit_Trail_${user?.clinicCode || 'PEACE'}_${clinicDate()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

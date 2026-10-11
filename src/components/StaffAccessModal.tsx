@@ -34,7 +34,7 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ isOpen, onCl
 
   const [clinicCodeInput, setClinicCodeInput] = useState(defaultCode);
   const [staffName, setStaffName] = useState(currentClinic?.receptionStaffName || 'Pooja (Front Desk)');
-  const [pin, setPin] = useState(currentClinic?.receptionPin || '1234');
+  const [pin, setPin] = useState('');
 
   const [isSaving, setIsSaving] = useState(false);
   const [successToast, setSuccessToast] = useState('');

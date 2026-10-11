@@ -2,6 +2,7 @@ export type Gender = 'Male' | 'Female' | 'Other';
 export type AgeUnit = 'Years' | 'Months' | 'Days';
 
 export interface Patient {
+  consent?: PatientConsent;
   id: string;
   prn: string; // e.g. 0001
   title: string; // Mr., Mrs., Master, Miss, Dr.
@@ -44,6 +45,22 @@ export interface Patient {
   // Multi-Tenant Isolation
   clinicCode?: string; // e.g. 'PEACE', 'SANJEEVANI'
   clinicId?: string;
+}
+
+export interface PatientConsent {
+  version: string;
+  language: 'en' | 'hi' | 'mr';
+  items: {
+    demographics: boolean;
+    clinical_records: boolean;
+    whatsapp_communication: boolean;
+    ai_transcript_processing: boolean;
+    google_sheet_sync: boolean;
+  };
+  guardian?: { name: string; relation: string; identityChecked: boolean } | null;
+  recordedAt?: string;
+  recordedBy?: string;
+  withdrawnAt?: string | null;
 }
 
 export interface Vitals {
@@ -208,6 +225,7 @@ export interface OpdVisit {
 }
 
 export interface CertificateRecord {
+  clinicCode?: string;
   id: string;
   type:
     | 'Fitness Certificate'

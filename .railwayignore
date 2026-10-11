@@ -2,5 +2,17 @@ node_modules
 .git
 .env*
 data/homeopathy_master.db
+data/backups
+data/privacy_requests
+data/tenants
+data/whatsapp
+data/clinics.json
+data/clinic_data.json
+data/audit_logs.json
+data/sheet_config*.json
+data/sheets_queue.json
+peace.json
+ponam.json
+sanjeevani.json
 scratch
 *.log

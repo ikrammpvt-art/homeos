@@ -1,8 +1,9 @@
+import { CLINICAL_DATA_DIR } from './dataPaths.js';
 import fs from 'fs';
 import path from 'path';
 import { isSupabaseConfigured, saveAuditLogToSupabase } from './supabaseClient.js';
 
-const AUDIT_FILE = path.resolve(process.cwd(), 'data/audit_logs.json');
+const AUDIT_FILE = path.join(CLINICAL_DATA_DIR, 'audit_logs.json');
 
 // Default initial audit entries
 const INITIAL_LOGS = [

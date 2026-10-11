@@ -2,8 +2,9 @@ import { createClient } from '@supabase/supabase-js';
 
 // Helper to dynamically read Supabase environment variables
 function getSupabaseConfig() {
+  if (process.env.SUPABASE_SYNC_ENABLED === 'false') return { url: '', key: '' };
   const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
   return { url, key };
 }
 
@@ -80,11 +81,7 @@ export async function checkSupabaseHealth(timeoutMs = 2500) {
       .select('id', { count: 'exact', head: true })
       .limit(1);
 
-    const timeoutPromise = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error('SUPABASE_HEALTH_TIMEOUT')), timeoutMs)
-    );
-
-    const res = await Promise.race([pingPromise, timeoutPromise]);
+    const res = await withDeadline(pingPromise, timeoutMs);
     if (res.error) {
       throw res.error;
     }
@@ -120,6 +117,26 @@ export function assertClinicCode(clinicCode) {
  * @param {number} [timeoutMs=2500]
  * @returns {Promise<{ patients: any[], visits: any[], certificates: any[], clinicCode: string } | null>}
  */
+async function fetchTenantRows(client, table, clinicCode, signal) {
+  const rows = [];
+  for (let start = 0; ; start += 1000) {
+    const { data, error } = await client.from(table).select('*').eq('clinic_code', clinicCode)
+      .order('id').range(start, start + 999).abortSignal(signal);
+    if (error) throw error;
+    rows.push(...(data || []));
+    if (!data || data.length < 1000) return rows;
+  }
+}
+
+async function withDeadline(promise, timeoutMs, onTimeout = () => {}) {
+  let timer;
+  try {
+    return await Promise.race([promise, new Promise((_, reject) => {
+      timer = setTimeout(() => { onTimeout(); reject(new Error('SUPABASE_TIMEOUT')); }, timeoutMs);
+    })]);
+  } finally { clearTimeout(timer); }
+}
+
 export async function fetchClinicDataFromSupabase(clinicCode = 'PEACE', timeoutMs = 2500) {
   const cleanCode = assertClinicCode(clinicCode);
 
@@ -135,15 +152,7 @@ export async function fetchClinicDataFromSupabase(clinicCode = 'PEACE', timeoutM
 
   try {
     const fetchPromise = (async () => {
-      const patientsRes = await client
-        .from('patients')
-        .select('*')
-        .eq('clinic_code', cleanCode)
-        .not('id', 'in', '("pat-001","pat-002","pat-003")')
-        .not('prn', 'like', 'PEACE2609/%')
-        .order('created_at', { ascending: true });
-
-      if (patientsRes.error) throw patientsRes.error;
+      const patientsRes = { data: await fetchTenantRows(client, 'patients', cleanCode, AbortSignal.timeout(timeoutMs)) };
 
       const patientRows = (patientsRes.data || []).filter(p => {
         if (!p) return false;
@@ -157,12 +166,13 @@ export async function fetchClinicDataFromSupabase(clinicCode = 'PEACE', timeoutM
       let certRows = [];
 
       if (patientIds.length > 0) {
-        const [visitsRes, certsRes] = await Promise.all([
-          client.from('visits').select('*').in('patient_id', patientIds).not('patient_id', 'in', '("pat-001","pat-002","pat-003")').order('visit_no', { ascending: true }),
-          client.from('certificates').select('*').in('patient_id', patientIds)
+        const [allVisits, allCerts] = await Promise.all([
+          fetchTenantRows(client, 'visits', cleanCode, AbortSignal.timeout(timeoutMs)),
+          fetchTenantRows(client, 'certificates', cleanCode, AbortSignal.timeout(timeoutMs))
         ]);
-        if (!visitsRes.error) visitRows = visitsRes.data || [];
-        if (!certsRes.error) certRows = certsRes.data || [];
+        const ids = new Set(patientIds);
+        visitRows = allVisits.filter(row => ids.has(row.patient_id));
+        certRows = allCerts.filter(row => ids.has(row.patient_id));
       }
 
       // Map database rows back to the frontend EMR object schema
@@ -204,11 +214,13 @@ export async function fetchClinicDataFromSupabase(clinicCode = 'PEACE', timeoutM
       const visits = visitRows.map(row => {
         const caseHistory = row.case_history || {};
         return {
+          ...(row.raw_data || {}),
           id: row.id,
           patientId: row.patient_id,
           prn: row.prn,
           opdNo: row.opd_no,
-          visit_no: row.visit_no,
+          visitNo: row.visit_no,
+          clinicCode: row.clinic_code,
           date: row.date,
           time: row.time,
           status: row.status,
@@ -236,17 +248,13 @@ export async function fetchClinicDataFromSupabase(clinicCode = 'PEACE', timeoutM
         clinicCode: cleanCode,
         patients,
         visits,
-        certificates: certRows,
+        certificates: certRows.map(row => ({ ...row.raw_data, id: row.id, patientId: row.patient_id, prn: row.prn, type: row.certificate_type, content: row.content, date: row.issued_date, doctorName: row.doctor_name, clinicCode: row.clinic_code })),
         version: '1.0',
         lastSavedAt: new Date().toISOString()
       };
     })();
 
-    const timeoutPromise = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error('SUPABASE_FETCH_TIMEOUT')), timeoutMs)
-    );
-
-    return await Promise.race([fetchPromise, timeoutPromise]);
+    return await withDeadline(fetchPromise, timeoutMs);
   } catch (err) {
     console.warn(`[Supabase Fetch Warning for ${cleanCode}]:`, err.message);
     return null;
@@ -275,6 +283,7 @@ export async function saveClinicDataToSupabase(data, clinicCode = 'PEACE', timeo
   }
 
   try {
+    const controller = new AbortController();
     const savePromise = (async () => {
       const { patients = [], visits = [], certificates = [] } = data;
 
@@ -315,7 +324,7 @@ export async function saveClinicDataToSupabase(data, clinicCode = 'PEACE', timeo
 
         const { error: pErr } = await client
           .from('patients')
-          .upsert(patientRows, { onConflict: 'id' });
+          .upsert(patientRows, { onConflict: 'id' }).abortSignal(controller.signal);
         if (pErr) throw pErr;
       }
 
@@ -330,12 +339,13 @@ export async function saveClinicDataToSupabase(data, clinicCode = 'PEACE', timeo
 
           return {
             id: v.id,
+            raw_data: v,
             clinic_code: cleanCode,
             patient_id: v.patientId,
             prn: v.prn,
             opd_no: v.opdNo,
             visit_no: v.visitNo || 1,
-            date: v.date || new Date().toISOString().split('T')[0],
+            date: v.date || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }),
             time: v.time || '',
             status: v.status || 'Completed',
             is_new_patient: Boolean(v.isNewPatient),
@@ -356,19 +366,25 @@ export async function saveClinicDataToSupabase(data, clinicCode = 'PEACE', timeo
 
         const { error: vErr } = await client
           .from('visits')
-          .upsert(visitRows, { onConflict: 'id' });
+          .upsert(visitRows, { onConflict: 'id' }).abortSignal(controller.signal);
         if (vErr) throw vErr;
       }
 
+      if (certificates.length > 0) {
+        const rows = certificates.map(cert => ({
+          id: cert.id, clinic_code: cleanCode, patient_id: cert.patientId, prn: cert.prn,
+          certificate_type: cert.type, title: cert.type, content: cert.content || '',
+          issued_date: cert.date, doctor_name: cert.doctorName, raw_data: cert
+        }));
+        const { error } = await client.from('certificates').upsert(rows, { onConflict: 'id' }).abortSignal(controller.signal);
+        if (error) throw error;
+      }
+
       console.log(`[Supabase Sync] ✅ Successfully upserted ${patients.length} patients and ${visits.length} visits into PostgreSQL for clinic: ${cleanCode}.`);
-      return { success: true, count: patients.length + visits.length };
+      return { success: true, count: patients.length + visits.length + certificates.length };
     })();
 
-    const timeoutPromise = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error('SUPABASE_SAVE_TIMEOUT')), timeoutMs)
-    );
-
-    return await Promise.race([savePromise, timeoutPromise]);
+    return await withDeadline(savePromise, timeoutMs, () => controller.abort());
   } catch (err) {
     console.error(`[Supabase Save Error for ${cleanCode}]:`, err.message);
     return { success: false, error: err.message };
@@ -469,7 +485,7 @@ export async function upsertSingleVisitToSupabase(visit, clinicCode = 'PEACE', t
       prn: visit.prn || '',
       opd_no: visit.opdNo || '',
       visit_no: visit.visitNo || 1,
-      date: visit.date || new Date().toISOString().split('T')[0],
+      date: visit.date || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }),
       time: visit.time || '',
       status: visit.status || 'Completed',
       is_new_patient: Boolean(visit.isNewPatient),
@@ -576,3 +592,12 @@ export async function purgeDummyPatientsFromSupabase() {
   }
 }
 
+
+export async function reserveSupabasePrn(clinicCode) {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  const { data, error } = await client.rpc('reserve_clinic_prn', { requested_clinic: assertClinicCode(clinicCode) })
+    .abortSignal(AbortSignal.timeout(5000));
+  if (error) throw new Error(`PRN reservation failed: ${error.message}`);
+  return String(data).padStart(4, '0');
+}

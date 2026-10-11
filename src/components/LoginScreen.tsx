@@ -1,8 +1,9 @@
+import { apiFetch } from '../services/apiClient';
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { 
-  Stethoscope, 
-  Lock, 
+import {
+  Stethoscope,
+  Lock,
   UserCheck,
   RefreshCw,
   AlertCircle,
@@ -15,10 +16,12 @@ import {
 } from 'lucide-react';
 
 export const LoginScreen: React.FC = () => {
-  const { 
-    loginWithGoogle, 
+  const {
+    loginWithGoogle,
+    loginWithOtp,
+    unifiedLogin,
     loginReceptionistWithPin,
-    registeredClinics 
+    registeredClinics
   } = useAuth();
 
   const DEFAULT_GOOGLE_CLIENT_ID = '978928352706-bils6vsc3qvml9i8odptb5trq9n0qkoj.apps.googleusercontent.com';
@@ -79,7 +82,7 @@ export const LoginScreen: React.FC = () => {
     }
 
     // Query server
-    fetch(`/api/clinics?code=${encodeURIComponent(query)}`)
+    apiFetch(`/api/clinics?code=${encodeURIComponent(query)}`)
       .then(res => res.json())
       .then(data => {
         if (data.success && data.clinic) {
@@ -141,6 +144,65 @@ export const LoginScreen: React.FC = () => {
   const [googleCustomDocName, setGoogleCustomDocName] = useState('');
   const [googleCustomClinicName, setGoogleCustomClinicName] = useState('');
   const [isCustomGoogleFormOpen, setIsCustomGoogleFormOpen] = useState(false);
+  const [emailCode, setEmailCode] = useState('');
+  const [codeSent, setCodeSent] = useState(false);
+  const [emailError, setEmailError] = useState('');
+  const [emailBusy, setEmailBusy] = useState(false);
+  const [usePassword, setUsePassword] = useState(false);
+  const [doctorPassword, setDoctorPassword] = useState('');
+  const emailDialogRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isGoogleModalOpen) return;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    const dialog = emailDialogRef.current;
+    dialog?.querySelector<HTMLInputElement>('input[type="email"]')?.focus();
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsGoogleModalOpen(false);
+        return;
+      }
+      if (event.key !== 'Tab' || !dialog) return;
+      const controls = [...dialog.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)')];
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    };
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('keydown', handleKey);
+      previousFocus?.focus();
+    };
+  }, [isGoogleModalOpen]);
+
+  const verifyEmail = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setEmailError('');
+    setEmailBusy(true);
+    try {
+      if (usePassword) {
+        const result = await unifiedLogin(googleCustomEmail, doctorPassword);
+        if (!result.success) throw new Error(result.message);
+        return;
+      }
+      const res = await apiFetch(codeSent ? '/api/auth/verify-otp' : '/api/auth/send-otp', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: googleCustomEmail.trim(), purpose: 'login', otp: emailCode,
+          doctorName: googleCustomDocName, clinicName: googleCustomClinicName })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Email verification failed.');
+      if (codeSent) loginWithOtp(googleCustomEmail, data.user);
+      else { setCodeSent(true); if (data.previewCode) setEmailCode(data.previewCode); }
+    } catch (err) { setEmailError(err instanceof Error ? err.message : 'Email verification failed.'); }
+    finally { setEmailBusy(false); }
+  };
 
   useEffect(() => {
     const current = localStorage.getItem('homoeo_google_client_id');
@@ -159,24 +221,7 @@ export const LoginScreen: React.FC = () => {
             client_id: googleClientId,
             callback: (response: any) => {
               if (response.credential) {
-                try {
-                  const base64Url = response.credential.split('.')[1];
-                  const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-                  const jsonPayload = decodeURIComponent(
-                    atob(base64)
-                      .split('')
-                      .map((c: string) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-                      .join('')
-                  );
-                  const data = JSON.parse(jsonPayload);
-                  loginWithGoogle({
-                    email: data.email,
-                    name: data.name ? `Dr. ${data.name.replace(/^Dr\.\s*/i, '')}` : undefined,
-                    avatar: data.picture,
-                  });
-                } catch (err) {
-                  console.error('Failed to parse Google JWT credential', err);
-                }
+                loginWithGoogle({ credential: response.credential }).catch(err => setReceptionError(err.message));
               }
             },
           });
@@ -227,17 +272,9 @@ export const LoginScreen: React.FC = () => {
             }
             if (tokenResponse.access_token) {
               try {
-                const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-                  headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
-                });
-                const profile = await res.json();
-                loginWithGoogle({
-                  email: profile.email,
-                  name: profile.name ? `Dr. ${profile.name.replace(/^Dr\.\s*/i, '')}` : undefined,
-                  avatar: profile.picture,
-                });
+                await loginWithGoogle({ accessToken: tokenResponse.access_token });
               } catch (err) {
-                console.error('Failed to fetch userinfo from Google', err);
+                setReceptionError(err instanceof Error ? err.message : 'Google sign-in failed.');
               } finally {
                 setIsConnectingGoogle(false);
               }
@@ -256,15 +293,6 @@ export const LoginScreen: React.FC = () => {
         setIsConnectingGoogle(false);
       }
     }
-
-    try {
-      const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(activeClientId)}&redirect_uri=${encodeURIComponent(window.location.origin)}&response_type=token&scope=email%20profile%20openid&prompt=select_account`;
-      const popup = window.open(authUrl, 'GoogleLogin', 'width=500,height=650,left=200,top=100');
-      if (popup) {
-        setIsConnectingGoogle(false);
-        return;
-      }
-    } catch (e) {}
 
     setIsConnectingGoogle(false);
     setIsGoogleModalOpen(true);
@@ -296,7 +324,7 @@ export const LoginScreen: React.FC = () => {
       {/* Main Content Area */}
       <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
         <div className="w-full max-w-md bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/90 dark:border-slate-800 rounded-2xl p-7 sm:p-9 shadow-xl space-y-6">
-          
+
           {mode === 'reception' ? (
             /* ===============================================================
                FRONT DESK STAFF RECEPTIONIST ACCESS VIEW
@@ -490,6 +518,20 @@ export const LoginScreen: React.FC = () => {
                   </span>
                 </button>
 
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsCustomGoogleFormOpen(true);
+                    setIsGoogleModalOpen(true);
+                  }}
+                  className="w-full py-2 text-sm font-semibold text-teal-800 dark:text-teal-300 underline focus-visible:outline-2 focus-visible:outline-teal-700"
+                >
+                  Sign in with email
+                </button>
+                {receptionError && (
+                  <p role="alert" className="text-xs text-red-600 dark:text-red-300">{receptionError}</p>
+                )}
+
                 {/* GIS Native One-Tap Container - kept hidden to avoid duplicate button */}
                 <div ref={googleBtnRef} className="hidden"></div>
               </div>
@@ -501,13 +543,14 @@ export const LoginScreen: React.FC = () => {
       {/* Account Verification / Google Fallback Modal */}
       {isGoogleModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4 animate-modal-backdrop">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl max-w-md w-full overflow-hidden border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 flex flex-col animate-modal-dialog">
+          <div ref={emailDialogRef} role="dialog" aria-modal="true" aria-labelledby="email-sign-in-title" className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl max-w-md w-full overflow-hidden border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 flex flex-col animate-modal-dialog">
             <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100">
-                Select Google Profile
+              <h3 id="email-sign-in-title" className="font-bold text-sm text-slate-900 dark:text-slate-100">
+                Verify your email
               </h3>
               <button
                 type="button"
+                aria-label="Close email sign-in"
                 onClick={() => {
                   setIsGoogleModalOpen(false);
                   setIsConnectingGoogle(false);
@@ -525,12 +568,11 @@ export const LoginScreen: React.FC = () => {
                     key={c.id}
                     type="button"
                     onClick={() => {
-                      setIsGoogleModalOpen(false);
-                      loginWithGoogle({
-                        email: c.email,
-                        name: c.doctorName,
-                        clinicName: c.clinicName,
-                      });
+                      setGoogleCustomEmail(c.email);
+                      setGoogleCustomDocName(c.doctorName);
+                      setGoogleCustomClinicName(c.clinicName);
+                      setCodeSent(false);
+                      setIsCustomGoogleFormOpen(true);
                     }}
                     className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-teal-600 dark:hover:border-teal-500 hover:bg-slate-50 dark:hover:bg-slate-800/80 bg-white dark:bg-slate-900 text-left transition-colors cursor-pointer flex items-center justify-between"
                   >
@@ -559,28 +601,22 @@ export const LoginScreen: React.FC = () => {
 
                 {isCustomGoogleFormOpen && (
                   <form
-                    onSubmit={e => {
-                      e.preventDefault();
-                      if (!googleCustomEmail.trim()) return;
-                      setIsGoogleModalOpen(false);
-                      loginWithGoogle({
-                        email: googleCustomEmail.trim(),
-                        name: googleCustomDocName.trim() ? `Dr. ${googleCustomDocName.replace(/^Dr\.\s*/i, '').trim()}` : undefined,
-                        clinicName: googleCustomClinicName.trim() || undefined,
-                      });
-                    }}
+                    onSubmit={verifyEmail}
                     className="mt-2 space-y-2"
                   >
                     <input
                       type="email"
                       required
-                      placeholder="Doctor Gmail address"
+                      placeholder="Doctor email address"
+                      aria-label="Doctor email address"
+                      autoComplete="email"
                       value={googleCustomEmail}
-                      onChange={e => setGoogleCustomEmail(e.target.value)}
+                      onChange={e => { setGoogleCustomEmail(e.target.value); setCodeSent(false); }}
                       className="w-full px-3 py-1.5 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:outline-teal-700"
                     />
                     <input
                       type="text"
+                      aria-label="Doctor full name"
                       placeholder="Doctor Full Name"
                       value={googleCustomDocName}
                       onChange={e => setGoogleCustomDocName(e.target.value)}
@@ -588,16 +624,48 @@ export const LoginScreen: React.FC = () => {
                     />
                     <input
                       type="text"
+                      aria-label="Clinic name"
                       placeholder="Clinic Name"
                       value={googleCustomClinicName}
                       onChange={e => setGoogleCustomClinicName(e.target.value)}
                       className="w-full px-3 py-1.5 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:outline-teal-700"
                     />
+                    {usePassword && (
+                      <input
+                        aria-label="Clinic password"
+                        type="password"
+                        autoComplete="current-password"
+                        required
+                        value={doctorPassword}
+                        onChange={e => setDoctorPassword(e.target.value)}
+                        placeholder="Clinic password"
+                        className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 focus:outline-teal-700"
+                      />
+                    )}
+                    <button type="button" className="text-xs underline focus-visible:outline-2 focus-visible:outline-teal-700" onClick={() => { setUsePassword(!usePassword); setCodeSent(false); setEmailError(''); }}>
+                      {usePassword ? 'Use email verification code' : 'Use clinic password'}
+                    </button>
+                    {codeSent && !usePassword && (
+                      <input
+                        aria-label="Email verification code"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        required
+                        pattern="[0-9]{6}"
+                        maxLength={6}
+                        value={emailCode}
+                        onChange={e => setEmailCode(e.target.value)}
+                        placeholder="6-digit email code"
+                        className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 focus:outline-teal-700"
+                      />
+                    )}
+                    {emailError && <p role="alert" className="text-xs text-red-600 dark:text-red-300">{emailError}</p>}
                     <button
                       type="submit"
+                      disabled={emailBusy}
                       className="w-full py-2 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-lg text-xs font-semibold cursor-pointer"
                     >
-                      Authenticate Account
+                      {emailBusy ? 'Please wait…' : usePassword ? 'Sign in' : codeSent ? 'Verify and sign in' : 'Send email code'}
                     </button>
                   </form>
                 )}

@@ -1,3 +1,4 @@
+import { clinicDate } from '../services/clinicDate';
 import React, { useState } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { 
@@ -112,7 +113,7 @@ export const DailyOpdSheet: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `OPD_Register_${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `OPD_Register_${clinicDate()}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };

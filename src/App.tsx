@@ -7,6 +7,8 @@ import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { LoginScreen } from './components/LoginScreen';
 import { MobileNav } from './components/MobileNav';
+import { PatientRightsPage } from './components/PatientRightsPage';
+import { PrivacyRequests } from './components/PrivacyRequests';
 
 // Code-split heavy clinical workspaces to guarantee sub-second initial load speed
 const CasePaper = React.lazy(() => import('./components/CasePaper').then(m => ({ default: m.CasePaper })));
@@ -30,6 +32,7 @@ const DeskLoadingFallback: React.FC = () => (
 
 const MainLayout: React.FC = () => {
   const { 
+    saveError, retrySave, reloadSavedRecords,
     activeTab, 
     setActiveTab, 
     isSheetModalOpen, 
@@ -79,6 +82,16 @@ const MainLayout: React.FC = () => {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans selection:bg-teal-800 dark:selection:bg-teal-700 selection:text-white transition-colors duration-150">
       <Header />
+      {!isReceptionist && <PrivacyRequests />}
+      {saveError && (
+        <div role="alert" className="px-4 py-3 bg-red-50 text-red-800 dark:bg-red-950 dark:text-red-200 text-sm">
+          <p>Records could not be saved: {saveError} Keep this page open to preserve your current edits.</p>
+          <div className="flex flex-wrap gap-3 mt-2">
+            <button type="button" onClick={retrySave} className="underline focus-visible:outline-2">Retry save</button>
+            <button type="button" onClick={reloadSavedRecords} className="underline focus-visible:outline-2">Download edits and reload saved records</button>
+          </div>
+        </div>
+      )}
       <div className="flex flex-1 overflow-hidden">
         <div className="no-print hidden md:block">
           <Sidebar />
@@ -110,14 +123,18 @@ const MainLayout: React.FC = () => {
   );
 };
 
+const ClinicWorkspace: React.FC = () => {
+  const { user } = useAuth();
+  return <ClinicProvider key={`${user?.id || 'guest'}:${user?.role || ''}:${user?.clinicCode || ''}`}><MainLayout /></ClinicProvider>;
+};
+
 export const App: React.FC = () => {
+  if (window.location.pathname === '/patient-rights') return <PatientRightsPage />;
   return (
     <ThemeProvider>
       <AuthProvider>
         <SecurityProvider>
-          <ClinicProvider>
-            <MainLayout />
-          </ClinicProvider>
+          <ClinicWorkspace />
         </SecurityProvider>
       </AuthProvider>
     </ThemeProvider>

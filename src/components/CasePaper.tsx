@@ -1,3 +1,4 @@
+import { clinicDate } from '../services/clinicDate';
 import React, { useState, useEffect } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { 
@@ -958,7 +959,7 @@ export const CasePaper: React.FC = () => {
                     if (e.target.checked) {
                       const next = new Date();
                       next.setDate(next.getDate() + 14);
-                      updateCurrentVisit({ followUpDate: next.toISOString().split('T')[0] });
+                      updateCurrentVisit({ followUpDate: clinicDate(next) });
                     } else {
                       updateCurrentVisit({ followUpDate: '' });
                     }

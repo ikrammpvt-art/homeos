@@ -1,3 +1,4 @@
+import { apiFetch } from '../services/apiClient';
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { useAuth } from './AuthContext';
 
@@ -34,7 +35,7 @@ export const SecurityProvider: React.FC<{ children: ReactNode }> = ({ children }
   const recordSecurityAudit = async (action: string, details: string, severity: 'info' | 'security' = 'info') => {
     if (!user) return;
     try {
-      await fetch('/api/audit-logs', {
+      await apiFetch('/api/audit-logs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

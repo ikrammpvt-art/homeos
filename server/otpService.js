@@ -20,8 +20,8 @@ export async function sendOtpEmail({ to, otp, purpose, doctorName, clinicName, s
   const docName = doctorName?.trim() || 'Doctor';
   const clinic = clinicName?.trim() || 'Sanjeevani Clinic';
 
-  const userEmail = smtpConfig?.user || process.env.GMAIL_USER || process.env.SMTP_USER;
-  const pass = smtpConfig?.pass || process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASS;
+  const userEmail = process.env.GMAIL_USER || process.env.SMTP_USER;
+  const pass = process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASS;
 
   const subject = purpose === 'signup' 
     ? `Welcome to Sanjeevani EMR - Your Verification Code: ${otp}`
@@ -112,24 +112,10 @@ export async function sendOtpEmail({ to, otp, purpose, doctorName, clinicName, s
     }
   }
 
-  // Graceful fallback / Local development simulated mode:
-  console.log('================================================================');
-  console.log(`📬 [GMAIL OTP DISPATCH] (Development Preview Mode)`);
-  console.log(`Recipient : ${recipient}`);
-  console.log(`Doctor    : ${docName}`);
-  console.log(`Clinic    : ${clinic}`);
-  console.log(`Purpose   : ${purpose.toUpperCase()}`);
-  console.log(`CODE      : >> [ ${otp} ] <<`);
-  console.log(`Expires   : 10 minutes from now`);
-  console.log('================================================================');
-
-  const isProd = process.env.NODE_ENV === 'production';
-  return {
-    delivered: false,
-    simulated: true,
-    previewCode: isProd ? undefined : otp,
-    message: `Verification code generated for ${recipient}`,
-  };
+  if (process.env.NODE_ENV !== 'production' && process.env.ALLOW_DEV_OTP_PREVIEW === 'true') {
+    return { delivered: false, simulated: true, previewCode: otp, message: 'Development verification code generated.' };
+  }
+  return { delivered: false, simulated: false, message: 'Email delivery is unavailable. Please contact the clinic administrator.' };
 }
 
 /**
@@ -174,6 +160,10 @@ export async function requestOtp({ email, purpose = 'signup', metadata = {}, smt
     smtpConfig,
   });
 
+  if (!sendResult.delivered && !sendResult.previewCode) {
+    otpStore.delete(normalizedEmail);
+    return { success: false, message: sendResult.message };
+  }
   return {
     success: true,
     message: sendResult.message,
@@ -200,6 +190,8 @@ export function verifyOtpCode({ email, otp, purpose }) {
       message: 'No active verification code found for this email. Please request a new one.' 
     };
   }
+
+  if (purpose !== record.purpose) return { success: false, message: 'Verification purpose does not match.' };
 
   if (Date.now() > record.expiresAt) {
     otpStore.delete(normalizedEmail);

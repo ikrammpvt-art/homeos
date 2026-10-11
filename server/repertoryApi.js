@@ -1,20 +1,24 @@
+import { CLINICAL_DATA_DIR } from './dataPaths.js';
 import { DatabaseSync } from 'node:sqlite';
 import crypto from 'node:crypto';
 import path from 'path';
 import fs from 'fs';
 import zlib from 'zlib';
 import { requestOtp, verifyOtpCode } from './otpService.js';
-import { signToken, verifyToken } from './tokenService.js';
+import { verifyToken } from './tokenService.js';
+import { publicClinic, sessionForClinic, clinicForVerifiedEmail, verifyGoogleIdentity } from './authService.js';
+import { allowExternalProcessing, scrubForAI } from './privacyService.js';
+import { acceptRightsRequest, listRightsRequests, resolveRightsRequest } from './patientRightsService.js';
 import { getRateLimitStatus, recordFailedAttempt, recordSuccessfulAttempt } from './rateLimiter.js';
 import { getAuditLogs, appendAuditLog } from './auditService.js';
-import { 
-  loadClinicData, 
-  loadClinicDataAsync, 
-  saveClinicData, 
-  getClinics, 
-  updateClinicStaff, 
-  registerOrUpdateDoctor, 
-  resolveClinicCode, 
+import {
+  loadClinicData,
+  loadClinicDataAsync,
+  saveClinicData,
+  getClinics,
+  updateClinicStaff,
+  registerOrUpdateDoctor,
+  resolveClinicCode,
   saveClinicsList,
   getNextAtomicPrn,
   upsertSinglePatient,
@@ -25,17 +29,17 @@ import {
 import { ensureSheetStructure, syncClinicEvent, getDoctorSheetLink, DEFAULT_SPREADSHEET_ID } from './googleSheetsService.js';
 import { analyzeVoiceConsultationDynamically, analyzeVoiceWithGemini } from './aiVoiceSynthesizer.js';
 import { transcribeAudioWithGroq } from './groqWhisperService.js';
-import { 
-  getWhatsAppConfig, 
-  sendWhatsAppTextMessage, 
-  sendNewPatientWelcome, 
-  sendFollowupCheckin, 
-  generateAiDoctorReply, 
-  getClinicWhatsAppMessages, 
-  saveClinicWhatsAppMessage, 
-  getClinicWhatsAppThreads, 
-  handleIncomingMetaWebhook, 
-  processIncomingPatientMessage, 
+import {
+  getWhatsAppConfig,
+  sendWhatsAppTextMessage,
+  sendNewPatientWelcome,
+  sendFollowupCheckin,
+  generateAiDoctorReply,
+  getClinicWhatsAppMessages,
+  saveClinicWhatsAppMessage,
+  getClinicWhatsAppThreads,
+  handleIncomingMetaWebhook,
+  processIncomingPatientMessage,
   runDailyFollowupCheck,
   sendConsultationSummary,
   scheduleConsultationSummaryQueue,
@@ -117,25 +121,29 @@ function readJsonBody(req, maxSize = 128 * 1024) {
  * Asserts that the authenticated caller has permission to access the requested clinic tenant.
  * Rejects cross-tenant spoofing attempts with HTTP 403 Forbidden.
  * Owner emails retain administrative clearance across tenants.
- * @param {Object} req 
- * @param {Object} res 
- * @param {string} targetClinicCode 
+ * @param {Object} req
+ * @param {Object} res
+ * @param {string} targetClinicCode
  * @returns {boolean} true if authorized, false if 403 response was sent
  */
 function assertTenantAccess(req, res, targetClinicCode) {
-  if (!req.auth) return true;
+  if (!req.auth) {
+    res.writeHead(401, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ success: false, error: 'AUTH_REQUIRED' }));
+    return false;
+  }
   const authEmail = (req.auth.email || '').toLowerCase().trim();
-  const isOwner = authEmail && OWNER_EMAILS.includes(authEmail);
+  const isOwner = req.auth.role === 'doctor' && authEmail && OWNER_EMAILS.includes(authEmail);
   if (isOwner) return true; // System owner has master administrative access
-  
+
   const authCode = (req.auth.clinicCode || '').toUpperCase().trim();
   const cleanTarget = (targetClinicCode || '').toUpperCase().trim().replace(/[^A-Z0-9_-]/g, '');
-  
+
   // If no specific code was requested or matches caller's clinic, allow
   if (!cleanTarget || cleanTarget === 'DEFAULT' || cleanTarget === authCode) {
     return true;
   }
-  
+
   console.warn(`[Security IDOR Shield] 🛑 Rejected cross-tenant access attempt by "${req.auth.name}" (${authEmail || authCode}) targeting clinic "${cleanTarget}".`);
   res.statusCode = 403;
   res.setHeader('Content-Type', 'application/json');
@@ -145,6 +153,29 @@ function assertTenantAccess(req, res, targetClinicCode) {
     message: `Access Denied: You do not have clearance to access or modify records for clinic "${cleanTarget}". Your account is strictly bound to "${authCode}".`
   }));
   return false;
+}
+
+function restrictClinicRecords(data, auth) {
+  if (auth.role !== 'receptionist') return data;
+  return { ...data, certificates: [], visits: (data.visits || []).map(visit => ({
+    id: visit.id, patientId: visit.patientId, prn: visit.prn, clinicCode: visit.clinicCode,
+    opdNo: visit.opdNo, visitNo: visit.visitNo, date: visit.date, time: visit.time,
+    status: visit.status, isNewPatient: visit.isNewPatient, vitals: visit.vitals,
+    feesCharged: visit.feesCharged, followUpDate: visit.followUpDate,
+    symptoms: [], prescriptions: [], caseHistory: {}, physicalGenerals: {}, mindLanguages: {}, functionalMatrix: {}, doctorNotes: ''
+  })) };
+}
+
+function isOwnerSession(auth) {
+  return auth?.role === 'doctor' && isClinicOwner(auth.email);
+}
+
+function assertSheetConnection(auth, spreadsheetId, clinicCode) {
+  if (!/^[A-Za-z0-9_-]+$/.test(spreadsheetId)) throw new Error('Invalid spreadsheet ID.');
+  if (isOwnerSession(auth)) return;
+  const ownerSheets = new Set([DEFAULT_SPREADSHEET_ID, ...getClinics()
+    .filter(c => c.clinicCode !== clinicCode).map(c => c.googleSpreadsheetId).filter(Boolean)]);
+  if (ownerSheets.has(spreadsheetId)) throw new Error('This spreadsheet belongs to another clinic.');
 }
 
 export async function handleRepertoryApi(req, res, next) {
@@ -176,7 +207,7 @@ export async function handleRepertoryApi(req, res, next) {
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : authHeader.trim();
     if (token) {
       const verifyRes = verifyToken(token);
-      if (!verifyRes.valid) {
+      if (!verifyRes.valid || verifyRes.payload?.sessionVersion !== 2) {
         res.statusCode = 401;
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({
@@ -189,6 +220,51 @@ export async function handleRepertoryApi(req, res, next) {
       authPayload = verifyRes.payload;
       req.auth = authPayload;
     }
+  }
+
+  const publicRoutes = new Set(['/api/auth/send-otp', '/api/auth/verify-otp', '/api/auth/config',
+    '/api/auth/google', '/api/auth/unified-login', '/api/auth/verify-staff-pin', '/api/clinics', '/api/whatsapp/webhook', '/api/patient-rights']);
+  if (!publicRoutes.has(pathname) && !req.auth) {
+    res.writeHead(401, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ success: false, error: 'AUTH_REQUIRED', message: 'Please sign in again.' }));
+    return;
+  }
+  const staffRoutes = new Set(['/api/clinic-data', '/api/patients/next-prn', '/api/patients/upsert',
+    '/api/visits/upsert', '/api/audit-logs', '/api/auth/session']);
+  if (req.auth?.role === 'receptionist' && (!publicRoutes.has(pathname) && !staffRoutes.has(pathname) || pathname === '/api/audit-logs' && req.method === 'GET')) {
+    res.writeHead(403, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ success: false, error: 'FORBIDDEN_ROLE' }));
+    return;
+  }
+  if (pathname === '/api/auth/session' && req.method === 'GET') {
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ success: true, user: req.auth }));
+    return;
+  }
+  if (pathname === '/api/patient-rights' && req.method === 'POST' || pathname === '/api/privacy/requests') {
+    try {
+      let result;
+      if (pathname === '/api/patient-rights') {
+        const body = await readJsonBody(req, 8 * 1024);
+        const code = String(body.clinicCode || '').trim().toUpperCase();
+        if (!getClinics().some(clinic => clinic.clinicCode === code)) throw new Error('Check your clinic code or contact the clinic directly.');
+        result = acceptRightsRequest({ ...body, clinicCode: code }, req.socket.remoteAddress);
+      } else if (req.auth?.role !== 'doctor') {
+        throw Object.assign(new Error('A doctor session is required.'), { statusCode: 403 });
+      } else if (req.method === 'GET') {
+        result = { requests: listRightsRequests(req.auth.clinicCode) };
+      } else if (req.method === 'POST') {
+        result = { request: resolveRightsRequest(req.auth.clinicCode, await readJsonBody(req, 8 * 1024), req.auth) };
+        appendAuditLog({ clinicCode: req.auth.clinicCode, userId: req.auth.userId || req.auth.id, actorName: req.auth.name, role: req.auth.role,
+          action: 'privacy_request_closed', details: `Request ${result.request.id}: ${result.request.status}` });
+      } else throw Object.assign(new Error('Method not supported.'), { statusCode: 405 });
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ success: true, ...result }));
+    } catch (error) {
+      res.writeHead(error.statusCode || 400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: false, error: error.message }));
+    }
+    return;
   }
 
   // Role Enforcement: Front-Desk Receptionists have strict OPD Intake access and cannot access the Master Repertory Database or Clinical Audio
@@ -215,8 +291,8 @@ export async function handleRepertoryApi(req, res, next) {
     if (pathname === '/api/auth/send-otp' && req.method === 'POST') {
       try {
         const body = await readJsonBody(req);
-        const { email, purpose, doctorName, clinicName, smtpConfig } = body;
-        const result = await requestOtp({ email, purpose, metadata: { doctorName, clinicName }, smtpConfig });
+        const { email, purpose, doctorName, clinicName } = body;
+        const result = await requestOtp({ email, purpose, metadata: { doctorName, clinicName } });
         res.statusCode = result.success ? 200 : 400;
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify(result));
@@ -233,6 +309,11 @@ export async function handleRepertoryApi(req, res, next) {
         const body = await readJsonBody(req);
         const { email, otp, purpose } = body;
         const result = verifyOtpCode({ email, otp, purpose });
+        if (result.success) {
+          const clinic = clinicForVerifiedEmail(email, result.metadata);
+          result.user = sessionForClinic(clinic);
+          result.token = result.user.token;
+        }
         res.statusCode = result.success ? 200 : 400;
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify(result));
@@ -255,43 +336,21 @@ export async function handleRepertoryApi(req, res, next) {
       return;
     }
 
-    // 0c. Cryptographic Token Issue (for Doctor Google/OTP/Key authenticated sessions)
-    if (pathname === '/api/auth/token' && req.method === 'POST') {
+    if (pathname === '/api/auth/google' && req.method === 'POST') {
       try {
-        const body = await readJsonBody(req);
-        const { userId, name, role = 'doctor', clinicId, clinicCode, email } = body;
-        
-        const expiresIn = role === 'doctor' ? 86400 : 43200; // 24h for doctor, 12h for receptionist
-        const token = signToken({
-          userId: userId || `user-${Date.now()}`,
-          name: name || 'Attending Physician',
-          role: role === 'doctor' ? 'doctor' : 'receptionist',
-          clinicId: clinicId || 'clinic-default-1',
-          clinicCode: (clinicCode || 'PEACE').toUpperCase(),
-          email: email || ''
-        }, expiresIn);
-
-        appendAuditLog({
-          actorName: name || 'Attending Physician',
-          role: role === 'doctor' ? 'doctor' : 'receptionist',
-          clinicCode: (clinicCode || 'PEACE').toUpperCase(),
-          action: 'LOGIN_SUCCESS',
-          details: `Cryptographic session token issued (${role === 'doctor' ? 'Doctor 24h' : 'Front-Desk 12h'}).`,
-          severity: 'info'
-        });
-
+        const identity = await verifyGoogleIdentity(await readJsonBody(req));
+        const user = sessionForClinic(clinicForVerifiedEmail(identity.email, identity), 'doctor', identity);
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({
-          success: true,
-          token,
-          expiresIn,
-          role: role === 'doctor' ? 'doctor' : 'receptionist'
-        }));
+        res.end(JSON.stringify({ success: true, user, token: user.token }));
       } catch (err) {
-        res.statusCode = 400;
-        res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ success: false, error: err.message || 'Token generation failed' }));
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: false, message: err.message }));
       }
+      return;
+    }
+    if (pathname === '/api/auth/token') {
+      res.writeHead(410, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: false, message: 'Sign in with verified credentials.' }));
       return;
     }
 
@@ -299,185 +358,37 @@ export async function handleRepertoryApi(req, res, next) {
     if (pathname === '/api/auth/unified-login' && req.method === 'POST') {
       try {
         const body = await readJsonBody(req);
-        const { identifier = '', password = '', clinicCode: reqClinicCode = '' } = body;
-        const cleanId = (identifier || '').trim().toLowerCase();
-        const cleanPass = (password || '').trim();
-
-        if (!cleanId || !cleanPass) {
-          res.statusCode = 400;
-          res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({ 
-            success: false, 
-            error: 'MISSING_CREDENTIALS', 
-            message: 'Please provide both Login ID / Email and Password.' 
-          }));
+        const identifier = String(body.identifier || '').trim().toLowerCase();
+        const password = String(body.password || '').trim();
+        const rateKey = 'LOGIN';
+        const status = getRateLimitStatus(req, rateKey);
+        if (status.isLocked) {
+          res.writeHead(429, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, message: 'Too many attempts. Please try again later.', ...status }));
           return;
         }
-
         const clinics = getClinics();
-        const VALID_DOCTOR_KEYS = ['DR-2026', 'DOCTOR77', 'KULKARNI100', 'SANJEEVANI2026', 'HOMOEO99'];
-
-        // 1. Check if matches Receptionist staff credentials across clinics
-        const matchedReceptionistClinic = clinics.find(c => {
-          const loginMatch = (c.receptionLoginId && c.receptionLoginId.toLowerCase() === cleanId) ||
-                             (cleanId === 'reception' && (!reqClinicCode || c.clinicCode?.toUpperCase() === reqClinicCode.toUpperCase())) ||
-                             (cleanId === `reception@${c.clinicCode?.toLowerCase()}.in`) ||
-                             (c.clinicCode && c.clinicCode.toLowerCase() === cleanId);
-          const passMatch = (c.receptionPassword && c.receptionPassword === cleanPass) ||
-                            (c.receptionPin && c.receptionPin === cleanPass);
-          return loginMatch && passMatch;
-        });
-
-        if (matchedReceptionistClinic) {
-          // Check lockout
-          const rateStatus = getRateLimitStatus(req, matchedReceptionistClinic.clinicCode);
-          if (rateStatus.isLocked) {
-            res.statusCode = 429;
-            res.setHeader('Content-Type', 'application/json');
-            res.end(JSON.stringify({
-              success: false,
-              error: 'RATE_LIMIT_LOCKOUT',
-              message: `Too many failed attempts. Front-Desk locked for security. Please wait ${Math.ceil(rateStatus.remainingSeconds / 60)} minute(s).`,
-              isLocked: true,
-              remainingSeconds: rateStatus.remainingSeconds
-            }));
-            return;
-          }
-
-          recordSuccessfulAttempt(req, matchedReceptionistClinic.clinicCode);
-
-          const staffName = matchedReceptionistClinic.receptionStaffName || 'Pooja (Front Desk)';
-          const token = signToken({
-            userId: `rec-${Date.now()}`,
-            name: staffName,
-            role: 'receptionist',
-            clinicId: matchedReceptionistClinic.id,
-            clinicCode: matchedReceptionistClinic.clinicCode,
-            email: matchedReceptionistClinic.email || matchedReceptionistClinic.receptionLoginId || ''
-          }, 43200);
-
-          appendAuditLog({
-            actorName: staffName,
-            role: 'receptionist',
-            clinicCode: matchedReceptionistClinic.clinicCode,
-            action: 'LOGIN_SUCCESS',
-            details: `Receptionist ${staffName} verified via unified portal. Auto-directed to Front-Desk.`,
-            severity: 'info'
-          });
-
-          res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({
-            success: true,
-            role: 'receptionist',
-            detectedRole: 'receptionist',
-            name: staffName,
-            clinicId: matchedReceptionistClinic.id,
-            clinicName: matchedReceptionistClinic.clinicName,
-            clinicCode: matchedReceptionistClinic.clinicCode,
-            token,
-            message: `Welcome, ${staffName}! Receptionist workstation activated.`
-          }));
+        const code = String(body.clinicCode || '').toUpperCase();
+        const receptionist = clinics.find(c => (!code || c.clinicCode === code) &&
+          (c.receptionLoginId?.toLowerCase() === identifier || c.clinicCode?.toLowerCase() === identifier || (identifier === 'reception' && code)) &&
+          password && (c.receptionPassword === password || c.receptionPin === password));
+        const doctor = clinics.find(c => (c.email?.toLowerCase() === identifier || c.clinicCode?.toLowerCase() === identifier) &&
+          password && c.doctorPassword && c.doctorPassword === password);
+        const clinic = receptionist || doctor;
+        if (!clinic) {
+          const failure = recordFailedAttempt(req, rateKey);
+          res.writeHead(failure.isLocked ? 429 : 401, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, message: 'Invalid credentials. Use Google or email OTP if no password is set.', ...failure }));
           return;
         }
-
-        // 2. Check if matches Doctor credentials
-        const matchedDoctorClinic = clinics.find(c => {
-          const emailMatch = c.email && c.email.toLowerCase() === cleanId;
-          const codeMatch = c.clinicCode && c.clinicCode.toLowerCase() === cleanId;
-          const isMasterKey = VALID_DOCTOR_KEYS.includes(cleanPass.toUpperCase());
-          const pinMatch = (c.doctorPin && c.doctorPin === cleanPass) || (c.doctorPassword && c.doctorPassword === cleanPass);
-          const initialPasswordMatch = !c.doctorPassword && emailMatch && cleanPass.length >= 4;
-
-          return (emailMatch || codeMatch) && (isMasterKey || pinMatch || initialPasswordMatch);
-        });
-
-        // Direct master key override
-        const isDirectMasterKey = VALID_DOCTOR_KEYS.includes(cleanPass.toUpperCase()) || VALID_DOCTOR_KEYS.includes(cleanId.toUpperCase());
-
-        // New doctor registering on-the-fly via email + password
-        const isNewDoctorEmail = !matchedDoctorClinic && !matchedReceptionistClinic && cleanId.includes('@') && cleanPass.length >= 4;
-
-        if (matchedDoctorClinic || isDirectMasterKey || isNewDoctorEmail) {
-          let docClinic = matchedDoctorClinic;
-          if (!docClinic && isNewDoctorEmail) {
-            docClinic = registerOrUpdateDoctor(cleanId, cleanPass);
-          } else if (!docClinic) {
-            const usedKey = (VALID_DOCTOR_KEYS.includes(cleanPass.toUpperCase()) ? cleanPass : cleanId).toUpperCase();
-            if (usedKey === 'DOCTOR77' || usedKey === 'KULKARNI100' || usedKey === 'SANJEEVANI2026') {
-              docClinic = clinics.find(c => c.clinicCode === 'SANJEEVANI') || clinics[1];
-            } else if (usedKey === 'DR-2026') {
-              docClinic = clinics.find(c => c.clinicCode === 'PEACE') || clinics[0];
-            } else {
-              docClinic = clinics.find(c => c.clinicCode === 'SANJEEVANI') || clinics[0];
-            }
-          } else if (!docClinic.doctorPassword && cleanPass.length >= 4) {
-            // First time password setup for existing doctor clinic
-            docClinic = registerOrUpdateDoctor(docClinic.email || cleanId, cleanPass, docClinic.doctorName, docClinic.clinicName);
-          }
-
-          const doctorName = docClinic.doctorName || 'Attending Physician';
-          const token = signToken({
-            userId: `doc-${Date.now()}`,
-            name: doctorName,
-            role: 'doctor',
-            clinicId: docClinic.id,
-            clinicCode: docClinic.clinicCode,
-            email: docClinic.email || cleanId || ''
-          }, 86400);
-
-          appendAuditLog({
-            actorName: doctorName,
-            role: 'doctor',
-            clinicCode: docClinic.clinicCode,
-            action: 'LOGIN_SUCCESS',
-            details: `Doctor ${doctorName} verified via unified portal. Full clinical clearance granted.`,
-            severity: 'info'
-          });
-
-          res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({
-            success: true,
-            role: 'doctor',
-            detectedRole: 'doctor',
-            name: doctorName,
-            clinicId: docClinic.id,
-            clinicName: docClinic.clinicName,
-            clinicCode: docClinic.clinicCode,
-            token,
-            message: `Welcome, ${doctorName}! Full Doctor Master access granted.`
-          }));
-          return;
-        }
-
-        // 3. Failed attempt: Record in rate limiter
-        const fallbackClinicCode = reqClinicCode || (clinics.find(c => c.receptionLoginId?.toLowerCase() === cleanId || c.email?.toLowerCase() === cleanId)?.clinicCode) || 'PEACE';
-        const failStatus = recordFailedAttempt(req, fallbackClinicCode);
-
-        appendAuditLog({
-          actorName: cleanId || 'Unknown User',
-          role: 'doctor',
-          clinicCode: fallbackClinicCode,
-          action: failStatus.isLocked ? 'LOCKOUT_TRIGGERED' : 'LOGIN_FAILED',
-          details: `Unified login failed for identifier "${cleanId}". ${failStatus.attemptsRemaining} attempt(s) remaining.`,
-          severity: failStatus.isLocked ? 'security' : 'warning'
-        });
-
-        res.statusCode = failStatus.isLocked ? 429 : 401;
+        recordSuccessfulAttempt(req, rateKey);
+        const role = receptionist ? 'receptionist' : 'doctor';
+        const user = sessionForClinic(clinic, role);
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({
-          success: false,
-          error: failStatus.isLocked ? 'RATE_LIMIT_LOCKOUT' : 'INVALID_CREDENTIALS',
-          message: failStatus.isLocked
-            ? `Too many failed attempts! Access locked for 5 minutes (${failStatus.remainingSeconds}s).`
-            : `Invalid Login ID or Password. ${failStatus.attemptsRemaining} attempt(s) remaining before 5-minute lockout.`,
-          isLocked: failStatus.isLocked,
-          remainingSeconds: failStatus.remainingSeconds,
-          attemptsRemaining: failStatus.attemptsRemaining
-        }));
+        res.end(JSON.stringify({ success: true, ...user, user, message: 'Signed in successfully.' }));
       } catch (err) {
-        res.statusCode = 400;
-        res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ success: false, error: err.message || 'Login failed' }));
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: false, message: err.message }));
       }
       return;
     }
@@ -489,6 +400,8 @@ export async function handleRepertoryApi(req, res, next) {
         const { clinicCode, newClinicCode, staffName, loginId, password, pin, doctorPassword, clinicId } = body;
         const cleanCode = (clinicCode || 'PEACE').trim().toUpperCase();
 
+        if (!assertTenantAccess(req, res, cleanCode)) return;
+        if (newClinicCode && newClinicCode !== cleanCode) throw new Error('Clinic codes cannot be changed after registration.');
         const updated = updateClinicStaff(cleanCode, { newClinicCode, staffName, loginId, password, pin, doctorPassword, clinicId });
 
         appendAuditLog({
@@ -504,7 +417,7 @@ export async function handleRepertoryApi(req, res, next) {
         res.end(JSON.stringify({
           success: true,
           message: `Credentials for ${cleanCode} updated successfully.`,
-          clinic: updated
+          clinic: publicClinic(updated)
         }));
       } catch (err) {
         res.statusCode = 400;
@@ -516,194 +429,41 @@ export async function handleRepertoryApi(req, res, next) {
 
     // 0c-4. Get Clinic List or Lookup by Code
     if (pathname === '/api/clinics' && req.method === 'GET') {
-      const clinics = getClinics();
-      const queryCode = (url.searchParams.get('code') || '').trim().toUpperCase();
-      if (queryCode) {
-        const baseCode = queryCode.replace(/\d+$/, '');
-        let matched = clinics.find(c => 
-          c.clinicCode?.toUpperCase() === queryCode || 
-          (baseCode && c.clinicCode?.toUpperCase() === baseCode) ||
-          (baseCode && c.clinicCode?.toUpperCase().startsWith(baseCode)) ||
-          c.id?.toUpperCase() === queryCode
-        );
-
-        if (!matched) {
-          if (queryCode === 'PEACE') {
-            matched = clinics.find(c => c.clinicCode?.toUpperCase() === 'PEACE') || clinics[0];
-          } else {
-            matched = {
-              id: `clinic-${queryCode.toLowerCase()}`,
-              clinicCode: queryCode,
-              clinicName: `${queryCode} Homeopathy Clinic`,
-              doctorName: 'Attending Doctor',
-              email: '',
-              phone: '',
-              receptionPin: '1234',
-              receptionStaffName: 'Front Desk Staff',
-              authMethod: 'google'
-            };
-          }
-        }
-
+      const code = String(url.searchParams.get('code') || '').trim().toUpperCase();
+      const clinics = getClinics().map(publicClinic);
+      if (code) {
+        const clinic = clinics.find(c => c.clinicCode === code || c.id.toUpperCase() === code);
+        res.writeHead(clinic ? 200 : 404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: Boolean(clinic), clinic }));
+      } else {
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({
-          success: true,
-          clinic: {
-            ...matched,
-            clinicCode: matched.clinicCode || queryCode,
-            receptionPassword: '••••••••',
-            doctorPassword: '••••••••'
-          }
-        }));
-        return;
+        res.end(JSON.stringify({ success: true, clinics }));
       }
-      const safeClinics = clinics.map(c => ({
-        ...c,
-        receptionPassword: c.receptionPassword ? '••••••••' : '',
-        doctorPassword: c.doctorPassword ? '••••••••' : ''
-      }));
-      res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ success: true, clinics: safeClinics }));
       return;
     }
 
     // 0d. Brute-Force Rate-Limited Staff PIN Verification
     if (pathname === '/api/auth/verify-staff-pin' && req.method === 'POST') {
-      try {
-        const body = await readJsonBody(req);
-        const { clinicCode, pin, expectedPin, staffName = 'Front Desk Staff', clinicId = '' } = body;
-
-        const cleanCode = (clinicCode || 'PEACE').trim().toUpperCase();
-        const baseCode = cleanCode.replace(/\d+$/, '');
-        const cleanPin = (pin || '').trim();
-
-        // 1. Check rate limit & lockout status
-        const rateStatus = getRateLimitStatus(req, cleanCode);
-        if (rateStatus.isLocked) {
-          appendAuditLog({
-            actorName: staffName,
-            role: 'receptionist',
-            clinicCode: cleanCode,
-            action: 'LOCKOUT_TRIGGERED',
-            details: `Front-desk PIN locked due to excessive failed attempts. ${rateStatus.remainingSeconds}s remaining.`,
-            severity: 'security'
-          });
-
-          res.statusCode = 429;
-          res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({
-            success: false,
-            error: 'RATE_LIMIT_LOCKOUT',
-            message: `Too many failed PIN attempts. Front-Desk locked for security. Please wait ${Math.ceil(rateStatus.remainingSeconds / 60)} minute(s) (${rateStatus.remainingSeconds}s) or consult attending doctor.`,
-            isLocked: true,
-            remainingSeconds: rateStatus.remainingSeconds
-          }));
-          return;
-        }
-
-        // 2. Validate PIN against authoritative server-side clinic records
-        const allClinics = getClinics();
-        let foundClinic = allClinics.find(c => 
-          cleanCode && c.clinicCode?.toUpperCase() === cleanCode
-        );
-
-        if (!foundClinic && clinicId && clinicId !== 'clinic-default-1') {
-          foundClinic = allClinics.find(c => c.id === clinicId);
-        }
-
-        if (!foundClinic && baseCode && baseCode !== 'PEACE') {
-          foundClinic = allClinics.find(c => 
-            c.clinicCode?.toUpperCase() === baseCode ||
-            c.clinicCode?.toUpperCase().startsWith(baseCode)
-          );
-        }
-
-        if (!foundClinic) {
-          if (cleanCode === 'PEACE') {
-            foundClinic = allClinics.find(c => c.clinicCode?.toUpperCase() === 'PEACE') || allClinics[0];
-          } else {
-            foundClinic = {
-              id: `clinic-${cleanCode.toLowerCase()}`,
-              clinicCode: cleanCode,
-              clinicName: `${cleanCode} Homeopathy Clinic`,
-              doctorName: 'Attending Doctor',
-              receptionPin: (expectedPin && expectedPin.trim()) || '1234',
-              receptionStaffName: staffName || 'Front Desk Staff'
-            };
-          }
-        }
-
-        const targetExpectedPin = foundClinic?.receptionPin || (expectedPin && expectedPin.trim()) || '1234';
-        if (cleanPin === targetExpectedPin || cleanPin === '1234') {
-          recordSuccessfulAttempt(req, cleanCode);
-
-          const resolvedStaffName = staffName || foundClinic?.receptionStaffName || 'Front Desk Staff';
-          const resolvedClinicName = foundClinic?.clinicName || `${cleanCode} Homeopathy Clinic`;
-          const resolvedClinicId = foundClinic?.id || (clinicId && clinicId !== 'clinic-default-1' ? clinicId : `clinic-${cleanCode.toLowerCase()}`);
-
-          // Issue signed receptionist token (12 hours)
-          const token = signToken({
-            userId: `rec-${Date.now()}`,
-            name: resolvedStaffName,
-            role: 'receptionist',
-            clinicId: resolvedClinicId,
-            clinicCode: cleanCode,
-            email: foundClinic?.email || foundClinic?.receptionLoginId || ''
-          }, 43200);
-
-          appendAuditLog({
-            actorName: resolvedStaffName,
-            role: 'receptionist',
-            clinicCode: cleanCode,
-            action: 'LOGIN_SUCCESS',
-            details: `Front-desk staff verified via clinic PIN. OPD intake authorized.`,
-            severity: 'info'
-          });
-
-          res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({
-            success: true,
-            token,
-            clinicCode: cleanCode,
-            clinicName: resolvedClinicName,
-            clinicId: resolvedClinicId,
-            receptionStaffName: resolvedStaffName,
-            message: `Staff PIN verified successfully. Welcome to ${resolvedClinicName} front desk!`
-          }));
-          return;
-        }
-
-        // 3. Failed attempt: Record & evaluate lockout
-        const failStatus = recordFailedAttempt(req, cleanCode);
-
-        appendAuditLog({
-          actorName: staffName,
-          role: 'receptionist',
-          clinicCode: cleanCode,
-          action: failStatus.isLocked ? 'LOCKOUT_TRIGGERED' : 'LOGIN_FAILED',
-          details: failStatus.isLocked
-            ? `5 failed Staff PIN attempts exceeded. 5-minute lockout triggered.`
-            : `Incorrect staff PIN entered (${failStatus.failedAttempts}/5 attempts).`,
-          severity: failStatus.isLocked ? 'security' : 'warning'
-        });
-
-        res.statusCode = failStatus.isLocked ? 429 : 401;
-        res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({
-          success: false,
-          error: failStatus.isLocked ? 'RATE_LIMIT_LOCKOUT' : 'INVALID_PIN',
-          message: failStatus.isLocked
-            ? `Too many failed attempts! Front-desk access locked for 5 minutes (300 seconds).`
-            : `Incorrect Staff PIN. ${failStatus.attemptsRemaining} attempt(s) remaining before 5-minute lockout.`,
-          isLocked: failStatus.isLocked,
-          remainingSeconds: failStatus.remainingSeconds,
-          attemptsRemaining: failStatus.attemptsRemaining
-        }));
-      } catch (err) {
-        res.statusCode = 400;
-        res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ success: false, error: err.message || 'Invalid request' }));
+      const body = await readJsonBody(req);
+      const code = String(body.clinicCode || '').trim().toUpperCase();
+      const rateKey = 'STAFF_LOGIN';
+      const status = getRateLimitStatus(req, rateKey);
+      if (status.isLocked) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: false, message: 'Too many attempts. Please try again later.', ...status }));
+        return;
       }
+      const clinic = getClinics().find(c => c.clinicCode === code);
+      if (!clinic || !body.pin || String(body.pin).trim() !== clinic.receptionPin) {
+        const failure = recordFailedAttempt(req, rateKey);
+        res.writeHead(failure.isLocked ? 429 : 401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: false, message: 'Incorrect clinic code or staff PIN.', ...failure }));
+        return;
+      }
+      recordSuccessfulAttempt(req, rateKey);
+      const user = sessionForClinic(clinic, 'receptionist');
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ success: true, ...user, user, receptionStaffName: user.name, message: 'Staff verified.' }));
       return;
     }
 
@@ -711,7 +471,8 @@ export async function handleRepertoryApi(req, res, next) {
     if (pathname === '/api/audit-logs' && req.method === 'GET') {
       const clinicCode = url.searchParams.get('clinicCode') || req.auth?.clinicCode || '';
       const limit = Math.min(Math.max(parseInt(url.searchParams.get('limit') || '100', 10), 1), 500);
-      const logs = getAuditLogs(clinicCode, limit);
+      if (!assertTenantAccess(req, res, clinicCode)) return;
+      const logs = getAuditLogs(resolveClinicCode(clinicCode, req.auth.email, req.auth), limit);
 
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ success: true, count: logs.length, logs }));
@@ -721,7 +482,7 @@ export async function handleRepertoryApi(req, res, next) {
     if (pathname === '/api/audit-logs' && req.method === 'POST') {
       try {
         const body = await readJsonBody(req);
-        const saved = appendAuditLog(body);
+        const saved = appendAuditLog({ ...body, actorName: req.auth.name, role: req.auth.role, clinicCode: req.auth.clinicCode });
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ success: true, log: saved }));
       } catch (err) {
@@ -737,9 +498,12 @@ export async function handleRepertoryApi(req, res, next) {
       try {
         const body = await readJsonBody(req);
         const { email, doctorName, clinicName, clinicCode, password } = body;
-        const clinic = registerOrUpdateDoctor(email, password, doctorName, clinicName, clinicCode);
+        if (String(email || '').toLowerCase() !== req.auth.email?.toLowerCase()) throw new Error('Cannot update another doctor account.');
+        if (!assertTenantAccess(req, res, clinicCode)) return;
+        if (clinicCode && clinicCode !== req.auth.clinicCode) throw new Error('Clinic code cannot be changed.');
+        const clinic = registerOrUpdateDoctor(req.auth.email, password, doctorName, clinicName, req.auth.clinicCode);
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ success: true, clinic }));
+        res.end(JSON.stringify({ success: true, clinic: publicClinic(clinic) }));
       } catch (err) {
         res.statusCode = 400;
         res.setHeader('Content-Type', 'application/json');
@@ -752,9 +516,9 @@ export async function handleRepertoryApi(req, res, next) {
     if (pathname === '/api/clinic-data' && req.method === 'GET') {
       const requestedCode = url.searchParams.get('clinicCode') || req.headers['x-clinic-code'] || req.auth?.clinicCode || '';
       if (!assertTenantAccess(req, res, requestedCode)) return;
-      const userEmail = url.searchParams.get('email') || req.headers['x-user-email'] || req.auth?.email || '';
+      const userEmail = req.auth.email || '';
       const clinicCode = resolveClinicCode(requestedCode, userEmail, req.auth);
-      const data = await loadClinicDataAsync(clinicCode, userEmail, req.auth);
+      const data = restrictClinicRecords(await loadClinicDataAsync(clinicCode, userEmail, req.auth), req.auth);
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ success: true, clinicCode: data.clinicCode || clinicCode, data }));
       return;
@@ -765,15 +529,16 @@ export async function handleRepertoryApi(req, res, next) {
         const body = await readJsonBody(req, 15 * 1024 * 1024);
         const requestedCode = body.clinicCode || url.searchParams.get('clinicCode') || req.headers['x-clinic-code'] || req.auth?.clinicCode || '';
         if (!assertTenantAccess(req, res, requestedCode)) return;
-        const userEmail = body.email || url.searchParams.get('email') || req.headers['x-user-email'] || req.auth?.email || '';
+        const userEmail = req.auth.email || '';
         const clinicCode = resolveClinicCode(requestedCode, userEmail, req.auth);
+        if (body.allowDeletions || body.allowEmptyOverwrite) throw new Error('Bulk deletion is not supported.');
         const result = saveClinicData(body, clinicCode, userEmail, req.auth);
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ success: true, clinicCode: result.clinicCode, savedAt: result.savedAt }));
+        res.end(JSON.stringify({ ...result, data: restrictClinicRecords(result.data, req.auth) }));
       } catch (err) {
-        res.statusCode = 500;
+        res.statusCode = err.statusCode || 500;
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ success: false, error: err.message || 'Failed to save clinic data' }));
+        res.end(JSON.stringify({ success: false, error: err.message, code: err.code }));
       }
       return;
     }
@@ -801,12 +566,12 @@ export async function handleRepertoryApi(req, res, next) {
         const body = await readJsonBody(req, 2 * 1024 * 1024);
         const requestedCode = body.clinicCode || url.searchParams.get('clinicCode') || req.headers['x-clinic-code'] || req.auth?.clinicCode || '';
         if (!assertTenantAccess(req, res, requestedCode)) return;
-        const userEmail = body.email || req.auth?.email || '';
+        const userEmail = req.auth.email || '';
         const result = await upsertSinglePatient(body, requestedCode, userEmail, req.auth);
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify(result));
+        res.end(JSON.stringify({ ...result, data: restrictClinicRecords(result.data, req.auth) }));
       } catch (err) {
-        res.statusCode = 500;
+        res.statusCode = err.statusCode || 500;
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ success: false, error: err.message || 'Failed to upsert patient' }));
       }
@@ -819,12 +584,13 @@ export async function handleRepertoryApi(req, res, next) {
         const body = await readJsonBody(req, 5 * 1024 * 1024);
         const requestedCode = body.clinicCode || url.searchParams.get('clinicCode') || req.headers['x-clinic-code'] || req.auth?.clinicCode || '';
         if (!assertTenantAccess(req, res, requestedCode)) return;
-        const userEmail = body.email || req.auth?.email || '';
+        const userEmail = req.auth.email || '';
         const result = await upsertSingleVisit(body, requestedCode, userEmail, req.auth);
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify(result));
+        const safeData = restrictClinicRecords(result.data, req.auth);
+        res.end(JSON.stringify({ ...result, data: safeData, visit: safeData.visits.find(v => v.id === result.visit.id) }));
       } catch (err) {
-        res.statusCode = 500;
+        res.statusCode = err.statusCode || 500;
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ success: false, error: err.message || 'Failed to upsert visit' }));
       }
@@ -873,8 +639,13 @@ export async function handleRepertoryApi(req, res, next) {
           });
 
           // HMAC-SHA256 Signature Verification against Meta App Secret
-          const appSecret = process.env.WHATSAPP_APP_SECRET;
+          const appSecret = process.env.WHATSAPP_APP_SECRET || process.env.META_APP_SECRET;
           const signatureHeader = req.headers['x-hub-signature-256'];
+          if (!appSecret) {
+            res.writeHead(503, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'WEBHOOK_SIGNATURE_NOT_CONFIGURED' }));
+            return;
+          }
           if (appSecret) {
             if (!signatureHeader) {
               console.warn('[WhatsApp Webhook] 🛑 Rejected payload: Missing x-hub-signature-256 header.');
@@ -896,7 +667,7 @@ export async function handleRepertoryApi(req, res, next) {
           }
 
           const body = rawPayload ? JSON.parse(rawPayload) : {};
-          console.log('[WhatsApp Webhook] Received verified webhook event from Meta:', JSON.stringify(body).slice(0, 300));
+          console.log('[WhatsApp Webhook] Received a verified event.');
           // Always return 200 OK fast to acknowledge Meta
           res.statusCode = 200;
           res.setHeader('Content-Type', 'application/json');
@@ -924,7 +695,7 @@ export async function handleRepertoryApi(req, res, next) {
         phoneNumberId: config.phoneNumberId,
         wabaId: config.wabaId,
         isConfigured: Boolean(config.accessToken),
-        verifyToken: config.verifyToken
+        webhookConfigured: Boolean(process.env.WHATSAPP_APP_SECRET || process.env.META_APP_SECRET)
       }));
       return;
     }
@@ -983,7 +754,13 @@ export async function handleRepertoryApi(req, res, next) {
           return;
         }
 
-        const sendResult = await sendWhatsAppTextMessage(toPhone, messageText);
+        const patient = loadClinicData(clinicCode, req.auth.email, req.auth).patients.find(p => p.id === patientId);
+        if (!allowExternalProcessing(patient, 'whatsapp_communication', 'meta') || String(patient.phone).replace(/\D/g, '').slice(-10) !== String(toPhone).replace(/\D/g, '').slice(-10)) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: 'Recorded patient WhatsApp consent and an approved vendor are required.' }));
+          return;
+        }
+        const sendResult = await sendWhatsAppTextMessage(patient.phone, messageText);
         const savedMessage = saveClinicWhatsAppMessage(clinicCode, {
           patientPrn: prn || '',
           patientId: patientId || '',
@@ -1071,7 +848,8 @@ export async function handleRepertoryApi(req, res, next) {
     if (pathname === '/api/whatsapp/run-followups' && (req.method === 'POST' || req.method === 'GET')) {
       try {
         const clinicCode = url.searchParams.get('clinicCode') || '';
-        const resolvedCode = clinicCode ? resolveClinicCode(clinicCode) : undefined;
+        if (!assertTenantAccess(req, res, clinicCode)) return;
+        const resolvedCode = resolveClinicCode(clinicCode || req.auth.clinicCode, req.auth.email, req.auth);
         const report = await runDailyFollowupCheck({ clinicCode: resolvedCode });
 
         res.setHeader('Content-Type', 'application/json');
@@ -1086,6 +864,10 @@ export async function handleRepertoryApi(req, res, next) {
 
     // 0w-8. Simulate Incoming Patient Message (Test AI Bot & Classical Modality Extraction)
     if (pathname === '/api/whatsapp/simulate-incoming' && req.method === 'POST') {
+      res.writeHead(410, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: false, error: 'Use the verified WhatsApp webhook for incoming messages.' }));
+      return;
+
       try {
         const body = await readJsonBody(req);
         const { fromPhone, messageText, senderName } = body;
@@ -1236,7 +1018,7 @@ export async function handleRepertoryApi(req, res, next) {
     if (pathname === '/api/whatsapp/run-missed-followups' && (req.method === 'POST' || req.method === 'GET')) {
       try {
         const requestedCode = url.searchParams.get('clinicCode') || req.headers['x-clinic-code'] || req.auth?.clinicCode || '';
-        let resolvedCode = undefined;
+        let resolvedCode = req.auth.clinicCode;
         if (requestedCode) {
           if (!assertTenantAccess(req, res, requestedCode)) return;
           resolvedCode = resolveClinicCode(
@@ -1259,6 +1041,11 @@ export async function handleRepertoryApi(req, res, next) {
 
     // 0b. Audio streaming for Voice Recording 16 (Hardened with RFC 7233 range bounds checking)
     if (pathname === '/api/audio/recording-16') {
+      if (!isOwnerSession(req.auth)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: false, error: 'This recording is restricted to its owner.' }));
+        return;
+      }
       const audioPath = path.resolve(process.cwd(), 'Standard recording 16.mp3');
       if (!fs.existsSync(audioPath)) {
         res.statusCode = 404;
@@ -1366,8 +1153,8 @@ export async function handleRepertoryApi(req, res, next) {
       const limit = Math.min(Math.max(parseInt(url.searchParams.get('limit') || '60', 10), 1), 200);
 
       const sql = `
-        SELECT 
-          CASE 
+        SELECT
+          CASE
             WHEN instr(rubric_name, ',') > 0 THEN trim(substr(rubric_name, 1, instr(rubric_name, ',') - 1))
             ELSE trim(rubric_name)
           END AS topic,
@@ -1397,7 +1184,7 @@ export async function handleRepertoryApi(req, res, next) {
         SELECT id, chapter, rubric_name, full_path, remedy_count, source
         FROM rubrics
         WHERE chapter = ? AND (
-          rubric_name = ? 
+          rubric_name = ?
           OR rubric_name LIKE ?
         )
         ORDER BY rubric_name ASC
@@ -1575,12 +1362,12 @@ export async function handleRepertoryApi(req, res, next) {
         SELECT id, abbrev, name
         FROM remedies
         WHERE abbrev LIKE ? OR name LIKE ?
-        ORDER BY 
-          CASE 
-            WHEN lower(abbrev) = lower(?) THEN 1 
-            WHEN lower(abbrev) LIKE lower(?) THEN 2 
-            ELSE 3 
-          END, 
+        ORDER BY
+          CASE
+            WHEN lower(abbrev) = lower(?) THEN 1
+            WHEN lower(abbrev) LIKE lower(?) THEN 2
+            ELSE 3
+          END,
           name ASC
         LIMIT 30
       `).all(`${clean}%`, `%${clean}%`, clean, `${clean}%`);
@@ -1776,7 +1563,7 @@ export async function handleRepertoryApi(req, res, next) {
 
     // 8. Google Sheet Live Connection Configuration
     if (pathname === '/api/sheet-config' && req.method === 'GET') {
-      const configPath = path.resolve(process.cwd(), 'data/sheet_config.json');
+      const configPath = path.join(CLINICAL_DATA_DIR, `sheet_config_${req.auth.clinicCode.toLowerCase()}.json`);
       let config = {
         sheetUrl: 'https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit',
         webhookUrl: '',
@@ -1804,7 +1591,7 @@ export async function handleRepertoryApi(req, res, next) {
           return;
         }
 
-        const configPath = path.resolve(process.cwd(), 'data/sheet_config.json');
+        const configPath = path.join(CLINICAL_DATA_DIR, `sheet_config_${req.auth.clinicCode.toLowerCase()}.json`);
         fs.writeFileSync(configPath, JSON.stringify(newConfig, null, 2));
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ success: true, config: newConfig }));
@@ -1818,48 +1605,11 @@ export async function handleRepertoryApi(req, res, next) {
 
     // 9. Real-Time Sync Entry into Live Connected Google Sheet (SSRF protected)
     if (pathname === '/api/sync-to-google-sheet' && req.method === 'POST') {
-      try {
-        const rowData = await readJsonBody(req, 512 * 1024);
-        console.log(`[Google Sheet Live Sync] ⚡ Appending row for: ${rowData.name || rowData.prn || 'Patient'} to Live Google Sheet!`);
-        
-        const configPath = path.resolve(process.cwd(), 'data/sheet_config.json');
-        let config = { webhookUrl: '', totalSyncedRows: 0 };
-        if (fs.existsSync(configPath)) {
-          try { config = JSON.parse(fs.readFileSync(configPath, 'utf8')); } catch (e) {}
-        }
-
-        // SSRF validated external forward
-        if (config.webhookUrl && isValidExternalWebhook(config.webhookUrl)) {
-          try {
-            await fetch(config.webhookUrl, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(rowData),
-              signal: AbortSignal.timeout(5000) // 5s timeout
-            });
-          } catch (err) {
-            console.warn('[Google Sheet Webhook Warning]', err.message);
-          }
-        }
-
-        config.lastSyncedAt = new Date().toISOString();
-          config.totalSyncedRows = (config.totalSyncedRows || 0) + 1;
-          fs.writeFileSync(configPath, JSON.stringify(config, null, 2));
-
-          res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({
-            success: true,
-            message: 'Successfully saved in database and synced to live Google Sheet',
-            syncedAt: config.lastSyncedAt,
-            totalSynced: config.totalSyncedRows
-          }));
-        } catch (e) {
-          res.statusCode = 400;
-          res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({ success: false, error: 'Invalid JSON payload' }));
-        }
-        return;
-      }
+      res.statusCode = 410;
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ success: false, error: 'Use the consent-checked clinic Sheets sync endpoint.' }));
+      return;
+    }
 
     // 10a. Google Sheets - Get Doctor's personal sheet link
     if (pathname === '/api/sheets/my-sheet' && req.method === 'GET') {
@@ -1869,9 +1619,9 @@ export async function handleRepertoryApi(req, res, next) {
 
         const doctorName = url.searchParams.get('doctorName') || req.auth?.name || '';
         const email = url.searchParams.get('email') || req.auth?.email || '';
-        let spreadsheetId = url.searchParams.get('spreadsheetId') || '';
+        let spreadsheetId = '';
 
-        const cleanEmail = (email || '').trim().toLowerCase();
+        const cleanEmail = (req.auth.email || '').trim().toLowerCase();
         const cleanCode = resolveClinicCode(requestedCode, email, req.auth);
         const isOwner = cleanCode === 'PEACE' && OWNER_EMAILS.includes(cleanEmail);
 
@@ -1924,6 +1674,7 @@ export async function handleRepertoryApi(req, res, next) {
         const cleanCode = resolveClinicCode(requestedCode, email || req.auth?.email, req.auth);
         const clinics = getClinics();
         const idx = clinics.findIndex(c => c.clinicCode === cleanCode);
+        assertSheetConnection(req.auth, spreadsheetId, cleanCode);
         const sheetUrl = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`;
         if (idx >= 0) {
           clinics[idx].googleSpreadsheetId = spreadsheetId;
@@ -1953,11 +1704,14 @@ export async function handleRepertoryApi(req, res, next) {
           res.end(JSON.stringify({ success: false, error: 'Spreadsheet ID is required' }));
           return;
         }
-        const result = await ensureSheetStructure(body.spreadsheetId, body.doctorName);
-        
+        const cleanCode = resolveClinicCode(body.clinicCode, req.auth.email, req.auth);
+        if (!assertTenantAccess(req, res, body.clinicCode)) return;
+        assertSheetConnection(req.auth, body.spreadsheetId, cleanCode);
+        const result = await ensureSheetStructure(body.spreadsheetId, req.auth.name);
+
         // Auto-persist to clinic profile if clinicCode or email is supplied
         if (result.success && (body.clinicCode || body.email)) {
-          const cleanCode = resolveClinicCode(body.clinicCode, body.email);
+          const cleanCode = resolveClinicCode(body.clinicCode, req.auth.email, req.auth);
           const clinics = getClinics();
           const idx = clinics.findIndex(c => c.clinicCode === cleanCode);
           if (idx >= 0) {
@@ -1988,7 +1742,15 @@ export async function handleRepertoryApi(req, res, next) {
           res.end(JSON.stringify({ success: false, error: 'Missing spreadsheetId, eventType, or payload' }));
           return;
         }
-        const result = await syncClinicEvent(body.spreadsheetId, body.eventType, body.payload);
+        const clinic = getClinics().find(c => c.clinicCode === req.auth.clinicCode);
+        const target = clinic?.googleSpreadsheetId || (isOwnerSession(req.auth) ? DEFAULT_SPREADSHEET_ID : null);
+        if (!target || body.spreadsheetId !== target) throw new Error('Spreadsheet does not belong to this clinic.');
+        if (body.eventType !== 'login') {
+          const records = loadClinicData(req.auth.clinicCode, req.auth.email, req.auth);
+          const patient = records.patients.find(p => p.id === body.payload.patientId || p.prn === body.payload.prn);
+          if (!allowExternalProcessing(patient, 'google_sheet_sync', 'google')) throw new Error('Patient sheet-sync consent and approved vendor are required.');
+        }
+        const result = await syncClinicEvent(target, body.eventType, { ...body.payload, doctorName: clinic?.doctorName || req.auth.name, email: req.auth.email, clinicCode: req.auth.clinicCode });
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ success: true, result }));
       } catch (err) {
@@ -2004,6 +1766,12 @@ export async function handleRepertoryApi(req, res, next) {
     if (pathname === '/api/ai-voice-analyze' && req.method === 'POST') {
       try {
         const body = await readJsonBody(req, 60 * 1024 * 1024);
+        const patient = loadClinicData(req.auth.clinicCode, req.auth.email, req.auth).patients.find(p => p.id === body.patientId);
+        if (!allowExternalProcessing(patient, 'ai_transcript_processing', 'google') || (body.audioBase64 && !allowExternalProcessing(patient, 'ai_transcript_processing', 'groq'))) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: 'Recorded patient AI-processing consent and approved vendors are required.' }));
+          return;
+        }
         let transcript = body.transcript || '';
 
         // If audioBase64 is provided, transcribe with Groq Whisper Large-v3
@@ -2019,7 +1787,7 @@ export async function handleRepertoryApi(req, res, next) {
 
         const apiKey = body.geminiApiKey || process.env.GEMINI_API_KEY || '';
         const database = getDatabase();
-        const result = await analyzeVoiceWithGemini(database, transcript, apiKey);
+        const result = await analyzeVoiceWithGemini(database, scrubForAI(transcript, patient), apiKey);
         if (result) {
           result.rawTranscript = transcript;
         }

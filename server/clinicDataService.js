@@ -1,16 +1,22 @@
+import { CLINICAL_DATA_DIR } from './dataPaths.js';
 import fs from 'fs';
 import path from 'path';
+import crypto from 'node:crypto';
+import { normalizePrn } from './googleSheetsService.js';
+import { mergeRecords, conflict } from './recordMerge.js';
+import { normalizeConsent, allowExternalProcessing } from './privacyService.js';
 import { 
   isSupabaseConfigured, 
   fetchClinicDataFromSupabase, 
   saveClinicDataToSupabase,
   upsertSinglePatientToSupabase,
   upsertSingleVisitToSupabase,
-  getSupabaseClient
+  getSupabaseClient,
+  reserveSupabasePrn
 } from './supabaseClient.js';
 import { syncDoctorDataToGoogleSheets, DEFAULT_SPREADSHEET_ID } from './googleSheetsService.js';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+const DATA_DIR = CLINICAL_DATA_DIR;
 const TENANTS_DIR = path.join(DATA_DIR, 'tenants');
 const CLINIC_DATA_FILE = path.join(DATA_DIR, 'clinic_data.json');
 const CLINICS_FILE = path.join(DATA_DIR, 'clinics.json');
@@ -24,11 +30,11 @@ const DEFAULT_CLINICS = [
     doctorName: 'Dr. Ekram Qureshi',
     email: 'ekramqureshi@gmail.com',
     phone: '+91 98765 43210',
-    receptionPin: '1234',
+    receptionPin: '',
     receptionLoginId: 'reception@peaceclinic.in',
-    receptionPassword: 'peace123',
+    receptionPassword: '',
     receptionStaffName: 'Pooja (Front Desk)',
-    doctorPin: 'DR-2026',
+    doctorPin: '',
     doctorPassword: '',
     authMethod: 'google'
   },
@@ -39,11 +45,11 @@ const DEFAULT_CLINICS = [
     doctorName: 'Dr. Ekram Qureshi',
     email: 'ekramqureshi2001@gmail.com',
     phone: '+91 98765 43210',
-    receptionPin: '1234',
+    receptionPin: '',
     receptionLoginId: 'reception@peaceclinic.in',
-    receptionPassword: 'peace123',
+    receptionPassword: '',
     receptionStaffName: 'Pooja (Front Desk)',
-    doctorPin: 'DR-2026',
+    doctorPin: '',
     doctorPassword: '',
     authMethod: 'google'
   },
@@ -54,11 +60,11 @@ const DEFAULT_CLINICS = [
     doctorName: 'Dr. ikramm pvt',
     email: 'ikrammpvt@gmail.com',
     phone: '+91 98765 43210',
-    receptionPin: '1234',
+    receptionPin: '',
     receptionLoginId: 'reception@peaceclinic.in',
-    receptionPassword: 'peace123',
+    receptionPassword: '',
     receptionStaffName: 'Pooja (Front Desk)',
-    doctorPin: 'DR-2026',
+    doctorPin: '',
     doctorPassword: '',
     authMethod: 'google'
   },
@@ -69,15 +75,33 @@ const DEFAULT_CLINICS = [
     doctorName: 'Dr. A. K. Kulkarni',
     email: 'dr.kulkarni.homoeo@gmail.com',
     phone: '+91 98220 12345',
-    receptionPin: '1234',
+    receptionPin: '',
     receptionLoginId: 'reception@sanjeevani.in',
-    receptionPassword: 'sanjeevani123',
+    receptionPassword: '',
     receptionStaffName: 'Front Desk Staff',
-    doctorPin: 'DOCTOR77',
+    doctorPin: '',
     doctorPassword: '',
     authMethod: 'google'
   }
 ];
+
+const cloudQueues = new Map();
+function queueCloudSync(payload, clinicCode) {
+  const previous = cloudQueues.get(clinicCode) || Promise.resolve();
+  const job = previous.catch(() => {}).then(async () => {
+    const result = await saveClinicDataToSupabase(payload, clinicCode, 15000);
+    if (!result?.success) return;
+    const file = getTenantFilePath(clinicCode);
+    const current = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (current.lastSavedAt === payload.lastSavedAt && current.saveId === payload.saveId) {
+      current.cloudPending = false;
+      fs.writeFileSync(`${file}.tmp`, JSON.stringify(current, null, 2));
+      fs.renameSync(`${file}.tmp`, file);
+    }
+  }).catch(err => console.warn('[Cloud sync pending]', err.message));
+  cloudQueues.set(clinicCode, job);
+  job.finally(() => { if (cloudQueues.get(clinicCode) === job) cloudQueues.delete(clinicCode); });
+}
 
 export function getClinics() {
   try {
@@ -151,7 +175,7 @@ export function resolveClinicCode(clinicCode, userEmail, authUser = null) {
 
   // 1. If authenticated user token claims are present
   if (authUser) {
-    const isOwner = effectiveEmail && OWNER_EMAILS.includes(effectiveEmail);
+    const isOwner = authUser.role === 'doctor' && effectiveEmail && OWNER_EMAILS.includes(effectiveEmail);
     const authCode = (authUser.clinicCode || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
     
     if (isOwner) {
@@ -260,6 +284,12 @@ export async function loadClinicDataAsync(clinicCode = 'PEACE', userEmail = '', 
 
   const tenantFile = getTenantFilePath(cleanCode);
 
+  const pendingLocal = loadClinicDataSync(cleanCode, userEmail, authUser);
+  if (pendingLocal.cloudPending) {
+    queueCloudSync(pendingLocal, cleanCode);
+    return pendingLocal;
+  }
+
   // 1. Authoritative Primary Source of Truth: Supabase Cloud PostgreSQL
   if (isSupabaseConfigured()) {
     try {
@@ -272,11 +302,12 @@ export async function loadClinicDataAsync(clinicCode = 'PEACE', userEmail = '', 
 
         if (cloudPatientCount === 0 && localPatientCount > 0) {
           console.log(`[ClinicDataService Shield] Supabase returned 0 patients for ${cleanCode}, but local tenant has ${localPatientCount}. Preserving local and syncing to Supabase.`);
-          saveClinicDataToSupabase(localData, cleanCode, 2500).catch(err => {
-            console.warn(`[ClinicDataService] Background restore to Supabase failed for ${cleanCode}:`, err.message);
-          });
+          queueCloudSync(localData, cleanCode);
           return localData;
         }
+
+        const latestLocal = loadClinicDataSync(cleanCode, userEmail, authUser);
+        if (latestLocal.saveId !== pendingLocal.saveId || latestLocal.lastSavedAt !== pendingLocal.lastSavedAt || latestLocal.cloudPending) return latestLocal;
 
         // Cache to local tenant file for offline resilience
         try {
@@ -353,7 +384,9 @@ export function loadClinicDataSync(clinicCode = 'PEACE', userEmail = '', authUse
         visits: sanitizedVisits,
         certificates: sanitizedCerts,
         lastSavedAt: data.lastSavedAt || new Date().toISOString(),
-        version: '1.0'
+        version: '1.0',
+        saveId: data.saveId,
+        cloudPending: Boolean(data.cloudPending)
       };
     }
 
@@ -417,71 +450,51 @@ export function saveClinicData(data, clinicCode, userEmail, authUser = null) {
     let incomingVisits = Array.isArray(data.visits) ? data.visits : [];
     let incomingCerts = Array.isArray(data.certificates) ? data.certificates : [];
 
-    // Never purge or overwrite a clinic's existing JSON file with empty arrays unless explicitly instructed by a doctor deletion action
-    if (!data.allowEmptyOverwrite) {
-      if (incomingPatients.length === 0 && existingData?.patients?.length > 0) {
-        console.warn(`[ClinicDataService Shield] Prevented empty patient wipe for clinic ${cleanCode}. Preserved ${existingData.patients.length} existing patients.`);
-        incomingPatients = existingData.patients;
+    const base = data.baseData || {};
+    incomingPatients = incomingPatients.map(patient => {
+      const previous = existingData?.patients?.find(p => p.id === patient.id);
+      if (!previous && (!patient.consent?.items?.demographics || !patient.consent?.items?.clinical_records)) {
+        throw new Error('Record the patient’s permission for electronic registration and clinical records first.');
       }
-      if (incomingVisits.length === 0 && existingData?.visits?.length > 0) {
-        console.warn(`[ClinicDataService Shield] Prevented empty visit wipe for clinic ${cleanCode}. Preserved ${existingData.visits.length} existing visits.`);
-        incomingVisits = existingData.visits;
-      }
-      if (incomingCerts.length === 0 && existingData?.certificates?.length > 0) {
-        console.warn(`[ClinicDataService Shield] Prevented empty certificate wipe for clinic ${cleanCode}. Preserved ${existingData.certificates.length} existing certs.`);
-        incomingCerts = existingData.certificates;
-      }
+      if (!patient.consent || JSON.stringify(patient.consent) === JSON.stringify(previous?.consent)) return patient;
+      return { ...patient, consent: normalizeConsent(patient.consent, { ...patient, clinicCode: cleanCode }, authUser) };
+    });
+    if (authUser?.role === 'receptionist') {
+      const fields = ['caseHistory', 'physicalGenerals', 'mindLanguages', 'functionalMatrix', 'prescriptions', 'symptoms', 'doctorNotes', 'audioTranscript'];
+      incomingVisits = incomingVisits.map(visit => {
+        const intake = { ...visit };
+        for (const field of fields) delete intake[field];
+        return intake;
+      });
     }
 
-    // Non-destructive smart merge: prevent last-writer-wins clobbering across doctor & receptionist
-    let finalPatients = incomingPatients;
-    let finalVisits = incomingVisits;
-    let finalCerts = incomingCerts;
-
-    if (existingData && !data.allowDeletions) {
-      // 1. Merge Patients
-      const existingPatMap = new Map((existingData.patients || []).map(p => [p.id, p]));
-      const incomingPatIds = new Set(incomingPatients.map(p => p.id));
-      finalPatients = incomingPatients.map(p => {
-        const ep = existingPatMap.get(p.id);
-        return ep ? { ...ep, ...p } : p;
-      });
-      // Retain any existing patients not sent in this batch
-      for (const [id, ep] of existingPatMap.entries()) {
-        if (!incomingPatIds.has(id)) {
-          finalPatients.push(ep);
-        }
-      }
-
-      // 2. Merge Visits with deep medical section merging
-      const existingVisMap = new Map((existingData.visits || []).map(v => [v.id, v]));
-      const incomingVisIds = new Set(incomingVisits.map(v => v.id));
-      finalVisits = incomingVisits.map(v => {
-        const ev = existingVisMap.get(v.id);
-        if (!ev) return v;
-        return {
-          ...ev,
-          ...v,
-          vitals: { ...(ev.vitals || {}), ...(v.vitals || {}) },
-          caseHistory: { ...(ev.caseHistory || {}), ...(v.caseHistory || {}) },
-          physicalGenerals: { ...(ev.physicalGenerals || {}), ...(v.physicalGenerals || {}) },
-          mindLanguages: { ...(ev.mindLanguages || {}), ...(v.mindLanguages || {}) },
-          functionalMatrix: { ...(ev.functionalMatrix || {}), ...(v.functionalMatrix || {}) }
-        };
-      });
-      // Retain any existing visits not sent in this batch
-      for (const [id, ev] of existingVisMap.entries()) {
-        if (!incomingVisIds.has(id)) {
-          finalVisits.push(ev);
-        }
-      }
-
-      // 3. Merge Certificates
-      const existingCertMap = new Map((existingData.certificates || []).map(c => [c.id || c.patientId, c]));
-      const incomingCertIds = new Set(incomingCerts.map(c => c.id || c.patientId));
-      for (const [id, ec] of existingCertMap.entries()) {
-        if (!incomingCertIds.has(id)) {
-          finalCerts.push(ec);
+    const finalPatients = mergeRecords(existingData?.patients || [], incomingPatients, base.patients || [], 'patient');
+    const finalVisits = mergeRecords(existingData?.visits || [], incomingVisits, base.visits || [], 'visit');
+    const finalCerts = mergeRecords(existingData?.certificates || [], incomingCerts, base.certificates || [], 'certificate');
+    const patientIds = new Set(finalPatients.map(p => p.id));
+    const prns = new Set();
+    for (const patient of finalPatients) {
+      const prn = normalizePrn(patient.prn);
+      if (!prn || prns.has(prn)) throw conflict('PRN is already assigned to another patient. Request a new PRN.');
+      prns.add(prn);
+      patient.clinicCode = cleanCode;
+    }
+    for (const visit of finalVisits) {
+      if (!patientIds.has(visit.patientId)) throw new Error('Visit patient must belong to the same clinic.');
+      visit.prn = finalPatients.find(p => p.id === visit.patientId).prn;
+      visit.clinicCode = cleanCode;
+    }
+    for (const cert of finalCerts) {
+      if (!patientIds.has(cert.patientId)) throw new Error('Certificate patient must belong to the same clinic.');
+      cert.clinicCode = cleanCode;
+    }
+    if (authUser?.role === 'receptionist') {
+      if (incomingCerts.length) throw new Error('Only doctors may issue certificates.');
+      const clinicalFields = ['caseHistory', 'physicalGenerals', 'mindLanguages', 'functionalMatrix', 'prescriptions', 'symptoms', 'doctorNotes', 'audioTranscript'];
+      for (const visit of finalVisits) {
+        const existing = existingData?.visits?.find(v => v.id === visit.id);
+        for (const field of clinicalFields) {
+          visit[field] = existing?.[field] ?? (['prescriptions', 'symptoms'].includes(field) ? [] : ['doctorNotes', 'audioTranscript'].includes(field) ? '' : {});
         }
       }
     }
@@ -493,7 +506,9 @@ export function saveClinicData(data, clinicCode, userEmail, authUser = null) {
       visits: finalVisits,
       certificates: finalCerts,
       lastSavedAt: new Date().toISOString(),
-      version: '1.0'
+      saveId: crypto.randomUUID(),
+      version: '1.0',
+      cloudPending: isSupabaseConfigured()
     };
 
     // 1. Atomic local file save for this tenant
@@ -533,18 +548,7 @@ export function saveClinicData(data, clinicCode, userEmail, authUser = null) {
       }
     }
 
-    // 4. Primary Authoritative Sync to Supabase Cloud PostgreSQL
-    if (isSupabaseConfigured()) {
-      saveClinicDataToSupabase(payload, cleanCode, 2500).then(res => {
-        if (res && res.success) {
-          console.log(`[ClinicDataService] ✅ Cloud PostgreSQL in sync for ${cleanCode} (${payload.patients.length} patients, ${payload.visits.length} visits).`);
-        } else {
-          console.warn(`[ClinicDataService] Supabase sync pending/failed for ${cleanCode}:`, res?.error || 'Unknown error');
-        }
-      }).catch(err => {
-        console.warn(`[Supabase Cloud Sync Warning for ${cleanCode}]:`, err.message);
-      });
-    }
+    if (isSupabaseConfigured()) queueCloudSync(payload, cleanCode);
 
     // 5. Asynchronous secondary auto-backup to Google Sheets
     try {
@@ -557,7 +561,9 @@ export function saveClinicData(data, clinicCode, userEmail, authUser = null) {
       const targetSpreadsheetId = currentClinic?.googleSpreadsheetId || (isOwner ? DEFAULT_SPREADSHEET_ID : null);
 
       if (targetSpreadsheetId) {
-        syncDoctorDataToGoogleSheets(doctorName, payload.patients, payload.visits, targetSpreadsheetId, cleanUserEmail)
+        const exportPatients = payload.patients.filter(patient => allowExternalProcessing(patient, 'google_sheet_sync', 'google'));
+        const exportIds = new Set(exportPatients.map(patient => patient.id));
+        syncDoctorDataToGoogleSheets(doctorName, exportPatients, payload.visits.filter(visit => exportIds.has(visit.patientId)), targetSpreadsheetId, cleanUserEmail)
           .then(res => {
             if (res?.queued) {
               console.log(`[ClinicDataService] 📬 Enqueued background Google Sheets sync for ${doctorName} (Job: ${res.jobId}).`);
@@ -571,9 +577,16 @@ export function saveClinicData(data, clinicCode, userEmail, authUser = null) {
       // Non-blocking background pass
     }
 
-    return { success: true, clinicCode: cleanCode, savedAt: payload.lastSavedAt };
+    const newPatients = finalPatients.filter(patient => patient.phone && !existingData?.patients?.some(p => p.id === patient.id));
+    if (newPatients.length && process.env.WHATSAPP_ACCESS_TOKEN) {
+      import('./whatsappCloudService.js').then(async service => {
+        for (const patient of newPatients) await service.sendNewPatientWelcome({ patient, clinicCode: cleanCode });
+      }).catch(err => console.warn('[Patient welcome pending]', err.message));
+    }
+
+    return { success: true, clinicCode: cleanCode, savedAt: payload.lastSavedAt, data: payload };
   } catch (err) {
-    console.error(`[ClinicDataService] Failed to save tenant data for ${cleanCode}:`, err);
+    console.error(`[ClinicDataService] Save rejected for ${cleanCode}:`, err.message);
     throw err;
   }
 }
@@ -588,31 +601,8 @@ export function saveClinicData(data, clinicCode, userEmail, authUser = null) {
  */
 export async function getNextAtomicPrn(clinicCode = 'PEACE', userEmail = '', authUser = null) {
   const cleanCode = resolveClinicCode(clinicCode, userEmail, authUser);
-  const data = await loadClinicDataAsync(cleanCode, userEmail, authUser);
-  const patients = Array.isArray(data?.patients) ? data.patients : [];
-  const visits = Array.isArray(data?.visits) ? data.visits : [];
-
-  let max = 0;
-  const allRecords = [...patients, ...visits];
-  for (const r of allRecords) {
-    if (!r || !r.prn) continue;
-    const match = String(r.prn).match(/(\d+)(?!.*\d)/);
-    if (match) {
-      const num = parseInt(match[1], 10);
-      if (!isNaN(num) && num > max) {
-        max = num;
-      }
-    }
-  }
-
-  let nextNum = max + 1;
-  let candidate = String(nextNum).padStart(4, '0');
-  while (patients.some(p => p.prn && String(p.prn).trim().toLowerCase() === candidate.toLowerCase())) {
-    nextNum++;
-    candidate = String(nextNum).padStart(4, '0');
-  }
-
-  return candidate;
+  if (isSupabaseConfigured()) return reserveSupabasePrn(cleanCode);
+  return getNextAtomicPrnSync(cleanCode, userEmail, authUser);
 }
 
 export function getNextAtomicPrnSync(clinicCode = 'PEACE', userEmail = '', authUser = null) {
@@ -641,7 +631,14 @@ export function getNextAtomicPrnSync(clinicCode = 'PEACE', userEmail = '', authU
     candidate = String(nextNum).padStart(4, '0');
   }
 
-  return candidate;
+  const sequencePath = path.join(TENANTS_DIR, `${cleanCode.toLowerCase()}.sequence.json`);
+  let reserved = 0;
+  try { reserved = JSON.parse(fs.readFileSync(sequencePath, 'utf8')).lastPrn || 0; } catch {}
+  const next = Math.max(nextNum, reserved + 1);
+  fs.mkdirSync(TENANTS_DIR, { recursive: true });
+  fs.writeFileSync(`${sequencePath}.tmp`, JSON.stringify({ lastPrn: next }));
+  fs.renameSync(`${sequencePath}.tmp`, sequencePath);
+  return String(next).padStart(4, '0');
 }
 
 /**
@@ -659,154 +656,33 @@ export async function upsertSinglePatient(patientData, clinicCode, userEmail, au
     throw new Error('Guest session data cannot be persisted');
   }
 
-  const tenantFile = getTenantFilePath(cleanCode);
-  const current = loadClinicDataSync(cleanCode, userEmail, authUser);
-  const patients = Array.isArray(current.patients) ? [...current.patients] : [];
-
-  const incomingId = patientData.id || `pat-${Date.now()}`;
-  const incomingPrn = patientData.prn || '';
-
-  const existingIdx = patients.findIndex(p => 
-    p.id === incomingId || (incomingPrn && p.prn && p.prn.trim().toLowerCase() === incomingPrn.trim().toLowerCase())
-  );
-
-  let mergedPatient;
-  if (existingIdx >= 0) {
-    mergedPatient = {
-      ...patients[existingIdx],
-      ...patientData,
-      id: patients[existingIdx].id || incomingId,
-      clinicCode: cleanCode,
-      updatedAt: new Date().toISOString()
-    };
-    patients[existingIdx] = mergedPatient;
-  } else {
-    mergedPatient = {
-      ...patientData,
-      id: incomingId,
-      prn: incomingPrn,
-      clinicCode: cleanCode,
-      clinicId: patientData.clinicId || `clinic-${cleanCode.toLowerCase()}`,
-      registeredDate: patientData.registeredDate || new Date().toISOString().split('T')[0],
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    };
-    patients.unshift(mergedPatient);
-  }
-
-  const updatedData = {
-    ...current,
-    clinicCode: cleanCode,
-    patients,
-    lastSavedAt: new Date().toISOString()
-  };
-
-  const tempFile = `${tenantFile}.tmp`;
-  fs.writeFileSync(tempFile, JSON.stringify(updatedData, null, 2), 'utf-8');
-  fs.renameSync(tempFile, tenantFile);
-
-  if (isSupabaseConfigured()) {
-    upsertSinglePatientToSupabase(mergedPatient, cleanCode, 2500).catch(err => {
-      console.warn(`[Supabase Atomic Patient Upsert Warning for ${cleanCode}]:`, err.message);
-    });
-  }
-
-  return { success: true, patient: mergedPatient, clinicCode: cleanCode };
+  const patient = { ...patientData, id: patientData.id || crypto.randomUUID(), clinicCode: cleanCode };
+  const result = saveClinicData({ patients: [patient], baseData: patientData.baseData || {} }, cleanCode, userEmail, authUser);
+  return { ...result, patient: result.data.patients.find(p => p.id === patient.id) };
 }
 
-/**
- * Atomically upserts a single visit into local vault and Supabase Cloud.
- * Non-destructive: merges vitals and case history without clobbering concurrent doctor/receptionist notes.
- * @param {Object} visitData 
- * @param {string} [clinicCode] 
- * @param {string} [userEmail] 
- * @param {Object} [authUser=null] 
- * @returns {Promise<{ success: boolean, visit: Object, clinicCode: string }>}
- */
 export async function upsertSingleVisit(visitData, clinicCode, userEmail, authUser = null) {
-  const cleanCode = resolveClinicCode(clinicCode || visitData.clinicCode, userEmail || visitData.email, authUser);
-  if (!cleanCode || cleanCode === 'GUEST') {
-    throw new Error('Guest session data cannot be persisted');
-  }
-
-  const tenantFile = getTenantFilePath(cleanCode);
-  const current = loadClinicDataSync(cleanCode, userEmail, authUser);
-  const visits = Array.isArray(current.visits) ? [...current.visits] : [];
-
-  const incomingId = visitData.id || `visit-${Date.now()}`;
-  const existingIdx = visits.findIndex(v => v.id === incomingId);
-
-  let mergedVisit;
-  if (existingIdx >= 0) {
-    const existing = visits[existingIdx];
-    mergedVisit = {
-      ...existing,
-      ...visitData,
-      vitals: { ...(existing.vitals || {}), ...(visitData.vitals || {}) },
-      caseHistory: { ...(existing.caseHistory || {}), ...(visitData.caseHistory || {}) },
-      physicalGenerals: { ...(existing.physicalGenerals || {}), ...(visitData.physicalGenerals || {}) },
-      mindLanguages: { ...(existing.mindLanguages || {}), ...(visitData.mindLanguages || {}) },
-      functionalMatrix: { ...(existing.functionalMatrix || {}), ...(visitData.functionalMatrix || {}) },
-      prescriptions: Array.isArray(visitData.prescriptions) && visitData.prescriptions.length > 0 ? visitData.prescriptions : existing.prescriptions,
-      clinicCode: cleanCode,
-      updatedAt: new Date().toISOString()
-    };
-    visits[existingIdx] = mergedVisit;
-  } else {
-    mergedVisit = {
-      ...visitData,
-      id: incomingId,
-      clinicCode: cleanCode,
-      clinicId: visitData.clinicId || `clinic-${cleanCode.toLowerCase()}`,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    };
-    visits.unshift(mergedVisit);
-  }
-
-  const updatedData = {
-    ...current,
-    clinicCode: cleanCode,
-    visits,
-    lastSavedAt: new Date().toISOString()
-  };
-
-  const tempFile = `${tenantFile}.tmp`;
-  fs.writeFileSync(tempFile, JSON.stringify(updatedData, null, 2), 'utf-8');
-  fs.renameSync(tempFile, tenantFile);
-
-  if (isSupabaseConfigured()) {
-    upsertSingleVisitToSupabase(mergedVisit, cleanCode, 2500).catch(err => {
-      console.warn(`[Supabase Atomic Visit Upsert Warning for ${cleanCode}]:`, err.message);
-    });
-  }
-
-  return { success: true, visit: mergedVisit, clinicCode: cleanCode };
+  const cleanCode = resolveClinicCode(clinicCode || visitData.clinicCode, userEmail, authUser);
+  if (!cleanCode || cleanCode === 'GUEST') throw new Error('Guest session data cannot be persisted');
+  const visit = { ...visitData, id: visitData.id || crypto.randomUUID(), clinicCode: cleanCode };
+  const result = saveClinicData({ visits: [visit], baseData: visitData.baseData || {} }, cleanCode, userEmail, authUser);
+  return { ...result, visit: result.data.visits.find(v => v.id === visit.id) };
 }
 
 export function updateClinicStaff(clinicCode, staffData = {}) {
   const cleanCode = resolveClinicCode(clinicCode);
-  const baseCode = cleanCode.replace(/\d+$/, '');
   const clinics = getClinics();
-  let idx = clinics.findIndex(c => c.clinicCode?.toUpperCase() === cleanCode);
-  if (idx < 0 && baseCode) {
-    idx = clinics.findIndex(c => c.clinicCode?.toUpperCase() === baseCode);
-  }
-  if (idx < 0 && staffData.clinicId) {
-    idx = clinics.findIndex(c => c.id === staffData.clinicId);
-  }
-
-  let targetClinicCode = staffData.newClinicCode ? staffData.newClinicCode.trim().toUpperCase() : cleanCode;
-  if (targetClinicCode.startsWith('PEACE')) {
-    targetClinicCode = 'PEACE';
-  }
+  const idx = clinics.findIndex(c => c.clinicCode?.toUpperCase() === cleanCode && (!staffData.clinicId || c.id === staffData.clinicId));
+  if (idx < 0) throw new Error('Clinic not found.');
+  if (staffData.clinicId && staffData.clinicId !== clinics[idx].id) throw new Error('Clinic ID does not match the requested clinic.');
+  const targetClinicCode = cleanCode;
 
   const updatedStaff = {
     clinicCode: targetClinicCode,
     receptionStaffName: staffData.staffName !== undefined ? staffData.staffName : (idx >= 0 ? clinics[idx].receptionStaffName : 'Front Desk Staff'),
     receptionLoginId: staffData.loginId !== undefined ? staffData.loginId.trim() : (idx >= 0 ? clinics[idx].receptionLoginId : ''),
     receptionPassword: staffData.password !== undefined ? staffData.password.trim() : (idx >= 0 ? clinics[idx].receptionPassword : ''),
-    receptionPin: staffData.pin !== undefined ? staffData.pin.trim() : (idx >= 0 ? clinics[idx].receptionPin : '1234'),
+    receptionPin: staffData.pin !== undefined ? staffData.pin.trim() : (idx >= 0 ? clinics[idx].receptionPin : ''),
     doctorPassword: staffData.doctorPassword !== undefined ? staffData.doctorPassword.trim() : (idx >= 0 ? clinics[idx].doctorPassword : ''),
     updatedAt: new Date().toISOString()
   };
@@ -816,6 +692,13 @@ export function updateClinicStaff(clinicCode, staffData = {}) {
       ...clinics[idx],
       ...updatedStaff
     };
+    for (const clinic of clinics) {
+      if (clinic.clinicCode?.toUpperCase() !== cleanCode) continue;
+      if (staffData.staffName !== undefined) clinic.receptionStaffName = updatedStaff.receptionStaffName;
+      if (staffData.loginId !== undefined) clinic.receptionLoginId = updatedStaff.receptionLoginId;
+      if (staffData.password !== undefined) clinic.receptionPassword = updatedStaff.receptionPassword;
+      if (staffData.pin !== undefined) clinic.receptionPin = updatedStaff.receptionPin;
+    }
   } else {
     clinics.push({
       id: staffData.clinicId || `clinic-${Date.now()}`,
@@ -829,7 +712,7 @@ export function updateClinicStaff(clinicCode, staffData = {}) {
   }
 
   saveClinicsList(clinics);
-  return clinics.find(c => c.clinicCode?.toUpperCase() === targetClinicCode) || clinics[idx] || clinics[0];
+  return clinics[idx];
 }
 
 export function registerOrUpdateDoctor(email, password = '', doctorName = '', clinicName = '', clinicCode = '') {
@@ -854,19 +737,25 @@ export function registerOrUpdateDoctor(email, password = '', doctorName = '', cl
     saveClinicsList(clinics);
     return clinics[idx];
   } else {
-    const rawPrefix = (clinicCode || cleanEmail.split('@')[0]).replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 10) || 'CLINIC';
+    let rawPrefix = isClinicOwner(cleanEmail) ? 'PEACE' : (clinicCode || cleanEmail.split('@')[0]).replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 10) || 'CLINIC';
+    if (!isClinicOwner(cleanEmail)) {
+      if (rawPrefix.startsWith('PEACE')) rawPrefix = 'CLINIC';
+      const base = rawPrefix;
+      let suffix = 1;
+      while (clinics.some(c => c.clinicCode === rawPrefix)) rawPrefix = `${base}${suffix++}`;
+    }
     const newClinic = {
-      id: `clinic-${Date.now()}`,
+      id: `clinic-${crypto.randomUUID()}`,
       clinicCode: rawPrefix,
       clinicName: clinicName || `${doctorName || rawPrefix} Homeopathy Clinic`,
       doctorName: doctorName || `Dr. ${cleanEmail.split('@')[0]}`,
       email: cleanEmail,
       phone: '',
-      receptionPin: '1234',
+      receptionPin: '',
       receptionLoginId: `reception@${rawPrefix.toLowerCase()}.in`,
-      receptionPassword: `${rawPrefix.toLowerCase()}123`,
+      receptionPassword: '',
       receptionStaffName: 'Front Desk Staff',
-      doctorPin: 'DR-2026',
+      doctorPin: '',
       doctorPassword: password ? password.trim() : '',
       authMethod: 'google',
       createdAt: new Date().toISOString(),

@@ -11,8 +11,19 @@ node_modules
 *.local
 .env
 .env.*
+!.env.example
 .env.local
 data/backups/
+data/privacy_requests/
+data/tenants/
+data/clinics.json
+data/clinic_data.json
+data/audit_logs.json
+data/sheet_config*.json
+data/sheets_queue.json
+peace.json
+ponam.json
+sanjeevani.json
 
 # Editor directories and files
 .vscode/*

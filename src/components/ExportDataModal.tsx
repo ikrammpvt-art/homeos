@@ -1,3 +1,4 @@
+import { clinicDate } from '../services/clinicDate';
 import React, { useState, useMemo } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
@@ -26,7 +27,7 @@ export const ExportDataModal: React.FC<ExportDataModalProps> = ({
   const { patients, visits } = useClinic();
   const { user } = useAuth();
 
-  const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const todayStr = useMemo(() => clinicDate(), []);
 
   const [datePreset, setDatePreset] = useState<'today' | 'yesterday' | 'last7' | 'thisMonth' | 'custom' | 'all'>(defaultPreset);
   const [startDate, setStartDate] = useState<string>(todayStr);
@@ -37,7 +38,7 @@ export const ExportDataModal: React.FC<ExportDataModalProps> = ({
   const applyPreset = (preset: 'today' | 'yesterday' | 'last7' | 'thisMonth' | 'custom' | 'all') => {
     setDatePreset(preset);
     const now = new Date();
-    const today = now.toISOString().slice(0, 10);
+    const today = clinicDate(now);
 
     if (preset === 'today') {
       setStartDate(today);
@@ -45,16 +46,16 @@ export const ExportDataModal: React.FC<ExportDataModalProps> = ({
     } else if (preset === 'yesterday') {
       const y = new Date();
       y.setDate(y.getDate() - 1);
-      const yStr = y.toISOString().slice(0, 10);
+      const yStr = clinicDate(y);
       setStartDate(yStr);
       setEndDate(yStr);
     } else if (preset === 'last7') {
       const past = new Date();
       past.setDate(past.getDate() - 6);
-      setStartDate(past.toISOString().slice(0, 10));
+      setStartDate(clinicDate(past));
       setEndDate(today);
     } else if (preset === 'thisMonth') {
-      const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
+      const firstDay = clinicDate(new Date(now.getFullYear(), now.getMonth(), 1));
       setStartDate(firstDay);
       setEndDate(today);
     } else if (preset === 'all') {

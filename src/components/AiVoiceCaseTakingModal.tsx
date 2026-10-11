@@ -1,3 +1,4 @@
+import { apiFetch } from '../services/apiClient';
 import React, { useState, useEffect, useRef } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { 
@@ -333,10 +334,10 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     let finalTranscript = payload.transcript || '';
 
     try {
-      const resp = await fetch('/api/ai-voice-analyze', {
+      const resp = await apiFetch('/api/ai-voice-analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({ ...payload, patientId: selectedPatient?.id })
       });
 
       if (resp.ok) {
