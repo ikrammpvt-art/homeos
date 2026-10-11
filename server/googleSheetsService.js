@@ -3,11 +3,9 @@ import fs from 'fs';
 import path from 'path';
 
 // Service Account Credentials with Environment Variable Support
-const DEFAULT_PRIVATE_KEY = "REDACTED_SECRET\n";
-
 const rawEnvKey = process.env.GOOGLE_SERVICE_ACCOUNT_KEY || process.env.GOOGLE_SHEETS_PRIVATE_KEY || '';
-let resolvedPrivateKey = DEFAULT_PRIVATE_KEY;
-let resolvedClientEmail = "homeoos-sheets-sync@yt-3-498422.iam.gserviceaccount.com";
+let resolvedPrivateKey = '';
+let resolvedClientEmail = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || "homeoos-sheets-sync@yt-3-498422.iam.gserviceaccount.com";
 
 if (rawEnvKey) {
   try {
@@ -19,7 +17,7 @@ if (rawEnvKey) {
       resolvedPrivateKey = rawEnvKey.replace(/\\n/g, '\n');
     }
   } catch (e) {
-    console.warn('[Google Sheets] Failed to parse GOOGLE_SERVICE_ACCOUNT_KEY env, using default fallback.');
+    console.warn('[Google Sheets] Failed to parse GOOGLE_SERVICE_ACCOUNT_KEY env.');
   }
 }
 
@@ -46,6 +44,10 @@ function base64url(str) {
  * Generates an OAuth2 access token for Google Sheets API using Service Account JWT
  */
 export async function getGoogleAccessToken() {
+  if (!SERVICE_ACCOUNT.private_key) {
+    throw new Error('Google Sheets Service Account private key is not configured in GOOGLE_SERVICE_ACCOUNT_KEY.');
+  }
+
   const now = Math.floor(Date.now() / 1000);
   if (cachedAccessToken && tokenExpiry > now + 60) {
     return cachedAccessToken;

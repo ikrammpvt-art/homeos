@@ -180,5 +180,10 @@ server.listen(PORT, HOST, () => {
     }
   }).catch(() => {});
 
+  // Recover pending WhatsApp delayed consultation summaries from disk
+  import('./whatsappCloudService.js').then(wa => {
+    wa.initWhatsAppSummaryQueueRecovery?.();
+  }).catch(() => {});
+
   console.log('====================================================');
 });

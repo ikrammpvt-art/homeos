@@ -27,7 +27,8 @@ import {
   ArrowRight,
   Sparkles,
   Eye,
-  MessageSquare
+  MessageSquare,
+  Zap
 } from 'lucide-react';
 import { analyzeCaseForTimeline } from '../services/caseTimelineSynthesizer';
 import { pushEventToGoogleSheet } from '../services/googleSheetsSyncService';
@@ -58,6 +59,7 @@ export const CasePaper: React.FC = () => {
   const [isAiVoiceModalOpen, setIsAiVoiceModalOpen] = useState(false);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [saveToast, setSaveToast] = useState(false);
+  const [isExpressMode, setIsExpressMode] = useState<boolean>(false);
 
   // Consultation Fee state (defaults to existing visit fee or 600)
   const [consultationFee, setConsultationFee] = useState<number>(() => currentVisit?.feesCharged || 600);
@@ -163,14 +165,20 @@ export const CasePaper: React.FC = () => {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+      // Save: Ctrl+S, Cmd+S, or F2 (Standard Windows Clinic Keyboard)
+      if (((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') || e.key === 'F2') {
         e.preventDefault();
         handleSave();
+      }
+      // Print Rx: Ctrl+P or Cmd+P
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        handleOpenPrint('P');
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [consultationFee, currentVisit, selectedPatient]);
+  }, [consultationFee, currentVisit, selectedPatient, printMode]);
 
   const handleRepeatRemedy = (rx: {
     medicineName: string;
@@ -354,6 +362,20 @@ export const CasePaper: React.FC = () => {
                 <span>WhatsApp Desk</span>
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => setIsExpressMode(prev => !prev)}
+              className={`px-2.5 py-1 border rounded-md font-bold text-xs cursor-pointer flex items-center gap-1.5 transition-all shadow-2xs ${
+                isExpressMode
+                  ? 'bg-amber-400 hover:bg-amber-500 border-amber-500 text-slate-950 font-bold'
+                  : 'bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200'
+              }`}
+              title="Toggle High-Velocity Express Rx Mode (Simplified 2-minute OPD flow for busy clinics)"
+            >
+              <Zap className={`w-3.5 h-3.5 ${isExpressMode ? 'text-amber-950 fill-amber-950' : 'text-amber-600 dark:text-amber-400'}`} />
+              <span>{isExpressMode ? '⚡ Express Rx Mode ON' : '⚡ Express Rx Mode'}</span>
+            </button>
           </div>
 
           <div className="flex items-center gap-3 text-xs font-mono text-slate-500 dark:text-slate-400">
@@ -500,6 +522,26 @@ export const CasePaper: React.FC = () => {
         ) : null}
       </div>
 
+      {/* Express Mode Notification Banner */}
+      {isExpressMode && (
+        <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 rounded-lg p-3 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-950 dark:text-amber-200">
+          <div className="flex items-center gap-2">
+            <span className="text-base">⚡</span>
+            <div>
+              <span className="font-bold">High-Velocity Express Rx Mode Active:</span>
+              <span className="ml-1 text-slate-600 dark:text-slate-400">Streamlined 2-minute flow for high-volume OPD clinics. Constitutional modules hidden for speed.</span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsExpressMode(false)}
+            className="text-xs font-bold text-teal-800 dark:text-teal-300 underline hover:text-teal-950 cursor-pointer"
+          >
+            Unlock All 12 Constitutional Modules ↗
+          </button>
+        </div>
+      )}
+
       {/* Follow-Up Patient Previous Problems & Remedies Dossier */}
       {previousVisits.length > 0 && (
         <div className="bg-gradient-to-r from-amber-50 to-orange-50 dark:from-slate-900 dark:to-slate-900 rounded-xl border border-amber-200 dark:border-amber-900/60 p-4 shadow-xs space-y-3">
@@ -601,7 +643,7 @@ export const CasePaper: React.FC = () => {
 
       {/* Row 1: Complaints & Clinical Trajectory */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-6 space-y-3">
+        <div className={isExpressMode ? "lg:col-span-12 space-y-3" : "lg:col-span-6 space-y-3"}>
           {/* Chief Complaints Box */}
           <div className="bg-white dark:bg-slate-900 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs space-y-2 transition-colors">
             <div className="flex items-center justify-between">
@@ -654,28 +696,33 @@ export const CasePaper: React.FC = () => {
           </div>
 
           {/* 3rd Card: After Case Taking */}
-          <div className="bg-white dark:bg-slate-900 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs space-y-1.5 transition-colors">
-            <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide">
-              After Case Taking
+          {!isExpressMode && (
+            <div className="bg-white dark:bg-slate-900 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs space-y-1.5 transition-colors">
+              <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide">
+                After Case Taking
+              </div>
+              <textarea
+                rows={3}
+                value={caseHistory.afterCaseTaking || ''}
+                onChange={e => updateHistory('afterCaseTaking', e.target.value)}
+                placeholder="Doctor observations and notes after case taking..."
+                className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:bg-white dark:focus:bg-slate-900 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden font-medium resize-none"
+              />
             </div>
-            <textarea
-              rows={3}
-              value={caseHistory.afterCaseTaking || ''}
-              onChange={e => updateHistory('afterCaseTaking', e.target.value)}
-              placeholder="Doctor observations and notes after case taking..."
-              className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:bg-white dark:focus:bg-slate-900 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden font-medium resize-none"
-            />
-          </div>
+          )}
         </div>
 
-        {/* Right 6 cols: Patient Illness Trajectory */}
-        <div className="lg:col-span-6">
-          <PatientTimelineTrajectory />
-        </div>
+        {/* Right 6 cols: Patient Illness Trajectory (collapsed in Express mode) */}
+        {!isExpressMode && (
+          <div className="lg:col-span-6">
+            <PatientTimelineTrajectory />
+          </div>
+        )}
       </div>
 
       {/* Row 2: Constitutional Case History Modules */}
-      <div className="bg-white dark:bg-slate-900 p-4 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs space-y-3 transition-colors">
+      {!isExpressMode && (
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs space-y-3 transition-colors">
         <div className="flex flex-wrap items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5 gap-2">
           <div className="flex items-center gap-3">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
@@ -892,6 +939,7 @@ export const CasePaper: React.FC = () => {
           />
         </div>
       </div>
+      )}
 
       {/* Row 3: Medicine Prescription & Dispensing */}
       <div className="bg-white dark:bg-slate-900 p-4 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs space-y-3 transition-colors">
@@ -1235,21 +1283,25 @@ export const CasePaper: React.FC = () => {
             type="button"
             onClick={() => handleOpenPrint(printMode)}
             className="px-3.5 py-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-all active:scale-[0.97] shadow-2xs"
+            title="Print Prescription (Shortcut: Ctrl+P / ⌘P)"
           >
             <Printer className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400" />
             <span>Print Rx</span>
+            <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono bg-slate-100 dark:bg-slate-700 rounded text-slate-500 dark:text-slate-300 border border-slate-200 dark:border-slate-600">
+              Ctrl+P
+            </kbd>
           </button>
 
           <button
             type="button"
             onClick={handleSave}
             className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white rounded-lg text-xs font-bold cursor-pointer flex items-center gap-2 transition-all shadow-md active:scale-[0.97]"
-            title="Save case record, sync, and return to Daily OPD Register (Shortcut: ⌘S)"
+            title="Save case record, sync, and return to Daily OPD Register (Shortcut: Ctrl+S / ⌘S or F2)"
           >
             <Save className="w-3.5 h-3.5" />
             <span>Save Case Record</span>
             <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono bg-emerald-800/60 dark:bg-emerald-700/60 rounded text-emerald-100 border border-emerald-600/40">
-              ⌘S
+              Ctrl+S / F2
             </kbd>
           </button>
         </div>

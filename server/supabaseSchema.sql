@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS public.patients (
 -- 3. VISITS & CONSULTATIONS TABLE (OPD Paper, Trajectory, Rubrics, Generals, Vitals)
 CREATE TABLE IF NOT EXISTS public.visits (
     id TEXT PRIMARY KEY,
+    clinic_code TEXT NOT NULL DEFAULT 'PEACE',
     patient_id TEXT REFERENCES public.patients(id) ON DELETE CASCADE,
     prn TEXT NOT NULL,
     opd_no TEXT NOT NULL,
@@ -129,6 +130,7 @@ CREATE TABLE IF NOT EXISTS public.certificates (
 CREATE INDEX IF NOT EXISTS idx_patients_prn ON public.patients (prn);
 CREATE INDEX IF NOT EXISTS idx_patients_phone ON public.patients (phone);
 CREATE INDEX IF NOT EXISTS idx_patients_clinic ON public.patients (clinic_code);
+CREATE INDEX IF NOT EXISTS idx_visits_clinic ON public.visits (clinic_code);
 CREATE INDEX IF NOT EXISTS idx_visits_patient_id ON public.visits (patient_id);
 CREATE INDEX IF NOT EXISTS idx_visits_prn ON public.visits (prn);
 CREATE INDEX IF NOT EXISTS idx_visits_opd_no ON public.visits (opd_no);

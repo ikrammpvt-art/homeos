@@ -957,8 +957,137 @@ Wishing you gentle & rapid healing! 🌿`;
   return { success: sendResult.success, sendResult, messageText };
 }
 
+const SUMMARY_QUEUE_FILE = path.join(WA_DIR, 'summary_queue.json');
+
 // In-memory queue map: key is `${clinicCode.toUpperCase()}:${prn || visitId}`
 const consultationSummaryQueue = new Map();
+
+/**
+ * Persists active summary queue items to disk for container restart resilience
+ */
+function persistSummaryQueueToDisk() {
+  try {
+    ensureWhatsAppDir();
+    const serializable = [];
+    for (const [key, item] of consultationSummaryQueue.entries()) {
+      serializable.push({
+        queueKey: key,
+        scheduledFor: item.scheduledFor,
+        clinicCode: item.clinicCode,
+        patientPrn: item.patientPrn,
+        patientPhone: item.patientPhone,
+        patientName: item.patientName,
+        doctorName: item.doctorName,
+        clinicName: item.clinicName,
+        website: item.website,
+        contactPhone: item.contactPhone,
+        visit: item.visit,
+        patient: item.patient
+      });
+    }
+    fs.writeFileSync(SUMMARY_QUEUE_FILE, JSON.stringify(serializable, null, 2), 'utf-8');
+  } catch (err) {
+    console.warn('[WhatsApp Queue Disk] Notice persisting summary queue:', err.message);
+  }
+}
+
+/**
+ * Reads persisted queue from disk
+ */
+function loadPersistedSummaryQueueFromDisk() {
+  try {
+    ensureWhatsAppDir();
+    if (!fs.existsSync(SUMMARY_QUEUE_FILE)) return [];
+    const raw = fs.readFileSync(SUMMARY_QUEUE_FILE, 'utf-8');
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (err) {
+    console.warn('[WhatsApp Queue Disk] Notice reading summary queue:', err.message);
+    return [];
+  }
+}
+
+/**
+ * Recovers pending consultation summaries across container restarts
+ */
+export function initWhatsAppSummaryQueueRecovery() {
+  try {
+    const persisted = loadPersistedSummaryQueueFromDisk();
+    if (persisted.length === 0) return;
+
+    console.log(`[WhatsApp Queue Recovery] 🔄 Found ${persisted.length} persisted consultation summary job(s). Resuming...`);
+    const now = Date.now();
+
+    for (const job of persisted) {
+      const queueKey = job.queueKey;
+      const remainingMs = Math.max(0, job.scheduledFor - now);
+
+      if (remainingMs === 0) {
+        console.log(`[WhatsApp Queue Recovery] ⚡ Overdue job found for ${queueKey}. Dispatching now.`);
+        setTimeout(async () => {
+          try {
+            consultationSummaryQueue.delete(queueKey);
+            persistSummaryQueueToDisk();
+            await sendConsultationSummary({
+              visit: job.visit,
+              patient: job.patient,
+              clinicCode: job.clinicCode,
+              doctorName: job.doctorName,
+              clinicName: job.clinicName,
+              website: job.website,
+              contactPhone: job.contactPhone
+            });
+          } catch (e) {
+            console.error(`[WhatsApp Queue Recovery] Error dispatching overdue job for ${queueKey}:`, e.message);
+          }
+        }, 1500).unref?.();
+      } else {
+        console.log(`[WhatsApp Queue Recovery] ⏳ Re-arming timer for ${queueKey} (remaining: ${Math.round(remainingMs / 1000)}s).`);
+        const timer = setTimeout(async () => {
+          try {
+            consultationSummaryQueue.delete(queueKey);
+            persistSummaryQueueToDisk();
+            await sendConsultationSummary({
+              visit: job.visit,
+              patient: job.patient,
+              clinicCode: job.clinicCode,
+              doctorName: job.doctorName,
+              clinicName: job.clinicName,
+              website: job.website,
+              contactPhone: job.contactPhone
+            });
+          } catch (e) {
+            console.error(`[WhatsApp Queue Recovery] Error dispatching scheduled job for ${queueKey}:`, e.message);
+          }
+        }, remainingMs);
+        timer.unref?.();
+
+        consultationSummaryQueue.set(queueKey, {
+          timer,
+          scheduledFor: job.scheduledFor,
+          queueKey,
+          clinicCode: job.clinicCode,
+          patientPrn: job.patientPrn,
+          patientPhone: job.patientPhone,
+          patientName: job.patientName,
+          doctorName: job.doctorName,
+          clinicName: job.clinicName,
+          website: job.website,
+          contactPhone: job.contactPhone,
+          visit: job.visit,
+          patient: job.patient
+        });
+      }
+    }
+  } catch (recoverErr) {
+    console.warn('[WhatsApp Queue Recovery] Init notice:', recoverErr.message);
+  }
+}
+
+// Auto-run queue recovery on module initialization
+try {
+  initWhatsAppSummaryQueueRecovery();
+} catch (_) {}
 
 /**
  * AUTOMATION #1: Schedules a consultation summary message to be sent after delayMs (default 5 mins = 300,000ms).
@@ -995,6 +1124,7 @@ export function scheduleConsultationSummaryQueue({
   const timer = setTimeout(async () => {
     try {
       consultationSummaryQueue.delete(queueKey);
+      persistSummaryQueueToDisk();
       console.log(`[WhatsApp Queue] 🚀 5-min timer expired. Dispatching consultation summary for ${queueKey}`);
       
       const res = await sendConsultationSummary({
@@ -1039,10 +1169,16 @@ export function scheduleConsultationSummaryQueue({
     patientPrn: patient.prn,
     patientPhone: patient.phone,
     patientName,
+    doctorName,
+    clinicName,
+    website,
+    contactPhone,
     visitId: visit?.id,
     visit,
     patient
   });
+
+  persistSummaryQueueToDisk();
 
   return {
     success: true,
@@ -1063,6 +1199,7 @@ export function cancelConsultationSummaryQueue(clinicCode, identifier) {
     const item = consultationSummaryQueue.get(queueKey);
     clearTimeout(item.timer);
     consultationSummaryQueue.delete(queueKey);
+    persistSummaryQueueToDisk();
     console.log(`[WhatsApp Queue] 🛑 Cancelled consultation summary for ${queueKey}`);
     return { success: true, cancelled: true, queueKey };
   }

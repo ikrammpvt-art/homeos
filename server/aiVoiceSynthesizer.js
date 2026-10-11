@@ -616,19 +616,20 @@ export function analyzeVoiceConsultationDynamically(database, transcript) {
 export async function analyzeVoiceWithGemini(database, transcript, apiKey) {
   const geminiKey = apiKey !== undefined && apiKey !== null && apiKey !== ''
     ? apiKey
-    : (apiKey === '' ? '' : (process.env.GEMINI_API_KEY || 'AQ.Ab8RN6Jk-iryKypB-elXcfgi4Ifgi8LzNVn9VZCnOEXGPICPcw'));
+    : (apiKey === '' ? '' : (process.env.GEMINI_API_KEY || ''));
 
   if (!geminiKey || geminiKey === 'OFFLINE' || !transcript || transcript.trim().length === 0) {
     return analyzeVoiceConsultationDynamically(database, transcript);
   }
 
-  // Model chain: Read configured GEMINI_MODEL with graceful fallback to available Google Gemini Flash models
-  const configuredModel = (process.env.GEMINI_MODEL || 'gemini-1.5-flash').trim();
+  // Model chain: Read configured GEMINI_MODEL with graceful fallback across modern Google Gemini models
+  const configuredModel = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
   const candidateModels = [
     configuredModel,
-    'gemini-3.8-flash',
-    'gemini-flash-latest',
-    'gemini-2.5-flash-lite'
+    'gemini-2.5-flash',
+    'gemini-2.0-flash',
+    'gemini-1.5-flash',
+    'gemini-flash-latest'
   ].filter((v, i, a) => a.indexOf(v) === i);
 
   // Strict 5-second timeout budget across the entire Gemini call

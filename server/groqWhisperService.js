@@ -4,7 +4,10 @@
  */
 
 export async function transcribeAudioWithGroq(audioBuffer, mimeType = 'audio/webm', language = null) {
-  const groqApiKey = process.env.GROQ_API_KEY || 'REDACTED_SECRET';
+  const groqApiKey = process.env.GROQ_API_KEY || '';
+  if (!groqApiKey) {
+    throw new Error('GROQ_API_KEY is not configured in environment variables.');
+  }
   
   // Use native Node 18+ Blob & FormData
   const formData = new FormData();

@@ -100,14 +100,28 @@ export async function checkSupabaseHealth(timeoutMs = 2500) {
 }
 
 /**
+ * Enforces strict multi-tenant isolation assertions.
+ * Throws immediately if clinicCode is missing, null, or 'GUEST'.
+ * @param {string} clinicCode
+ * @returns {string} cleanCode
+ */
+export function assertClinicCode(clinicCode) {
+  const clean = (clinicCode || '').trim().toUpperCase();
+  if (!clean || clean === 'GUEST') {
+    throw new Error('Multi-Tenant Violation: Valid clinic_code is strictly required for all Supabase cloud database operations.');
+  }
+  return clean;
+}
+
+/**
  * Fetches clinic patients, historical visits, and certificates from Supabase for a specific clinic.
  * Enforces a strict 2.5s timeout. If Supabase is unreachable, returns null for immediate local fallback.
- * @param {string} [clinicCode='PEACE']
+ * @param {string} clinicCode
  * @param {number} [timeoutMs=2500]
  * @returns {Promise<{ patients: any[], visits: any[], certificates: any[], clinicCode: string } | null>}
  */
 export async function fetchClinicDataFromSupabase(clinicCode = 'PEACE', timeoutMs = 2500) {
-  const cleanCode = (clinicCode || 'PEACE').trim().toUpperCase();
+  const cleanCode = assertClinicCode(clinicCode);
 
   // Fast pre-check
   const health = await checkSupabaseHealth(timeoutMs);
@@ -248,7 +262,7 @@ export async function fetchClinicDataFromSupabase(clinicCode = 'PEACE', timeoutM
  * @returns {Promise<{ success: boolean, count?: number, error?: string }>}
  */
 export async function saveClinicDataToSupabase(data, clinicCode = 'PEACE', timeoutMs = 2500) {
-  const cleanCode = (clinicCode || data.clinicCode || 'PEACE').trim().toUpperCase();
+  const cleanCode = assertClinicCode(clinicCode || data.clinicCode);
 
   const health = await checkSupabaseHealth(timeoutMs);
   if (!health.healthy) {
@@ -316,6 +330,7 @@ export async function saveClinicDataToSupabase(data, clinicCode = 'PEACE', timeo
 
           return {
             id: v.id,
+            clinic_code: cleanCode,
             patient_id: v.patientId,
             prn: v.prn,
             opd_no: v.opdNo,
@@ -369,7 +384,7 @@ export async function saveClinicDataToSupabase(data, clinicCode = 'PEACE', timeo
  */
 export async function upsertSinglePatientToSupabase(patient, clinicCode = 'PEACE', timeoutMs = 2500) {
   if (!patient || !patient.id) return { success: false, error: 'Patient ID missing' };
-  const cleanCode = (clinicCode || patient.clinicCode || 'PEACE').trim().toUpperCase();
+  const cleanCode = assertClinicCode(clinicCode || patient.clinicCode);
 
   const health = await checkSupabaseHealth(timeoutMs);
   if (!health.healthy) return { success: false, error: health.error };
@@ -432,7 +447,7 @@ export async function upsertSinglePatientToSupabase(patient, clinicCode = 'PEACE
  */
 export async function upsertSingleVisitToSupabase(visit, clinicCode = 'PEACE', timeoutMs = 2500) {
   if (!visit || !visit.id) return { success: false, error: 'Visit ID missing' };
-  const cleanCode = (clinicCode || visit.clinicCode || 'PEACE').trim().toUpperCase();
+  const cleanCode = assertClinicCode(clinicCode || visit.clinicCode);
 
   const health = await checkSupabaseHealth(timeoutMs);
   if (!health.healthy) return { success: false, error: health.error };
@@ -449,6 +464,7 @@ export async function upsertSingleVisitToSupabase(visit, clinicCode = 'PEACE', t
 
     const row = {
       id: visit.id,
+      clinic_code: cleanCode,
       patient_id: visit.patientId,
       prn: visit.prn || '',
       opd_no: visit.opdNo || '',

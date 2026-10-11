@@ -177,6 +177,11 @@ export function resolveClinicCode(clinicCode, userEmail, authUser = null) {
   // 3. Strict check: non-owners can NEVER access PEACE clinic data
   if (rawCode === 'PEACE') {
     if (effectiveEmail && !OWNER_EMAILS.includes(effectiveEmail)) {
+      const clinics = getClinics();
+      const matched = clinics.find(c => c.email && c.email.toLowerCase() === effectiveEmail);
+      if (matched && matched.clinicCode && matched.clinicCode.toUpperCase() !== 'PEACE') {
+        return matched.clinicCode.toUpperCase();
+      }
       const prefix = effectiveEmail.split('@')[0].toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
       return prefix ? `DOC_${prefix}` : 'GUEST';
     }
@@ -203,6 +208,28 @@ export function resolveClinicCode(clinicCode, userEmail, authUser = null) {
   }
 
   return 'GUEST';
+}
+
+/**
+ * Asserts multi-tenant access rights.
+ * Throws a security violation error if a non-owner attempts to access PEACE or another clinic.
+ */
+export function assertTenantAccess(requestedClinicCode, userEmail, authUser = null) {
+  const cleanCode = (requestedClinicCode || '').trim().toUpperCase();
+  const effectiveEmail = ((authUser && authUser.email) || userEmail || '').trim().toLowerCase();
+
+  if (cleanCode === 'PEACE' && effectiveEmail && !OWNER_EMAILS.includes(effectiveEmail)) {
+    throw new Error(`Multi-Tenant Security Alert: Access to PEACE master clinic is strictly restricted to owner accounts. (Attempted by: ${effectiveEmail})`);
+  }
+
+  if (authUser && !isClinicOwner(effectiveEmail)) {
+    const authCode = (authUser.clinicCode || '').trim().toUpperCase();
+    if (authCode && cleanCode && cleanCode !== authCode) {
+      throw new Error(`Multi-Tenant Security Alert: User assigned to clinic ${authCode} cannot access clinic ${cleanCode}`);
+    }
+  }
+
+  return true;
 }
 
 function getTenantFilePath(clinicCode) {
