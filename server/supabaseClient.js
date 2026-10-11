@@ -361,6 +361,129 @@ export async function saveClinicDataToSupabase(data, clinicCode = 'PEACE', timeo
 }
 
 /**
+ * Atomically upserts a single patient into Supabase PostgreSQL.
+ * @param {Object} patient 
+ * @param {string} [clinicCode='PEACE'] 
+ * @param {number} [timeoutMs=2500] 
+ * @returns {Promise<{ success: boolean, error?: string }>}
+ */
+export async function upsertSinglePatientToSupabase(patient, clinicCode = 'PEACE', timeoutMs = 2500) {
+  if (!patient || !patient.id) return { success: false, error: 'Patient ID missing' };
+  const cleanCode = (clinicCode || patient.clinicCode || 'PEACE').trim().toUpperCase();
+
+  const health = await checkSupabaseHealth(timeoutMs);
+  if (!health.healthy) return { success: false, error: health.error };
+
+  const client = getSupabaseClient();
+  if (!client) return { success: false, error: 'Supabase client not configured' };
+
+  try {
+    const row = {
+      id: patient.id,
+      prn: patient.prn || '',
+      clinic_code: cleanCode,
+      clinic_id: patient.clinicId || `clinic-${cleanCode.toLowerCase()}`,
+      title: patient.title || '',
+      first_name: patient.firstName || '',
+      middle_name: patient.middleName || '',
+      surname: patient.surname || '',
+      guardian_prefix: patient.guardianPrefix || '',
+      guardian_name: patient.guardianName || '',
+      mothers_name: patient.mothersName || '',
+      gender: patient.gender || 'Male',
+      age: patient.age || null,
+      age_unit: patient.ageUnit || 'Years',
+      dob: patient.dob || null,
+      email: patient.email || '',
+      phone: patient.phone || '',
+      house_no: patient.houseNo || '',
+      street_building: patient.streetBuilding || '',
+      village_area: patient.villageArea || '',
+      city: patient.city || '',
+      state: patient.state || '',
+      country: patient.country || 'India',
+      ref_by_doctor: patient.refByDoctor || '',
+      ref_to_doctor: patient.refToDoctor || '',
+      photo_url: patient.photoUrl || '',
+      registered_date: patient.registeredDate || '',
+      registered_time: patient.registeredTime || '',
+      raw_data: patient,
+      updated_at: new Date().toISOString()
+    };
+
+    const { error } = await client
+      .from('patients')
+      .upsert([row], { onConflict: 'id' });
+    if (error) throw error;
+
+    return { success: true };
+  } catch (err) {
+    console.warn(`[Supabase Atomic Patient Upsert Warning for ${cleanCode}]:`, err.message);
+    return { success: false, error: err.message };
+  }
+}
+
+/**
+ * Atomically upserts a single visit into Supabase PostgreSQL.
+ * @param {Object} visit 
+ * @param {string} [clinicCode='PEACE'] 
+ * @param {number} [timeoutMs=2500] 
+ * @returns {Promise<{ success: boolean, error?: string }>}
+ */
+export async function upsertSingleVisitToSupabase(visit, clinicCode = 'PEACE', timeoutMs = 2500) {
+  if (!visit || !visit.id) return { success: false, error: 'Visit ID missing' };
+  const cleanCode = (clinicCode || visit.clinicCode || 'PEACE').trim().toUpperCase();
+
+  const health = await checkSupabaseHealth(timeoutMs);
+  if (!health.healthy) return { success: false, error: health.error };
+
+  const client = getSupabaseClient();
+  if (!client) return { success: false, error: 'Supabase client not configured' };
+
+  try {
+    const caseHistory = visit.caseHistory || {};
+    if (visit.beforeCaseTaking && !caseHistory.beforeCaseTaking) caseHistory.beforeCaseTaking = visit.beforeCaseTaking;
+    if (visit.afterCaseTaking && !caseHistory.afterCaseTaking) caseHistory.afterCaseTaking = visit.afterCaseTaking;
+    if (visit.instructionsToFollow && !caseHistory.instructionsToFollow) caseHistory.instructionsToFollow = visit.instructionsToFollow;
+    if (visit.audioTranscript && !caseHistory.audioTranscript) caseHistory.audioTranscript = visit.audioTranscript;
+
+    const row = {
+      id: visit.id,
+      patient_id: visit.patientId,
+      prn: visit.prn || '',
+      opd_no: visit.opdNo || '',
+      visit_no: visit.visitNo || 1,
+      date: visit.date || new Date().toISOString().split('T')[0],
+      time: visit.time || '',
+      status: visit.status || 'Completed',
+      is_new_patient: Boolean(visit.isNewPatient),
+      vitals: visit.vitals || {},
+      symptoms: visit.symptoms || [],
+      case_history: caseHistory,
+      physical_generals: visit.physicalGenerals || {},
+      mind_languages: visit.mindLanguages || {},
+      functional_matrix: visit.functionalMatrix || {},
+      prescriptions: visit.prescriptions || [],
+      prescription_language: visit.prescriptionLanguage || 'English',
+      follow_up_date: visit.followUpDate || '',
+      doctor_notes: visit.doctorNotes || '',
+      fees_charged: visit.feesCharged || 0,
+      updated_at: new Date().toISOString()
+    };
+
+    const { error } = await client
+      .from('visits')
+      .upsert([row], { onConflict: 'id' });
+    if (error) throw error;
+
+    return { success: true };
+  } catch (err) {
+    console.warn(`[Supabase Atomic Visit Upsert Warning for ${cleanCode}]:`, err.message);
+    return { success: false, error: err.message };
+  }
+}
+
+/**
  * Appends an audit log entry to Supabase audit_logs table.
  * @param {Object} logEntry 
  */

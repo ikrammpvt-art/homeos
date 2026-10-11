@@ -79,6 +79,7 @@ interface ClinicContextType {
   
   // Helpers
   generateNextPrn: () => string;
+  fetchNextPrnFromServer: () => Promise<string>;
   generateNextOpdNo: () => string;
   currentVisit: OpdVisit | undefined;
   selectedPatient: Patient | undefined;
@@ -612,6 +613,21 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     return candidate;
   };
 
+  const fetchNextPrnFromServer = async (): Promise<string> => {
+    try {
+      const headers: Record<string, string> = {};
+      if (user?.token) headers['Authorization'] = `Bearer ${user.token}`;
+      const res = await fetch(`/api/patients/next-prn?clinicCode=${encodeURIComponent(activeClinicCode)}`, { headers });
+      const data = await res.json();
+      if (data.success && data.nextPrn) {
+        return data.nextPrn;
+      }
+    } catch (e) {
+      console.warn('[ClinicContext] Failed to fetch server PRN, falling back to local sequence:', e);
+    }
+    return generateNextPrn();
+  };
+
   const generateNextOpdNo = () => {
     const count = visits.length + 1;
     return `${activeClinicCode}-OPD-${String(count).padStart(3, '0')}`;
@@ -696,14 +712,48 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       }).catch(err => console.warn('[WhatsApp Auto-Welcome Notice]:', err.message));
     }
 
+    // Atomic server upsert
+    try {
+      const authHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (user?.token) authHeaders['Authorization'] = `Bearer ${user.token}`;
+      fetch('/api/patients/upsert', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify(newPatient)
+      }).catch(err => console.warn('[ClinicContext] Atomic patient creation warning:', err.message));
+    } catch {}
+
     return newPatient;
   };
 
   const updatePatient = (id: string, updates: Partial<Patient>) => {
-    setPatients(prev => prev.map(p => (p.id === id ? { ...p, ...updates } : p)));
+    let updatedPatient: Patient | undefined;
+    setPatients(prev => {
+      const next = prev.map(p => {
+        if (p.id === id) {
+          updatedPatient = { ...p, ...updates };
+          return updatedPatient;
+        }
+        return p;
+      });
+      return next;
+    });
     // If PRN or basic patient details were updated, keep all patient visits matched
     if (updates.prn) {
       setVisits(prev => prev.map(v => (v.patientId === id ? { ...v, prn: updates.prn! } : v)));
+    }
+
+    // Atomic server upsert
+    if (updatedPatient) {
+      try {
+        const authHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (user?.token) authHeaders['Authorization'] = `Bearer ${user.token}`;
+        fetch('/api/patients/upsert', {
+          method: 'POST',
+          headers: authHeaders,
+          body: JSON.stringify(updatedPatient)
+        }).catch(err => console.warn('[ClinicContext] Atomic patient update warning:', err.message));
+      } catch {}
     }
   };
 
@@ -821,11 +871,43 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     setVisits(prev => [newVisit, ...prev]);
     setCurrentVisitId(newVisitId);
     setSelectedPatientId(patientId);
+
+    // Atomic server upsert
+    try {
+      const authHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (user?.token) authHeaders['Authorization'] = `Bearer ${user.token}`;
+      fetch('/api/visits/upsert', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify(newVisit)
+      }).catch(err => console.warn('[ClinicContext] Atomic visit creation warning:', err.message));
+    } catch {}
+
     return newVisit;
   };
 
   const updateVisit = (visitId: string, updates: Partial<OpdVisit>) => {
-    setVisits(prev => prev.map(v => (v.id === visitId ? { ...v, ...updates } : v)));
+    let updatedVisit: OpdVisit | undefined;
+    setVisits(prev => prev.map(v => {
+      if (v.id === visitId) {
+        updatedVisit = { ...v, ...updates };
+        return updatedVisit;
+      }
+      return v;
+    }));
+
+    // Atomic server upsert
+    if (updatedVisit) {
+      try {
+        const authHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (user?.token) authHeaders['Authorization'] = `Bearer ${user.token}`;
+        fetch('/api/visits/upsert', {
+          method: 'POST',
+          headers: authHeaders,
+          body: JSON.stringify(updatedVisit)
+        }).catch(err => console.warn('[ClinicContext] Atomic visit update warning:', err.message));
+      } catch {}
+    }
   };
 
   const updateCurrentVisit = (updates: Partial<OpdVisit>) => {
@@ -985,6 +1067,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         deletePrescription,
         addCertificate,
         generateNextPrn,
+        fetchNextPrnFromServer,
         generateNextOpdNo,
         currentVisit,
         selectedPatient,

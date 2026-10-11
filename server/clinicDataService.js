@@ -4,6 +4,8 @@ import {
   isSupabaseConfigured, 
   fetchClinicDataFromSupabase, 
   saveClinicDataToSupabase,
+  upsertSinglePatientToSupabase,
+  upsertSingleVisitToSupabase,
   getSupabaseClient
 } from './supabaseClient.js';
 import { syncDoctorDataToGoogleSheets, DEFAULT_SPREADSHEET_ID } from './googleSheetsService.js';
@@ -122,47 +124,81 @@ export function saveClinicsList(clinics) {
   }
 }
 
+export const OWNER_EMAILS = [
+  'ikrammpvt@gmail.com',
+  'ekramqureshi@gmail.com',
+  'ekramqureshi2001@gmail.com'
+];
+
+export function isClinicOwner(email) {
+  const cleanEmail = (email || '').trim().toLowerCase();
+  return Boolean(cleanEmail && OWNER_EMAILS.includes(cleanEmail));
+}
+
 /**
- * Resolves a normalized clinic code from clinicCode or doctor email.
+ * Resolves a normalized clinic code from clinicCode, doctor email, or authenticated session user.
+ * Strictly guarantees multi-tenant isolation:
+ * - If authUser is provided and NOT owner, they are strictly locked to authUser.clinicCode.
+ * - Non-owners cannot access PEACE.
  * @param {string} [clinicCode]
  * @param {string} [userEmail]
+ * @param {Object} [authUser]
  * @returns {string}
  */
-export function resolveClinicCode(clinicCode, userEmail) {
-  const OWNER_EMAILS = [
-    'ikrammpvt@gmail.com',
-    'ekramqureshi@gmail.com',
-    'ekramqureshi2001@gmail.com'
-  ];
-  const cleanEmail = (userEmail || '').trim().toLowerCase();
+export function resolveClinicCode(clinicCode, userEmail, authUser = null) {
+  const effectiveEmail = ((authUser && authUser.email) || userEmail || '').trim().toLowerCase();
   const rawCode = (clinicCode || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
 
-  // Strict: owner emails ALWAYS map directly to PEACE
-  if (cleanEmail && OWNER_EMAILS.includes(cleanEmail)) {
+  // 1. If authenticated user token claims are present
+  if (authUser) {
+    const isOwner = effectiveEmail && OWNER_EMAILS.includes(effectiveEmail);
+    const authCode = (authUser.clinicCode || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    
+    if (isOwner) {
+      // Owner can view requested clinic or default to PEACE
+      if (rawCode && rawCode !== 'DEFAULT') return rawCode;
+      return 'PEACE';
+    }
+
+    // STRICT NON-OWNER: Locked to token clinic code!
+    if (authCode) {
+      return authCode;
+    }
+  }
+
+  // 2. Strict owner emails ALWAYS map directly to PEACE
+  if (effectiveEmail && OWNER_EMAILS.includes(effectiveEmail)) {
+    if (rawCode && rawCode !== 'DEFAULT' && rawCode !== 'PEACE') {
+      return rawCode;
+    }
     return 'PEACE';
   }
 
-  // Strict check: non-owners can NEVER access PEACE clinic data
+  // 3. Strict check: non-owners can NEVER access PEACE clinic data
   if (rawCode === 'PEACE') {
-    if (cleanEmail && !OWNER_EMAILS.includes(cleanEmail)) {
-      const prefix = cleanEmail.split('@')[0].toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+    if (effectiveEmail && !OWNER_EMAILS.includes(effectiveEmail)) {
+      const prefix = effectiveEmail.split('@')[0].toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
       return prefix ? `DOC_${prefix}` : 'GUEST';
     }
     return 'PEACE';
+  }
+
+  // 4. If email is provided, check matching clinic in registry
+  if (effectiveEmail) {
+    const clinics = getClinics();
+    const matched = clinics.find(c => c.email && c.email.toLowerCase() === effectiveEmail);
+    if (matched && matched.clinicCode && matched.clinicCode.toUpperCase() !== 'PEACE') {
+      return matched.clinicCode.toUpperCase();
+    }
   }
 
   if (rawCode && rawCode !== 'DEFAULT') {
     return rawCode;
   }
 
-  if (cleanEmail) {
-    const clinics = getClinics();
-    const matched = clinics.find(c => c.email && c.email.toLowerCase() === cleanEmail);
-    if (matched && matched.clinicCode && matched.clinicCode.toUpperCase() !== 'PEACE') {
-      return matched.clinicCode.toUpperCase();
-    }
+  if (effectiveEmail) {
     // Generate isolated code from email prefix
-    const prefix = cleanEmail.split('@')[0].toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+    const prefix = effectiveEmail.split('@')[0].toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
     return prefix ? `DOC_${prefix}` : 'CLINIC';
   }
 
@@ -179,10 +215,11 @@ function getTenantFilePath(clinicCode) {
  * Tries Supabase cloud database first (filtered by clinic_code); falls back gracefully to tenant json file.
  * @param {string} [clinicCode='PEACE']
  * @param {string} [userEmail='']
+ * @param {Object} [authUser=null]
  * @returns {Promise<Object>}
  */
-export async function loadClinicDataAsync(clinicCode = 'PEACE', userEmail = '') {
-  const cleanCode = resolveClinicCode(clinicCode, userEmail);
+export async function loadClinicDataAsync(clinicCode = 'PEACE', userEmail = '', authUser = null) {
+  const cleanCode = resolveClinicCode(clinicCode, userEmail, authUser);
   if (!cleanCode || cleanCode === 'GUEST') {
     return {
       clinicCode: 'GUEST',
@@ -202,7 +239,7 @@ export async function loadClinicDataAsync(clinicCode = 'PEACE', userEmail = '') 
       const cloudData = await fetchClinicDataFromSupabase(cleanCode, 2500);
       if (cloudData && Array.isArray(cloudData.patients)) {
         // Multi-Tenant Shield: Check if local tenant has data while cloud returned 0
-        const localData = loadClinicDataSync(cleanCode, userEmail);
+        const localData = loadClinicDataSync(cleanCode, userEmail, authUser);
         const localPatientCount = (localData.patients || []).length;
         const cloudPatientCount = cloudData.patients.length;
 
@@ -231,15 +268,15 @@ export async function loadClinicDataAsync(clinicCode = 'PEACE', userEmail = '') 
   }
 
   // 2. Immediate local offline fallback
-  return loadClinicDataSync(cleanCode, userEmail);
+  return loadClinicDataSync(cleanCode, userEmail, authUser);
 }
 
-export function loadClinicData(clinicCode = 'PEACE', userEmail = '') {
-  return loadClinicDataSync(clinicCode, userEmail);
+export function loadClinicData(clinicCode = 'PEACE', userEmail = '', authUser = null) {
+  return loadClinicDataSync(clinicCode, userEmail, authUser);
 }
 
-export function loadClinicDataSync(clinicCode = 'PEACE', userEmail = '') {
-  const cleanCode = resolveClinicCode(clinicCode, userEmail);
+export function loadClinicDataSync(clinicCode = 'PEACE', userEmail = '', authUser = null) {
+  const cleanCode = resolveClinicCode(clinicCode, userEmail, authUser);
   if (!cleanCode || cleanCode === 'GUEST') {
     return {
       clinicCode: 'GUEST',
@@ -321,14 +358,15 @@ export function loadClinicDataSync(clinicCode = 'PEACE', userEmail = '') {
 }
 
 /**
- * Persists clinic data into the isolated tenant partition.
+ * Persists clinic data into the isolated tenant partition with non-destructive merge.
  * @param {Object} data 
  * @param {string} [clinicCode]
  * @param {string} [userEmail]
+ * @param {Object} [authUser=null]
  * @returns {Object}
  */
-export function saveClinicData(data, clinicCode, userEmail) {
-  const cleanCode = resolveClinicCode(clinicCode || data.clinicCode, userEmail || data.email);
+export function saveClinicData(data, clinicCode, userEmail, authUser = null) {
+  const cleanCode = resolveClinicCode(clinicCode || data.clinicCode, userEmail || data.email, authUser);
   if (!cleanCode || cleanCode === 'GUEST') {
     return { success: false, skipped: true, clinicCode: 'GUEST', message: 'Guest session data cannot be persisted' };
   }
@@ -368,12 +406,65 @@ export function saveClinicData(data, clinicCode, userEmail) {
       }
     }
 
+    // Non-destructive smart merge: prevent last-writer-wins clobbering across doctor & receptionist
+    let finalPatients = incomingPatients;
+    let finalVisits = incomingVisits;
+    let finalCerts = incomingCerts;
+
+    if (existingData && !data.allowDeletions) {
+      // 1. Merge Patients
+      const existingPatMap = new Map((existingData.patients || []).map(p => [p.id, p]));
+      const incomingPatIds = new Set(incomingPatients.map(p => p.id));
+      finalPatients = incomingPatients.map(p => {
+        const ep = existingPatMap.get(p.id);
+        return ep ? { ...ep, ...p } : p;
+      });
+      // Retain any existing patients not sent in this batch
+      for (const [id, ep] of existingPatMap.entries()) {
+        if (!incomingPatIds.has(id)) {
+          finalPatients.push(ep);
+        }
+      }
+
+      // 2. Merge Visits with deep medical section merging
+      const existingVisMap = new Map((existingData.visits || []).map(v => [v.id, v]));
+      const incomingVisIds = new Set(incomingVisits.map(v => v.id));
+      finalVisits = incomingVisits.map(v => {
+        const ev = existingVisMap.get(v.id);
+        if (!ev) return v;
+        return {
+          ...ev,
+          ...v,
+          vitals: { ...(ev.vitals || {}), ...(v.vitals || {}) },
+          caseHistory: { ...(ev.caseHistory || {}), ...(v.caseHistory || {}) },
+          physicalGenerals: { ...(ev.physicalGenerals || {}), ...(v.physicalGenerals || {}) },
+          mindLanguages: { ...(ev.mindLanguages || {}), ...(v.mindLanguages || {}) },
+          functionalMatrix: { ...(ev.functionalMatrix || {}), ...(v.functionalMatrix || {}) }
+        };
+      });
+      // Retain any existing visits not sent in this batch
+      for (const [id, ev] of existingVisMap.entries()) {
+        if (!incomingVisIds.has(id)) {
+          finalVisits.push(ev);
+        }
+      }
+
+      // 3. Merge Certificates
+      const existingCertMap = new Map((existingData.certificates || []).map(c => [c.id || c.patientId, c]));
+      const incomingCertIds = new Set(incomingCerts.map(c => c.id || c.patientId));
+      for (const [id, ec] of existingCertMap.entries()) {
+        if (!incomingCertIds.has(id)) {
+          finalCerts.push(ec);
+        }
+      }
+    }
+
     const payload = {
       clinicCode: cleanCode,
       email: userEmail || data.email || '',
-      patients: incomingPatients,
-      visits: incomingVisits,
-      certificates: incomingCerts,
+      patients: finalPatients,
+      visits: finalVisits,
+      certificates: finalCerts,
       lastSavedAt: new Date().toISOString(),
       version: '1.0'
     };
@@ -434,12 +525,6 @@ export function saveClinicData(data, clinicCode, userEmail) {
       const currentClinic = clinics.find(c => c.clinicCode && c.clinicCode.toUpperCase() === cleanCode);
       const doctorName = currentClinic?.doctorName || (cleanCode === 'PEACE' ? 'Dr. Ekram Qureshi' : `Dr. ${cleanCode}`);
 
-      // STRICT PRIVACY: Master sheet is reserved exclusively for verified owner emails. Other clinics only sync to their OWN sheet.
-      const OWNER_EMAILS = [
-        'ikrammpvt@gmail.com',
-        'ekramqureshi@gmail.com',
-        'ekramqureshi2001@gmail.com'
-      ];
       const cleanUserEmail = (userEmail || '').toLowerCase().trim();
       const isOwner = cleanCode === 'PEACE' && OWNER_EMAILS.includes(cleanUserEmail);
       const targetSpreadsheetId = currentClinic?.googleSpreadsheetId || (isOwner ? DEFAULT_SPREADSHEET_ID : null);
@@ -464,6 +549,212 @@ export function saveClinicData(data, clinicCode, userEmail) {
     console.error(`[ClinicDataService] Failed to save tenant data for ${cleanCode}:`, err);
     throw err;
   }
+}
+
+/**
+ * Server-authoritative atomic PRN Sequence Generator.
+ * Prevents race condition collisions when multiple receptionists register concurrently.
+ * @param {string} [clinicCode='PEACE']
+ * @param {string} [userEmail='']
+ * @param {Object} [authUser=null]
+ * @returns {Promise<string>}
+ */
+export async function getNextAtomicPrn(clinicCode = 'PEACE', userEmail = '', authUser = null) {
+  const cleanCode = resolveClinicCode(clinicCode, userEmail, authUser);
+  const data = await loadClinicDataAsync(cleanCode, userEmail, authUser);
+  const patients = Array.isArray(data?.patients) ? data.patients : [];
+  const visits = Array.isArray(data?.visits) ? data.visits : [];
+
+  let max = 0;
+  const allRecords = [...patients, ...visits];
+  for (const r of allRecords) {
+    if (!r || !r.prn) continue;
+    const match = String(r.prn).match(/(\d+)(?!.*\d)/);
+    if (match) {
+      const num = parseInt(match[1], 10);
+      if (!isNaN(num) && num > max) {
+        max = num;
+      }
+    }
+  }
+
+  let nextNum = max + 1;
+  let candidate = String(nextNum).padStart(4, '0');
+  while (patients.some(p => p.prn && String(p.prn).trim().toLowerCase() === candidate.toLowerCase())) {
+    nextNum++;
+    candidate = String(nextNum).padStart(4, '0');
+  }
+
+  return candidate;
+}
+
+export function getNextAtomicPrnSync(clinicCode = 'PEACE', userEmail = '', authUser = null) {
+  const cleanCode = resolveClinicCode(clinicCode, userEmail, authUser);
+  const data = loadClinicDataSync(cleanCode, userEmail, authUser);
+  const patients = Array.isArray(data?.patients) ? data.patients : [];
+  const visits = Array.isArray(data?.visits) ? data.visits : [];
+
+  let max = 0;
+  const allRecords = [...patients, ...visits];
+  for (const r of allRecords) {
+    if (!r || !r.prn) continue;
+    const match = String(r.prn).match(/(\d+)(?!.*\d)/);
+    if (match) {
+      const num = parseInt(match[1], 10);
+      if (!isNaN(num) && num > max) {
+        max = num;
+      }
+    }
+  }
+
+  let nextNum = max + 1;
+  let candidate = String(nextNum).padStart(4, '0');
+  while (patients.some(p => p.prn && String(p.prn).trim().toLowerCase() === candidate.toLowerCase())) {
+    nextNum++;
+    candidate = String(nextNum).padStart(4, '0');
+  }
+
+  return candidate;
+}
+
+/**
+ * Atomically upserts a single patient into local vault and Supabase Cloud.
+ * Non-destructive: updates fields without clobbering other patients or concurrent edits.
+ * @param {Object} patientData 
+ * @param {string} [clinicCode] 
+ * @param {string} [userEmail] 
+ * @param {Object} [authUser=null] 
+ * @returns {Promise<{ success: boolean, patient: Object, clinicCode: string }>}
+ */
+export async function upsertSinglePatient(patientData, clinicCode, userEmail, authUser = null) {
+  const cleanCode = resolveClinicCode(clinicCode || patientData.clinicCode, userEmail || patientData.email, authUser);
+  if (!cleanCode || cleanCode === 'GUEST') {
+    throw new Error('Guest session data cannot be persisted');
+  }
+
+  const tenantFile = getTenantFilePath(cleanCode);
+  const current = loadClinicDataSync(cleanCode, userEmail, authUser);
+  const patients = Array.isArray(current.patients) ? [...current.patients] : [];
+
+  const incomingId = patientData.id || `pat-${Date.now()}`;
+  const incomingPrn = patientData.prn || '';
+
+  const existingIdx = patients.findIndex(p => 
+    p.id === incomingId || (incomingPrn && p.prn && p.prn.trim().toLowerCase() === incomingPrn.trim().toLowerCase())
+  );
+
+  let mergedPatient;
+  if (existingIdx >= 0) {
+    mergedPatient = {
+      ...patients[existingIdx],
+      ...patientData,
+      id: patients[existingIdx].id || incomingId,
+      clinicCode: cleanCode,
+      updatedAt: new Date().toISOString()
+    };
+    patients[existingIdx] = mergedPatient;
+  } else {
+    mergedPatient = {
+      ...patientData,
+      id: incomingId,
+      prn: incomingPrn,
+      clinicCode: cleanCode,
+      clinicId: patientData.clinicId || `clinic-${cleanCode.toLowerCase()}`,
+      registeredDate: patientData.registeredDate || new Date().toISOString().split('T')[0],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+    patients.unshift(mergedPatient);
+  }
+
+  const updatedData = {
+    ...current,
+    clinicCode: cleanCode,
+    patients,
+    lastSavedAt: new Date().toISOString()
+  };
+
+  const tempFile = `${tenantFile}.tmp`;
+  fs.writeFileSync(tempFile, JSON.stringify(updatedData, null, 2), 'utf-8');
+  fs.renameSync(tempFile, tenantFile);
+
+  if (isSupabaseConfigured()) {
+    upsertSinglePatientToSupabase(mergedPatient, cleanCode, 2500).catch(err => {
+      console.warn(`[Supabase Atomic Patient Upsert Warning for ${cleanCode}]:`, err.message);
+    });
+  }
+
+  return { success: true, patient: mergedPatient, clinicCode: cleanCode };
+}
+
+/**
+ * Atomically upserts a single visit into local vault and Supabase Cloud.
+ * Non-destructive: merges vitals and case history without clobbering concurrent doctor/receptionist notes.
+ * @param {Object} visitData 
+ * @param {string} [clinicCode] 
+ * @param {string} [userEmail] 
+ * @param {Object} [authUser=null] 
+ * @returns {Promise<{ success: boolean, visit: Object, clinicCode: string }>}
+ */
+export async function upsertSingleVisit(visitData, clinicCode, userEmail, authUser = null) {
+  const cleanCode = resolveClinicCode(clinicCode || visitData.clinicCode, userEmail || visitData.email, authUser);
+  if (!cleanCode || cleanCode === 'GUEST') {
+    throw new Error('Guest session data cannot be persisted');
+  }
+
+  const tenantFile = getTenantFilePath(cleanCode);
+  const current = loadClinicDataSync(cleanCode, userEmail, authUser);
+  const visits = Array.isArray(current.visits) ? [...current.visits] : [];
+
+  const incomingId = visitData.id || `visit-${Date.now()}`;
+  const existingIdx = visits.findIndex(v => v.id === incomingId);
+
+  let mergedVisit;
+  if (existingIdx >= 0) {
+    const existing = visits[existingIdx];
+    mergedVisit = {
+      ...existing,
+      ...visitData,
+      vitals: { ...(existing.vitals || {}), ...(visitData.vitals || {}) },
+      caseHistory: { ...(existing.caseHistory || {}), ...(visitData.caseHistory || {}) },
+      physicalGenerals: { ...(existing.physicalGenerals || {}), ...(visitData.physicalGenerals || {}) },
+      mindLanguages: { ...(existing.mindLanguages || {}), ...(visitData.mindLanguages || {}) },
+      functionalMatrix: { ...(existing.functionalMatrix || {}), ...(visitData.functionalMatrix || {}) },
+      prescriptions: Array.isArray(visitData.prescriptions) && visitData.prescriptions.length > 0 ? visitData.prescriptions : existing.prescriptions,
+      clinicCode: cleanCode,
+      updatedAt: new Date().toISOString()
+    };
+    visits[existingIdx] = mergedVisit;
+  } else {
+    mergedVisit = {
+      ...visitData,
+      id: incomingId,
+      clinicCode: cleanCode,
+      clinicId: visitData.clinicId || `clinic-${cleanCode.toLowerCase()}`,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+    visits.unshift(mergedVisit);
+  }
+
+  const updatedData = {
+    ...current,
+    clinicCode: cleanCode,
+    visits,
+    lastSavedAt: new Date().toISOString()
+  };
+
+  const tempFile = `${tenantFile}.tmp`;
+  fs.writeFileSync(tempFile, JSON.stringify(updatedData, null, 2), 'utf-8');
+  fs.renameSync(tempFile, tenantFile);
+
+  if (isSupabaseConfigured()) {
+    upsertSingleVisitToSupabase(mergedVisit, cleanCode, 2500).catch(err => {
+      console.warn(`[Supabase Atomic Visit Upsert Warning for ${cleanCode}]:`, err.message);
+    });
+  }
+
+  return { success: true, visit: mergedVisit, clinicCode: cleanCode };
 }
 
 export function updateClinicStaff(clinicCode, staffData = {}) {

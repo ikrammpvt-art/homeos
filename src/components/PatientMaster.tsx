@@ -38,6 +38,7 @@ export const PatientMaster: React.FC = () => {
     addPatient, 
     updatePatient,
     generateNextPrn, 
+    fetchNextPrnFromServer,
     createOpdVisit, 
     updateVisit,
     setActiveTab, 
@@ -259,7 +260,9 @@ export const PatientMaster: React.FC = () => {
         p => p.prn && p.prn.trim().toLowerCase() === prn.trim().toLowerCase()
       );
       if (isTaken || !prn.trim()) {
-        setPrn(generateNextPrn());
+        fetchNextPrnFromServer().then(serverPrn => {
+          if (serverPrn) setPrn(serverPrn);
+        }).catch(() => setPrn(generateNextPrn()));
       }
     }
   }, [patients, editingPatientId]);
@@ -267,7 +270,9 @@ export const PatientMaster: React.FC = () => {
   const resetForm = () => {
     stopWebcam();
     setEditingPatientId(null);
-    setPrn(generateNextPrn());
+    fetchNextPrnFromServer().then(serverPrn => {
+      if (serverPrn) setPrn(serverPrn);
+    }).catch(() => setPrn(generateNextPrn()));
     setTitle('Mr.');
     setFirstName('');
     setMiddleName('');
@@ -881,7 +886,9 @@ export const PatientMaster: React.FC = () => {
                       />
                       <button
                         type="button"
-                        onClick={() => setPrn(generateNextPrn())}
+                        onClick={() => {
+                          fetchNextPrnFromServer().then(p => setPrn(p)).catch(() => setPrn(generateNextPrn()));
+                        }}
                         title="Generate next available sequential PRN"
                         className="text-slate-400 hover:text-teal-800 dark:hover:text-teal-400 p-1.5 hover:bg-white dark:hover:bg-slate-800 rounded-lg border border-transparent hover:border-slate-200 dark:hover:border-slate-700 transition-colors cursor-pointer"
                       >

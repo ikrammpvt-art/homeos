@@ -1,12 +1,34 @@
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
 
-// Service Account Credentials provided by clinic owner
+// Service Account Credentials with Environment Variable Support
+const DEFAULT_PRIVATE_KEY = "REDACTED_SECRET\n";
+
+const rawEnvKey = process.env.GOOGLE_SERVICE_ACCOUNT_KEY || process.env.GOOGLE_SHEETS_PRIVATE_KEY || '';
+let resolvedPrivateKey = DEFAULT_PRIVATE_KEY;
+let resolvedClientEmail = "homeoos-sheets-sync@yt-3-498422.iam.gserviceaccount.com";
+
+if (rawEnvKey) {
+  try {
+    if (rawEnvKey.trim().startsWith('{')) {
+      const parsedCreds = JSON.parse(rawEnvKey);
+      if (parsedCreds.private_key) resolvedPrivateKey = parsedCreds.private_key;
+      if (parsedCreds.client_email) resolvedClientEmail = parsedCreds.client_email;
+    } else {
+      resolvedPrivateKey = rawEnvKey.replace(/\\n/g, '\n');
+    }
+  } catch (e) {
+    console.warn('[Google Sheets] Failed to parse GOOGLE_SERVICE_ACCOUNT_KEY env, using default fallback.');
+  }
+}
+
 const SERVICE_ACCOUNT = {
   type: "service_account",
-  project_id: "yt-3-498422",
+  project_id: process.env.GOOGLE_PROJECT_ID || "yt-3-498422",
   private_key_id: "043d747853794fdb1a459733d9019c015feae36e",
-  private_key: "REDACTED_SECRET\n",
-  client_email: "homeoos-sheets-sync@yt-3-498422.iam.gserviceaccount.com"
+  private_key: resolvedPrivateKey,
+  client_email: process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || resolvedClientEmail
 };
 
 let cachedAccessToken = null;
@@ -561,10 +583,46 @@ export function isRateLimitError(err) {
   );
 }
 
-// In-Memory Task Queue
-const sheetsQueue = [];
+// Persistent Task Queue
+const QUEUE_FILE = path.resolve(process.cwd(), 'data/sheets_queue.json');
+
+function loadPersistedQueue() {
+  try {
+    if (fs.existsSync(QUEUE_FILE)) {
+      const raw = fs.readFileSync(QUEUE_FILE, 'utf-8');
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        console.log(`[Google Sheets Queue] 📂 Restored ${parsed.length} pending jobs from disk.`);
+        return parsed.map(j => ({ ...j, inFlight: false }));
+      }
+    }
+  } catch (err) {
+    console.warn('[Google Sheets Queue] Failed to read persisted queue:', err.message);
+  }
+  return [];
+}
+
+function persistQueue(queue) {
+  try {
+    const dataDir = path.dirname(QUEUE_FILE);
+    if (!fs.existsSync(dataDir)) {
+      fs.mkdirSync(dataDir, { recursive: true });
+    }
+    const tempFile = `${QUEUE_FILE}.tmp`;
+    fs.writeFileSync(tempFile, JSON.stringify(queue, null, 2), 'utf-8');
+    fs.renameSync(tempFile, QUEUE_FILE);
+  } catch (err) {
+    console.warn('[Google Sheets Queue] Failed to persist queue to disk:', err.message);
+  }
+}
+
+const sheetsQueue = loadPersistedQueue();
 let isProcessingQueue = false;
 let queueCooldownUntil = 0;
+
+if (sheetsQueue.length > 0) {
+  setTimeout(() => triggerQueueProcessing(), 2000);
+}
 
 /**
  * Returns current status and telemetry of the Google Sheets background queue
@@ -612,6 +670,7 @@ export function enqueueClinicEvent(spreadsheetId, eventType, payload) {
         ...payload,
       };
       existingJob.updatedAt = Date.now();
+      persistQueue(sheetsQueue);
       return existingJob.id;
     }
   }
@@ -630,6 +689,7 @@ export function enqueueClinicEvent(spreadsheetId, eventType, payload) {
   };
 
   sheetsQueue.push(job);
+  persistQueue(sheetsQueue);
   setImmediate(() => triggerQueueProcessing());
   return job.id;
 }
@@ -654,6 +714,7 @@ export function enqueueDoctorSync(doctorName, patients = [], visits = [], spread
     existingJob.visits = visits;
     existingJob.userEmail = userEmail;
     existingJob.updatedAt = Date.now();
+    persistQueue(sheetsQueue);
     return existingJob.id;
   }
 
@@ -673,12 +734,13 @@ export function enqueueDoctorSync(doctorName, patients = [], visits = [], spread
   };
 
   sheetsQueue.push(job);
+  persistQueue(sheetsQueue);
   setImmediate(() => triggerQueueProcessing());
   return job.id;
 }
 
 /**
- * Single-worker queue processor with pacing, rate-limit backoff, and automatic retries
+ * Single-worker queue processor with pacing (1200ms delay to stay well under Google 60 req/min quota), rate-limit backoff, and automatic retries
  */
 async function triggerQueueProcessing() {
   if (isProcessingQueue) return;
@@ -721,14 +783,15 @@ async function triggerQueueProcessing() {
           await executeSyncDoctorData(job.doctorName, job.patients, job.visits, job.spreadsheetId, job.userEmail);
         }
 
-        // Job succeeded! Remove from queue
+        // Job succeeded! Remove from queue and update disk persistence
         const idx = sheetsQueue.findIndex(j => j.id === job.id);
         if (idx !== -1) {
           sheetsQueue.splice(idx, 1);
+          persistQueue(sheetsQueue);
         }
 
-        // Pacing delay (350ms) between successful operations to respect Google quota
-        await new Promise(r => setTimeout(r, 350));
+        // Pacing delay (1200ms) between successful operations strictly enforces max 50 req/min <= Google 60 req/min quota
+        await new Promise(r => setTimeout(r, 1200));
 
       } catch (err) {
         job.inFlight = false;
@@ -746,11 +809,13 @@ async function triggerQueueProcessing() {
             console.warn(`[Google Sheets Rate Limit 429] 🛑 Global backoff activated for ${(backoffMs / 1000).toFixed(1)}s`);
             queueCooldownUntil = Date.now() + backoffMs;
           }
+          persistQueue(sheetsQueue);
         } else {
           console.error(`[Google Sheets Queue] ❌ Dropping job ${job.id} after ${job.maxAttempts} failed attempts:`, err.message);
           const idx = sheetsQueue.findIndex(j => j.id === job.id);
           if (idx !== -1) {
             sheetsQueue.splice(idx, 1);
+            persistQueue(sheetsQueue);
           }
         }
       }

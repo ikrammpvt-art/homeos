@@ -631,6 +631,21 @@ Kripya apna *PRN number* ya *Pura Naam* reply karein taaki hum aapka clinical re
   }
 }
 
+// Bounded LRU/Set idempotency cache to prevent duplicate AI triggers on Meta network retries
+const seenWebhookMessageIds = new Set();
+const MAX_SEEN_MSG_IDS = 10000;
+
+function isDuplicateWebhookMessage(msgId) {
+  if (!msgId) return false;
+  if (seenWebhookMessageIds.has(msgId)) return true;
+  if (seenWebhookMessageIds.size >= MAX_SEEN_MSG_IDS) {
+    const oldest = seenWebhookMessageIds.values().next().value;
+    seenWebhookMessageIds.delete(oldest);
+  }
+  seenWebhookMessageIds.add(msgId);
+  return false;
+}
+
 /**
  * Handles incoming Meta WhatsApp Webhook payload.
  */
@@ -646,6 +661,13 @@ export async function handleIncomingMetaWebhook(body) {
 
       for (const msg of val.messages) {
         if (msg.type !== 'text' || !msg.text?.body) continue;
+
+        // Message Deduplication
+        if (msg.id && isDuplicateWebhookMessage(msg.id)) {
+          console.log(`[WhatsApp Webhook] ⏭️ Dropped duplicate webhook message ID: ${msg.id}`);
+          continue;
+        }
+
         const fromPhone = msg.from;
         const incomingText = msg.text.body;
         const senderName = val.contacts?.[0]?.profile?.name || 'Patient';
