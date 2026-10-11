@@ -7,11 +7,36 @@ const DATA_DIR = path.resolve(process.cwd(), 'data');
 const WA_DIR = path.join(DATA_DIR, 'whatsapp');
 
 export function getWhatsAppConfig() {
+  let envToken = process.env.WHATSAPP_ACCESS_TOKEN || '';
+  let envPhoneId = process.env.WHATSAPP_PHONE_NUMBER_ID || '';
+  let envWabaId = process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || '';
+  let envVerifyToken = process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || '';
+
+  // Resilient fallback: parse 'whastapp' or 'whatsapp' if entered under that name in Railway
+  const fallbackRaw = process.env.whastapp || process.env.WHATSAPP || process.env.whatsapp || '';
+  if (fallbackRaw) {
+    if (fallbackRaw.includes('WHATSAPP_ACCESS_TOKEN=')) {
+      const tokenMatch = fallbackRaw.match(/WHATSAPP_ACCESS_TOKEN=([^\r\n]+)/);
+      if (tokenMatch && !envToken) envToken = tokenMatch[1].trim();
+
+      const phoneMatch = fallbackRaw.match(/WHATSAPP_PHONE_NUMBER_ID=([^\r\n]+)/);
+      if (phoneMatch && !envPhoneId) envPhoneId = phoneMatch[1].trim();
+
+      const wabaMatch = fallbackRaw.match(/WHATSAPP_BUSINESS_ACCOUNT_ID=([^\r\n]+)/);
+      if (wabaMatch && !envWabaId) envWabaId = wabaMatch[1].trim();
+
+      const verifyMatch = fallbackRaw.match(/WHATSAPP_WEBHOOK_VERIFY_TOKEN=([^\r\n]+)/);
+      if (verifyMatch && !envVerifyToken) envVerifyToken = verifyMatch[1].trim();
+    } else if (fallbackRaw.startsWith('EAAP') || fallbackRaw.length > 50) {
+      if (!envToken) envToken = fallbackRaw.trim();
+    }
+  }
+
   return {
-    phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || '1466793669841501',
-    wabaId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || '2046173482680309',
-    accessToken: process.env.WHATSAPP_ACCESS_TOKEN || '',
-    verifyToken: process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || 'homeos_wa_secure_2026'
+    phoneNumberId: envPhoneId || '1466793669841501',
+    wabaId: envWabaId || '2046173482680309',
+    accessToken: envToken,
+    verifyToken: envVerifyToken || 'homeos_wa_secure_2026'
   };
 }
 
