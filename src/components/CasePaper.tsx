@@ -31,6 +31,8 @@ import {
 } from 'lucide-react';
 import { analyzeCaseForTimeline } from '../services/caseTimelineSynthesizer';
 import { pushEventToGoogleSheet } from '../services/googleSheetsSyncService';
+import { useAuth } from '../context/AuthContext';
+import { scheduleConsultationSummary } from '../services/whatsappService';
 
 export const CasePaper: React.FC = () => {
   const { 
@@ -46,6 +48,7 @@ export const CasePaper: React.FC = () => {
     setActiveTab,
     openWhatsAppForPatient,
   } = useClinic();
+  const { user } = useAuth();
 
   const [isPhysicalGeneralsOpen, setIsPhysicalGeneralsOpen] = useState(false);
   const [isMindLanguagesOpen, setIsMindLanguagesOpen] = useState(false);
@@ -265,6 +268,27 @@ export const CasePaper: React.FC = () => {
       feesCharged: feeToCharge,
       audioTranscript: caseHistory?.audioTranscript || currentVisit.audioTranscript || currentVisit.caseHistory?.audioTranscript || '-'
     });
+
+    // AUTOMATION #1: Queue WhatsApp Consultation Summary with 5-minute grace period
+    if (selectedPatient && selectedPatient.phone) {
+      scheduleConsultationSummary({
+        clinicCode: user?.clinicCode || 'PEACE',
+        visit: {
+          ...currentVisit,
+          status: 'Completed',
+          feesCharged: feeToCharge
+        },
+        patient: selectedPatient,
+        doctorName: user?.doctorName || user?.name,
+        clinicName: user?.clinicName,
+        website: user?.website,
+        contactPhone: user?.phone,
+        token: user?.token,
+        delayMs: 300000 // 5 minutes grace period
+      }).catch(err => {
+        console.warn('[CasePaper] WhatsApp consultation summary queue notice:', err);
+      });
+    }
 
     // Immediately redirect to Daily OPD Register as requested
     setActiveTab('sheet');

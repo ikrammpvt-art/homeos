@@ -778,3 +778,471 @@ export async function runDailyFollowupCheck({ clinicCode } = {}) {
     checkedAt: new Date().toISOString()
   };
 }
+
+/**
+ * Normalizes date string into clean readable human text, e.g. "07 Oct 2026" or "21 Oct 2026 (Wednesday)"
+ */
+export function formatReadableDate(dateStr, includeDayOfWeek = false) {
+  if (!dateStr) return 'As advised by doctor';
+  try {
+    const clean = String(dateStr).trim();
+    const dmyMatch = clean.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+    let d;
+    if (dmyMatch) {
+      d = new Date(Number(dmyMatch[3]), Number(dmyMatch[2]) - 1, Number(dmyMatch[1]));
+    } else {
+      d = new Date(clean);
+    }
+    if (isNaN(d.getTime())) return clean;
+    const day = String(d.getDate()).padStart(2, '0');
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const month = months[d.getMonth()];
+    const year = d.getFullYear();
+    const daysOfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const dayName = daysOfWeek[d.getDay()];
+    if (includeDayOfWeek) {
+      return `${day} ${month} ${year} (${dayName})`;
+    }
+    return `${day} ${month} ${year}`;
+  } catch (e) {
+    return String(dateStr);
+  }
+}
+
+/**
+ * Dynamic Clinical Instructions Synthesizer
+ * Merges prescription dosage items, custom doctor instructions (from Case Paper), and regimen advice.
+ * Falls back to classical homeopathic dietary directions if doctor left them blank.
+ */
+export function formatConsultationInstructions(visit) {
+  if (!visit) return '• Take your medicines as advised on your prescription slip.';
+  const lines = [];
+
+  // 1. Prescriptions & dosages
+  if (Array.isArray(visit.prescriptions) && visit.prescriptions.length > 0) {
+    for (const rx of visit.prescriptions) {
+      if (!rx.medicineName) continue;
+      const medName = [rx.medicineName, rx.potency].filter(Boolean).map(s => String(s).trim()).join(' ');
+      const dose = (rx.dosage || rx.prescription || rx.tips || '').trim();
+      if (dose) {
+        lines.push(`• ${medName}: ${dose}`);
+      } else {
+        lines.push(`• ${medName}`);
+      }
+    }
+  }
+
+  // 2. Custom directions from caseHistory.instructionsToFollow
+  const customInstructions = (visit.caseHistory?.instructionsToFollow || '').trim();
+  if (customInstructions) {
+    const customLines = customInstructions.split('\n').map(l => l.trim()).filter(Boolean);
+    for (const cl of customLines) {
+      const cleanCl = cl.startsWith('•') || cl.startsWith('-') ? cl.replace(/^[•-]\s*/, '').trim() : cl;
+      lines.push(`• ${cleanCl}`);
+    }
+  }
+
+  // 3. Dietary / Investigation advice
+  const dietAdvised = (visit.caseHistory?.investigationDietAdvised || '').trim();
+  if (dietAdvised && dietAdvised !== '-') {
+    lines.push(`• Diet / Regimen: ${dietAdvised}`);
+  }
+
+  // 4. Fallback if empty (Inviolable classical dietary precautions)
+  if (lines.length === 0) {
+    lines.push('• Maintain a 20–30 min gap before/after meals, tea, or coffee.');
+    lines.push('• Avoid raw camphor, strong mint, or raw garlic during the course.');
+    lines.push('• Take medicines dry on a clean tongue as directed on your prescription slip.');
+  }
+
+  return lines.join('\n');
+}
+
+/**
+ * Sends a Post-Consultation Summary message via WhatsApp
+ */
+export async function sendConsultationSummary({
+  visit,
+  patient,
+  clinicCode = 'PEACE',
+  doctorName,
+  clinicName,
+  website,
+  contactPhone
+}) {
+  if (!patient || !patient.phone) {
+    console.warn('[WhatsApp Service] Cannot send consultation summary: missing patient phone', { prn: patient?.prn });
+    return { success: false, reason: 'Patient phone number is missing' };
+  }
+
+  // Inviolable Safe Name Formatting
+  const patientName = [patient.title, patient.firstName, patient.middleName, patient.surname]
+    .filter(Boolean).map(s => String(s).trim()).filter(Boolean).join(' ') || 'Valued Patient';
+
+  const clinics = getClinics();
+  const currentClinic = clinics.find(c => c.clinicCode && c.clinicCode.toUpperCase() === (clinicCode || 'PEACE').toUpperCase());
+  const resolvedClinicName = clinicName || currentClinic?.clinicName || 'HomeoOS Clinical Center';
+  const rawDoc = doctorName || currentClinic?.doctorName || 'Dr. Ekram Qureshi';
+  const resolvedDoctorName = /^dr\.?\s+/i.test(rawDoc) ? rawDoc : `Dr. ${rawDoc}`;
+  const resolvedContact = contactPhone || currentClinic?.phone || '+91 96194 33185';
+  const resolvedWebsite = website || currentClinic?.website || '';
+
+  const prn = patient.prn || visit?.prn || 'Registered';
+  const consultDate = formatReadableDate(visit?.date || new Date().toISOString().slice(0, 10), false);
+  const followUpDate = visit?.followUpDate ? formatReadableDate(visit.followUpDate, true) : 'As advised by doctor';
+  const instructions = formatConsultationInstructions(visit);
+
+  const websiteSection = resolvedWebsite ? `🌐 *Clinic Website:* ${resolvedWebsite}\n` : '';
+
+  const messageText = 
+`🌿 *${resolvedClinicName}*
+*${resolvedDoctorName}*
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Namaste *${patientName}* ji,
+
+Thank you for consulting with us today! Here is your visit summary:
+
+📋 *Patient ID (PRN):* ${prn}
+📅 *Consultation Date:* ${consultDate}
+🗓️ *Next Follow-Up Date:* ${followUpDate}
+
+💊 *Key Directions & Instructions:*
+${instructions}
+
+${websiteSection}📍 *Clinic Helpline:* ${resolvedContact}
+
+For any queries or assistance, you can reply directly to this WhatsApp.
+Wishing you gentle & rapid healing! 🌿`;
+
+  const sendResult = await sendWhatsAppTextMessage(patient.phone, messageText);
+
+  // Record in clinic WhatsApp desk
+  saveClinicWhatsAppMessage(clinicCode, {
+    patientPrn: prn,
+    patientId: patient.id || visit?.patientId || '',
+    patientName,
+    phone: patient.phone,
+    direction: 'outbound',
+    senderType: 'system',
+    messageText,
+    status: sendResult.success ? 'sent' : 'failed',
+    metaMessageId: sendResult.data?.messages?.[0]?.id || ''
+  });
+
+  return { success: sendResult.success, sendResult, messageText };
+}
+
+// In-memory queue map: key is `${clinicCode.toUpperCase()}:${prn || visitId}`
+const consultationSummaryQueue = new Map();
+
+/**
+ * AUTOMATION #1: Schedules a consultation summary message to be sent after delayMs (default 5 mins = 300,000ms).
+ * Grace Period Feature: If doctor re-saves within 5 minutes, previous timer resets with updated notes.
+ */
+export function scheduleConsultationSummaryQueue({
+  visit,
+  patient,
+  clinicCode = 'PEACE',
+  delayMs = 300000, // 5 minutes default
+  doctorName,
+  clinicName,
+  website,
+  contactPhone
+}) {
+  if (!patient || !patient.phone) {
+    return { success: false, reason: 'Patient phone number is missing' };
+  }
+
+  const code = (clinicCode || 'PEACE').toUpperCase();
+  const visitKey = visit?.id || patient.prn || patient.id || 'visit';
+  const queueKey = `${code}:${visitKey}`;
+
+  // If already queued within 5 minutes, cancel previous timer and reset
+  if (consultationSummaryQueue.has(queueKey)) {
+    const existing = consultationSummaryQueue.get(queueKey);
+    clearTimeout(existing.timer);
+    console.log(`[WhatsApp Queue] ⏱️ Resetting 5-min timer for ${queueKey} (doctor re-saved consultation)`);
+  } else {
+    console.log(`[WhatsApp Queue] ⏳ Queued consultation summary for ${queueKey} (delay: ${Math.round(delayMs / 1000)}s)`);
+  }
+
+  const scheduledFor = Date.now() + delayMs;
+  const timer = setTimeout(async () => {
+    try {
+      consultationSummaryQueue.delete(queueKey);
+      console.log(`[WhatsApp Queue] 🚀 5-min timer expired. Dispatching consultation summary for ${queueKey}`);
+      
+      const res = await sendConsultationSummary({
+        visit,
+        patient,
+        clinicCode: code,
+        doctorName,
+        clinicName,
+        website,
+        contactPhone
+      });
+
+      // Update visit with summarySentAt
+      try {
+        const data = loadClinicDataSync(code);
+        const v = (data.visits || []).find(item => 
+          item.id === visit?.id || 
+          (item.prn && visit?.prn && String(item.prn).trim() === String(visit.prn).trim() && item.date === visit.date)
+        );
+        if (v) {
+          v.summarySentAt = new Date().toISOString();
+          saveClinicData(data, code);
+        }
+      } catch (saveErr) {
+        console.warn('[WhatsApp Queue] Notice updating summarySentAt on visit:', saveErr.message);
+      }
+    } catch (err) {
+      console.error(`[WhatsApp Queue] Error dispatching scheduled summary for ${queueKey}:`, err);
+    }
+  }, delayMs);
+  timer.unref?.();
+
+  // Inviolable Safe Name Formatting
+  const patientName = [patient.title, patient.firstName, patient.middleName, patient.surname]
+    .filter(Boolean).map(s => String(s).trim()).filter(Boolean).join(' ') || 'Patient';
+
+  consultationSummaryQueue.set(queueKey, {
+    timer,
+    scheduledFor,
+    queueKey,
+    clinicCode: code,
+    patientPrn: patient.prn,
+    patientPhone: patient.phone,
+    patientName,
+    visitId: visit?.id,
+    visit,
+    patient
+  });
+
+  return {
+    success: true,
+    queueKey,
+    scheduledFor: new Date(scheduledFor).toISOString(),
+    delaySeconds: Math.round(delayMs / 1000)
+  };
+}
+
+/**
+ * Cancels a queued consultation summary
+ */
+export function cancelConsultationSummaryQueue(clinicCode, identifier) {
+  const code = (clinicCode || 'PEACE').toUpperCase();
+  const queueKey = identifier.includes(':') ? identifier : `${code}:${identifier}`;
+  
+  if (consultationSummaryQueue.has(queueKey)) {
+    const item = consultationSummaryQueue.get(queueKey);
+    clearTimeout(item.timer);
+    consultationSummaryQueue.delete(queueKey);
+    console.log(`[WhatsApp Queue] 🛑 Cancelled consultation summary for ${queueKey}`);
+    return { success: true, cancelled: true, queueKey };
+  }
+  return { success: false, notFound: true, queueKey };
+}
+
+/**
+ * Returns list of currently queued summaries for a clinic
+ */
+export function getQueuedConsultationSummaries(clinicCode) {
+  const code = clinicCode ? clinicCode.toUpperCase() : null;
+  const list = [];
+  for (const [key, item] of consultationSummaryQueue.entries()) {
+    if (!code || item.clinicCode === code) {
+      list.push({
+        queueKey: key,
+        clinicCode: item.clinicCode,
+        patientPrn: item.patientPrn,
+        patientName: item.patientName,
+        patientPhone: item.patientPhone,
+        visitId: item.visitId,
+        scheduledFor: new Date(item.scheduledFor).toISOString(),
+        remainingSeconds: Math.max(0, Math.round((item.scheduledFor - Date.now()) / 1000))
+      });
+    }
+  }
+  return list;
+}
+
+/**
+ * AUTOMATION #2: +2 Days Missed Follow-up Sweet Check-in Scanner
+ * Scans for visits where followUpDate was exactly 2 days ago and patient has not returned.
+ */
+export async function scanAndSendMissedFollowups(clinicCode) {
+  const clinics = getClinics();
+  const targetClinics = clinicCode
+    ? clinics.filter(c => c.clinicCode && c.clinicCode.toUpperCase() === clinicCode.toUpperCase())
+    : clinics;
+
+  // Calculate target date = Today - 2 days (in YYYY-MM-DD)
+  const now = new Date();
+  const targetDateObj = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 2);
+  const targetYear = targetDateObj.getFullYear();
+  const targetMonth = String(targetDateObj.getMonth() + 1).padStart(2, '0');
+  const targetDay = String(targetDateObj.getDate()).padStart(2, '0');
+  const targetDateStr = `${targetYear}-${targetMonth}-${targetDay}`;
+
+  console.log(`[WhatsApp Missed Follow-up] 🔍 Scanning visits with followUpDate === ${targetDateStr} (2 days overdue)`);
+
+  let totalSent = 0;
+  let totalSkipped = 0;
+  const dispatchLogs = [];
+
+  for (const clinic of targetClinics) {
+    const code = clinic.clinicCode || 'PEACE';
+    const data = loadClinicDataSync(code);
+    const visits = data.visits || [];
+    const patients = data.patients || [];
+
+    const resolvedClinicName = clinic.clinicName || 'HomeoOS Clinical Center';
+    const rawDoc = clinic.doctorName || 'Dr. Ekram Qureshi';
+    const resolvedDoctorName = /^dr\.?\s+/i.test(rawDoc) ? rawDoc : `Dr. ${rawDoc}`;
+    const resolvedContact = clinic.phone || '+91 96194 33185';
+    const resolvedWebsite = clinic.website || '';
+    const websiteLine = resolvedWebsite ? `🌐 *Clinic Website:* ${resolvedWebsite}` : '';
+
+    let clinicDataModified = false;
+
+    for (const v of visits) {
+      if (!v.followUpDate) continue;
+      
+      // Normalize visit followUpDate to YYYY-MM-DD
+      const vFollowUp = String(v.followUpDate).trim().slice(0, 10);
+      if (vFollowUp !== targetDateStr) continue;
+
+      // Check if already sent or skipped
+      if (v.missedFollowupSent) continue;
+
+      const cleanPrn = v.prn ? String(v.prn).trim().toUpperCase() : '';
+      const patId = v.patientId;
+
+      const patient = patients.find(p => 
+        (patId && p.id === patId) || 
+        (cleanPrn && p.prn && String(p.prn).trim().toUpperCase() === cleanPrn)
+      );
+
+      if (!patient || !patient.phone) continue;
+
+      // Check all visits for this patient to see if they revisited on or after followUpDate
+      const allPatientVisits = visits.filter(other => 
+        (patId && other.patientId === patId) || 
+        (cleanPrn && other.prn && String(other.prn).trim().toUpperCase() === cleanPrn)
+      );
+
+      const hasRevisited = allPatientVisits.some(other => {
+        if (!other.date || other.id === v.id) return false;
+        const otherDateStr = String(other.date).trim().slice(0, 10);
+        return otherDateStr >= targetDateStr;
+      });
+
+      if (hasRevisited) {
+        // Patient has already visited the clinic on or after scheduled date
+        console.log(`[WhatsApp Missed Follow-up] ⏭️ Skipping PRN ${patient.prn} - patient revisited clinic.`);
+        v.missedFollowupSent = 'skipped_revisited';
+        clinicDataModified = true;
+        totalSkipped++;
+        continue;
+      }
+
+      // Safe Name Formatting (Inviolable)
+      const patientName = [patient.title, patient.firstName, patient.middleName, patient.surname]
+        .filter(Boolean).map(s => String(s).trim()).filter(Boolean).join(' ') || 'Valued Patient';
+
+      const readableDate = formatReadableDate(v.followUpDate, false);
+
+      const text = 
+`🌿 *${resolvedClinicName}*
+*${resolvedDoctorName}*
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Namaste *${patientName}* ji,
+
+We noticed that your scheduled follow-up with *${resolvedDoctorName}* was on *${readableDate}*, and you couldn't visit the clinic.
+
+We hope you are feeling well and that your symptoms are improving! 🙏
+
+In classical homeopathy, reviewing your remedy response after the medicine course is very important to ensure long-term cure.
+
+Would you like to reschedule your consultation or share a quick update on your health? You can reply directly to this WhatsApp or call our desk at ${resolvedContact}.
+
+${websiteLine ? websiteLine + '\n' : ''}Take care & stay healthy! 🌿`;
+
+      console.log(`[WhatsApp Missed Follow-up] 💌 Dispatching sweet check-in to ${patientName} (${patient.phone}) in ${code}`);
+      const sendResult = await sendWhatsAppTextMessage(patient.phone, text);
+
+      saveClinicWhatsAppMessage(code, {
+        patientPrn: patient.prn || '',
+        patientId: patient.id || '',
+        patientName,
+        phone: patient.phone,
+        direction: 'outbound',
+        senderType: 'system',
+        messageText: text,
+        status: sendResult.success ? 'sent' : 'failed',
+        metaMessageId: sendResult.data?.messages?.[0]?.id || ''
+      });
+
+      v.missedFollowupSent = true;
+      v.missedFollowupSentAt = new Date().toISOString();
+      clinicDataModified = true;
+      totalSent++;
+
+      dispatchLogs.push({
+        clinicCode: code,
+        patientPrn: patient.prn,
+        phone: patient.phone,
+        followUpDate: v.followUpDate,
+        success: sendResult.success
+      });
+    }
+
+    if (clinicDataModified) {
+      saveClinicData(data, code);
+    }
+  }
+
+  console.log(`[WhatsApp Missed Follow-up] ✅ Scan finished. Sent: ${totalSent}, Skipped: ${totalSkipped}`);
+  return {
+    success: true,
+    targetDate: targetDateStr,
+    totalSent,
+    totalSkipped,
+    dispatchLogs,
+    scannedAt: new Date().toISOString()
+  };
+}
+
+let missedFollowupInterval = null;
+
+/**
+ * Initializes background hourly scanner checking for missed follow-ups once daily around 10:00 AM
+ */
+export function initDailyMissedFollowupScheduler() {
+  if (missedFollowupInterval) return;
+  let lastScanDate = '';
+  // Check every hour
+  missedFollowupInterval = setInterval(() => {
+    try {
+      const now = new Date();
+      const todayStr = now.toISOString().slice(0, 10);
+      const hour = now.getHours();
+      // Run once per day around 10:00 AM clinic time (10 <= hour < 20)
+      if (hour >= 10 && lastScanDate !== todayStr) {
+        lastScanDate = todayStr;
+        console.log(`[WhatsApp Cron] ⏰ Triggering daily missed follow-up scanner for ${todayStr}...`);
+        scanAndSendMissedFollowups().catch(err => {
+          console.error('[WhatsApp Cron] Error during scheduled scan:', err);
+        });
+      }
+    } catch (e) {
+      console.warn('[WhatsApp Cron] Scheduler check error:', e);
+    }
+  }, 60 * 60 * 1000);
+  missedFollowupInterval.unref?.();
+}
+
+// Start scheduler on service startup
+initDailyMissedFollowupScheduler();
+

@@ -194,6 +194,10 @@ export interface OpdVisit {
   prescriptions: PrescriptionItem[];
   prescriptionLanguage: PrescriptionLanguage;
   followUpDate: string;
+  followUpReminderSent?: boolean | string;
+  missedFollowupSent?: boolean | string;
+  missedFollowupSentAt?: string;
+  summarySentAt?: string;
   doctorNotes: string;
   feesCharged: number;
   audioTranscript?: string;
@@ -267,6 +271,7 @@ export interface AuthUser {
   clinicId?: string;
   clinicName?: string;
   clinicCode?: string;
+  website?: string;
   registrationNo?: string;
   phone?: string;
   avatar?: string;
@@ -286,6 +291,7 @@ export interface RegisteredClinic {
   receptionStaffName?: string; // e.g. 'Pooja (Front Desk)'
   email: string;
   phone?: string;
+  website?: string;
   registrationNo?: string;
   doctorPin?: string;
   doctorPassword?: string;

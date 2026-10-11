@@ -36,7 +36,12 @@ import {
   getClinicWhatsAppThreads, 
   handleIncomingMetaWebhook, 
   processIncomingPatientMessage, 
-  runDailyFollowupCheck 
+  runDailyFollowupCheck,
+  sendConsultationSummary,
+  scheduleConsultationSummaryQueue,
+  cancelConsultationSummaryQueue,
+  getQueuedConsultationSummaries,
+  scanAndSendMissedFollowups
 } from './whatsappCloudService.js';
 
 let db = null;
@@ -1099,6 +1104,151 @@ export async function handleRepertoryApi(req, res, next) {
 
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify(result));
+      } catch (err) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, error: err.message }));
+      }
+      return;
+    }
+
+    // 0w-9. AUTOMATION #1: Schedule Post-Consultation Summary (5-min delayed queue with clinical instructions & website)
+    if (pathname === '/api/whatsapp/schedule-summary' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const { visit, patient, delayMs, doctorName, clinicName, website, contactPhone } = body;
+        const requestedCode = body.clinicCode || req.headers['x-clinic-code'] || req.auth?.clinicCode || '';
+        if (!assertTenantAccess(req, res, requestedCode)) return;
+        const clinicCode = resolveClinicCode(
+          requestedCode,
+          body.email || req.headers['x-user-email'] || req.auth?.email || '',
+          req.auth
+        );
+
+        if (!patient || !patient.phone) {
+          res.statusCode = 400;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ success: false, error: 'Patient phone number is required' }));
+          return;
+        }
+
+        const queueResult = scheduleConsultationSummaryQueue({
+          visit,
+          patient,
+          clinicCode,
+          delayMs: typeof delayMs === 'number' ? delayMs : 300000,
+          doctorName,
+          clinicName,
+          website,
+          contactPhone
+        });
+
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(queueResult));
+      } catch (err) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, error: err.message }));
+      }
+      return;
+    }
+
+    // 0w-10. Cancel Queued Post-Consultation Summary
+    if (pathname === '/api/whatsapp/cancel-summary' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const { identifier } = body;
+        const requestedCode = body.clinicCode || req.headers['x-clinic-code'] || req.auth?.clinicCode || '';
+        if (!assertTenantAccess(req, res, requestedCode)) return;
+        const clinicCode = resolveClinicCode(
+          requestedCode,
+          body.email || req.headers['x-user-email'] || req.auth?.email || '',
+          req.auth
+        );
+
+        const result = cancelConsultationSummaryQueue(clinicCode, identifier);
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(result));
+      } catch (err) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, error: err.message }));
+      }
+      return;
+    }
+
+    // 0w-11. View Queued Summaries for Clinic Desk
+    if (pathname === '/api/whatsapp/scheduled-summaries' && req.method === 'GET') {
+      try {
+        const requestedCode = url.searchParams.get('clinicCode') || req.headers['x-clinic-code'] || req.auth?.clinicCode || '';
+        if (!assertTenantAccess(req, res, requestedCode)) return;
+        const clinicCode = resolveClinicCode(
+          requestedCode,
+          url.searchParams.get('email') || req.headers['x-user-email'] || req.auth?.email || '',
+          req.auth
+        );
+
+        const list = getQueuedConsultationSummaries(clinicCode);
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true, clinicCode, summaries: list }));
+      } catch (err) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, error: err.message }));
+      }
+      return;
+    }
+
+    // 0w-12. Immediate Post-Consultation Summary (Manual bypass of 5-min timer)
+    if (pathname === '/api/whatsapp/send-summary' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const { visit, patient, doctorName, clinicName, website, contactPhone } = body;
+        const requestedCode = body.clinicCode || req.headers['x-clinic-code'] || req.auth?.clinicCode || '';
+        if (!assertTenantAccess(req, res, requestedCode)) return;
+        const clinicCode = resolveClinicCode(
+          requestedCode,
+          body.email || req.headers['x-user-email'] || req.auth?.email || '',
+          req.auth
+        );
+
+        const result = await sendConsultationSummary({
+          visit,
+          patient,
+          clinicCode,
+          doctorName,
+          clinicName,
+          website,
+          contactPhone
+        });
+
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(result));
+      } catch (err) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, error: err.message }));
+      }
+      return;
+    }
+
+    // 0w-13. AUTOMATION #2: Trigger Missed Follow-up Scanner (+2 Days Overdue)
+    if (pathname === '/api/whatsapp/run-missed-followups' && (req.method === 'POST' || req.method === 'GET')) {
+      try {
+        const requestedCode = url.searchParams.get('clinicCode') || req.headers['x-clinic-code'] || req.auth?.clinicCode || '';
+        let resolvedCode = undefined;
+        if (requestedCode) {
+          if (!assertTenantAccess(req, res, requestedCode)) return;
+          resolvedCode = resolveClinicCode(
+            requestedCode,
+            url.searchParams.get('email') || req.headers['x-user-email'] || req.auth?.email || '',
+            req.auth
+          );
+        }
+
+        const report = await scanAndSendMissedFollowups(resolvedCode);
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true, report }));
       } catch (err) {
         res.statusCode = 500;
         res.setHeader('Content-Type', 'application/json');

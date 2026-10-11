@@ -1,4 +1,4 @@
-import { WhatsAppMessage, WhatsAppThread, Patient } from '../types';
+import { WhatsAppMessage, WhatsAppThread, Patient, OpdVisit } from '../types';
 
 export function formatSafeName(
   title?: string, 
@@ -212,3 +212,118 @@ export async function simulateIncomingPatientMessage(params: {
     return { success: false, error: err.message };
   }
 }
+
+/**
+ * AUTOMATION #1: Schedules a post-consultation summary message to patient via WhatsApp with 5-minute queue delay.
+ * Allows doctor to edit/re-save within 5 minutes without duplicate message sends.
+ */
+export async function scheduleConsultationSummary(params: {
+  clinicCode: string;
+  visit: OpdVisit;
+  patient: Patient;
+  delayMs?: number;
+  doctorName?: string;
+  clinicName?: string;
+  website?: string;
+  contactPhone?: string;
+  token?: string;
+}): Promise<{
+  success: boolean;
+  queueKey?: string;
+  scheduledFor?: string;
+  delaySeconds?: number;
+  error?: string;
+}> {
+  try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'X-Clinic-Code': params.clinicCode
+    };
+    if (params.token) {
+      headers['Authorization'] = `Bearer ${params.token}`;
+    }
+
+    const res = await fetch('/api/whatsapp/schedule-summary', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(params)
+    });
+    return await res.json();
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+/**
+ * Cancels a queued consultation summary
+ */
+export async function cancelConsultationSummary(params: {
+  clinicCode: string;
+  identifier: string;
+  token?: string;
+}): Promise<{ success: boolean; cancelled?: boolean; error?: string }> {
+  try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'X-Clinic-Code': params.clinicCode
+    };
+    if (params.token) {
+      headers['Authorization'] = `Bearer ${params.token}`;
+    }
+
+    const res = await fetch('/api/whatsapp/cancel-summary', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(params)
+    });
+    return await res.json();
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+/**
+ * Fetches queued summaries for current clinic
+ */
+export async function fetchScheduledSummaries(
+  clinicCode: string,
+  token?: string
+): Promise<{ success: boolean; summaries: any[]; error?: string }> {
+  try {
+    const headers: Record<string, string> = {
+      'X-Clinic-Code': clinicCode
+    };
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const res = await fetch(`/api/whatsapp/scheduled-summaries?clinicCode=${encodeURIComponent(clinicCode)}`, { headers });
+    return await res.json();
+  } catch (err: any) {
+    return { success: false, summaries: [], error: err.message };
+  }
+}
+
+/**
+ * AUTOMATION #2: Triggers the Missed Follow-up Scanner (+2 Days Overdue)
+ */
+export async function triggerMissedFollowupScanner(
+  clinicCode?: string,
+  token?: string
+): Promise<{ success: boolean; report?: any; error?: string }> {
+  try {
+    const query = clinicCode ? `?clinicCode=${encodeURIComponent(clinicCode)}` : '';
+    const headers: Record<string, string> = {};
+    if (clinicCode) headers['X-Clinic-Code'] = clinicCode;
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+
+    const res = await fetch(`/api/whatsapp/run-missed-followups${query}`, {
+      method: 'POST',
+      headers
+    });
+    return await res.json();
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
