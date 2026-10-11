@@ -44,7 +44,6 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     updateCurrentVisitCaseHistory, 
     updateCurrentVisitGenerals, 
     updateCurrentVisitMind,
-    addPrescription,
     addSymptom
   } = useClinic();
 
@@ -356,7 +355,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
 
     // Client-side fallback if offline
     if (!finalResult) {
-      const fallbackText = finalTranscript || transcript || 'Patient clinical consultation';
+      const fallbackText = finalTranscript || transcript || '';
       finalResult = analyzeHindiConsultation(fallbackText);
       finalTranscript = fallbackText;
     }
@@ -379,6 +378,10 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   // Synchronize extracted totality to Case Paper, Repertory Desk Clipboards, and Google Sheets Single-Row 35-Column Totality
   const applyAnalysisToCaseAndSheets = (result: HindiCaseAnalysisResult, rawOrReconstructedText: string) => {
     if (!result) return;
+    if (result.aiModelUsed === 'Transcript retained for doctor review') {
+      if (rawOrReconstructedText.trim()) updateCurrentVisitCaseHistory({ audioTranscript: rawOrReconstructedText });
+      return;
+    }
     const rubrics = result.extractedRubrics || [];
 
     // 1. Sync into Radar Repertory Desk Clipboards (localStorage + Event)
@@ -451,19 +454,6 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     // 4. Update Mind Languages
     if (result.mindLanguages) {
       updateCurrentVisitMind(result.mindLanguages);
-    }
-
-    // 5. Preload Top Prescribed Remedy
-    if (result.topRemedies && result.topRemedies.length > 0) {
-      const best = result.topRemedies[0];
-      addPrescription({
-        medicineName: best.name,
-        potency: best.potency,
-        prescription: '4 globules in morning on empty stomach',
-        tips: 'Take dry on tongue, avoid raw onions/garlic 20m before & after',
-        days: 14,
-        yesGenericName: best.name,
-      });
     }
 
     // 6. Push 35-Column Google Sheets Single-Row Totality Sync
@@ -838,7 +828,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                   Groq Whisper transcribing consultation audio... Matching 178,000 Kent rubrics with Gemini Flash...
                 </h3>
                 <p className="text-xs text-teal-700 dark:text-teal-400">
-                  Transcribing consultation audio at 216x real-time speed & synthesizing homeopathic totality.
+                  Transcribing the consultation and preparing analysis for doctor review.
                 </p>
               </div>
               <div className="flex items-center justify-center gap-2 text-[11px] font-mono text-slate-500">
@@ -851,11 +841,12 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
           {/* Analysis View Tabs */}
           {analysisResult && !isAnalyzing && (
             <div className="space-y-4">
+              {analysisResult.aiModelUsed === 'Transcript retained for doctor review' && <p role="status" className="text-sm text-amber-900 dark:text-amber-200">AI analysis was unavailable or permission was not recorded. The available transcript is retained for doctor review; existing clinical notes and prescriptions are unchanged.</p>}
               {analysisResult.aiModelUsed && (
                 <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-xl px-4 py-2 flex flex-wrap items-center justify-between text-xs text-emerald-950 dark:text-emerald-200 gap-2">
                   <div className="flex items-center gap-2">
                     <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                    <span className="font-bold">Synthesized via {analysisResult.aiModelUsed}</span>
+                    <span className="font-bold">Source: {analysisResult.aiModelUsed}</span>
                     <span className="text-[11px] text-emerald-700 dark:text-emerald-400 hidden sm:inline">• 178,000 Kent & Boericke Rubric Database Integrated</span>
                   </div>
                   <span className="text-[10px] font-mono bg-emerald-100 dark:bg-emerald-900/60 px-2 py-0.5 rounded text-emerald-800 dark:text-emerald-300 font-medium">

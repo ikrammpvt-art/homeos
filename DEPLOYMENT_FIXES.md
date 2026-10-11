@@ -1,6 +1,6 @@
 # Security and persistence fixes: deployment
 
-The source changes are local. The live Railway service and Supabase database have not been changed by this task.
+The source fixes are deployed to Railway as of 12 October 2026. Durable tenant storage is active and verified. Supabase schema work remains pending; cloud sync is explicitly disabled until the schema is ready. See DEPLOYMENT_REPORT.md for rollout checks and remaining integrations.
 
 ## Before deploying
 
