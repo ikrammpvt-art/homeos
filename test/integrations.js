@@ -135,6 +135,14 @@ try {
     assert.ok(Object.values(result.caseHistory).every(value => value === ''));
     assert.ok(Object.values(result.physicalGenerals).every(value => value === ''));
   });
+  await check('Patient photos refuse external trackers and preserve local photo sources', async () => {
+    const source = stripTypeScriptTypes(readFileSync(new URL('../src/services/photoStorageService.ts', import.meta.url), 'utf8'));
+    const { getPatientPhotoSrc } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+    assert.equal(getPatientPhotoSrc('https://images.example.invalid/patient.jpg'), null);
+    assert.equal(getPatientPhotoSrc('//images.example.invalid/patient.jpg'), null);
+    assert.equal(getPatientPhotoSrc('data:image/svg+xml;base64,PHN2Zz4='), null);
+    assert.equal(getPatientPhotoSrc('data:image/jpeg;base64,AAAA'), 'data:image/jpeg;base64,AAAA');
+  });
   await check('Clinic dates use India calendar dates rather than UTC dates', async () => {
     const source = stripTypeScriptTypes(readFileSync(new URL('../src/services/clinicDate.ts', import.meta.url), 'utf8'));
     const { clinicDate } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);

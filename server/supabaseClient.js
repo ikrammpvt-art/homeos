@@ -546,52 +546,9 @@ export async function saveAuditLogToSupabase(logEntry) {
   }
 }
 
-/**
- * Permanently deletes dummy patients (Rajesh, Pooja, Aarav) from Supabase PostgreSQL
- */
 export async function purgeDummyPatientsFromSupabase() {
-  const client = getSupabaseClient();
-  if (!client) return { success: false, error: 'Supabase client not configured' };
-
-  try {
-    const dummyIds = ['pat-001', 'pat-002', 'pat-003'];
-
-    // 1. Delete dummy visits
-    const { error: visitErr } = await client
-      .from('visits')
-      .delete()
-      .in('patient_id', dummyIds);
-    if (visitErr) console.warn('[Supabase Purge] Visit delete notice:', visitErr.message);
-
-    // 2. Delete dummy certificates
-    const { error: certErr } = await client
-      .from('certificates')
-      .delete()
-      .in('patient_id', dummyIds);
-    if (certErr) console.warn('[Supabase Purge] Cert delete notice:', certErr.message);
-
-    // 3. Delete dummy patients by ID
-    const { error: patErr1 } = await client
-      .from('patients')
-      .delete()
-      .in('id', dummyIds);
-    if (patErr1) console.warn('[Supabase Purge] Patient ID delete notice:', patErr1.message);
-
-    // 4. Delete dummy patients by dummy PRN pattern
-    const { error: patErr2 } = await client
-      .from('patients')
-      .delete()
-      .like('prn', 'PEACE2609/%');
-    if (patErr2) console.warn('[Supabase Purge] Patient PRN delete notice:', patErr2.message);
-
-    console.log('[Supabase Purge] ✅ Purged dummy patient records from Supabase Cloud.');
-    return { success: true };
-  } catch (err) {
-    console.warn('[Supabase Purge Error]:', err.message);
-    return { success: false, error: err.message };
-  }
+  return { success: false, error: 'Unscoped patient deletion is disabled. Review records with their clinic owner.' };
 }
-
 
 export async function reserveSupabasePrn(clinicCode) {
   const client = getSupabaseClient();

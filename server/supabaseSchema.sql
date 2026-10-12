@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS public.clinics (
     registration_no TEXT,
     doctor_pin TEXT,
     doctor_password TEXT,
-    reception_pin TEXT DEFAULT '1234',
+    reception_pin TEXT DEFAULT '',
     reception_login_id TEXT,
     reception_password TEXT,
     reception_staff_name TEXT DEFAULT 'Front Desk Staff',

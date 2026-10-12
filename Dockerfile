@@ -7,8 +7,9 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
 
-# Copy all application code, prebuilt dist, and clinical data
+# Copy application code and prebuilt browser assets
 COPY . .
+RUN node scripts/check_build_secrets.js
 
 ENV PORT=3000
 ENV NODE_ENV=production
