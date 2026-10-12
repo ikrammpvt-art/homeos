@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { PatientConsentDialog } from './PatientConsentDialog';
 import { PatientConsent } from '../types';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
@@ -63,7 +62,6 @@ export const PatientMaster: React.FC = () => {
 
   // Editing state (null for new patient, patient ID when editing an existing patient)
   const [editingPatientId, setEditingPatientId] = useState<string | null>(null);
-  const [consentAction, setConsentAction] = useState<boolean | null>(null);
   const consentRef = useRef<PatientConsent | undefined>(undefined);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
@@ -298,16 +296,12 @@ export const PatientMaster: React.FC = () => {
     setPreviewSrc('');
   };
 
-  const handleSavePatient = async (andGoToOpd = false, permissionRecorded = false) => {
+  const handleSavePatient = async (andGoToOpd = false) => {
     if (!firstName.trim() || !surname.trim()) {
       alert('Please enter at least First Name and Surname.');
       return;
     }
-    if (!permissionRecorded) {
-      consentRef.current = patients.find(patient => patient.id === editingPatientId)?.consent;
-      setConsentAction(andGoToOpd);
-      return;
-    }
+    consentRef.current = patients.find(patient => patient.id === editingPatientId)?.consent;
 
     if (isDuplicatePrn && conflictingPatient) {
       alert(`PRN NO "${prn}" is already assigned to ${conflictingPatient.title || ''} ${conflictingPatient.firstName} ${conflictingPatient.surname}. Each patient must have a unique PRN.`);
@@ -1418,15 +1412,6 @@ export const PatientMaster: React.FC = () => {
       )}
 
       {/* Export Records Modal */}
-      {consentAction !== null && <PatientConsentDialog minor={ageUnit !== 'Years' || Number(age) < 18}
-        initial={consentRef.current}
-        onClose={() => setConsentAction(null)}
-        onAccept={consent => {
-          consentRef.current = consent;
-          const proceed = consentAction;
-          setConsentAction(null);
-          void handleSavePatient(proceed, true);
-        }} />}
       <ExportDataModal
         isOpen={isExportModalOpen}
         onClose={() => setIsExportModalOpen(false)}

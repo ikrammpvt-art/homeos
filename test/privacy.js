@@ -32,8 +32,13 @@ await check('Minor consent requires an identified guardian and clinic attestatio
   const consent = normalizeConsent({ ...input, guardian: { name: 'Guardian', relation: 'parent', identityChecked: true } }, { ...adult, age: 12 }, actor);
   assert.equal(consent.guardian.verificationMethod, 'clinic-witness-attestation');
 });
-await check('New electronic records require recorded clinical permission', () => {
-  assert.throws(() => saveClinicData({ patients: [{ ...adult, id: 'privacy-no-consent', prn: '999' }] }, 'REVIEW', actor.email, actor), /permission/i);
+await check('Registration without a declaration does not grant optional processing permission', () => {
+  const patient = { ...adult, id: 'privacy-no-consent', prn: '999' };
+  assert.doesNotThrow(() => saveClinicData({ patients: [patient] }, 'REVIEW', actor.email, actor));
+  const saved = loadClinicDataSync('REVIEW', actor.email, actor).patients.find(p => p.id === patient.id);
+  assert.ok(saved);
+  assert.equal(hasConsent(saved, 'whatsapp_communication'), false);
+  assert.equal(hasConsent(saved, 'ai_transcript_processing'), false);
 });
 await check('AI redaction handles names, email, phone and regex characters in identifiers', () => {
   const redacted = scrubForAI('Example Person ABC.123 has fever. Contact 9999999999 or patient@example.invalid.', adult);

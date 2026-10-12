@@ -453,9 +453,6 @@ export function saveClinicData(data, clinicCode, userEmail, authUser = null) {
     const base = data.baseData || {};
     incomingPatients = incomingPatients.map(patient => {
       const previous = existingData?.patients?.find(p => p.id === patient.id);
-      if (!previous && (!patient.consent?.items?.demographics || !patient.consent?.items?.clinical_records)) {
-        throw new Error('Record the patient’s permission for electronic registration and clinical records first.');
-      }
       if (!patient.consent || JSON.stringify(patient.consent) === JSON.stringify(previous?.consent)) return patient;
       return { ...patient, consent: normalizeConsent(patient.consent, { ...patient, clinicCode: cleanCode }, authUser) };
     });
