@@ -8,7 +8,6 @@ import { Sidebar } from './components/Sidebar';
 import { LoginScreen } from './components/LoginScreen';
 import { MobileNav } from './components/MobileNav';
 import { PatientRightsPage } from './components/PatientRightsPage';
-import { PrivacyRequests } from './components/PrivacyRequests';
 
 // Code-split heavy clinical workspaces to guarantee sub-second initial load speed
 const CasePaper = React.lazy(() => import('./components/CasePaper').then(m => ({ default: m.CasePaper })));
@@ -82,7 +81,6 @@ const MainLayout: React.FC = () => {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans selection:bg-teal-800 dark:selection:bg-teal-700 selection:text-white transition-colors duration-150">
       <Header />
-      {!isReceptionist && <PrivacyRequests />}
       {saveError && (
         <div role="alert" className="px-4 py-3 bg-red-50 text-red-800 dark:bg-red-950 dark:text-red-200 text-sm">
           <p>Records could not be saved: {saveError} Keep this page open to preserve your current edits.</p>
