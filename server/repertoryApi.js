@@ -7,7 +7,7 @@ import zlib from 'zlib';
 import { requestOtp, verifyOtpCode } from './otpService.js';
 import { verifyToken } from './tokenService.js';
 import { publicClinic, sessionForClinic, clinicForVerifiedEmail, verifyGoogleIdentity } from './authService.js';
-import { allowExternalProcessing, hasConsent, vendorApproved, scrubForAI } from './privacyService.js';
+import { allowExternalProcessing, vendorApproved, scrubForAI } from './privacyService.js';
 import { acceptRightsRequest, listRightsRequests, resolveRightsRequest } from './patientRightsService.js';
 import { getRateLimitStatus, recordFailedAttempt, recordSuccessfulAttempt } from './rateLimiter.js';
 import { getAuditLogs, appendAuditLog } from './auditService.js';
@@ -1762,25 +1762,14 @@ export async function handleRepertoryApi(req, res, next) {
       return;
     }
 
-    if (pathname === '/api/ai-voice-analyze' && ['GET', 'POST', 'PUT'].includes(req.method)) {
+    if (pathname === '/api/ai-voice-analyze' && ['GET', 'POST'].includes(req.method)) {
       try {
-        const body = req.method !== 'GET' ? await readJsonBody(req, req.method === 'PUT' ? 16 * 1024 : 20 * 1024 * 1024) : { patientId: url.searchParams.get('patientId') };
+        const body = req.method === 'POST' ? await readJsonBody(req, 20 * 1024 * 1024) : { patientId: url.searchParams.get('patientId') };
         const clinic = await loadClinicDataAsync(req.auth.clinicCode, req.auth.email, req.auth);
         const patient = clinic.patients.find(p => p.id === body.patientId);
         if (!patient) {
           res.writeHead(404, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ success: false, error: 'Select a patient from your clinic before recording.' }));
-          return;
-        }
-        if (req.method === 'PUT') {
-          const saved = saveClinicData({ patients: [{ ...patient, consent: body.consent }], baseData: clinic }, req.auth.clinicCode, req.auth.email, req.auth);
-          res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({ success: true, consent: saved.data.patients.find(p => p.id === patient.id).consent }));
-          return;
-        }
-        if (!hasConsent(patient, 'ai_transcript_processing')) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ success: false, error: 'Record the patient’s choice using Patient Recording Permission before starting.' }));
           return;
         }
         if (!vendorApproved('google')) {
@@ -1806,7 +1795,7 @@ export async function handleRepertoryApi(req, res, next) {
           const encoded = body.audioBase64.replace(/^data:[^,]*,/, '').trim();
           if (!encoded || encoded.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) throw new Error('Invalid recording payload.');
           const audio = await transcribeVoiceAudio(Buffer.from(encoded, 'base64'), body.mimeType, body.language,
-            allowExternalProcessing(patient, 'ai_transcript_processing', 'groq'));
+            vendorApproved('groq'));
           transcript = audio.transcript;
           speakerSegments = audio.speakerSegments;
           warning = audio.warning || '';
@@ -1830,7 +1819,7 @@ export async function handleRepertoryApi(req, res, next) {
         res.end(JSON.stringify({ success: true, result, transcript }));
       } catch (err) {
         console.error('[AI Voice Analyze Error]:', err.name);
-        res.statusCode = req.method === 'PUT' ? 400 : 502;
+        res.statusCode = 502;
         res.setHeader('Content-Type', 'application/json');
         const safeMessage = /^(The recording|This audio|Invalid recording|Speaker transcription|No intelligible speech|Transcription timed out|Record consent|Record the guardian|Another staff member)/.test(err.message)
           ? err.message : 'Voice processing failed. Your recording can be retried.';

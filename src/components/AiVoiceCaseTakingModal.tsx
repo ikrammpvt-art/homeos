@@ -1,11 +1,9 @@
-import { PatientConsentDialog } from './PatientConsentDialog';
 import React, { useState, useEffect, useRef } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { 
   analyzeVoiceRecording,
   analyzeHindiConsultation,
   checkVoiceReadiness,
-  recordVoiceConsent,
   VoiceAnalysisPayload,
   HindiCaseAnalysisResult,
   ExtractedRubricItem
@@ -44,7 +42,6 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const { 
     currentVisit, 
     selectedPatient,
-    updatePatient,
     updateCurrentVisit, 
     updateCurrentVisitCaseHistory, 
     updateCurrentVisitGenerals, 
@@ -67,7 +64,6 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const [rubricsAppliedToast, setRubricsAppliedToast] = useState(false);
   const [soundDetected, setSoundDetected] = useState(false);
   const [voiceError, setVoiceError] = useState('');
-  const [showConsent, setShowConsent] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const lastPayloadRef = useRef<VoiceAnalysisPayload | null>(null);
   const recordingBlobRef = useRef<Blob | null>(null);
@@ -145,7 +141,6 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
       setTranscript(saved);
       setAnalysisResult(null);
       setVoiceError('');
-      setShowConsent(false);
       lastPayloadRef.current = null;
       recordingBlobRef.current = null;
       audioChunksRef.current = [];
@@ -640,7 +635,6 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 backdrop-blur-xs p-3 sm:p-5 overflow-y-auto animate-modal-backdrop">
       <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby="voice-intake-title" tabIndex={-1} onKeyDown={event => {
-        if (showConsent) return;
         if (event.key === 'Escape') onClose();
         if (event.key !== 'Tab') return;
         const controls = [...(panelRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled), textarea:not(:disabled)') || [])];
@@ -756,7 +750,6 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
             </div>
           </div>
 
-          <button type="button" disabled={isRecording || isStarting || isAnalyzing} onClick={() => setShowConsent(true)} className="px-3 py-2 border border-slate-500 dark:border-slate-400 rounded-lg text-xs text-slate-700 dark:text-slate-200">Patient Recording Permission</button>
           {/* Language Selector & Enhanced Microphone Status */}
           <div className="flex flex-wrap items-center gap-2.5">
             {isRecording && !isPaused && (
@@ -1350,26 +1343,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
           </div>
         </div>
       </div>
-      {showConsent && selectedPatient && <PatientConsentDialog
-        minor={Boolean(selectedPatient.ageUnit && selectedPatient.ageUnit !== 'Years') || !Number.isFinite(Number(selectedPatient.age)) || Number(selectedPatient.age) < 18}
-        initial={selectedPatient.consent}
-        onClose={() => setShowConsent(false)}
-        onAccept={async consent => {
-          const session = sessionRef.current;
-          const patientId = selectedPatient.id;
-          try {
-            const saved = await recordVoiceConsent(patientId, consent);
-            if (session !== sessionRef.current) return;
-            updatePatient(patientId, { consent: saved });
-            setVoiceError('');
-            setShowConsent(false);
-          } catch (error: any) {
-            if (session !== sessionRef.current) return;
-            setShowConsent(false);
-            setVoiceError(error?.message || 'Recording permission could not be saved.');
-          }
-        }}
-      />}
+
     </div>
   );
 };

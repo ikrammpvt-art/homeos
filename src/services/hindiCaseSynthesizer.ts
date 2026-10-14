@@ -1,5 +1,4 @@
 import { apiFetch } from './apiClient';
-import type { PatientConsent } from '../types';
 export interface ExtractedRubricItem {
   id: number;
   chapter: string;
@@ -88,13 +87,6 @@ async function voiceResponse(response: Response) {
 
 export async function checkVoiceReadiness(patientId: string) {
   await voiceResponse(await apiFetch(`/api/ai-voice-analyze?patientId=${encodeURIComponent(patientId)}`, { signal: AbortSignal.timeout(15000) }));
-}
-
-export async function recordVoiceConsent(patientId: string, consent: PatientConsent): Promise<PatientConsent> {
-  const data = await voiceResponse(await apiFetch('/api/ai-voice-analyze', {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ patientId, consent }),
-  }));
-  return data.consent;
 }
 
 export async function analyzeVoiceRecording(payload: VoiceAnalysisPayload, patientId: string, signal: AbortSignal): Promise<HindiCaseAnalysisResult> {
