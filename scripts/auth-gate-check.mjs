@@ -74,6 +74,7 @@ async function cleanup() {
     await admin.from('hosted_clinics').delete().eq('clinic_id', cid);
     await admin.from('clinics').delete().eq('id', cid);
   }
+  for (const uid of created.users) await admin.from('platform_admins').delete().eq('user_id', uid);
   for (const uid of created.users) await admin.auth.admin.deleteUser(uid);
   const { count } = await admin.from('clinics').select('id', { count: 'exact', head: true }).in('id', created.clinics);
   console.log(`Leftover fake clinics: ${count ?? 0}`);
@@ -89,6 +90,7 @@ async function main() {
     // routes that used to exist must not answer anything useful
     ['POST', '/api/auth/token'], ['POST', '/api/auth/unified-login'], ['GET', '/api/clinics'],
     ['POST', '/api/clinics/register'], ['GET', '/api/clinic-data'], ['POST', '/api/clinic-data'],
+    ['GET', '/api/admin/clinics'], ['GET', '/api/admin/audit'], ['GET', '/api/staff'], ['POST', '/api/staff'],
   ];
   for (const [m, p] of protectedRoutes) {
     const r = await call(m, p, m === 'POST' ? { body: {} } : {});
@@ -163,6 +165,61 @@ async function main() {
   const m4 = await call('GET', '/api/sheets/my-sheet', { token: docA.token });
   check('clinic A owner with no sheet gets "not connected", not the master sheet',
     m4.status === 200 && m4.json?.hasConnectedSheet === false, `status ${m4.status}`);
+
+  console.log('\nAdmin panel API is for platform admins only');
+  const platformAdmin = await makeUser('admin');
+  const { error: eAdm } = await admin.from('platform_admins').insert({ user_id: platformAdmin.id, email: `admin-${tag}@auth-gate.invalid` });
+  if (eAdm) throw new Error(`insert platform_admins: ${eAdm.message}`);
+  for (const [label, u] of [['clinic owner', docA], ['receptionist', recA], ['user with no clinic', noClinic]]) {
+    for (const p of ['/api/admin/clinics', '/api/admin/audit', `/api/admin/clinics/${codeA}/members`]) {
+      const r = await call('GET', p, { token: u.token });
+      check(`${label} gets 403 on GET ${p.replace(codeA, '<code>')}`, r.status === 403, `got ${r.status}`);
+    }
+  }
+  const ad1 = await call('GET', '/api/admin/clinics', { token: platformAdmin.token });
+  const rowA = (ad1.json?.clinics || []).find(c => c.code === codeA);
+  check('platform admin lists clinics (even with no clinic of their own)', ad1.status === 200 && Boolean(rowA), `status ${ad1.status}`);
+  check('clinic list has counts and no patient data', rowA && rowA.members >= 2 && !('patients_data' in rowA) && typeof rowA.patients === 'number');
+  const ad2 = await call('GET', `/api/admin/clinics/${codeA}/members`, { token: platformAdmin.token });
+  check('platform admin sees a clinic\'s members', ad2.status === 200 && ad2.json.members.length >= 2, `status ${ad2.status}`);
+  const ad3 = await call('GET', '/api/admin/audit', { token: platformAdmin.token });
+  check('platform admin reads the audit list', ad3.status === 200 && Array.isArray(ad3.json.logs), `status ${ad3.status}`);
+  const ad4 = await call('POST', '/api/admin/clinics', { token: platformAdmin.token, body: {} });
+  check('admin API is read-only (POST is 405)', ad4.status === 405, `got ${ad4.status}`);
+  const ad5 = await call('GET', '/api/sheet-config', { token: platformAdmin.token });
+  check('platform admin may open the master sheet config', ad5.status === 200, `got ${ad5.status}`);
+  const ad6 = await call('GET', '/api/whatsapp/config', { token: platformAdmin.token });
+  check('platform admin with no clinic cannot use per-clinic WhatsApp', ad6.status === 403, `got ${ad6.status}`);
+
+  console.log('\nStaff accounts');
+  const staffEmail = `staff-${tag}@auth-gate.invalid`;
+  const st1 = await call('POST', '/api/staff', { token: docA.token, body: { email: staffEmail, password: password, name: 'Front Desk', role: 'receptionist', clinicId: clinicB } });
+  if (st1.json?.staff?.userId) created.users.push(st1.json.staff.userId);
+  check('owner A creates a receptionist', st1.status === 200, `got ${st1.status} ${JSON.stringify(st1.json)}`);
+  const { data: mem } = await admin.from('clinic_members').select('clinic_id, role').eq('user_id', st1.json?.staff?.userId || '00000000-0000-0000-0000-000000000000');
+  check('new staff landed in clinic A even though the body named clinic B',
+    mem?.length === 1 && mem[0].clinic_id === clinicA && mem[0].role === 'receptionist');
+  const stClient = createClient(URL_, PUB, opts);
+  const { data: stSess, error: stErr } = await stClient.auth.signInWithPassword({ email: staffEmail, password });
+  check('new receptionist can sign in', !stErr && Boolean(stSess?.session));
+  const st2 = await call('GET', '/api/rubrics?q=fever', { token: stSess?.session?.access_token });
+  check('new receptionist is 403 on repertory', st2.status === 403, `got ${st2.status}`);
+  const st3 = await call('POST', '/api/staff', { token: stSess?.session?.access_token, body: { email: `x-${tag}@auth-gate.invalid`, password, role: 'doctor' } });
+  check('receptionist cannot create staff', st3.status === 403, `got ${st3.status}`);
+  const st4 = await call('POST', '/api/staff', { token: docA.token, body: { email: `y-${tag}@auth-gate.invalid`, password, role: 'owner' } });
+  check('cannot create a second owner through the staff route', st4.status === 400, `got ${st4.status}`);
+  const st5 = await call('POST', '/api/staff', { token: docA.token, body: { email: `z-${tag}@auth-gate.invalid`, password: 'short', role: 'doctor' } });
+  check('short password is rejected', st5.status === 400, `got ${st5.status}`);
+  const st6 = await call('POST', '/api/staff', { token: docA.token, body: { email: staffEmail, password, role: 'doctor' } });
+  check('duplicate email is rejected', st6.status === 409, `got ${st6.status}`);
+  const st7 = await call('GET', '/api/staff', { token: docA.token });
+  check('owner A lists only clinic A staff (owner, receptionist, new staff)', st7.status === 200 && st7.json.staff.length === 3 && st7.json.staff.some(x => x.email === staffEmail), `status ${st7.status}`);
+  const st8 = await call('POST', '/api/staff/remove', { token: docB.token, body: { userId: st1.json?.staff?.userId } });
+  check('owner B cannot remove clinic A staff', st8.status === 404, `got ${st8.status}`);
+  const st9 = await call('POST', '/api/staff/remove', { token: docA.token, body: { userId: docA.id } });
+  check('owner cannot be removed', st9.status === 403, `got ${st9.status}`);
+  const st10 = await call('POST', '/api/staff/remove', { token: docA.token, body: { userId: st1.json?.staff?.userId } });
+  check('owner A removes their receptionist', st10.status === 200, `got ${st10.status}`);
 }
 
 try {

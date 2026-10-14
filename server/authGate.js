@@ -13,7 +13,8 @@ const PUBLIC_ROUTES = new Set(['/api/whatsapp/webhook', '/api/health']);
 // Who may call what. First matching prefix wins. Anything not listed is
 // owner + doctor only, so a receptionist is denied by default.
 const ROLE_RULES = [
-  ['/api/audit-logs', ['owner', 'doctor']],
+  ['/api/staff', ['owner']],
+  ['/api/admin', []], // platform admins only, see isAllowed()
 ];
 const DEFAULT_ROLES = ['owner', 'doctor'];
 
@@ -39,9 +40,20 @@ export function rolesAllowedFor(pathname) {
   return DEFAULT_ROLES;
 }
 
-/** The owner of clinic PEACE; the only person who may touch the master sheet and master repertory. */
-export function isPlatformOwner(auth) {
-  return Boolean(auth && auth.role === 'owner' && auth.clinicCode === 'PEACE');
+/**
+ * Platform admins (table platform_admins) are the only people who may touch the master
+ * repertory, the master sheet and /api/admin/*. Being an owner of a clinic is not enough.
+ */
+export function isPlatformAdmin(auth) {
+  return Boolean(auth && auth.isPlatformAdmin);
+}
+
+/** Is this signed-in person allowed on this route? Admins pass role checks except owner-only staff routes. */
+export function isAllowed(auth, pathname) {
+  const roles = rolesAllowedFor(pathname);
+  if (pathname === '/api/admin' || pathname.startsWith('/api/admin/')) return isPlatformAdmin(auth);
+  if (isPlatformAdmin(auth) && roles === DEFAULT_ROLES) return true;
+  return roles.includes(auth.role);
 }
 
 /**
@@ -97,7 +109,20 @@ export async function authenticateRequest(req) {
           role: r.role,
         }));
 
+      const adminRes = await fetch(
+        `${cfg.url}/rest/v1/platform_admins?user_id=eq.${encodeURIComponent(user.id)}&select=user_id`,
+        {
+          headers: { apikey: cfg.secretKey, Authorization: `Bearer ${cfg.secretKey}` },
+          signal: AbortSignal.timeout(8000),
+        }
+      );
+      if (!adminRes.ok) {
+        return { ok: false, status: 503, error: 'AUTH_LOOKUP_FAILED' };
+      }
+      const adminRows = await adminRes.json();
+
       entry = {
+        isPlatformAdmin: Array.isArray(adminRows) && adminRows.length > 0,
         expires: Date.now() + CACHE_MS,
         user: {
           userId: user.id,
@@ -116,13 +141,16 @@ export async function authenticateRequest(req) {
     }
   }
 
-  if (entry.memberships.length === 0) {
+  if (entry.memberships.length === 0 && !entry.isPlatformAdmin) {
     return { ok: false, status: 403, error: 'NO_CLINIC_MEMBERSHIP' };
   }
 
   const wanted = String(req.headers['x-clinic-code'] || '').trim().toUpperCase();
-  const membership = entry.memberships.find(m => m.clinicCode === wanted) || entry.memberships[0];
-  return { ok: true, identity: { ...entry.user, ...membership } };
+  const membership =
+    entry.memberships.find(m => m.clinicCode === wanted) ||
+    entry.memberships[0] ||
+    { clinicId: '', clinicCode: '', clinicName: '', role: 'platform_admin' };
+  return { ok: true, identity: { ...entry.user, ...membership, isPlatformAdmin: entry.isPlatformAdmin } };
 }
 
 /** HMAC check for Meta webhook bodies (X-Hub-Signature-256). Fails closed if the secret is not set. */

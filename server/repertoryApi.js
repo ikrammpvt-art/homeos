@@ -2,7 +2,9 @@ import { DatabaseSync } from 'node:sqlite';
 import path from 'path';
 import fs from 'fs';
 import zlib from 'zlib';
-import { authenticateRequest, isPublicRoute, rolesAllowedFor, isPlatformOwner, verifyMetaSignature, allowedOrigin } from './authGate.js';
+import { authenticateRequest, isPublicRoute, isAllowed, isPlatformAdmin, verifyMetaSignature, allowedOrigin } from './authGate.js';
+import { handleAdminApi } from './adminApi.js';
+import { listStaff, createStaff, removeStaff } from './staffAdmin.js';
 import { getAuditLogs, appendAuditLog } from './auditService.js';
 import { getClinics, saveClinicsList } from './clinicDataService.js';
 import { ensureSheetStructure, syncClinicEvent, getDoctorSheetLink, DEFAULT_SPREADSHEET_ID } from './googleSheetsService.js';
@@ -159,7 +161,7 @@ export async function handleRepertoryApi(req, res, next) {
     }
     req.auth = result.identity;
 
-    if (!rolesAllowedFor(pathname).includes(req.auth.role)) {
+    if (!isAllowed(req.auth, pathname)) {
       sendJson(403, {
         success: false,
         error: 'FORBIDDEN_ROLE',
@@ -168,18 +170,79 @@ export async function handleRepertoryApi(req, res, next) {
       return;
     }
 
-    // Only the owner of clinic PEACE may touch the master repertory and the master sheet.
+    // Only platform admins may touch the master repertory and the master sheet.
     const platformOnly =
       pathname === '/api/rubrics/add' ||
       pathname === '/api/rubrics/bulk-import' ||
       pathname === '/api/sheet-config' ||
       pathname === '/api/sync-to-google-sheet';
-    if (platformOnly && !isPlatformOwner(req.auth)) {
+    if (platformOnly && !isPlatformAdmin(req.auth)) {
       sendJson(403, {
         success: false,
         error: 'FORBIDDEN_OWNER_ONLY',
         message: 'Only the platform owner can do this.'
       });
+      return;
+    }
+
+    // Features that belong to one clinic need a clinic. A platform admin without one cannot use them.
+    const needsClinic =
+      pathname.startsWith('/api/whatsapp/') ||
+      pathname.startsWith('/api/sheets/') ||
+      pathname.startsWith('/api/staff') ||
+      pathname === '/api/audit-logs';
+    if (needsClinic && !req.auth.clinicCode) {
+      sendJson(403, { success: false, error: 'NO_CLINIC', message: 'This feature needs a clinic.' });
+      return;
+    }
+
+    if (pathname === '/api/admin' || pathname.startsWith('/api/admin/')) {
+      try {
+        await handleAdminApi(req, res, pathname, sendJson);
+      } catch (err) {
+        console.error('[Admin API Error]:', err.message);
+        sendJson(500, { success: false, error: 'Internal Server Error' });
+      }
+      return;
+    }
+
+    // Staff accounts of the caller's own clinic (owner only; role checked in isAllowed)
+    if (pathname === '/api/staff' && req.method === 'GET') {
+      try {
+        sendJson(200, { success: true, staff: await listStaff(req.auth.clinicId) });
+      } catch (err) {
+        sendJson(502, { success: false, error: err.message });
+      }
+      return;
+    }
+    if (pathname === '/api/staff' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const result = await createStaff(req.auth.clinicId, body);
+        sendJson(result.status, result.status === 200 ? { success: true, staff: result.staff } : { success: false, error: result.error });
+        if (result.status === 200) {
+          appendAuditLog({
+            action: 'STAFF_ADDED',
+            details: `Added ${result.staff.role} account.`,
+            severity: 'info',
+            clinicCode: req.auth.clinicCode,
+            actorName: req.auth.name || req.auth.email || 'Owner',
+            role: req.auth.role
+          });
+        }
+      } catch (err) {
+        sendJson(400, { success: false, error: err.message || 'Invalid request' });
+      }
+      return;
+    }
+    if (pathname === '/api/staff/remove' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const result = await removeStaff(req.auth.clinicId, body.userId);
+        sendJson(result.status, result.status === 200 ? { success: true } : { success: false, error: result.error });
+      } catch (err) {
+        sendJson(400, { success: false, error: err.message || 'Invalid request' });
+      }
       return;
     }
   }
@@ -1026,13 +1089,13 @@ export async function handleRepertoryApi(req, res, next) {
           spreadsheetId = clinic.googleSpreadsheetId;
         }
 
-        if (spreadsheetId === DEFAULT_SPREADSHEET_ID && !isPlatformOwner(req.auth)) {
+        if (spreadsheetId === DEFAULT_SPREADSHEET_ID && !isPlatformAdmin(req.auth)) {
           sendJson(403, { success: false, error: 'FORBIDDEN_MASTER_SHEET', message: 'The master sheet is reserved for the platform owner.' });
           return;
         }
 
         // STRICT PRIVACY: If not owner and no custom sheet configured, DO NOT expose master sheet!
-        if (!spreadsheetId && !isPlatformOwner(req.auth)) {
+        if (!spreadsheetId && !isPlatformAdmin(req.auth)) {
           sendJson(200, {
             success: true,
             hasConnectedSheet: false,
@@ -1060,7 +1123,7 @@ export async function handleRepertoryApi(req, res, next) {
           sendJson(400, { success: false, error: 'Spreadsheet ID is required' });
           return;
         }
-        if (body.spreadsheetId === DEFAULT_SPREADSHEET_ID && !isPlatformOwner(req.auth)) {
+        if (body.spreadsheetId === DEFAULT_SPREADSHEET_ID && !isPlatformAdmin(req.auth)) {
           sendJson(403, { success: false, error: 'FORBIDDEN_MASTER_SHEET', message: 'The master sheet is reserved for the platform owner.' });
           return;
         }
@@ -1093,7 +1156,7 @@ export async function handleRepertoryApi(req, res, next) {
           sendJson(400, { success: false, error: 'Missing spreadsheetId, eventType, or payload' });
           return;
         }
-        if (body.spreadsheetId === DEFAULT_SPREADSHEET_ID && !isPlatformOwner(req.auth)) {
+        if (body.spreadsheetId === DEFAULT_SPREADSHEET_ID && !isPlatformAdmin(req.auth)) {
           sendJson(403, { success: false, error: 'FORBIDDEN_MASTER_SHEET', message: 'The master sheet is reserved for the platform owner.' });
           return;
         }
