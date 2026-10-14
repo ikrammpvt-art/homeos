@@ -8,6 +8,7 @@ interface SecurityContextType {
   idleTimeoutMinutes: number;
   setIdleTimeoutMinutes: (minutes: number) => void;
   secondsRemaining: number;
+  setVoiceRecordingActive: (active: boolean) => void;
   lockScreenManually: () => void;
   unlockScreen: (keyOrPin: string) => { success: boolean; message: string };
 }
@@ -19,6 +20,7 @@ export const SecurityProvider: React.FC<{ children: ReactNode }> = ({ children }
 
   const [isScreenLocked, setIsScreenLocked] = useState(false);
   const [lockReason, setLockReason] = useState<'inactivity' | 'manual' | null>(null);
+  const [voiceRecordingActive, setVoiceRecordingActive] = useState(false);
   const [idleTimeoutMinutes, setIdleTimeoutMinutes] = useState<number>(() => {
     const saved = localStorage.getItem('homoeo_idle_timeout_min');
     return saved ? parseInt(saved, 10) : 10; // Default 10 minutes clinical standard
@@ -107,7 +109,7 @@ export const SecurityProvider: React.FC<{ children: ReactNode }> = ({ children }
 
   // Activity detection
   useEffect(() => {
-    if (!user || isScreenLocked) return;
+    if (!user || isScreenLocked || voiceRecordingActive) return;
 
     let timeoutSeconds = idleTimeoutMinutes * 60;
     setSecondsRemaining(timeoutSeconds);
@@ -133,7 +135,7 @@ export const SecurityProvider: React.FC<{ children: ReactNode }> = ({ children }
       events.forEach(evt => window.removeEventListener(evt, resetTimer));
       clearInterval(interval);
     };
-  }, [user, isScreenLocked, idleTimeoutMinutes, lockScreen]);
+  }, [user, isScreenLocked, idleTimeoutMinutes, lockScreen, voiceRecordingActive]);
 
   return (
     <SecurityContext.Provider
@@ -143,6 +145,7 @@ export const SecurityProvider: React.FC<{ children: ReactNode }> = ({ children }
         idleTimeoutMinutes,
         setIdleTimeoutMinutes,
         secondsRemaining,
+        setVoiceRecordingActive,
         lockScreenManually,
         unlockScreen,
       }}

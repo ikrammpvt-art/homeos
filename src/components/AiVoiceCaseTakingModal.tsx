@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useClinic } from '../context/ClinicContext';
+import { useSecurity } from '../context/SecurityContext';
 import { 
   analyzeVoiceRecording,
   analyzeHindiConsultation,
@@ -39,6 +40,7 @@ interface Props {
 }
 
 export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => {
+  const { setVoiceRecordingActive } = useSecurity();
   const { 
     currentVisit, 
     selectedPatient,
@@ -72,6 +74,11 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const visitKey = [selectedPatient?.clinicCode, selectedPatient?.id, currentVisit?.id].join(':');
   const visitKeyRef = useRef(visitKey);
   const busyRef = useRef(false);
+
+  useEffect(() => {
+    setVoiceRecordingActive(isOpen && isRecording && !isPaused);
+    return () => setVoiceRecordingActive(false);
+  }, [isOpen, isRecording, isPaused, setVoiceRecordingActive]);
 
   // Audio Capture Refs for Groq Whisper Large-v3 (Continuous 1-Hour MediaRecorder)
   const accumulatedTranscriptRef = useRef<string>(currentVisit?.caseHistory?.audioTranscript || '');
