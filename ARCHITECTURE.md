@@ -120,6 +120,6 @@ homopathy saas/
 Before saving any code changes, every AI assistant and developer must verify:
 - [ ] **Multi-Tenant Check:** Does this change preserve `clinic_code` isolation? Can a non-owner doctor ever see or overwrite another clinic's data? (Must be strictly NO).
 - [ ] **Duplicate Check:** Does this change cause new rows in Google Sheets instead of updating in place? (Must be NO).
-- [ ] **Totality Check:** Are all 32 clinical columns preserved and merged?
+- [ ] **Totality Check:** Are all 35 clinical columns preserved and merged?
 - [ ] **Build Check:** Does `npm run build` pass without any TypeScript or Vite bundle errors?
 - [ ] **Whitespace Check:** Are all names cleaned with `.filter(Boolean).join(' ')` to prevent double spaces?

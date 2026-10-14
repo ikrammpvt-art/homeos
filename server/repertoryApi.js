@@ -773,7 +773,7 @@ export async function handleRepertoryApi(req, res, next) {
         phoneNumberId: config.phoneNumberId,
         wabaId: config.wabaId,
         isConfigured: Boolean(config.accessToken),
-        verifyToken: config.verifyToken
+        verifyToken: config.verifyToken ? 'set' : ""
       }));
       return;
     }
@@ -1706,7 +1706,7 @@ export async function handleRepertoryApi(req, res, next) {
           console.log(`[AI Voice Groq] Transcription complete (${transcript.length} chars).`);
         }
 
-        const apiKey = body.geminiApiKey || process.env.GEMINI_API_KEY || 'AQ.Ab8RN6Jk-iryKypB-elXcfgi4Ifgi8LzNVn9VZCnOEXGPICPcw';
+        const apiKey = body.geminiApiKey || process.env.GEMINI_API_KEY || '';
         const database = getDatabase();
         const result = await analyzeVoiceWithGemini(database, transcript, apiKey);
         if (result) {

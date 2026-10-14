@@ -687,7 +687,7 @@ For any queries, reply to this WhatsApp.`;
                 <div className="space-y-3 bg-slate-50 dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
                   <div>
                     <span className="text-slate-400 font-medium block">Phone Number ID:</span>
-                    <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{configStatus.phoneNumberId || '1466793669841501'}</span>
+                    <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{configStatus.phoneNumberId || 'Not set'}</span>
                   </div>
                   <div>
                     <span className="text-slate-400 font-medium block">WABA (WhatsApp Business Account) ID:</span>
@@ -701,7 +701,7 @@ For any queries, reply to this WhatsApp.`;
                   </div>
                   <div>
                     <span className="text-slate-400 font-medium block">Webhook Verify Token:</span>
-                    <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{configStatus.verifyToken || 'homeos_wa_secure_2026'}</span>
+                    <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{configStatus.verifyToken ? 'Configured on server' : 'Not set'}</span>
                   </div>
                   <div>
                     <span className="text-slate-400 font-medium block">Access Token Status:</span>

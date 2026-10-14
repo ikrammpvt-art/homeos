@@ -38,3 +38,14 @@ data/homeopathy_master.db
 scratch/
 check_supabase.js
 
+STRUCTURE.md
+.gitignore
+
+# Build output and runtime/patient data (never commit)
+dist/
+data/clinics.json
+data/clinic_data.json
+data/audit_logs.json
+data/sheet_config.json
+data/tenants/
+data/whatsapp/

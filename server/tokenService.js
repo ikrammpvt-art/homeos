@@ -1,8 +1,17 @@
 import crypto from 'node:crypto';
 
 // Server-side secret key for cryptographic JWT signing
-// In production, this is sourced from process.env.JWT_SECRET
-const JWT_SECRET = process.env.JWT_SECRET || 'ats_emr_clinical_jwt_secret_2026_homoeo_vault';
+// Sourced from process.env.JWT_SECRET only. Production refuses to start without it;
+// elsewhere a random per-process secret is used (tokens die on restart).
+let devSecret = null;
+function getJwtSecret() {
+  if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Missing required environment variable: JWT_SECRET');
+  }
+  if (!devSecret) devSecret = crypto.randomBytes(48).toString('hex');
+  return devSecret;
+}
 
 function base64UrlEncode(str) {
   return Buffer.from(str)
@@ -44,7 +53,7 @@ export function signToken(payload, expiresInSeconds = 86400) {
   const dataToSign = `${encodedHeader}.${encodedPayload}`;
 
   const signature = crypto
-    .createHmac('sha256', JWT_SECRET)
+    .createHmac('sha256', getJwtSecret())
     .update(dataToSign)
     .digest('base64')
     .replace(/=/g, '')
@@ -73,7 +82,7 @@ export function verifyToken(token) {
   const dataToSign = `${encodedHeader}.${encodedPayload}`;
 
   const expectedSignature = crypto
-    .createHmac('sha256', JWT_SECRET)
+    .createHmac('sha256', getJwtSecret())
     .update(dataToSign)
     .digest('base64')
     .replace(/=/g, '')

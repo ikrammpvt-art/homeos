@@ -8,10 +8,10 @@ const WA_DIR = path.join(DATA_DIR, 'whatsapp');
 
 export function getWhatsAppConfig() {
   return {
-    phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || '1466793669841501',
-    wabaId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || '2046173482680309',
+    phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || '',
+    wabaId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || '',
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN || '',
-    verifyToken: process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || 'homeos_wa_secure_2026'
+    verifyToken: process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || ''
   };
 }
 

@@ -616,7 +616,7 @@ export function analyzeVoiceConsultationDynamically(database, transcript) {
 export async function analyzeVoiceWithGemini(database, transcript, apiKey) {
   const geminiKey = apiKey !== undefined && apiKey !== null && apiKey !== ''
     ? apiKey
-    : (apiKey === '' ? '' : (process.env.GEMINI_API_KEY || 'AQ.Ab8RN6Jk-iryKypB-elXcfgi4Ifgi8LzNVn9VZCnOEXGPICPcw'));
+    : (apiKey === '' ? '' : (process.env.GEMINI_API_KEY || ''));
 
   if (!geminiKey || geminiKey === 'OFFLINE' || !transcript || transcript.trim().length === 0) {
     return analyzeVoiceConsultationDynamically(database, transcript);

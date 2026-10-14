@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "start": "node server/prodServer.js"
+    "start": "node server/prodServer.js",
+    "rls-check": "node scripts/rls-check.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.1",

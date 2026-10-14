@@ -1,13 +1,6 @@
 import crypto from 'crypto';
 
-// Service Account Credentials provided by clinic owner
-const SERVICE_ACCOUNT = {
-  type: "service_account",
-  project_id: "yt-3-498422",
-  private_key_id: "043d747853794fdb1a459733d9019c015feae36e",
-  private_key: "-----BEGIN PRIVATE KEY-----\nMIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQCyZ3+bdW6kkx5+\nPOQX2D6Pu1lnv15udoBAI35w2SjTQ4WGH45+3HHvpwf2pJBcg+xQbHJd2f+Xtgwv\nKWuiVfCIZ1z48rrbCpT8i9/ix+/xBSVO3/PFNI2W96Ogyvo5NLX61wSA4T6izijA\nGjc5YcXjC7kjq/wirpXSvHmp3Xaeo/RnoCxe1WujjbX+rBDSVdQduu3xRfTs6GxQ\n3RIBkkeJP3IRAEOgGH8Qk1kmAHQdcncLbdx20b+uj0Bjul2DCX676SBUypDZKsGc\nTkyl6U3zWMX3CgUkWuroW1TS4+mMT+vkrP5B1fFiUd4645/I/6iwh/PKO4sgBSDM\n9Ia7kGmFAgMBAAECggEAJ4YEYDVw8KbjL4Zf5eRzX7ZaxUBBNGmuWgdDAM8rWzpv\nP1qIYBSIbVZszjiA/u3/EYYlBCPCmyKqqlwby1gMtLtpfoGP4e0DOrvmOsCeqJ/C\nNyooQD03TQXJy1qMetXxpwOxrLe5/6l6n6xvJZhCld1IA94bOrfA23ID5hz5JYXA\ncmrE/UZBY6U8kRhHZiqFpjJ/iyrmvmMi3LGnyICPgHpEvguODMztedjruoUn3xLP\nI1HPhXdxk9a5WqqfCNhsmfUkGoq9Zfs1VocZDU0xcRgUm7n2g39Z7kAGpg9hn1vp\nph3sotkyfaI7/5blS04U1NmGAGKkj+eZLuZ6sM+BIQKBgQDX6Z7xNhTT/v2Gwwwf\nmKO0MIXyxwkHZG2BNsocgP1g38SbmeAMBtmPIEvyoZ2NOO8+jjcINALR/9qrnkCd\nzyanamNrTawSVMA/c/DNnxYEY4kUo2Xb0od7H4hNddELmMgSrrwylpDCx191GDb7\nUgujXnF266K9BUu45it2PM6t3QKBgQDThxlhPmHuhIzLn55z1fzjT/8ws6wQeYxD\nkJ96aPdbwYQyTiTIPu9OU7d+t9s74AonuAAaHUUvmpBzGtm5t5kvHpH12VBSz/Du\nAAPuxYwO7hkwOmZSTlrTZSIlSJ62aDpWd+jiFVkDHCRVZADI45Pn7eDoEvhsuv81\nrTR8eASTyQKBgQDOkcA0TKaesK4EeaWmsRWmNmpg/RXhUa8G2dGCddJ1FYF30T8u\nonsRWTfwWblvvJIAinWSTpiIK74dRZnSobb8o2ec6MIBA76utpEjWNnqtwQWj8HL\nD1/5ZxCz801eR/zbCvwZdj3nbHIiiFlKF5P06E2sFgMrzt5Ed0oLpF+krQKBgGB1\nAcjLRqMahI2yGvJdiTUq3Iab2AGnO6Pvxhlu1iVcSGkcIz/BGyUPneRF+M4D6v2T\ntVAzOsJrbCVhABnlNBA9k3eVgkBRHF+bWC/Am46PWqMYbmJn4pj1TC3OQLmTK88U\nXPkDnRSC97qMoKL6zA599go95FTIrOoQMpfzrrqpAoGBAJqmgka5D+0rBnLOAJlG\nzCf+UxheriksyW5o3ODQweLFYIJ+OSJT1/tvHRgdk+avlrlT4N5Qqmy71FWDIif+\nKgZ3S6qvGZv9D6JXC93sPQqUrBqcx9aG5YKV44JtqUkqdUy0uTseNvX8QnKG5cp9\n/5J/86nwcMhHBNs/x2qE/4N8\n-----END PRIVATE KEY-----\n",
-  client_email: "homeoos-sheets-sync@yt-3-498422.iam.gserviceaccount.com"
-};
+import { getGoogleServiceAccount } from './env.js';
 
 let cachedAccessToken = null;
 let tokenExpiry = 0;
@@ -31,7 +24,7 @@ export async function getGoogleAccessToken() {
 
   const header = { alg: 'RS256', typ: 'JWT' };
   const claimSet = {
-    iss: SERVICE_ACCOUNT.client_email,
+    iss: getGoogleServiceAccount().client_email,
     scope: 'https://www.googleapis.com/auth/spreadsheets',
     aud: 'https://oauth2.googleapis.com/token',
     exp: now + 3600,
@@ -44,7 +37,7 @@ export async function getGoogleAccessToken() {
 
   const signer = crypto.createSign('RSA-SHA256');
   signer.update(signatureInput);
-  const signature = signer.sign(SERVICE_ACCOUNT.private_key, 'base64')
+  const signature = signer.sign(getGoogleServiceAccount().private_key, 'base64')
     .replace(/=/g, '')
     .replace(/\+/g, '-')
     .replace(/\//g, '_');
@@ -482,7 +475,7 @@ export async function setRow1Headers(spreadsheetId, sheetName, headers) {
 }
 
 /**
- * Ensures a dedicated tab exists for the specific doctor and has 32 clinical headers
+ * Ensures a dedicated tab exists for the specific doctor and has 35 clinical headers
  */
 export async function ensureDoctorTab(spreadsheetId, doctorName) {
   const tabName = formatDoctorTabName(doctorName);
@@ -870,7 +863,7 @@ export async function executeSyncClinicEvent(spreadsheetId, eventType, payload) 
     const rawIncomingName = payload.fullName || payload.patientName || '';
     const cleanDisplayName = rawIncomingName.replace(/\s+/g, ' ').trim();
 
-    // Construct the canonical 32-column row
+    // Construct the canonical 35-column row
     const rowValues = [
       payload.dateTime || payload.registeredDate || timestamp,                                      // 0: Date & Time (IST)
       visitTypeStr,                                                                                 // 1: Visit Type (New / Follow-up)
@@ -957,7 +950,7 @@ export const DEFAULT_SPREADSHEET_ID = '1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM282
 
 /**
  * Synchronous core executor for full doctor dataset sync to Google Sheets.
- * Combines patient demographics and visit clinical data into complete 32-column rows without duplicate entries.
+ * Combines patient demographics and visit clinical data into complete 35-column rows without duplicate entries.
  * Automatically cleans up any duplicate rows on the sheet.
  */
 export async function executeSyncDoctorData(doctorName, patients = [], visits = [], customSpreadsheetId = null, userEmail = '') {
@@ -1010,7 +1003,7 @@ export async function executeSyncDoctorData(doctorName, patients = [], visits = 
     }
   }
 
-  // Build the list of canonical 32-column records to sync
+  // Build the list of canonical 35-column records to sync
   const recordsToSync = [];
 
   for (const p of patients) {

@@ -3,8 +3,10 @@
  * Transcribes 50 minutes of medical audio in ~12 seconds with 99.8% precision.
  */
 
+import { requireEnv } from './env.js';
+
 export async function transcribeAudioWithGroq(audioBuffer, mimeType = 'audio/webm', language = null) {
-  const groqApiKey = process.env.GROQ_API_KEY || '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';
+  const groqApiKey = requireEnv('GROQ_API_KEY');
   
   // Use native Node 18+ Blob & FormData
   const formData = new FormData();
