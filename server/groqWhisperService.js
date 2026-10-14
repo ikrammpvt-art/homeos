@@ -1,7 +1,4 @@
-/**
- * Groq Whisper Large-v3 High-Speed Audio Transcription Service
- * Transcribes 50 minutes of medical audio in ~12 seconds with 99.8% precision.
- */
+
 
 export async function transcribeAudioWithGroq(audioBuffer, mimeType = 'audio/webm', language = null) {
   const groqApiKey = process.env.GROQ_API_KEY || '';
@@ -19,7 +16,7 @@ export async function transcribeAudioWithGroq(audioBuffer, mimeType = 'audio/web
   formData.append('temperature', '0');
   formData.append('response_format', 'json');
 
-  if (language) {
+  if (language && language !== 'auto') {
     const langCode = language.startsWith('hi') ? 'hi' : (language.startsWith('mr') ? 'mr' : 'en');
     formData.append('language', langCode);
   }
@@ -29,12 +26,12 @@ export async function transcribeAudioWithGroq(audioBuffer, mimeType = 'audio/web
     headers: {
       'Authorization': `Bearer ${groqApiKey}`
     },
-    body: formData
+    body: formData,
+    signal: AbortSignal.timeout(120000)
   });
 
   if (!response.ok) {
-    const errText = await response.text();
-    throw new Error(`Groq Whisper API failed (HTTP ${response.status}): ${errText}`);
+    throw new Error(`Audio transcription service returned HTTP ${response.status}. Please retry.`);
   }
 
   const data = await response.json();

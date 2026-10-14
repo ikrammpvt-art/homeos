@@ -16,6 +16,7 @@ try {
   await import(pathToFileURL(path.join(root, 'test/regressions.js')));
   await import(pathToFileURL(path.join(root, 'test/privacy.js')));
   await import(pathToFileURL(path.join(root, 'test/integrations.js')));
+  await import(pathToFileURL(path.join(root, 'test/voice.js')));
 } finally {
   process.chdir(root);
   fs.rmSync(scratch, { recursive: true, force: true });

@@ -156,6 +156,35 @@ try {
     assert.equal((await api('/api/privacy/requests', post({ ...closeBody, identityChecked: true }), user)).status, 200);
     assert.equal((await api('/api/privacy/requests', post({ ...closeBody, identityChecked: true }), user)).status, 400);
   });
+  await check('Voice readiness and permission updates are patient-scoped and doctor-only', async () => {
+    const previousKey = process.env.GEMINI_API_KEY;
+    const previousVendors = process.env.PRIVACY_APPROVED_VENDORS;
+    const patientId = 'synthetic-p1';
+    const route = `/api/ai-voice-analyze?patientId=${patientId}`;
+    try {
+      process.env.GEMINI_API_KEY = 'synthetic-voice-key';
+      process.env.PRIVACY_APPROVED_VENDORS = 'google';
+      assert.equal((await api(route)).status, 401);
+      assert.equal((await api(route, {}, staff)).status, 403);
+      assert.equal((await api(route, {}, other)).status, 404);
+      assert.equal((await api(route, {}, user)).status, 403);
+      const consent = { version: '2026-10-12', language: 'en', items: { demographics: true, clinical_records: true, ai_transcript_processing: true } };
+      const update = { method: 'PUT', body: JSON.stringify({ patientId, consent }) };
+      assert.equal((await api('/api/ai-voice-analyze', update, other)).status, 404);
+      assert.equal((await api('/api/ai-voice-analyze', update, staff)).status, 403);
+      const saved = await api('/api/ai-voice-analyze', update, user);
+      assert.equal(saved.status, 200);
+      assert.equal(saved.data.consent.items.ai_transcript_processing, true);
+      assert.equal((await api(route, {}, user)).status, 200);
+      process.env.PRIVACY_APPROVED_VENDORS = '';
+      assert.equal((await api(route, {}, user)).status, 403);
+      process.env.PRIVACY_APPROVED_VENDORS = 'google';
+      assert.equal((await api('/api/ai-voice-analyze', post({ patientId, transcript: '' }), user)).status, 422);
+    } finally {
+      if (previousKey === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = previousKey;
+      if (previousVendors === undefined) delete process.env.PRIVACY_APPROVED_VENDORS; else process.env.PRIVACY_APPROVED_VENDORS = previousVendors;
+    }
+  });
   console.log(`Security and persistence regressions: ${passed} passed.`);
 } finally {
 

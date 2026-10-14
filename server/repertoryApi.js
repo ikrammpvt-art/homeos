@@ -7,7 +7,7 @@ import zlib from 'zlib';
 import { requestOtp, verifyOtpCode } from './otpService.js';
 import { verifyToken } from './tokenService.js';
 import { publicClinic, sessionForClinic, clinicForVerifiedEmail, verifyGoogleIdentity } from './authService.js';
-import { allowExternalProcessing, scrubForAI } from './privacyService.js';
+import { allowExternalProcessing, hasConsent, vendorApproved, scrubForAI } from './privacyService.js';
 import { acceptRightsRequest, listRightsRequests, resolveRightsRequest } from './patientRightsService.js';
 import { getRateLimitStatus, recordFailedAttempt, recordSuccessfulAttempt } from './rateLimiter.js';
 import { getAuditLogs, appendAuditLog } from './auditService.js';
@@ -28,7 +28,7 @@ import {
 } from './clinicDataService.js';
 import { ensureSheetStructure, syncClinicEvent, getDoctorSheetLink, DEFAULT_SPREADSHEET_ID } from './googleSheetsService.js';
 import { analyzeVoiceConsultationDynamically, analyzeVoiceWithGemini } from './aiVoiceSynthesizer.js';
-import { transcribeAudioWithGroq } from './groqWhisperService.js';
+import { transcribeVoiceAudio, retainedVoiceTranscript } from './voiceIntakeService.js';
 import {
   getWhatsAppConfig,
   sendWhatsAppTextMessage,
@@ -1762,43 +1762,79 @@ export async function handleRepertoryApi(req, res, next) {
       return;
     }
 
-    // 12. Dynamic AI Voice Clinical Synthesis (Groq Whisper Large-v3 Scribe + Gemini Flash Repertory Engine)
-    if (pathname === '/api/ai-voice-analyze' && req.method === 'POST') {
+    if (pathname === '/api/ai-voice-analyze' && ['GET', 'POST', 'PUT'].includes(req.method)) {
       try {
-        const body = await readJsonBody(req, 60 * 1024 * 1024);
-        const patient = loadClinicData(req.auth.clinicCode, req.auth.email, req.auth).patients.find(p => p.id === body.patientId);
-        if (!allowExternalProcessing(patient, 'ai_transcript_processing', 'google') || (body.audioBase64 && !allowExternalProcessing(patient, 'ai_transcript_processing', 'groq'))) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ success: false, error: 'Recorded patient AI-processing consent and approved vendors are required.' }));
+        const body = req.method !== 'GET' ? await readJsonBody(req, req.method === 'PUT' ? 16 * 1024 : 20 * 1024 * 1024) : { patientId: url.searchParams.get('patientId') };
+        const clinic = await loadClinicDataAsync(req.auth.clinicCode, req.auth.email, req.auth);
+        const patient = clinic.patients.find(p => p.id === body.patientId);
+        if (!patient) {
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: 'Select a patient from your clinic before recording.' }));
           return;
         }
-        let transcript = body.transcript || '';
-
-        // If audioBase64 is provided, transcribe with Groq Whisper Large-v3
+        if (req.method === 'PUT') {
+          const saved = saveClinicData({ patients: [{ ...patient, consent: body.consent }], baseData: clinic }, req.auth.clinicCode, req.auth.email, req.auth);
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ success: true, consent: saved.data.patients.find(p => p.id === patient.id).consent }));
+          return;
+        }
+        if (!hasConsent(patient, 'ai_transcript_processing')) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: 'Record the patient’s choice using Patient Recording Permission before starting.' }));
+          return;
+        }
+        if (!vendorApproved('google')) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: 'The clinic administrator must approve Google for voice processing before recording can start.' }));
+          return;
+        }
+        if (!process.env.GEMINI_API_KEY) {
+          res.writeHead(503, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: 'Voice processing is not configured. Contact the clinic administrator.' }));
+          return;
+        }
+        if (req.method === 'GET') {
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ success: true }));
+          return;
+        }
+        let transcript = typeof body.transcript === 'string' ? body.transcript.trim() : '';
+        let speakerSegments = [];
+        let warning = '';
         if (body.audioBase64) {
-          // Use split(',') to reliably strip the data URL prefix regardless of codecs or parameters
-          const cleanBase64 = (body.audioBase64.includes(',') ? body.audioBase64.split(',')[1] : body.audioBase64).trim();
-          const audioBuffer = Buffer.from(cleanBase64, 'base64');
-          const magicBytes = audioBuffer.slice(0, 4).toString('hex');
-          console.log(`[AI Voice Groq] Transcribing ${audioBuffer.length} bytes (magic: ${magicBytes}) with Groq Whisper Large-v3 (${body.language || 'auto'})...`);
-          transcript = await transcribeAudioWithGroq(audioBuffer, body.mimeType || 'audio/webm', body.language);
-          console.log(`[AI Voice Groq] Transcription complete (${transcript.length} chars).`);
+          if (typeof body.audioBase64 !== 'string') throw new Error('Invalid recording payload.');
+          const encoded = body.audioBase64.replace(/^data:[^,]*,/, '').trim();
+          if (!encoded || encoded.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) throw new Error('Invalid recording payload.');
+          const audio = await transcribeVoiceAudio(Buffer.from(encoded, 'base64'), body.mimeType, body.language,
+            allowExternalProcessing(patient, 'ai_transcript_processing', 'groq'));
+          transcript = audio.transcript;
+          speakerSegments = audio.speakerSegments;
+          warning = audio.warning || '';
         }
-
-        const apiKey = body.geminiApiKey || process.env.GEMINI_API_KEY || '';
-        const database = getDatabase();
-        const result = await analyzeVoiceWithGemini(database, scrubForAI(transcript, patient), apiKey);
-        if (result) {
-          result.rawTranscript = transcript;
+        if (!transcript) {
+          res.writeHead(422, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: 'No speech was captured. Check the microphone and record again.' }));
+          return;
         }
-
+        let result;
+        try {
+          result = await analyzeVoiceWithGemini(getDatabase(), scrubForAI(transcript, patient), process.env.GEMINI_API_KEY);
+        } catch {
+          result = retainedVoiceTranscript(transcript);
+        }
+        result = result || retainedVoiceTranscript(transcript);
+        result.rawTranscript = transcript;
+        result.speakerSegments = speakerSegments;
+        if (warning) result.warning = [warning, result.warning].filter(Boolean).join(' ');
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ success: true, result, transcript }));
       } catch (err) {
-        console.error('[AI Voice Analyze Error]:', err.message);
-        res.statusCode = 500;
+        console.error('[AI Voice Analyze Error]:', err.name);
+        res.statusCode = req.method === 'PUT' ? 400 : 502;
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ success: false, error: err.message || 'Failed to analyze consultation' }));
+        const safeMessage = /^(The recording|This audio|Invalid recording|Speaker transcription|No intelligible speech|Transcription timed out|Record consent|Record the guardian|Another staff member)/.test(err.message)
+          ? err.message : 'Voice processing failed. Your recording can be retried.';
+        res.end(JSON.stringify({ success: false, error: safeMessage }));
       }
       return;
     }

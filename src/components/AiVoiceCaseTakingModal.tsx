@@ -1,8 +1,12 @@
-import { apiFetch } from '../services/apiClient';
+import { PatientConsentDialog } from './PatientConsentDialog';
 import React, { useState, useEffect, useRef } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { 
-  analyzeHindiConsultation, 
+  analyzeVoiceRecording,
+  analyzeHindiConsultation,
+  checkVoiceReadiness,
+  recordVoiceConsent,
+  VoiceAnalysisPayload,
   HindiCaseAnalysisResult,
   ExtractedRubricItem
 } from '../services/hindiCaseSynthesizer';
@@ -40,6 +44,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const { 
     currentVisit, 
     selectedPatient,
+    updatePatient,
     updateCurrentVisit, 
     updateCurrentVisitCaseHistory, 
     updateCurrentVisitGenerals, 
@@ -47,7 +52,8 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     addSymptom
   } = useClinic();
 
-  const [language, setLanguage] = useState<'en-IN' | 'hi-IN' | 'mr-IN'>('en-IN');
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [language, setLanguage] = useState<'auto' | 'en-IN' | 'hi-IN' | 'mr-IN'>('auto');
   const [isRecording, setIsRecording] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0); // in seconds, up to 3600 (1 hr)
@@ -57,8 +63,19 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [activeTab, setActiveTab] = useState<'analysis' | 'rubrics' | 'transcript' | 'summary'>('analysis');
   const [appliedToast, setAppliedToast] = useState(false);
+  const [toastText, setToastText] = useState('');
   const [rubricsAppliedToast, setRubricsAppliedToast] = useState(false);
   const [soundDetected, setSoundDetected] = useState(false);
+  const [voiceError, setVoiceError] = useState('');
+  const [showConsent, setShowConsent] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
+  const lastPayloadRef = useRef<VoiceAnalysisPayload | null>(null);
+  const recordingBlobRef = useRef<Blob | null>(null);
+  const requestRef = useRef<AbortController | null>(null);
+  const sessionRef = useRef(0);
+  const visitKey = [selectedPatient?.clinicCode, selectedPatient?.id, currentVisit?.id].join(':');
+  const visitKeyRef = useRef(visitKey);
+  const busyRef = useRef(false);
 
   // Audio Capture Refs for Groq Whisper Large-v3 (Continuous 1-Hour MediaRecorder)
   const accumulatedTranscriptRef = useRef<string>(currentVisit?.caseHistory?.audioTranscript || '');
@@ -107,31 +124,59 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   };
 
-  // Clean up all streams and timers when modal is closed
   useEffect(() => {
-    if (!isOpen) {
-      isRecordingRef.current = false;
-      setIsRecording(false);
-      isPausedRef.current = false;
-      setIsPaused(false);
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-        timerRef.current = null;
-      }
-      stopMediaStream();
-    } else {
-      if (currentVisit?.caseHistory?.audioTranscript && !accumulatedTranscriptRef.current) {
-        accumulatedTranscriptRef.current = currentVisit.caseHistory.audioTranscript;
-        setTranscript(currentVisit.caseHistory.audioTranscript);
-      }
+    if (isOpen) panelRef.current?.focus();
+    sessionRef.current += 1;
+    requestRef.current?.abort();
+    busyRef.current = false;
+    setIsAnalyzing(false);
+    setIsStarting(false);
+    isRecordingRef.current = false;
+    setIsRecording(false);
+    setIsPaused(false);
+    isPausedRef.current = false;
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = null;
+    stopMediaStream();
+    if (visitKeyRef.current !== visitKey) {
+      visitKeyRef.current = visitKey;
+      const saved = currentVisit?.caseHistory?.audioTranscript || '';
+      accumulatedTranscriptRef.current = saved;
+      setTranscript(saved);
+      setAnalysisResult(null);
+      setVoiceError('');
+      setShowConsent(false);
+      lastPayloadRef.current = null;
+      recordingBlobRef.current = null;
+      audioChunksRef.current = [];
+      setRecordingTime(0);
     }
-  }, [isOpen, currentVisit]);
+    return () => {
+      sessionRef.current += 1;
+      requestRef.current?.abort();
+      isRecordingRef.current = false;
+      if (timerRef.current) clearInterval(timerRef.current);
+      stopMediaStream();
+    };
+  }, [isOpen, visitKey]);
 
-  // Start continuous 1-hour hardware audio capture via MediaRecorder (0% browser CPU)
+  // Start continuous 1-hour hardware audio capture via MediaRecorder
   const startRecording = async () => {
+    if (busyRef.current || isRecordingRef.current) return;
+    if (!selectedPatient?.id || !currentVisit) {
+      setVoiceError('Select a patient and an active visit before recording.');
+      return;
+    }
+    busyRef.current = true;
+    setIsStarting(true);
+    setVoiceError('');
+    const session = sessionRef.current;
     try {
+      await checkVoiceReadiness(selectedPatient.id);
+      if (session !== sessionRef.current) return;
+      if (typeof MediaRecorder === 'undefined') throw new Error('Audio recording is unsupported in this browser.');
       if (!navigator?.mediaDevices?.getUserMedia) {
-        alert('Microphone recording is not supported in this browser.');
+        setVoiceError('Microphone recording is not supported in this browser.');
         return;
       }
 
@@ -142,6 +187,10 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
           autoGainControl: true
         }
       });
+      if (session !== sessionRef.current) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       mediaStreamRef.current = stream;
 
       // Determine best supported container format
@@ -162,7 +211,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
       supportedMimeTypeRef.current = mimeType || 'audio/webm';
 
       audioChunksRef.current = [];
-      const options = mimeType ? { mimeType } : undefined;
+      const options = { ...(mimeType ? { mimeType } : {}), audioBitsPerSecond: 24000 };
       const mediaRecorder = new MediaRecorder(stream, options);
 
       mediaRecorder.ondataavailable = (event: BlobEvent) => {
@@ -171,9 +220,16 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
         }
       };
 
+      mediaRecorder.onerror = () => {
+        setVoiceError('Recording was interrupted. Stop to process the captured audio.');
+      };
+      recordingBlobRef.current = null;
+      lastPayloadRef.current = null;
+      setAnalysisResult(null);
       // Push audio chunks every 1,000ms
       mediaRecorder.start(1000);
       mediaRecorderRef.current = mediaRecorder;
+      supportedMimeTypeRef.current = mediaRecorder.mimeType || mimeType || 'audio/webm';
 
       // Lightweight AudioContext volume analyser for pulsing green audio wave
       try {
@@ -227,9 +283,16 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
         });
       }, 1000);
     } catch (err: any) {
-      console.error('[Voice Engine] Microphone hardware access failed:', err);
-      if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
-        alert('Microphone access was denied. Please allow microphone permissions in your browser or system settings to record consultations.');
+      stopMediaStream();
+      if (session === sessionRef.current) {
+        setVoiceError(err?.name === 'NotAllowedError'
+          ? 'Microphone access was denied. Allow access in your browser settings and try again.'
+          : err?.message || 'Microphone recording could not start. Check the device and try again.');
+      }
+    } finally {
+      if (session === sessionRef.current) {
+        busyRef.current = false;
+        setIsStarting(false);
       }
     }
   };
@@ -271,6 +334,8 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   };
 
   const stopRecordingAndAnalyze = () => {
+    if (!isRecordingRef.current) return;
+    const session = sessionRef.current;
     setIsRecording(false);
     setIsPaused(false);
     isRecordingRef.current = false;
@@ -282,25 +347,34 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     setSoundDetected(false);
 
     const finishAndAnalyze = () => {
+      if (session !== sessionRef.current) return;
       stopMediaStream();
       mediaRecorderRef.current = null;
 
       const mimeType = supportedMimeTypeRef.current || 'audio/webm';
       const audioBlob = new Blob(audioChunksRef.current, { type: mimeType });
 
+      if (audioBlob.size > 14 * 1024 * 1024) {
+        recordingBlobRef.current = audioBlob;
+        setVoiceError('The recording exceeds the upload limit. Download it and use a shorter recording.');
+        return;
+      }
       if (audioBlob.size === 0) {
         const existing = (transcript || accumulatedTranscriptRef.current || '').trim();
         if (existing) {
           handleAnalyzePayload({ transcript: existing, language });
         } else {
-          alert('No audio was captured. Please ensure your microphone is connected and allowed.');
+          setVoiceError('No audio was captured. Check the microphone and record again.');
         }
         return;
       }
 
+      recordingBlobRef.current = audioBlob;
       const reader = new FileReader();
       reader.readAsDataURL(audioBlob);
-      reader.onloadend = () => {
+      reader.onerror = () => setVoiceError('The recording could not be read. Download it and try again.');
+      reader.onload = () => {
+        if (session !== sessionRef.current) return;
         const base64Audio = reader.result as string;
         handleAnalyzePayload({
           audioBase64: base64Audio,
@@ -326,53 +400,47 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     }
   };
 
-  // High-Speed Groq Whisper Large-v3 Scribe + Gemini Flash Repertory Engine
-  const handleAnalyzePayload = async (payload: { audioBase64?: string; transcript?: string; mimeType?: string; language?: string }) => {
+  const handleAnalyzePayload = async (payload: VoiceAnalysisPayload) => {
+    if (busyRef.current || !selectedPatient?.id || !currentVisit) return;
+    const session = sessionRef.current;
+    busyRef.current = true;
+    lastPayloadRef.current = payload;
+    setVoiceError('');
     setIsAnalyzing(true);
-    let finalResult: HindiCaseAnalysisResult | null = null;
-    let finalTranscript = payload.transcript || '';
-
+    const controller = new AbortController();
+    requestRef.current = controller;
+    const timeout = setTimeout(() => controller.abort(), 240000);
     try {
-      const resp = await apiFetch('/api/ai-voice-analyze', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...payload, patientId: selectedPatient?.id })
-      });
-
-      if (resp.ok) {
-        const data = await resp.json();
-        if (data.success && data.result) {
-          finalResult = data.result;
-          finalTranscript = data.transcript || data.result.rawTranscript || finalTranscript;
-        }
-      } else {
-        const errText = await resp.text();
-        console.warn('Groq/Gemini AI Voice Analyze backend warning:', errText);
+      const result = await analyzeVoiceRecording(payload, selectedPatient.id, controller.signal);
+      if (session !== sessionRef.current) return;
+      setTranscript(result.rawTranscript);
+      accumulatedTranscriptRef.current = result.rawTranscript;
+      setAnalysisResult(result);
+      setActiveTab('transcript');
+      updateCurrentVisitCaseHistory({ audioTranscript: result.rawTranscript });
+    } catch (error: any) {
+      if (session !== sessionRef.current) return;
+      setVoiceError(error?.name === 'AbortError'
+        ? 'Voice processing timed out. Retry the saved recording.'
+        : error?.message || 'Voice processing failed. Retry the saved recording.');
+    } finally {
+      clearTimeout(timeout);
+      if (session === sessionRef.current) {
+        busyRef.current = false;
+        setIsAnalyzing(false);
       }
-    } catch (err) {
-      console.warn('Backend AI analysis endpoint unavailable, using local synthesizer fallback', err);
     }
+  };
 
-    // Client-side fallback if offline
-    if (!finalResult) {
-      const fallbackText = finalTranscript || transcript || '';
-      finalResult = analyzeHindiConsultation(fallbackText);
-      finalTranscript = fallbackText;
-    }
-
-    if (!finalResult.reconstructedTranscript) {
-      finalResult.reconstructedTranscript = finalTranscript;
-    }
-    finalResult.rawTranscript = finalTranscript;
-
-    setTranscript(finalTranscript);
-    accumulatedTranscriptRef.current = finalTranscript;
-    setAnalysisResult(finalResult);
-    setIsAnalyzing(false);
-    setActiveTab('analysis');
-
-    // Auto-fill Case Paper, Repertory Desk clipboards, and 35-Column Google Sheets Totality
-    applyAnalysisToCaseAndSheets(finalResult, finalTranscript);
+  const downloadRecording = () => {
+    const blob = recordingBlobRef.current;
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `consultation.${blob.type.includes('mp4') ? 'm4a' : blob.type.includes('ogg') ? 'ogg' : 'webm'}`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   // Synchronize extracted totality to Case Paper, Repertory Desk Clipboards, and Google Sheets Single-Row 35-Column Totality
@@ -413,11 +481,11 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
       } catch (e) {}
 
       // Add top rubrics as symptoms in Case Paper
-      rubrics.slice(0, 8).forEach(rubric => {
+      rubrics.slice(0, 8).filter(rubric => !currentVisit?.symptoms.some(symptom => symptom.rubricName === rubric.full_path)).forEach(rubric => {
         addSymptom({
           location: rubric.chapter || 'Constitutional',
           sensation: rubric.rubric_name || rubric.full_path,
-          modalities: result.chiefComplaints?.modalities || 'Worse exertion/stress; better rest',
+          modalities: result.chiefComplaints?.modalities || '',
           concomitant: result.chiefComplaints?.concomitant || '',
           rubricName: rubric.full_path || rubric.rubric_name,
           symptom: rubric.rubric_name || rubric.full_path,
@@ -427,10 +495,9 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
 
     // 2. Update Chief Complaints & History
     const fullTranscriptText = rawOrReconstructedText || result.reconstructedTranscript || result.rawTranscript || '';
-    updateCurrentVisitCaseHistory({
-      chiefComplaints: result.chiefComplaints 
-        ? `• [${result.chiefComplaints.location}]: ${result.chiefComplaints.sensation}\n  (घट-बढ़ / Modalities: ${result.chiefComplaints.modalities})\n  (सह-लक्षण / Concomitants: ${result.chiefComplaints.concomitant})`
-        : '',
+    const nonEmpty = <T extends object,>(values: T): Partial<T> => Object.fromEntries(Object.entries(values).filter(([, value]) => typeof value === 'string' ? value.trim() : value != null)) as Partial<T>;
+    updateCurrentVisitCaseHistory(nonEmpty({
+      chiefComplaints: Object.values(result.chiefComplaints || {}).filter(Boolean).join('; '),
       associatedComplaints: result.englishSummary,
       ongoingMedicine: result.caseHistory?.ongoingMedicine,
       familyHistory: result.caseHistory?.familyHistory,
@@ -443,17 +510,17 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
       remediesAndReviewCase: result.caseHistory?.remediesAndReviewCase,
       summaryOfTheCase: result.caseHistory?.summaryOfTheCase,
       feesSpecialInstructionSos: result.caseHistory?.feesSpecialInstructionSos,
-      audioTranscript: fullTranscriptText.slice(0, 5000),
-    });
+      audioTranscript: fullTranscriptText,
+    }));
 
     // 3. Update Physical Generals
     if (result.physicalGenerals) {
-      updateCurrentVisitGenerals(result.physicalGenerals);
+      updateCurrentVisitGenerals(nonEmpty(result.physicalGenerals));
     }
 
     // 4. Update Mind Languages
     if (result.mindLanguages) {
-      updateCurrentVisitMind(result.mindLanguages);
+      updateCurrentVisitMind(nonEmpty(result.mindLanguages));
     }
 
     // 6. Push 35-Column Google Sheets Single-Row Totality Sync
@@ -498,16 +565,17 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
       turningAndTriggeringPoints: result.caseHistory?.turningAndTriggeringPoints || '-',
       physicalGenerals: result.physicalGenerals || currentVisit?.physicalGenerals,
       mindLanguages: result.mindLanguages || currentVisit?.mindLanguages,
-      topRemedies: (result.topRemedies || []).map(r => `${r.name} (${r.potency})`).join(', '),
-      dosageInstructions: result.topRemedies?.[0] ? `${result.topRemedies[0].name} ${result.topRemedies[0].potency}: 4 globules in morning on empty stomach` : '-',
+      topRemedies: (currentVisit?.prescriptions || []).map(item => [item.medicineName, item.potency].filter(Boolean).join(' ')).join('; '),
+      dosageInstructions: (currentVisit?.prescriptions || []).map(item => [item.medicineName, item.potency, item.prescription].filter(Boolean).join(' ')).join('; '),
       vitals: currentVisit?.vitals,
       investigationDietAdvised: result.caseHistory?.investigationDietAdvised || '-',
       duration: formatTime(recordingTimeRef.current || recordingTime),
-      transcript: fullTranscriptText.slice(0, 5000),
+      transcript: fullTranscriptText,
       summary: result.englishSummary || ''
     });
 
     setAppliedToast(true);
+    setToastText('Reviewed notes applied to Case Paper.');
     setTimeout(() => setAppliedToast(false), 3000);
   };
 
@@ -543,11 +611,11 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
       window.dispatchEvent(new Event('homoeo_rubrics_updated'));
     } catch (e) {}
 
-    rubrics.slice(0, 8).forEach(rubric => {
+    rubrics.slice(0, 8).filter(rubric => !currentVisit?.symptoms.some(symptom => symptom.rubricName === rubric.full_path)).forEach(rubric => {
       addSymptom({
         location: rubric.chapter || 'Constitutional',
         sensation: rubric.rubric_name || rubric.full_path,
-        modalities: analysisResult.chiefComplaints.modalities || 'Worse exertion/stress; better rest',
+        modalities: analysisResult.chiefComplaints.modalities || '',
         concomitant: analysisResult.chiefComplaints.concomitant || '',
         rubricName: rubric.full_path || rubric.rubric_name,
         symptom: rubric.rubric_name || rubric.full_path,
@@ -563,7 +631,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     if (!analysisResult || !currentVisit) return;
     applyAnalysisToCaseAndSheets(
       analysisResult,
-      analysisResult.reconstructedTranscript || transcript || analysisResult.rawTranscript || ''
+      analysisResult.rawTranscript || transcript || ''
     );
   };
 
@@ -571,28 +639,37 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 backdrop-blur-xs p-3 sm:p-5 overflow-y-auto animate-modal-backdrop">
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-6xl max-h-[94vh] flex flex-col overflow-hidden animate-modal-dialog">
+      <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby="voice-intake-title" tabIndex={-1} onKeyDown={event => {
+        if (showConsent) return;
+        if (event.key === 'Escape') onClose();
+        if (event.key !== 'Tab') return;
+        const controls = [...(panelRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled), textarea:not(:disabled)') || [])];
+        const first = controls[0], last = controls[controls.length - 1];
+        if (event.shiftKey && (document.activeElement === first || document.activeElement === panelRef.current)) { event.preventDefault(); last?.focus(); }
+        if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+      }} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-6xl max-h-[94dvh] flex flex-col overflow-hidden animate-modal-dialog [&_button]:min-h-11 [&_select]:min-h-11 sm:[&_button]:min-h-0 sm:[&_select]:min-h-0 [&_button:disabled]:opacity-50 [&_button:disabled]:cursor-not-allowed [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-teal-700 dark:[&_button:focus-visible]:outline-teal-300">
         {/* Header Ribbon */}
         <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between border-b border-slate-800">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-lg bg-teal-800 flex items-center justify-center text-teal-100 font-bold shadow-xs">
               <Mic className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold tracking-wide">
+                <h2 id="voice-intake-title" className="text-base font-bold tracking-wide">
                   Clinical Voice Consultation & Intake
                 </h2>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                Groq Whisper Large-v3 Scribe, 1-hour consultations & Kentian repertory synthesis
+                Record the consultation, review speaker labels, then apply clinical notes.
               </p>
             </div>
           </div>
 
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+            aria-label="Close voice intake"
+            className="p-1.5 min-w-11 sm:min-w-0 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -601,24 +678,30 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
         {/* Action & Control Bar */}
         <div className="bg-slate-50 dark:bg-slate-950/90 px-6 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
           {/* Audio Controls */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             {!isRecording ? (
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={startRecording}
+                  disabled={isAnalyzing || isStarting}
                   className="px-4 py-2 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer flex items-center gap-2 transition-colors"
                 >
                   <Mic className="w-4 h-4 text-teal-200" />
-                  <span>Start Voice Recording</span>
+                  <span>{isStarting ? 'Checking recording access...' : 'Start Voice Recording'}</span>
                 </button>
                 {Boolean(transcript || accumulatedTranscriptRef.current) && (
                   <button
                     type="button"
+                    disabled={isAnalyzing || isStarting}
                     onClick={() => {
                       accumulatedTranscriptRef.current = '';
                       setTranscript('');
                       setAnalysisResult(null);
+                      setVoiceError('');
+                      lastPayloadRef.current = null;
+                      recordingBlobRef.current = null;
+                      audioChunksRef.current = [];
                     }}
                     className="px-3 py-2 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 rounded-lg text-xs font-medium cursor-pointer flex items-center gap-1.5 transition-colors"
                     title="Clear transcript for fresh consultation"
@@ -671,16 +754,11 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                 <span className="w-2 h-2 rounded-full bg-rose-600 animate-pulse"></span>
               )}
             </div>
-
-            {/* Technology Badge */}
-            <div className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-300 shadow-2xs">
-              <Zap className="w-3.5 h-3.5 text-amber-500" />
-              <span>⚡ Powered by Groq Whisper Large-v3 & Gemini Flash</span>
-            </div>
           </div>
 
+          <button type="button" disabled={isRecording || isStarting || isAnalyzing} onClick={() => setShowConsent(true)} className="px-3 py-2 border border-slate-500 dark:border-slate-400 rounded-lg text-xs text-slate-700 dark:text-slate-200">Patient Recording Permission</button>
           {/* Language Selector & Enhanced Microphone Status */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             {isRecording && !isPaused && (
               <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs">
                 <Volume2 className={`w-3.5 h-3.5 transition-colors ${soundDetected ? 'text-teal-600 animate-pulse' : 'text-slate-400'}`} />
@@ -698,12 +776,14 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
               <Languages className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
               <select
                 value={language}
+                disabled={isRecording || isStarting || isAnalyzing}
                 onChange={e => setLanguage(e.target.value as any)}
-                className="bg-transparent font-medium text-slate-800 dark:text-slate-200 outline-hidden cursor-pointer"
+                className="bg-transparent font-medium text-slate-800 dark:text-slate-200 focus-visible:outline-2 focus-visible:outline-teal-700 dark:focus-visible:outline-teal-300 cursor-pointer"
               >
-                <option value="en-IN" className="bg-white dark:bg-slate-900">English (India / Hinglish)</option>
-                <option value="hi-IN" className="bg-white dark:bg-slate-900">हिंदी (Hindi Speech to English Script)</option>
-                <option value="mr-IN" className="bg-white dark:bg-slate-900">मराठी (Marathi Speech to English Script)</option>
+                <option value="auto" className="bg-white dark:bg-slate-900">Detect language / mixed speech</option>
+                <option value="en-IN" className="bg-white dark:bg-slate-900">English (India)</option>
+                <option value="hi-IN" className="bg-white dark:bg-slate-900">हिंदी (Hindi)</option>
+                <option value="mr-IN" className="bg-white dark:bg-slate-900">मराठी (Marathi)</option>
               </select>
             </div>
           </div>
@@ -711,11 +791,20 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
 
         {/* Main Content Area */}
         <div className="p-6 overflow-y-auto flex-1 space-y-6 bg-slate-50/50 dark:bg-slate-950">
+          {voiceError && (
+            <div role="alert" className="p-4 border border-amber-300 bg-amber-50 text-amber-950 dark:bg-slate-900 dark:text-amber-200 rounded-lg space-y-3">
+              <p className="text-sm">{voiceError}</p>
+              <div className="flex flex-wrap gap-3">
+                {lastPayloadRef.current && <button type="button" disabled={isAnalyzing || isStarting} onClick={() => handleAnalyzePayload(lastPayloadRef.current!)} className="px-3 py-2 border border-amber-700 dark:border-amber-400 rounded-lg text-sm">Retry Processing</button>}
+                {recordingBlobRef.current && <button type="button" onClick={downloadRecording} className="px-3 py-2 border border-amber-700 dark:border-amber-400 rounded-lg text-sm">Download Recording</button>}
+              </div>
+            </div>
+          )}
           {/* Clean Recording State UI */}
           {isRecording && (
             <div className="p-6 bg-slate-900 text-white rounded-2xl border border-teal-800/60 shadow-lg space-y-5 animate-in fade-in duration-200">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 min-w-0">
                   <span className="relative flex h-3.5 w-3.5">
                     <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${isPaused ? 'bg-amber-400' : 'bg-emerald-400'} opacity-75`}></span>
                     <span className={`relative inline-flex rounded-full h-3.5 w-3.5 ${isPaused ? 'bg-amber-500' : 'bg-emerald-500'}`}></span>
@@ -723,7 +812,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                   <div>
                     <div className="flex items-center gap-2">
                       <h3 className="text-sm font-bold tracking-wide text-white">
-                        🟢 Clinical HD Audio Active — Speaking freely...
+                        {isPaused ? 'Recording paused' : 'Recording consultation'}
                       </h3>
                       {isPaused && (
                         <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
@@ -732,15 +821,9 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                       )}
                     </div>
                     <p className="text-xs text-slate-400 mt-0.5">
-                      Continuous hardware audio buffer active. Speak naturally in Hindi, Marathi, or English.
+                      Speak naturally in Hindi, Marathi, or English. The transcript appears after you stop.
                     </p>
                   </div>
-                </div>
-
-                {/* Technology Badge */}
-                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-950/80 border border-teal-700/50 text-teal-300 text-xs font-semibold shadow-xs">
-                  <Zap className="w-3.5 h-3.5 text-amber-400" />
-                  <span>⚡ Powered by Groq Whisper Large-v3 & Gemini Flash</span>
                 </div>
               </div>
 
@@ -773,7 +856,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                   </div>
                   <span className="text-slate-600">•</span>
                   <span className="text-slate-400 text-xs">
-                    {soundDetected && !isPaused ? 'Voice detected (Streaming HD audio)' : (isPaused ? 'Consultation paused' : 'Listening for doctor & patient voice...')}
+                    {soundDetected && !isPaused ? 'Voice detected' : (isPaused ? 'Consultation paused' : 'Listening for doctor & patient voice...')}
                   </span>
                 </div>
               </div>
@@ -825,7 +908,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
               </div>
               <div className="space-y-1.5 max-w-lg mx-auto">
                 <h3 className="text-base font-extrabold text-teal-950 dark:text-teal-200">
-                  Groq Whisper transcribing consultation audio... Matching 178,000 Kent rubrics with Gemini Flash...
+                  Preparing consultation transcript
                 </h3>
                 <p className="text-xs text-teal-700 dark:text-teal-400">
                   Transcribing the consultation and preparing analysis for doctor review.
@@ -833,7 +916,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
               </div>
               <div className="flex items-center justify-center gap-2 text-[11px] font-mono text-slate-500">
                 <span className="w-2 h-2 rounded-full bg-teal-500 animate-pulse"></span>
-                <span>Processing audio buffer & 178k Kent/Boericke database...</span>
+                <span>Identifying speakers and preparing notes for review...</span>
               </div>
             </div>
           )}
@@ -841,20 +924,10 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
           {/* Analysis View Tabs */}
           {analysisResult && !isAnalyzing && (
             <div className="space-y-4">
-              {analysisResult.aiModelUsed === 'Transcript retained for doctor review' && <p role="status" className="text-sm text-amber-900 dark:text-amber-200">AI analysis was unavailable or permission was not recorded. The available transcript is retained for doctor review; existing clinical notes and prescriptions are unchanged.</p>}
-              {analysisResult.aiModelUsed && (
-                <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-xl px-4 py-2 flex flex-wrap items-center justify-between text-xs text-emerald-950 dark:text-emerald-200 gap-2">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                    <span className="font-bold">Source: {analysisResult.aiModelUsed}</span>
-                    <span className="text-[11px] text-emerald-700 dark:text-emerald-400 hidden sm:inline">• 178,000 Kent & Boericke Rubric Database Integrated</span>
-                  </div>
-                  <span className="text-[10px] font-mono bg-emerald-100 dark:bg-emerald-900/60 px-2 py-0.5 rounded text-emerald-800 dark:text-emerald-300 font-medium">
-                    1-Hour Full Consultation Ready
-                  </span>
-                </div>
-              )}
-
+              {analysisResult.warning && <div className="space-y-2">
+                <p role="status" className="text-sm text-amber-900 dark:text-amber-200">{analysisResult.warning}</p>
+                <button type="button" disabled={!analysisResult.rawTranscript.trim()} onClick={() => handleAnalyzePayload({ transcript: analysisResult.rawTranscript, language })} className="px-3 py-2 border border-slate-500 dark:border-slate-400 text-slate-700 dark:text-slate-200 rounded-lg text-sm">Analyze Reviewed Transcript</button>
+              </div>}
               {/* Tab Selector & Quick Action Bar */}
               <div className="flex flex-wrap items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2 gap-2">
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
@@ -919,10 +992,11 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                   )}
                   <button
                     onClick={handleAutoFillCasePaper}
+                    disabled={analysisResult.aiModelUsed === 'Transcript retained for doctor review'}
                     className="px-3.5 py-1.5 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer flex items-center gap-1.5 transition-colors"
                   >
                     <Check className="w-3.5 h-3.5" />
-                    <span>Auto-Fill Case Paper</span>
+                    <span>Apply Reviewed Notes</span>
                   </button>
                 </div>
               </div>
@@ -1169,10 +1243,10 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-teal-800 dark:text-teal-300 flex items-center gap-1.5">
                           <Sparkles className="w-3.5 h-3.5" />
-                          <span>Gemini Polished Clinical Dialogue (Speech Reconstructed)</span>
+                          <span>Clinical dialogue for review</span>
                         </span>
                         <span className="text-[10px] font-mono bg-teal-100 dark:bg-teal-950/80 px-2 py-0.5 rounded text-teal-800 dark:text-teal-300">
-                          Phonetically Corrected
+                          Review against recording
                         </span>
                       </div>
                       <div className="bg-white dark:bg-slate-950 p-4 rounded-lg border border-teal-200 dark:border-teal-800/60 font-mono text-xs leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-line max-h-60 overflow-y-auto">
@@ -1184,7 +1258,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                   <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                        Raw Spoken Audio Transcript ({analysisResult.rawTranscript.length} characters)
+                        Consultation Transcript ({analysisResult.rawTranscript.length} characters)
                       </span>
                       {containsDevanagari(analysisResult.rawTranscript) && (
                         <button
@@ -1202,8 +1276,21 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                         </button>
                       )}
                     </div>
-                    <div className="bg-white dark:bg-slate-950 p-4 rounded-lg border border-slate-200 dark:border-slate-800 font-mono text-xs leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-line max-h-60 overflow-y-auto">
-                      {analysisResult.rawTranscript}
+                    <p className="text-xs text-slate-600 dark:text-slate-400">Review Doctor and Patient labels against the recording. Unknown marks an unclear speaker. You can correct the transcript below.</p>
+                    <textarea aria-label="Consultation transcript" value={analysisResult.rawTranscript} onChange={event => {
+                      const text = event.target.value;
+                      setAnalysisResult({ ...analyzeHindiConsultation(text), warning: 'Transcript changed. Analyze it again before applying clinical notes.' });
+                      setTranscript(text);
+                      accumulatedTranscriptRef.current = text;
+                    }} className="w-full min-h-60 bg-white dark:bg-slate-950 p-4 rounded-lg border border-slate-500 dark:border-slate-400 text-sm leading-relaxed text-slate-800 dark:text-slate-200" />
+                    <div className="flex flex-wrap gap-3">
+                      <button type="button" disabled={!analysisResult.rawTranscript.trim()} onClick={() => {
+                        updateCurrentVisitCaseHistory({ audioTranscript: analysisResult.rawTranscript });
+                        setAppliedToast(true);
+                        setToastText('Reviewed transcript saved.');
+                        setTimeout(() => setAppliedToast(false), 3000);
+                      }} className="px-3 py-2 bg-teal-800 text-white rounded-lg text-sm">Save Reviewed Transcript</button>
+                      {recordingBlobRef.current && <button type="button" onClick={downloadRecording} className="px-3 py-2 border border-slate-500 dark:border-slate-400 text-slate-700 dark:text-slate-200 rounded-lg text-sm">Download Recording</button>}
                     </div>
                   </div>
                 </div>
@@ -1229,6 +1316,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                 <button
                   type="button"
                   onClick={startRecording}
+                  disabled={isAnalyzing || isStarting}
                   className="px-5 py-2.5 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer flex items-center gap-2 transition-colors"
                 >
                   <Mic className="w-4 h-4 text-teal-200" />
@@ -1240,7 +1328,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
         </div>
 
         {/* Footer */}
-        <div className="p-4 bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div className="p-4 bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex flex-wrap gap-3 items-center justify-between">
           <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
             <Volume2 className="w-4 h-4 text-teal-700 dark:text-teal-400" />
             <span>Voice intake supports Hindi, Marathi & Indian English accents</span>
@@ -1248,11 +1336,11 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
 
           {appliedToast && (
             <span className="text-xs font-medium text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/80 border border-teal-200 dark:border-teal-800 px-3 py-1 rounded-lg">
-              ✓ Successfully applied to Case Paper
+              {toastText}
             </span>
           )}
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={onClose}
               className="px-4 py-2 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 rounded-lg text-xs font-medium cursor-pointer transition-colors"
@@ -1262,6 +1350,26 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
           </div>
         </div>
       </div>
+      {showConsent && selectedPatient && <PatientConsentDialog
+        minor={Boolean(selectedPatient.ageUnit && selectedPatient.ageUnit !== 'Years') || !Number.isFinite(Number(selectedPatient.age)) || Number(selectedPatient.age) < 18}
+        initial={selectedPatient.consent}
+        onClose={() => setShowConsent(false)}
+        onAccept={async consent => {
+          const session = sessionRef.current;
+          const patientId = selectedPatient.id;
+          try {
+            const saved = await recordVoiceConsent(patientId, consent);
+            if (session !== sessionRef.current) return;
+            updatePatient(patientId, { consent: saved });
+            setVoiceError('');
+            setShowConsent(false);
+          } catch (error: any) {
+            if (session !== sessionRef.current) return;
+            setShowConsent(false);
+            setVoiceError(error?.message || 'Recording permission could not be saved.');
+          }
+        }}
+      />}
     </div>
   );
 };
