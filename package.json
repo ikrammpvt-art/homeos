@@ -8,7 +8,8 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "start": "node server/prodServer.js",
-    "rls-check": "node scripts/rls-check.mjs"
+    "rls-check": "node scripts/rls-check.mjs",
+    "auth-gate-check": "node scripts/auth-gate-check.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.1",

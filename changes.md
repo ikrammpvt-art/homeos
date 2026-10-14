@@ -126,6 +126,17 @@ We added new files instead of editing `0001`, because an applied migration is ne
 
 **What it means for you:** the Git identity warning should now be resolved for commits made from this machine. No application files or live services were changed.
 
+### Step 12: Chunk 5, the server login gate
+**What:** The server now asks "who are you?" before answering any request. A new file `server/authGate.js` checks the Supabase login token, then looks up in the database which clinic the person belongs to and what their role is (owner, doctor or receptionist). Only two things stay open to everyone: `/api/health` and the WhatsApp webhook (Meta calls that one, and it now has to carry a valid signature). I deleted the dangerous old routes: token minting, the old login, the staff PIN check, clinic register / update-staff / update-sheet, the clinic list, and the whole-dataset save/load. I also deleted the old login files `tokenService.js`, `otpService.js`, `rateLimiter.js`. The master keys and PIN `1234` went with them. Also removed: the WhatsApp "simulate incoming" test route, because it searched every clinic for a phone number. Changing the master repertory (add rubrics, bulk import) and the master Google Sheet is now allowed only for the owner of clinic PEACE. The clinic is always taken from the database, never from what the browser says. CORS is limited to `homeos.in` (and localhost when developing).
+
+**Why:** Before this, anyone on the internet could call the server, pretend to be a doctor, and take over a clinic. This is one of the two fixes that protect real patients.
+
+**What it means for you:** I ran a new test, `npm run auth-gate-check` (it needs the `.env` loaded). It tries to get past the gate and passed 40 of 40 checks, then removed its fake users. The build passes. **The app's login screen will not work on `jkexp` until chunk 6**, because it still calls the deleted routes. Nothing live is affected, because the live app on Railway runs from `main`, which I did not touch.
+
+**New setting you will need later:** `WHATSAPP_APP_SECRET` (from the Meta app settings; needed for WhatsApp messages to be accepted) and optionally `ALLOWED_ORIGINS`. `JWT_SECRET` is no longer used.
+
+**Not verified:** a real login from the app (chunk 6), real WhatsApp or Google Sheets calls, and anything on Railway. Still using the old JSON files: WhatsApp message storage and the saved Sheet link (`clinicDataService.js`, `auditService.js`), both to be replaced in chunks 7 and 8. The audio route `/api/audio/recording-16` now also needs a login, so a plain `<audio>` tag will need a different approach in chunk 6.
+
 ---
 
 ## Part 3: Your to-do list
@@ -136,7 +147,8 @@ We added new files instead of editing `0001`, because an applied migration is ne
 4. Make a copy of the live Google Sheet (File, Make a copy) as a safety backup.
 5. Install Node 22.
 6. For local testing, put the new keys in your `.env`: `GROQ_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_SERVICE_ACCOUNT_JSON`, `WHATSAPP_*`. Never paste keys into chat.
-7. Tell me when ready for chunk 5, the server login gate.
+7. ~~Chunk 5, the server login gate~~ Done. Next is chunk 6; tell me when ready.
+8. Later: add `WHATSAPP_APP_SECRET` to your `.env` and Railway-equivalent settings (never paste it in chat).
 
 ---
 
@@ -146,7 +158,7 @@ We added new files instead of editing `0001`, because an applied migration is ne
 |---|---|---|
 | 3 | Database tables and rules | Create the real, safe database, so clinic A can never read clinic B |
 | 4 | ~~Leak test~~ | Done, 28/28 pass |
-| 5 | Server login gate | Every request needs a real login |
+| 5 | ~~Server login gate~~ | Done, 40/40 checks pass |
 | 6 | New login screen | Google / email login in the app |
 | 7 | Data moves to Supabase | Save each change instead of the whole dataset |
 | 8 | Sheets worker | Reliable Google Sheet sync, never deletes rows |

@@ -1,0 +1,151 @@
+import crypto from 'node:crypto';
+import { optionalEnv } from './env.js';
+
+/**
+ * Server auth gate. Identity comes only from a Supabase Auth session token;
+ * clinic and role come only from the clinic_members table. Nothing the browser
+ * says about its own role or clinic is trusted.
+ */
+
+// Routes anyone may call (Meta calls the webhook; it checks its own secret/signature).
+const PUBLIC_ROUTES = new Set(['/api/whatsapp/webhook', '/api/health']);
+
+// Who may call what. First matching prefix wins. Anything not listed is
+// owner + doctor only, so a receptionist is denied by default.
+const ROLE_RULES = [
+  ['/api/audit-logs', ['owner', 'doctor']],
+];
+const DEFAULT_ROLES = ['owner', 'doctor'];
+
+const CACHE_MS = 30 * 1000;
+const cache = new Map(); // token -> { expires, identity }
+
+function supabaseConfig() {
+  const url = optionalEnv('SUPABASE_A_URL').replace(/\/+$/, '');
+  const secretKey = optionalEnv('SUPABASE_A_SECRET_KEY');
+  const publishableKey = optionalEnv('SUPABASE_A_PUBLISHABLE_KEY');
+  if (!url || !secretKey || !publishableKey) return null;
+  return { url, secretKey, publishableKey };
+}
+
+export function isPublicRoute(pathname) {
+  return PUBLIC_ROUTES.has(pathname);
+}
+
+export function rolesAllowedFor(pathname) {
+  for (const [prefix, roles] of ROLE_RULES) {
+    if (pathname === prefix || pathname.startsWith(`${prefix}/`)) return roles;
+  }
+  return DEFAULT_ROLES;
+}
+
+/** The owner of clinic PEACE; the only person who may touch the master sheet and master repertory. */
+export function isPlatformOwner(auth) {
+  return Boolean(auth && auth.role === 'owner' && auth.clinicCode === 'PEACE');
+}
+
+/**
+ * Checks the bearer token with Supabase Auth, then loads the user's clinic
+ * memberships. Returns { ok: true, identity } or { ok: false, status, error }.
+ * If the user belongs to several clinics, X-Clinic-Code may pick one of them;
+ * a code the user is not a member of is ignored.
+ */
+export async function authenticateRequest(req) {
+  const cfg = supabaseConfig();
+  if (!cfg) {
+    return { ok: false, status: 503, error: 'AUTH_NOT_CONFIGURED' };
+  }
+
+  const header = req.headers['authorization'] || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  if (!token) {
+    return { ok: false, status: 401, error: 'AUTH_REQUIRED' };
+  }
+
+  let entry = cache.get(token);
+  if (!entry || entry.expires < Date.now()) {
+    try {
+      const userRes = await fetch(`${cfg.url}/auth/v1/user`, {
+        headers: { apikey: cfg.publishableKey, Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!userRes.ok) {
+        return { ok: false, status: 401, error: 'INVALID_TOKEN' };
+      }
+      const user = await userRes.json();
+      if (!user?.id) {
+        return { ok: false, status: 401, error: 'INVALID_TOKEN' };
+      }
+
+      const memRes = await fetch(
+        `${cfg.url}/rest/v1/clinic_members?user_id=eq.${encodeURIComponent(user.id)}&select=role,clinic_id,clinics(code,name)`,
+        {
+          headers: { apikey: cfg.secretKey, Authorization: `Bearer ${cfg.secretKey}` },
+          signal: AbortSignal.timeout(8000),
+        }
+      );
+      if (!memRes.ok) {
+        return { ok: false, status: 503, error: 'AUTH_LOOKUP_FAILED' };
+      }
+      const rows = await memRes.json();
+      const memberships = (Array.isArray(rows) ? rows : [])
+        .filter(r => r.clinics?.code)
+        .map(r => ({
+          clinicId: r.clinic_id,
+          clinicCode: String(r.clinics.code).toUpperCase(),
+          clinicName: r.clinics.name || '',
+          role: r.role,
+        }));
+
+      entry = {
+        expires: Date.now() + CACHE_MS,
+        user: {
+          userId: user.id,
+          email: String(user.email || '').toLowerCase(),
+          name: user.user_metadata?.full_name || user.user_metadata?.name || '',
+        },
+        memberships,
+      };
+      cache.set(token, entry);
+      if (cache.size > 500) {
+        const now = Date.now();
+        for (const [k, v] of cache) if (v.expires < now) cache.delete(k);
+      }
+    } catch {
+      return { ok: false, status: 503, error: 'AUTH_LOOKUP_FAILED' };
+    }
+  }
+
+  if (entry.memberships.length === 0) {
+    return { ok: false, status: 403, error: 'NO_CLINIC_MEMBERSHIP' };
+  }
+
+  const wanted = String(req.headers['x-clinic-code'] || '').trim().toUpperCase();
+  const membership = entry.memberships.find(m => m.clinicCode === wanted) || entry.memberships[0];
+  return { ok: true, identity: { ...entry.user, ...membership } };
+}
+
+/** HMAC check for Meta webhook bodies (X-Hub-Signature-256). Fails closed if the secret is not set. */
+export function verifyMetaSignature(rawBody, signatureHeader) {
+  const secret = optionalEnv('WHATSAPP_APP_SECRET');
+  if (!secret || !signatureHeader || !signatureHeader.startsWith('sha256=')) return false;
+  const expected = crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
+  const given = signatureHeader.slice('sha256='.length);
+  const a = Buffer.from(expected, 'hex');
+  const b = Buffer.from(given, 'hex');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+/** Origins allowed to call the API from a browser. Same-origin requests need no CORS header. */
+export function allowedOrigin(origin) {
+  if (!origin) return '';
+  const configured = optionalEnv('ALLOWED_ORIGINS')
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean);
+  const list = configured.length ? configured : ['https://homeos.in', 'https://www.homeos.in'];
+  if (process.env.NODE_ENV !== 'production') {
+    list.push('http://localhost:5173', 'http://127.0.0.1:5173');
+  }
+  return list.includes(origin) ? origin : '';
+}

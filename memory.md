@@ -1,6 +1,6 @@
 # HomeoOS: AI memory (read this instead of scanning the repo)
 
-Compact context for AI agents. Last updated 2026-10-13, branch `jkexp`. Human-friendly history is in `changes.md`. Full target design is in `ARCHITECTURE_TARGET.md` (775 lines; read only the section you need). Rules in `AGENTS.md` and `ARCHITECTURE.md` still apply.
+Compact context for AI agents. Last updated 2026-10-14, branch `jkexp`. Human-friendly history is in `changes.md`. Full target design is in `ARCHITECTURE_TARGET.md` (775 lines; read only the section you need). Rules in `AGENTS.md` and `ARCHITECTURE.md` still apply.
 
 ## 1. What it is
 Web EMR for classical homeopathy clinics in India (live at homeos.in): patient registration (Form 22), OPD queue, 12-tab case paper, 178k-rubric repertory, AI voice case taking (Hindi/Marathi/English), WhatsApp desk, certificates, prescriptions, Google Sheets mirror. Roles: owner, doctor, receptionist (patients only reply on WhatsApp).
@@ -26,7 +26,7 @@ React 18 + Vite + TypeScript + Tailwind (src/), Node ESM server (server/, no fra
 - `src/components/` ~30 screens: OpdDesk, CasePaper, PatientMaster, RadarRepertoryDesk, AiVoiceCaseTakingModal, WhatsAppDeskModal, CertificatesDesk, PatientTimelineTrajectory, LoginScreen/LoginModal, StaffAccessModal, GoogleSheetsCrmModal, etc.
 - `src/context/`: `AuthContext` (1073 lines, home-made auth, to be rewritten on Supabase Auth), `ClinicContext` (1015 lines, all clinic state + 1.5 s debounced whole-dataset autosave; keep exported names when rewriting), `SecurityContext` (master keys, PIN screen lock), `ThemeContext`.
 - `src/services/`: repertoryService, whatsappService, photoStorageService, googleSheetsSyncService, hindiCaseSynthesizer (has fake-case fallback to remove), caseTimelineSynthesizer, transliteration.
-- `server/`: `prodServer.js` (static + boot), `repertoryApi.js` (1752 lines, every route), `clinicDataService.js` (JSON tenants; to delete), `googleSheetsService.js` (Sheets sync; fuzzy-match deletes; to replace by worker), `aiVoiceSynthesizer.js` + `groqWhisperService.js` (AI voice), `whatsappCloudService.js`, `supabaseClient.js` (old sync), `tokenService.js`/`otpService.js`/`auditService.js`/`rateLimiter.js` (home-made auth; to delete), `supabaseSchema.sql` (UNSAFE `USING (true)` policies, never apply), **`env.js` (new, see 6)**.
+- `server/`: `prodServer.js` (static + boot), `repertoryApi.js` (1752 lines, every route), `clinicDataService.js` (JSON tenants; still used by whatsappCloudService and the Sheet link; to delete), `googleSheetsService.js` (Sheets sync; fuzzy-match deletes; to replace by worker), `aiVoiceSynthesizer.js` + `groqWhisperService.js` (AI voice), `whatsappCloudService.js`, `supabaseClient.js` (old sync), `authGate.js` (new, chunk 5: token check, roles, Meta signature, CORS), `auditService.js` (JSON, to replace by DB audit_logs), `supabaseSchema.sql` (UNSAFE `USING (true)` policies, never apply), **`env.js` (new, see 6)**.
 - `data/`: `homeopathy_master.db.gz` (tracked), tenant/credential JSON (now untracked, still on disk).
 
 ## 5. Invariants (never break)
@@ -39,8 +39,8 @@ React 18 + Vite + TypeScript + Tailwind (src/), Node ESM server (server/, no fra
 
 ## 6. Secrets policy (as of chunk 2)
 No secret may have a default value in code. `server/env.js`: `requireEnv(name)` throws if missing; `optionalEnv`; `getGoogleServiceAccount()` reads `GOOGLE_SERVICE_ACCOUNT_JSON` (raw or base64 JSON).
-Env vars the code now needs: `GROQ_API_KEY` (required on use), `GEMINI_API_KEY` (missing -> offline AI mode), `GOOGLE_SERVICE_ACCOUNT_JSON`, `JWT_SECRET` (required in production when signing; random per process otherwise; file to be deleted in Phase 2), `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`. The WhatsApp config route no longer returns the verify token. **The old keys are still in git history and still valid; revoke them when Railway is retired.** `.env` is gitignored; never print its values.
-New Supabase naming (section 12 of target doc): `SUPABASE_A_REF/_URL/_PUBLISHABLE_KEY/_SECRET_KEY/_DB_URL`. Code still reads old names (`SUPABASE_URL`, etc.), so Supabase is "unconfigured" locally until Phase 2/3.
+Env vars the code now needs: `GROQ_API_KEY` (required on use), `GEMINI_API_KEY` (missing -> offline AI mode), `GOOGLE_SERVICE_ACCOUNT_JSON`, `WHATSAPP_APP_SECRET` (verifies Meta webhook signature; unset = webhook POSTs rejected), `ALLOWED_ORIGINS` (optional, comma list; default homeos.in + localhost in dev), `SUPABASE_A_URL/_PUBLISHABLE_KEY/_SECRET_KEY` (now read by authGate; unset = every API call 503). `JWT_SECRET` is gone. `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`. The WhatsApp config route no longer returns the verify token. **The old keys are still in git history and still valid; revoke them when Railway is retired.** `.env` is gitignored; never print its values.
+New Supabase naming (section 12 of target doc): `SUPABASE_A_REF/_URL/_PUBLISHABLE_KEY/_SECRET_KEY/_DB_URL`. `authGate.js` and the test scripts read the new names; the old sync code (`supabaseClient.js`) still reads the old ones.
 
 ## 6b. Schema facts (0001_init.sql)
 Tables: clinics(code unique `^[A-Z0-9_-]{1,32}$`), clinic_members(role owner|doctor|receptionist), hosted_clinics, clinic_counters, patients(prn text, data jsonb, generated phone_digits/full_name), visits(vitals/case_history/prescriptions/notes jsonb, visit_no, opd_no, sheet_synced_at), certificates, whatsapp_messages, audit_logs (insert-only, changed field names only). Triggers: updated_at, hosted-clinic guard, PRN (`lpad` 4 digits via `next_counter`), visit_no (row-locks patient), OPD no per clinic per date, audit. `create_clinic(code,name)` RPC makes clinic + owner membership. Receptionist: patients+visits only; certificates, WhatsApp, audit: owner/doctor only. No delete policies. Bucket `patient-photos` private, path `clinic_id/patient_id.jpg`. Staff membership rows are added by the server (secret key). Triggers that touch tables/functions browsers cannot access must be `security definer` (learned from the leak test). Never edit an applied migration; add the next number. Generated columns must be immutable (no `concat_ws`).
@@ -63,7 +63,7 @@ No auth gate on routes; clinic taken from client-sent code; `/api/auth/token` mi
 | 2 | Remove hardcoded secrets, untrack build/patient data, fix 35-col docs | **Done on `jkexp`, uncommitted**, build passes |
 | 3 | Phase 1: `supabase/migrations/0001_init.sql` | **APPLIED** to project `unnoncqkjzyzkfvrwlfs` (region confirmed Mumbai `ap-south-1`): 9 tables, RLS on all 9, 18 policies, bucket `patient-photos`. Anonymous (publishable key only) read of `patients` is denied. Single-project RLS uses `clinic_members` lookup (`is_member()`); cell tickets deferred. **Next: chunk 4 leak test** |
 | 4 | RLS leak test `scripts/rls-check.mjs` (`npm run rls-check`, loads env: `set -a; . ./.env; set +a`) | **Done: 28 passed, 0 failed** on `unnoncqkjzyzkfvrwlfs`. Creates fake users/clinics (`@rls-check.invalid`), removes them after. Migrations applied: 0001, 0002 (numbering triggers security definer), 0003 (guard trigger security definer). **Next: chunk 5 server auth gate** |
-| 5 | Phase 2a: server auth gate, delete open routes/master keys/PIN | |
+| 5 | Phase 2a: server auth gate, delete open routes/master keys/PIN | **Done** (uncommitted): `server/authGate.js` verifies Supabase tokens (`/auth/v1/user`) and loads `clinic_members` (role + clinic) with the secret key; default-deny roles (receptionist blocked everywhere); PEACE-owner-only for rubric add/bulk-import, sheet-config, sync-to-google-sheet, and master sheet id. `npm run auth-gate-check` 40/40. **Frontend login is broken until chunk 6.** Next: chunk 6 |
 | 6 | Phase 2b: Supabase Auth login in the app | |
 | 7 | Phase 3: ClinicContext per-row writes, import live data via `import_legacy` | |
 | 8 | Phase 4: Sheets background worker | |
@@ -72,6 +72,9 @@ No auth gate on routes; clinic taken from client-sent code; `/api/auth/token` mi
 
 ## 10. Working agreements with the owner
 Owner is a beginner: work in small chunks, give a plain step-by-step guide, wait for their report before the next chunk. No bluffing: say what was not verified. Do not touch Railway or `main`. Ask whether antislop applies (AGENTS.md) before UI/copy/comment work. Commit only when asked; commit trailer: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
+
+## 10b. Auth gate rules (chunk 5)
+Every `/api/*` needs `Authorization: Bearer <Supabase access token>` except `/api/health` and `/api/whatsapp/webhook` (GET verify token must be non-empty; POST needs valid `X-Hub-Signature-256`). `req.auth` = {userId,email,name,clinicId,clinicCode,clinicName,role}. A user in several clinics may pick one with `X-Clinic-Code`, only among their memberships. Default roles: owner+doctor. Deleted routes: auth/*, clinics/*, clinic-data, whatsapp/simulate-incoming. `run-followups` is POST only and limited to the caller's clinic. Audio route needs a header, so a bare `<audio src>` will fail (handle in chunk 6).
 
 ## 11. Gotchas
 - Build under Node 18 fails (`styleText`); use Node 22.
