@@ -9,7 +9,7 @@ import {
   HindiCaseAnalysisResult,
   ExtractedRubricItem
 } from '../services/hindiCaseSynthesizer';
-import { devanagariToEnglishAlphabet, containsDevanagari } from '../services/transliteration';
+import { containsDevanagari } from '../services/transliteration';
 import { 
   Mic, 
   MicOff, 
@@ -1131,13 +1131,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                       {containsDevanagari(analysisResult.rawTranscript) && (
                         <button
                           type="button"
-                          onClick={() => {
-                            const transliterated = devanagariToEnglishAlphabet(analysisResult.rawTranscript);
-                            setAnalysisResult({ ...analysisResult, rawTranscript: transliterated });
-                            setTranscript(transliterated);
-                            accumulatedTranscriptRef.current = transliterated;
-                            updateCurrentVisitCaseHistory({ audioTranscript: transliterated });
-                          }}
+                          onClick={() => handleAnalyzePayload({ transcript: analysisResult.rawTranscript, language, romanize: true })}
                           className="px-2.5 py-1 bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/60 dark:hover:bg-teal-900 border border-teal-300 dark:border-teal-800 text-teal-800 dark:text-teal-300 rounded text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                         >
                           <Languages className="w-3.5 h-3.5" />

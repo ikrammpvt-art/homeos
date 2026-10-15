@@ -71,6 +71,7 @@ export interface HindiCaseAnalysisResult {
 }
 
 export interface VoiceAnalysisPayload {
+  romanize?: boolean;
   audioBase64?: string;
   transcript?: string;
   mimeType?: string;

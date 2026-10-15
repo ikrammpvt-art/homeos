@@ -28,7 +28,7 @@ import {
 } from './clinicDataService.js';
 import { ensureSheetStructure, syncClinicEvent, getDoctorSheetLink, DEFAULT_SPREADSHEET_ID } from './googleSheetsService.js';
 import { analyzeVoiceConsultationDynamically, analyzeVoiceWithGemini } from './aiVoiceSynthesizer.js';
-import { transcribeVoiceAudio, retainedVoiceTranscript } from './voiceIntakeService.js';
+import { transcribeVoiceAudio, retainedVoiceTranscript, romanizeVoiceTranscript } from './voiceIntakeService.js';
 import {
   getWhatsAppConfig,
   sendWhatsAppTextMessage,
@@ -1800,6 +1800,11 @@ export async function handleRepertoryApi(req, res, next) {
           res.end(JSON.stringify({ success: false, error: 'No speech was captured. Check the microphone and record again.' }));
           return;
         }
+        if (body.romanize === true) transcript = await romanizeVoiceTranscript(transcript);
+        else if (body.audioBase64 && /[\u0900-\u097f]/.test(transcript)) {
+          try { transcript = await romanizeVoiceTranscript(transcript); }
+          catch { warning = [warning, 'Roman-script conversion is unavailable. The original transcript is retained; retry the conversion button.'].filter(Boolean).join(' '); }
+        }
         let result;
         try {
           result = await analyzeVoiceWithGemini(getDatabase(), scrubForAI(transcript, patient), process.env.GEMINI_API_KEY);
@@ -1816,7 +1821,7 @@ export async function handleRepertoryApi(req, res, next) {
         console.error('[AI Voice Analyze Error]:', err.name);
         res.statusCode = 502;
         res.setHeader('Content-Type', 'application/json');
-        const safeMessage = /^(The recording|This audio|Invalid recording|Speaker transcription|No intelligible speech|Transcription timed out|Record consent|Record the guardian|Another staff member)/.test(err.message)
+        const safeMessage = /^(The recording|This audio|Invalid recording|Speaker transcription|Script conversion|No intelligible speech|Transcription timed out|Record consent|Record the guardian|Another staff member)/.test(err.message)
           ? err.message : 'Voice processing failed. Your recording can be retried.';
         res.end(JSON.stringify({ success: false, error: safeMessage }));
       }
