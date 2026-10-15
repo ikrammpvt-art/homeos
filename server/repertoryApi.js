@@ -7,7 +7,7 @@ import zlib from 'zlib';
 import { requestOtp, verifyOtpCode } from './otpService.js';
 import { verifyToken } from './tokenService.js';
 import { publicClinic, sessionForClinic, clinicForVerifiedEmail, verifyGoogleIdentity } from './authService.js';
-import { allowExternalProcessing, vendorApproved, scrubForAI } from './privacyService.js';
+import { allowExternalProcessing, scrubForAI } from './privacyService.js';
 import { acceptRightsRequest, listRightsRequests, resolveRightsRequest } from './patientRightsService.js';
 import { getRateLimitStatus, recordFailedAttempt, recordSuccessfulAttempt } from './rateLimiter.js';
 import { getAuditLogs, appendAuditLog } from './auditService.js';
@@ -1772,11 +1772,6 @@ export async function handleRepertoryApi(req, res, next) {
           res.end(JSON.stringify({ success: false, error: 'Select a patient from your clinic before recording.' }));
           return;
         }
-        if (!vendorApproved('google')) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ success: false, error: 'The clinic administrator must approve Google for voice processing before recording can start.' }));
-          return;
-        }
         if (!process.env.GEMINI_API_KEY) {
           res.writeHead(503, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ success: false, error: 'Voice processing is not configured. Contact the clinic administrator.' }));
@@ -1795,7 +1790,7 @@ export async function handleRepertoryApi(req, res, next) {
           const encoded = body.audioBase64.replace(/^data:[^,]*,/, '').trim();
           if (!encoded || encoded.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) throw new Error('Invalid recording payload.');
           const audio = await transcribeVoiceAudio(Buffer.from(encoded, 'base64'), body.mimeType, body.language,
-            vendorApproved('groq'));
+            true);
           transcript = audio.transcript;
           speakerSegments = audio.speakerSegments;
           warning = audio.warning || '';

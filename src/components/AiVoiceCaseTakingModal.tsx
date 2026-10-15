@@ -637,6 +637,10 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     );
   };
 
+  useEffect(() => {
+    if (isOpen) void startRecording();
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   return (

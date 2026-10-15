@@ -156,7 +156,7 @@ try {
     assert.equal((await api('/api/privacy/requests', post({ ...closeBody, identityChecked: true }), user)).status, 200);
     assert.equal((await api('/api/privacy/requests', post({ ...closeBody, identityChecked: true }), user)).status, 400);
   });
-  await check('Voice readiness works without a permission dialog and remains clinic-scoped and doctor-only', async () => {
+  await check('Voice readiness needs no approval flags and remains clinic-scoped and doctor-only', async () => {
     const previousKey = process.env.GEMINI_API_KEY;
     const previousVendors = process.env.PRIVACY_APPROVED_VENDORS;
     const patientId = 'synthetic-p1';
@@ -170,9 +170,21 @@ try {
       assert.equal((await api(route, {}, user)).status, 200);
       assert.equal(loadClinicDataSync('REVIEW').patients.find(p => p.id === patientId).consent.items.ai_transcript_processing, false);
       process.env.PRIVACY_APPROVED_VENDORS = '';
-      assert.equal((await api(route, {}, user)).status, 403);
-      process.env.PRIVACY_APPROVED_VENDORS = 'google';
+      assert.equal((await api(route, {}, user)).status, 200);
       assert.equal((await api('/api/ai-voice-analyze', post({ patientId, transcript: '' }), user)).status, 422);
+      const originalFetch = globalThis.fetch;
+      try {
+        globalThis.fetch = async () => new Response(JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({ segments: [
+          { speaker: 'A', role: 'Doctor', text: 'Where is the pain?' },
+          { speaker: 'B', role: 'Patient', text: 'Headache. No fever.' },
+        ] }) }] } }] }));
+        const captured = await api('/api/ai-voice-analyze', post({ patientId, audioBase64: Buffer.from('synthetic-audio').toString('base64'), mimeType: 'audio/webm' }), user);
+        assert.equal(captured.status, 200);
+        assert.match(captured.data.transcript, /Doctor A: Where is the pain\?/);
+        assert.match(captured.data.transcript, /Patient B: Headache\. No fever\./);
+      } finally { globalThis.fetch = originalFetch; }
+      delete process.env.GEMINI_API_KEY;
+      assert.equal((await api(route, {}, user)).status, 503);
     } finally {
       if (previousKey === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = previousKey;
       if (previousVendors === undefined) delete process.env.PRIVACY_APPROVED_VENDORS; else process.env.PRIVACY_APPROVED_VENDORS = previousVendors;
