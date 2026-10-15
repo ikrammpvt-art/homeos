@@ -419,7 +419,10 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
       accumulatedTranscriptRef.current = result.rawTranscript;
       setAnalysisResult(result);
       setActiveTab('transcript');
-      updateCurrentVisitCaseHistory({ audioTranscript: result.rawTranscript });
+      updateCurrentVisitCaseHistory({
+        audioTranscript: result.rawTranscript,
+        ...(result.englishSummary?.trim() ? { summaryOfTheCase: result.englishSummary } : {}),
+      });
     } catch (error: any) {
       if (session !== sessionRef.current) return;
       setVoiceError(error?.name === 'AbortError'
@@ -1234,7 +1237,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                     Clinical Consultation Summary (English Script)
                   </h4>
                   <div className="bg-white dark:bg-slate-900 p-4 rounded-lg border border-teal-200 dark:border-teal-900/40 text-sm leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-line">
-                    {analysisResult.hindiSummary}
+                    {analysisResult.englishSummary || analysisResult.hindiSummary}
                   </div>
                 </div>
               )}
@@ -1272,6 +1275,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                             setAnalysisResult({ ...analysisResult, rawTranscript: transliterated });
                             setTranscript(transliterated);
                             accumulatedTranscriptRef.current = transliterated;
+                            updateCurrentVisitCaseHistory({ audioTranscript: transliterated });
                           }}
                           className="px-2.5 py-1 bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/60 dark:hover:bg-teal-900 border border-teal-300 dark:border-teal-800 text-teal-800 dark:text-teal-300 rounded text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                         >
@@ -1286,14 +1290,10 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                       setAnalysisResult({ ...analyzeHindiConsultation(text), warning: 'Transcript changed. Analyze it again before applying clinical notes.' });
                       setTranscript(text);
                       accumulatedTranscriptRef.current = text;
+                      updateCurrentVisitCaseHistory({ audioTranscript: text });
                     }} className="w-full min-h-60 bg-white dark:bg-slate-950 p-4 rounded-lg border border-slate-500 dark:border-slate-400 text-sm leading-relaxed text-slate-800 dark:text-slate-200" />
                     <div className="flex flex-wrap gap-3">
-                      <button type="button" disabled={!analysisResult.rawTranscript.trim()} onClick={() => {
-                        updateCurrentVisitCaseHistory({ audioTranscript: analysisResult.rawTranscript });
-                        setAppliedToast(true);
-                        setToastText('Reviewed transcript saved.');
-                        setTimeout(() => setAppliedToast(false), 3000);
-                      }} className="px-3 py-2 bg-teal-800 text-white rounded-lg text-sm">Save Reviewed Transcript</button>
+                      <p className="text-sm text-slate-600 dark:text-slate-400">Transcript changes save automatically. The generated summary saves to Summary of the Case. Complaints and rubrics require Apply.</p>
                       {recordingBlobRef.current && <button type="button" onClick={downloadRecording} className="px-3 py-2 border border-slate-500 dark:border-slate-400 text-slate-700 dark:text-slate-200 rounded-lg text-sm">Download Recording</button>}
                     </div>
                   </div>
