@@ -32,7 +32,6 @@ import {
   Languages,
   Zap
 } from 'lucide-react';
-import { pushEventToGoogleSheet } from '../services/googleSheetsSyncService';
 
 interface Props {
   isOpen: boolean;
@@ -44,10 +43,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const { 
     currentVisit, 
     selectedPatient,
-    updateCurrentVisit, 
     updateCurrentVisitCaseHistory, 
-    updateCurrentVisitGenerals, 
-    updateCurrentVisitMind,
     addSymptom
   } = useClinic();
 
@@ -448,142 +444,6 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  // Synchronize extracted totality to Case Paper, Repertory Desk Clipboards, and Google Sheets Single-Row 35-Column Totality
-  const applyAnalysisToCaseAndSheets = (result: HindiCaseAnalysisResult, rawOrReconstructedText: string) => {
-    if (!result) return;
-    if (result.aiModelUsed === 'Transcript retained for doctor review') {
-      if (rawOrReconstructedText.trim()) updateCurrentVisitCaseHistory({ audioTranscript: rawOrReconstructedText });
-      return;
-    }
-    const rubrics = result.extractedRubrics || [];
-
-    // 1. Sync into Radar Repertory Desk Clipboards (localStorage + Event)
-    if (rubrics.length > 0) {
-      let currentMeta: Record<string | number, any> = {};
-      try {
-        const saved = localStorage.getItem('homoeo_selected_rubrics');
-        if (saved) currentMeta = JSON.parse(saved);
-      } catch (e) {}
-
-      rubrics.forEach(rubric => {
-        const ch = (rubric.chapter || '').toLowerCase();
-        let clipboardId = 2; // Generals default
-        if (ch.includes('mind')) clipboardId = 1; // Mentals
-        else if (ch.includes('general')) clipboardId = 2; // Generals
-        else if (ch.includes('cause') || ch.includes('ailment')) clipboardId = 4; // Causation
-        else clipboardId = 3; // Particulars
-
-        currentMeta[rubric.id] = {
-          clipboardId,
-          weight: 1,
-          isEliminative: false,
-        };
-      });
-
-      try {
-        localStorage.setItem('homoeo_selected_rubrics', JSON.stringify(currentMeta));
-        window.dispatchEvent(new Event('homoeo_rubrics_updated'));
-      } catch (e) {}
-
-      // Add top rubrics as symptoms in Case Paper
-      rubrics.slice(0, 8).filter(rubric => !currentVisit?.symptoms.some(symptom => symptom.rubricName === rubric.full_path)).forEach(rubric => {
-        addSymptom({
-          location: rubric.chapter || 'Constitutional',
-          sensation: rubric.rubric_name || rubric.full_path,
-          modalities: result.chiefComplaints?.modalities || '',
-          concomitant: result.chiefComplaints?.concomitant || '',
-          rubricName: rubric.full_path || rubric.rubric_name,
-          symptom: rubric.rubric_name || rubric.full_path,
-        });
-      });
-    }
-
-    // 2. Update Chief Complaints & History
-    const fullTranscriptText = rawOrReconstructedText || result.reconstructedTranscript || result.rawTranscript || '';
-    const nonEmpty = <T extends object,>(values: T): Partial<T> => Object.fromEntries(Object.entries(values).filter(([, value]) => typeof value === 'string' ? value.trim() : value != null)) as Partial<T>;
-    updateCurrentVisitCaseHistory(nonEmpty({
-      chiefComplaints: Object.values(result.chiefComplaints || {}).filter(Boolean).join('; '),
-      associatedComplaints: result.englishSummary,
-      ongoingMedicine: result.caseHistory?.ongoingMedicine,
-      familyHistory: result.caseHistory?.familyHistory,
-      sexualAndSurgicalHistory: result.caseHistory?.sexualAndSurgicalHistory,
-      diseaseHistoryAndPattern: result.caseHistory?.diseaseHistoryAndPattern,
-      turningAndTriggeringPoints: result.caseHistory?.turningAndTriggeringPoints,
-      investigationDietAdvised: result.caseHistory?.investigationDietAdvised,
-      medicinePrescribedNotes: result.caseHistory?.medicinePrescribedNotes,
-      rubricAndGesture: result.caseHistory?.rubricAndGesture,
-      remediesAndReviewCase: result.caseHistory?.remediesAndReviewCase,
-      summaryOfTheCase: result.caseHistory?.summaryOfTheCase,
-      feesSpecialInstructionSos: result.caseHistory?.feesSpecialInstructionSos,
-      audioTranscript: fullTranscriptText,
-    }));
-
-    // 3. Update Physical Generals
-    if (result.physicalGenerals) {
-      updateCurrentVisitGenerals(nonEmpty(result.physicalGenerals));
-    }
-
-    // 4. Update Mind Languages
-    if (result.mindLanguages) {
-      updateCurrentVisitMind(nonEmpty(result.mindLanguages));
-    }
-
-    // 6. Push 35-Column Google Sheets Single-Row Totality Sync
-    const patientAddress = selectedPatient 
-      ? [selectedPatient.houseNo, selectedPatient.streetBuilding, selectedPatient.villageArea, selectedPatient.city, selectedPatient.state].filter(Boolean).join(', ') || selectedPatient.address || '-' 
-      : '-';
-
-    const resolvedPrn = selectedPatient?.prn || currentVisit?.prn || '';
-    const resolvedName = selectedPatient 
-      ? [selectedPatient.title, selectedPatient.firstName, selectedPatient.middleName, selectedPatient.surname].filter(Boolean).map(s => String(s).trim()).filter(Boolean).join(' ')
-      : (currentVisit?.prn || 'Patient');
-    const visitNum = currentVisit?.visitNo || 1;
-    const isNew = visitNum <= 1;
-    const visitTypeStr = isNew ? 'New Client' : `Follow-up (Visit #${visitNum})`;
-
-    pushEventToGoogleSheet('transcript', {
-      dateTime: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
-      visitType: visitTypeStr,
-      isNewClient: isNew,
-      visitNo: visitNum,
-      opdNo: currentVisit?.opdNo || '',
-      prn: resolvedPrn,
-      patientName: resolvedName,
-      fullName: resolvedName,
-      age: selectedPatient?.age || '-',
-      gender: selectedPatient?.gender || '-',
-      phone: selectedPatient?.phone || '-',
-      city: selectedPatient?.city || '-',
-      address: patientAddress,
-      bloodGroup: selectedPatient?.bloodGroup || '-',
-      occupation: selectedPatient?.occupation || '-',
-      maritalStatus: selectedPatient?.maritalStatus || '-',
-      refBy: selectedPatient?.refByDoctor || 'SELF',
-      chiefComplaints: result.chiefComplaints 
-        ? [result.chiefComplaints.location, result.chiefComplaints.sensation, result.chiefComplaints.modalities].filter(Boolean).join('; ') || result.englishSummary || '-'
-        : (result.englishSummary || '-'),
-      associatedComplaints: result.chiefComplaints?.concomitant || (result.caseHistory as any)?.associatedComplaints || '-',
-      familyHistory: result.caseHistory?.familyHistory || '-',
-      diseaseHistoryAndPattern: result.caseHistory?.diseaseHistoryAndPattern || '-',
-      ongoingMedicine: result.caseHistory?.ongoingMedicine || '-',
-      sexualAndSurgicalHistory: result.caseHistory?.sexualAndSurgicalHistory || '-',
-      turningAndTriggeringPoints: result.caseHistory?.turningAndTriggeringPoints || '-',
-      physicalGenerals: result.physicalGenerals || currentVisit?.physicalGenerals,
-      mindLanguages: result.mindLanguages || currentVisit?.mindLanguages,
-      topRemedies: (currentVisit?.prescriptions || []).map(item => [item.medicineName, item.potency].filter(Boolean).join(' ')).join('; '),
-      dosageInstructions: (currentVisit?.prescriptions || []).map(item => [item.medicineName, item.potency, item.prescription].filter(Boolean).join(' ')).join('; '),
-      vitals: currentVisit?.vitals,
-      investigationDietAdvised: result.caseHistory?.investigationDietAdvised || '-',
-      duration: formatTime(recordingTimeRef.current || recordingTime),
-      transcript: fullTranscriptText,
-      summary: result.englishSummary || ''
-    });
-
-    setAppliedToast(true);
-    setToastText('Reviewed notes applied to Case Paper.');
-    setTimeout(() => setAppliedToast(false), 3000);
-  };
-
   // Manual trigger button to apply rubrics to Repertory Desk
   const handleApplyAllRubricsToRepertoryAndCase = () => {
     if (!analysisResult) return;
@@ -631,13 +491,14 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     setTimeout(() => setRubricsAppliedToast(false), 3000);
   };
 
-  // Manual trigger button to auto-fill Case Paper & sync to sheets
-  const handleAutoFillCasePaper = () => {
+  const handleFillTranscript = () => {
     if (!analysisResult || !currentVisit) return;
-    applyAnalysisToCaseAndSheets(
-      analysisResult,
-      analysisResult.rawTranscript || transcript || ''
-    );
+    const text = analysisResult.rawTranscript || transcript || '';
+    if (!text.trim()) return;
+    updateCurrentVisitCaseHistory({ audioTranscript: text });
+    setAppliedToast(true);
+    setToastText('Voice Audio Transcript filled.');
+    setTimeout(() => setAppliedToast(false), 3000);
   };
 
   useEffect(() => {
@@ -998,12 +859,12 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                     </button>
                   )}
                   <button
-                    onClick={handleAutoFillCasePaper}
-                    disabled={analysisResult.aiModelUsed === 'Transcript retained for doctor review'}
+                    onClick={handleFillTranscript}
+                    disabled={!(analysisResult.rawTranscript || transcript).trim()}
                     className="px-3.5 py-1.5 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer flex items-center gap-1.5 transition-colors"
                   >
                     <Check className="w-3.5 h-3.5" />
-                    <span>Apply Reviewed Notes</span>
+                    <span>Fill Transcript</span>
                   </button>
                 </div>
               </div>
@@ -1293,7 +1154,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                       updateCurrentVisitCaseHistory({ audioTranscript: text });
                     }} className="w-full min-h-60 bg-white dark:bg-slate-950 p-4 rounded-lg border border-slate-500 dark:border-slate-400 text-sm leading-relaxed text-slate-800 dark:text-slate-200" />
                     <div className="flex flex-wrap gap-3">
-                      <p className="text-sm text-slate-600 dark:text-slate-400">Transcript changes save automatically. The generated summary saves to Summary of the Case. Complaints and rubrics require Apply.</p>
+                      <p className="text-sm text-slate-600 dark:text-slate-400">Transcript changes save automatically. The generated summary saves to Summary of the Case. Fill Transcript updates only the Voice Audio Transcript field.</p>
                       {recordingBlobRef.current && <button type="button" onClick={downloadRecording} className="px-3 py-2 border border-slate-500 dark:border-slate-400 text-slate-700 dark:text-slate-200 rounded-lg text-sm">Download Recording</button>}
                     </div>
                   </div>
