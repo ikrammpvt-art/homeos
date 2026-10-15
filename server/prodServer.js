@@ -144,6 +144,14 @@ function serveStaticFile(req, res, filePath) {
 }
 
 const server = http.createServer((req, res) => {
+  if (['/privacy-policy', '/privacy-policy/', '/privacy-policy.html'].includes(req.url?.split('?')[0]) && ['GET', 'HEAD'].includes(req.method)) {
+    fs.readFile(path.join(DIST_DIR, 'privacy-policy.html'), (error, content) => {
+      if (error) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Privacy policy is unavailable.'); return; }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'Content-Length': content.length });
+      res.end(req.method === 'HEAD' ? undefined : content);
+    });
+    return;
+  }
   if (req.url?.split('?')[0] === '/healthz' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify({ ok: true }));
