@@ -74,13 +74,12 @@ export const DailyOpdSheet: React.FC = () => {
   const totalWaiting = rows.filter(r => r.status === 'Waiting').length;
   const totalInConsult = rows.filter(r => r.status === 'In Consultation').length;
   const totalRevenue = filteredRows
-    .filter(r => r.status === 'Completed')
-    .reduce((sum, r) => sum + r.fees, 0);
+    .reduce((sum, r) => sum + (Number(r.fees) || 0), 0);
 
   const totalCount = rows.length || 1;
   const completionRate = Math.round((totalCompleted / totalCount) * 100);
   const waitingRate = Math.round((totalWaiting / totalCount) * 100);
-  const avgRevenuePerPt = totalCompleted > 0 ? Math.round(totalRevenue / totalCompleted) : 0;
+  const avgRevenuePerPt = filteredRows.length > 0 ? Math.round(totalRevenue / filteredRows.length) : 0;
 
   const handleExportCSV = () => {
     const headers = ['#', 'Date', 'Time', 'Token', 'PRN', 'Patient Name', 'Age/Gender', 'Mobile', 'Status', 'Chief Complaint', 'Prescribed Remedy', 'Dosage', 'Fees (INR)'];
