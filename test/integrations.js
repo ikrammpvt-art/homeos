@@ -4,12 +4,55 @@ import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { verifyGoogleIdentity } from '../server/authService.js';
 import { fetchClinicDataFromSupabase, saveClinicDataToSupabase } from '../server/supabaseClient.js';
+import { sendRegistrationWelcomeTemplate, buildRegistrationWelcome } from '../server/whatsappCloudService.js';
 
 const originalFetch = globalThis.fetch;
 let passed = 0;
 const check = async (name, test) => { await test(); passed++; console.log(`  PASS: ${name}`); };
 const response = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', ...headers } });
 try {
+  await check('Registration greeting uses its own clinic and actual scheduled dates', async () => {
+    const result = buildRegistrationWelcome({ patient: { prn: '001' }, visit: { date: '2026-02-16', followUpDate: '2026-03-02' }, clinic: { clinicName: 'Synthetic Clinic', doctorName: 'Dr. Synthetic', website: 'https://example.invalid', phone: '1234567890', email: 'reception@example.invalid' } });
+    assert.equal(result.parameters.length, 9);
+    assert.match(result.text, /Thank you for contacting Synthetic Clinic/);
+    assert.match(result.text, /YOUR REGISTRATION NUMBER: 001/);
+    assert.match(result.text, /reception@example.invalid/);
+    assert.ok(!result.text.includes('{{'));
+    const unset = buildRegistrationWelcome({ patient: { prn: '002' }, clinic: { clinicName: 'Other Clinic' } });
+    assert.match(unset.text, /Not scheduled/);
+    assert.match(unset.text, /As advised by your doctor/);
+    assert.ok(!unset.text.includes('Peace') && !unset.text.includes('Patode'));
+  });
+  await check('Registration welcomes use a Meta template with clinic details and report rejection', async () => {
+    const keys = ['WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_WELCOME_TEMPLATE', 'WHATSAPP_WELCOME_TEMPLATE_LANGUAGE'];
+    const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+    try {
+      process.env.WHATSAPP_ACCESS_TOKEN = 'synthetic-token';
+      delete process.env.WHATSAPP_WELCOME_TEMPLATE;
+      globalThis.fetch = async () => { throw new Error('Unconfigured template must not send'); };
+      assert.equal((await sendRegistrationWelcomeTemplate('9876543210', [])).success, false);
+      process.env.WHATSAPP_WELCOME_TEMPLATE = 'registration_confirmation';
+      process.env.WHATSAPP_WELCOME_TEMPLATE_LANGUAGE = 'en';
+      globalThis.fetch = async (url, init) => {
+        const payload = JSON.parse(init.body);
+        assert.equal(payload.type, 'template');
+        assert.equal(payload.to, '919876543210');
+        assert.equal(payload.template.name, 'registration_confirmation');
+        assert.equal(payload.template.language.code, 'en');
+        assert.deepEqual(payload.template.components[0].parameters.map(p => p.text), ['Synthetic Clinic', '001', '16 February 2026', '2 March 2026', 'https://example.invalid', '1234567890', 'reception@example.invalid', 'Synthetic Clinic', 'Dr. Synthetic']);
+        return response({ messages: [{ id: 'synthetic-meta-id' }] });
+      };
+      assert.equal((await sendRegistrationWelcomeTemplate('9876543210', ['Synthetic Clinic', '001', '16 February 2026', '2 March 2026', 'https://example.invalid', '1234567890', 'reception@example.invalid', 'Synthetic Clinic', 'Dr. Synthetic'])).success, true);
+      globalThis.fetch = async () => response({ error: { message: 'Template is not approved' } }, 400);
+      const rejected = await sendRegistrationWelcomeTemplate('9876543210', []);
+      assert.equal(rejected.success, false);
+      assert.equal(rejected.error, 'Template is not approved');
+      globalThis.fetch = async () => { throw new Error('Invalid phone must not send'); };
+      assert.equal((await sendRegistrationWelcomeTemplate('123', [])).success, false);
+    } finally {
+      for (const key of keys) if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key];
+    }
+  });
   await check('Google login validates signature, audience, expiry and verified email', async () => {
     process.env.GOOGLE_CLIENT_ID = 'synthetic-google-client';
     const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });

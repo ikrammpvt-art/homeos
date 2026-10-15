@@ -575,9 +575,12 @@ export function saveClinicData(data, clinicCode, userEmail, authUser = null) {
     }
 
     const newPatients = finalPatients.filter(patient => patient.phone && !existingData?.patients?.some(p => p.id === patient.id));
-    if (newPatients.length && process.env.WHATSAPP_ACCESS_TOKEN) {
+    if (newPatients.length) {
       import('./whatsappCloudService.js').then(async service => {
-        for (const patient of newPatients) await service.sendNewPatientWelcome({ patient, clinicCode: cleanCode });
+        for (const patient of newPatients) {
+          const result = await service.sendNewPatientWelcome({ patient, clinicCode: cleanCode });
+          if (!result.success) console.warn('[Patient welcome pending]', cleanCode, result.reason || result.error || 'Meta did not accept the welcome message.');
+        }
       }).catch(err => console.warn('[Patient welcome pending]', err.message));
     }
 

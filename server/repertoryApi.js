@@ -805,7 +805,7 @@ export async function handleRepertoryApi(req, res, next) {
         });
 
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ success: true, result }));
+        res.end(JSON.stringify({ success: result.success === true, result, ...(!result.success ? { error: result.reason || result.error || 'The welcome message was not accepted by WhatsApp.' } : {}) }));
       } catch (err) {
         res.statusCode = 500;
         res.setHeader('Content-Type', 'application/json');

@@ -38,6 +38,8 @@ export function getWhatsAppConfig() {
     phoneNumberId: envPhoneId || '1466793669841501',
     wabaId: envWabaId || '2046173482680309',
     accessToken: envToken,
+    welcomeTemplate: process.env.WHATSAPP_WELCOME_TEMPLATE || '',
+    welcomeTemplateLanguage: process.env.WHATSAPP_WELCOME_TEMPLATE_LANGUAGE || 'en',
     verifyToken: envVerifyToken || 'homeos_wa_secure_2026'
   };
 }
@@ -252,7 +254,8 @@ export async function sendWhatsAppTextMessage(toPhone, messageText) {
  * 1. New Patient Registration Welcome Message
  */
 export async function sendNewPatientWelcome({ patient, clinicCode = 'PEACE', doctorName, clinicName, contactPhone }) {
-  const stored = loadClinicDataSync(clinicCode).patients.find(p => p.id === patient?.id);
+  const clinicData = loadClinicDataSync(clinicCode);
+  const stored = clinicData.patients.find(p => p.id === patient?.id);
   if (!allowExternalProcessing(stored, 'whatsapp_communication', 'meta')) return { success: false, skipped: true, reason: 'Patient WhatsApp consent and approved vendor are required.' };
   patient = stored;
   if (!patient || !patient.phone) {
@@ -266,25 +269,12 @@ export async function sendNewPatientWelcome({ patient, clinicCode = 'PEACE', doc
   const clinics = getClinics();
   const currentClinic = clinics.find(c => c.clinicCode && c.clinicCode.toUpperCase() === clinicCode.toUpperCase());
   const resolvedClinicName = clinicName || currentClinic?.clinicName || 'HomeoOS Clinical Center';
-  const resolvedDoctorName = doctorName || currentClinic?.doctorName || 'Dr. Ekram Qureshi';
-  const resolvedContact = contactPhone || currentClinic?.phone || '+91 96194 33185';
+  const resolvedDoctorName = doctorName || currentClinic?.doctorName || 'Your doctor';
 
-  const text = 
-`🌿 *${resolvedClinicName}*
-*${resolvedDoctorName}*
-━━━━━━━━━━━━━━━━━━━━
-Namaste *${patientName}* ji,
-
-${resolvedClinicName} me aapka hardik swagat hai!
-Aapka Patient Registration Number (PRN) hai: *${patient.prn || 'Registered'}*
-
-${resolvedDoctorName} aur hamari clinical team aapki holistic healing ke liye dedicated hai.
-
-Agar aapko koi bhi sawal ho ya appointment schedule karni ho, aap is WhatsApp par direct message bhej sakte hain.
-
-Helpline: ${resolvedContact}`;
-
-  const sendResult = await sendWhatsAppTextMessage(patient.phone, text);
+  const visit = (clinicData.visits || []).filter(v => v.patientId === patient.id).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
+  const welcome = buildRegistrationWelcome({ patient, visit, clinic: { ...currentClinic, clinicName: resolvedClinicName, doctorName: resolvedDoctorName, phone: contactPhone || currentClinic?.phone } });
+  const text = welcome.text;
+  const sendResult = await sendRegistrationWelcomeTemplate(patient.phone, welcome.parameters);
 
   // Record in clinic WhatsApp desk
   saveClinicWhatsAppMessage(clinicCode, {
@@ -300,6 +290,58 @@ Helpline: ${resolvedContact}`;
   });
 
   return sendResult;
+}
+
+export const REGISTRATION_WELCOME_BODY = `Thank you for contacting {{1}}.
+
+YOUR REGISTRATION NUMBER: {{2}}
+
+DATE OF CONSULTATION: {{3}}
+NEXT FOLLOW UP ON: {{4}}
+
+For online consultation visit
+{{5}}
+Or contact: {{6}}
+
+Share your report on: {{7}}
+
+Reception
+{{8}}
+{{9}}
+
+Thank you.`;
+
+export function buildRegistrationWelcome({ patient, visit, clinic }) {
+  const parameters = [
+    clinic.clinicName || 'Your clinic', patient.prn || 'Registered',
+    visit?.date ? formatReadableDate(visit.date) : 'Not scheduled',
+    visit?.followUpDate ? formatReadableDate(visit.followUpDate) : 'As advised by your doctor',
+    clinic.website || 'Contact reception for the consultation link',
+    clinic.phone || 'Reply to this WhatsApp number',
+    clinic.email || 'Contact reception for the report email address',
+    clinic.clinicName || 'Your clinic', clinic.doctorName || 'Your doctor',
+  ].map(String);
+  return { parameters, text: REGISTRATION_WELCOME_BODY.replace(/\{\{(\d+)\}\}/g, (_, number) => parameters[Number(number) - 1]) };
+}
+
+export async function sendRegistrationWelcomeTemplate(phone, parameters) {
+  const config = getWhatsAppConfig();
+  if (!config.accessToken) return { success: false, reason: 'WhatsApp access token is not configured.' };
+  if (!config.welcomeTemplate) return { success: false, reason: 'Set an approved WHATSAPP_WELCOME_TEMPLATE matching the nine registration-message body parameters.' };
+  const to = formatPhoneForWhatsApp(phone);
+  if (!/^\d{10,15}$/.test(to)) return { success: false, reason: 'Patient phone number is invalid.' };
+  try {
+    const response = await fetch(`${WHATSAPP_API_URL}/${config.phoneNumberId}/messages`, {
+      method: 'POST', headers: { Authorization: `Bearer ${config.accessToken}`, 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: {
+        name: config.welcomeTemplate, language: { code: config.welcomeTemplateLanguage },
+        components: [{ type: 'body', parameters: parameters.map(text => ({ type: 'text', text: String(text) })) }],
+      } }),
+    });
+    const data = await response.json();
+    return { success: response.ok && Boolean(data.messages?.[0]?.id), data, ...(data.error ? { error: data.error.message || 'Meta rejected the welcome template.' } : {}) };
+  } catch { return { success: false, error: 'WhatsApp registration message could not be sent. Please retry.' }; }
 }
 
 /**
