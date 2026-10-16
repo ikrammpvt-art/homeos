@@ -1,4 +1,5 @@
 // Service to interface with the SQLite Repertory Database
+import { getAuthHeaders } from './apiClient';
 import { CLASSICAL_RUBRICS, CLASSICAL_REMEDIES, REPERTORY_CHAPTERS } from '../data/repertoryDatabase';
 
 export interface ChapterItem {
@@ -61,25 +62,6 @@ export const RADAR_CLIPBOARDS: ClipboardItem[] = [
   { id: 3, name: 'Particulars', icon: 'Activity', color: 'emerald', description: 'Chief complaints & organ symptoms' },
   { id: 4, name: 'Causation', icon: 'Zap', color: 'amber', description: 'Triggering factors & eliminative rubrics' },
 ];
-
-function getAuthHeaders(): Record<string, string> {
-  const headers: Record<string, string> = {
-    'X-User-Role': 'doctor',
-  };
-  try {
-    const token = localStorage.getItem('homoeo_jwt_token');
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
-    const saved = localStorage.getItem('homoeo_auth_user');
-    if (saved) {
-      const user = JSON.parse(saved);
-      headers['X-User-Role'] = user.role || 'doctor';
-      headers['X-User-Id'] = user.id || '';
-    }
-  } catch {}
-  return headers;
-}
 
 export async function fetchDatabaseStats() {
   try {

@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "start": "node server/prodServer.js",
     "rls-check": "node scripts/rls-check.mjs",
-    "auth-gate-check": "node scripts/auth-gate-check.mjs"
+    "auth-gate-check": "node scripts/auth-gate-check.mjs",
+    "seed-admins": "node scripts/seed-admins.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.1",

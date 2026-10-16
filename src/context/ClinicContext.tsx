@@ -3,6 +3,7 @@ import { Patient, OpdVisit, CertificateRecord, SymptomEntry, PrescriptionItem, V
 import { useAuth } from './AuthContext';
 import { pushEventToGoogleSheet } from '../services/googleSheetsSyncService';
 import { sendPatientWelcome } from '../services/whatsappService';
+import { apiFetch } from '../services/apiClient';
 
 // Helpers to permanently filter out legacy dummy records (Rajesh, Pooja, Aarav)
 const isDummyPatient = (p: any): boolean => {
@@ -109,22 +110,11 @@ const ClinicContext = createContext<ClinicContextType | undefined>(undefined);
 export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const { user } = useAuth();
   
-  // Strict Master Owner verification (Exact email whitelist only)
-  const OWNER_EMAILS = [
-    'ikrammpvt@gmail.com',
-    'ekramqureshi@gmail.com',
-    'ekramqureshi2001@gmail.com'
-  ];
-  const userEmail = (user?.email || '').toLowerCase().trim();
+  // The clinic comes from the signed-in user's database membership, never from an email list.
   const rawClinicCode = (user?.clinicCode || '').toUpperCase().trim();
-  const isMaster = OWNER_EMAILS.includes(userEmail);
-
-  // Normalized multi-tenant clinic code: non-owners can NEVER access PEACE
-  const activeClinicCode = isMaster
-    ? 'PEACE'
-    : ((rawClinicCode && rawClinicCode !== 'PEACE')
-        ? rawClinicCode.replace(/[^A-Z0-9_-]/g, '')
-        : (userEmail ? `DOC_${userEmail.split('@')[0].toUpperCase().slice(0, 10).replace(/[^A-Z0-9]/g, '')}` : 'GUEST'));
+  const activeClinicCode = rawClinicCode.replace(/[^A-Z0-9_-]/g, '') || 'GUEST';
+  // Platform admins (confirmed by the server) may see the master sheet link.
+  const isMasterSheetUser = Boolean(user?.isPlatformAdmin);
 
   const patientsStorageKey = `homoeo_tenant_${activeClinicCode}_patients`;
   const visitsStorageKey = `homoeo_tenant_${activeClinicCode}_visits`;
@@ -210,9 +200,8 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   // Instant synchronous fallback link + asynchronous server verified link
   const [doctorSheetUrl, setDoctorSheetUrl] = useState<string | null>(() => {
     const defaultSpreadsheetId = '1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM2828Pg';
-    const email = (user?.email || '').toLowerCase().trim();
     const code = (user?.clinicCode || '').toUpperCase().trim();
-    const isOwner = OWNER_EMAILS.includes(email);
+    const isOwner = isMasterSheetUser;
 
     // Check clinic-specific saved custom sheet URL
     if (code && code !== 'PEACE' && !isOwner) {
@@ -221,9 +210,6 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     }
 
     if (isOwner) {
-      if (email === 'ikrammpvt@gmail.com') {
-        return `https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=213636910`;
-      }
       return `https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=2028674815`;
     }
 
@@ -242,23 +228,18 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       return;
     }
     const defaultSpreadsheetId = '1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM2828Pg';
-    const email = (user.email || '').toLowerCase().trim();
     const code = (user.clinicCode || '').toUpperCase().trim();
-    const isOwner = OWNER_EMAILS.includes(email);
+    const isOwner = isMasterSheetUser;
 
     if (isOwner) {
-      if (email === 'ikrammpvt@gmail.com') {
-        setDoctorSheetUrl(`https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=213636910`);
-      } else {
-        setDoctorSheetUrl(`https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=2028674815`);
-      }
+      setDoctorSheetUrl(`https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=2028674815`);
     } else {
       const savedCustomUrl = (code && code !== 'PEACE') ? localStorage.getItem(`homoeo_sheet_url_${code}`) : null;
       setDoctorSheetUrl(savedCustomUrl || null);
     }
 
     const docName = user.name || (user.email ? `Dr. ${user.email.split('@')[0]}` : 'Doctor');
-    fetch(`/api/sheets/my-sheet?doctorName=${encodeURIComponent(docName)}&email=${encodeURIComponent(user.email || '')}&clinicCode=${encodeURIComponent(code)}`)
+    apiFetch(`/api/sheets/my-sheet?doctorName=${encodeURIComponent(docName)}&email=${encodeURIComponent(user.email || '')}&clinicCode=${encodeURIComponent(code)}`)
       .then(res => res.json())
       .then(data => {
         if (data?.success && data?.directUrl) {
@@ -271,7 +252,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         }
       })
       .catch(err => console.warn('[ClinicContext] Could not fetch doctor sheet URL:', err));
-  }, [user?.name, user?.email, user?.clinicCode]);
+  }, [user?.name, user?.email, user?.clinicCode, user?.isPlatformAdmin]);
 
   // 1. Immediate Synchronous State Reset on Clinic Change or Logout
   useEffect(() => {
@@ -359,133 +340,10 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       setCurrentVisitId(null);
     }
 
-    // Fetch authoritative latest server/cloud state for this specific clinic & email
-    const headers: Record<string, string> = {
-      'x-clinic-code': currentTargetCode,
-      'x-user-email': user?.email || '',
-    };
-    if (user?.token) {
-      headers['Authorization'] = `Bearer ${user.token}`;
-    }
-
-    fetch(`/api/clinic-data?clinicCode=${encodeURIComponent(currentTargetCode)}&email=${encodeURIComponent(user?.email || '')}`, {
-      headers
-    })
-      .then(res => res.json())
-      .then(result => {
-        // Strict guard: verify user has not switched to another clinic while fetch was in flight
-        if (result?.success && result?.data && activeClinicCode === currentTargetCode) {
-          const serverData = result.data;
-          const sPatients = sanitizeLoadedPatients(serverData.patients);
-          const sVisits = sanitizeLoadedVisits(serverData.visits);
-          const sCerts = sanitizeLoadedCerts(serverData.certificates);
-
-          let finalPatients = sPatients;
-          let finalVisits = sVisits;
-          let finalCerts = sCerts;
-          let needServerSync = false;
-
-          // 1. Anti-Wipe Client-Side Hydration Shield for Patients
-          if (sPatients && sPatients.length > 0) {
-            finalPatients = sPatients;
-            setPatients(sPatients);
-            try {
-              localStorage.setItem(patientsStorageKey, JSON.stringify(sPatients));
-            } catch (e) {}
-          } else {
-            const cached = localStorage.getItem(patientsStorageKey);
-            if (cached) {
-              try {
-                const localPatients = sanitizeLoadedPatients(JSON.parse(cached));
-                if (localPatients.length > 0) {
-                  console.log(`[Data Shield] Preserving ${localPatients.length} cached patients for clinic ${currentTargetCode} and syncing to server.`);
-                  finalPatients = localPatients;
-                  setPatients(localPatients);
-                  needServerSync = true;
-                }
-              } catch (e) {}
-            }
-          }
-
-          // 2. Anti-Wipe Client-Side Hydration Shield for Visits
-          if (sVisits && sVisits.length > 0) {
-            finalVisits = sVisits;
-            setVisits(sVisits);
-            try {
-              localStorage.setItem(visitsStorageKey, JSON.stringify(sVisits));
-            } catch (e) {}
-          } else {
-            const cached = localStorage.getItem(visitsStorageKey);
-            if (cached) {
-              try {
-                const localVisits = sanitizeLoadedVisits(JSON.parse(cached));
-                if (localVisits.length > 0) {
-                  console.log(`[Data Shield] Preserving ${localVisits.length} cached visits for clinic ${currentTargetCode} and syncing to server.`);
-                  finalVisits = localVisits;
-                  setVisits(localVisits);
-                  needServerSync = true;
-                }
-              } catch (e) {}
-            }
-          }
-
-          // 3. Anti-Wipe Client-Side Hydration Shield for Certificates
-          if (sCerts && sCerts.length > 0) {
-            finalCerts = sCerts;
-            setCertificates(sCerts);
-            try {
-              localStorage.setItem(certsStorageKey, JSON.stringify(sCerts));
-            } catch (e) {}
-          } else {
-            const cached = localStorage.getItem(certsStorageKey);
-            if (cached) {
-              try {
-                const localCerts = sanitizeLoadedCerts(JSON.parse(cached));
-                if (localCerts.length > 0) {
-                  console.log(`[Data Shield] Preserving ${localCerts.length} cached certificates for clinic ${currentTargetCode} and syncing to server.`);
-                  finalCerts = localCerts;
-                  setCertificates(localCerts);
-                  needServerSync = true;
-                }
-              } catch (e) {}
-            }
-          }
-
-          setSelectedPatientId(prev => (finalPatients.some((p: Patient) => p.id === prev) ? prev : (finalPatients[0]?.id || null)));
-          setCurrentVisitId(prev => (finalVisits.some((v: OpdVisit) => v.id === prev) ? prev : (finalVisits[0]?.id || null)));
-
-          if (needServerSync) {
-            const syncHeaders: Record<string, string> = {
-              'Content-Type': 'application/json',
-              'x-clinic-code': currentTargetCode,
-              'x-user-email': user?.email || '',
-              ...(user?.token ? { 'Authorization': `Bearer ${user.token}` } : {})
-            };
-            fetch(`/api/clinic-data?clinicCode=${encodeURIComponent(currentTargetCode)}&email=${encodeURIComponent(user?.email || '')}`, {
-              method: 'POST',
-              headers: syncHeaders,
-              body: JSON.stringify({
-                clinicCode: currentTargetCode,
-                email: user?.email || '',
-                patients: finalPatients,
-                visits: finalVisits,
-                certificates: finalCerts
-              })
-            }).catch(e => console.warn(`[ClinicContext] Auto-sync cached data back to server failed:`, e));
-          }
-
-          // Authoritative load complete: ONLY now unlock autosave!
-          loadedClinicCodeRef.current = currentTargetCode;
-          setIsServerLoaded(true);
-        }
-      })
-      .catch(err => {
-        console.warn(`[ClinicContext] Cloud hydration for ${currentTargetCode} skipped:`, err);
-        if (activeClinicCode === currentTargetCode) {
-          loadedClinicCodeRef.current = currentTargetCode;
-          setIsServerLoaded(true);
-        }
-      });
+    // TODO (chunk 7): load patients and visits from Supabase here. The old /api/clinic-data route
+    // was removed in chunk 5, so for now each clinic's data lives only in this browser (localStorage).
+    loadedClinicCodeRef.current = currentTargetCode;
+    setIsServerLoaded(true);
   }, [activeClinicCode, user?.email, patientsStorageKey, visitsStorageKey, certsStorageKey]);
 
   // 4. Strict Autosave Guard (blocks saving when switching accounts, unverified state, or guest)
@@ -532,26 +390,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         return;
       }
 
-      const headers: Record<string, string> = { 
-        'Content-Type': 'application/json',
-        'x-clinic-code': activeClinicCode,
-        'x-user-email': user?.email || ''
-      };
-      if (user?.token) {
-        headers['Authorization'] = `Bearer ${user.token}`;
-      }
-
-      fetch(`/api/clinic-data?clinicCode=${encodeURIComponent(activeClinicCode)}&email=${encodeURIComponent(user?.email || '')}`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ 
-          clinicCode: activeClinicCode,
-          email: user?.email || '',
-          patients, 
-          visits, 
-          certificates 
-        })
-      }).catch(e => console.warn(`[ClinicContext] Auto-save for ${activeClinicCode} skipped:`, e));
+      // TODO (chunk 7): write changed rows to Supabase here (the old whole-dataset POST was removed).
     }, 1500);
 
     return () => {
@@ -564,22 +403,10 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   // Helper to record medical audit trail
   const logClinicalEvent = async (action: string, details: string, prn?: string, patientName?: string) => {
     try {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (user?.token) headers['Authorization'] = `Bearer ${user.token}`;
-
-      await fetch('/api/audit-logs', {
+      await apiFetch('/api/audit-logs', {
         method: 'POST',
-        headers,
-        body: JSON.stringify({
-          actorName: user?.name || 'Attending Staff',
-          role: user?.role || 'receptionist',
-          clinicCode: activeClinicCode,
-          action,
-          details,
-          prn,
-          patientName,
-          severity: 'info',
-        }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, details, severity: 'info' }),
       });
     } catch {}
   };

@@ -1,3 +1,4 @@
+import { apiFetch } from '../services/apiClient';
 import React, { useState, useRef, useEffect } from 'react';
 import { 
   Play, 
@@ -151,6 +152,24 @@ export const VoiceRecordingTimespanPlayer: React.FC<{
   onSelectPhase?: (phase: TimespanPhase) => void;
 }> = ({ onSelectPhase }) => {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  // An <audio src> cannot send the login header, so fetch the file with it and play from a blob URL.
+  const [audioSrc, setAudioSrc] = useState('');
+  useEffect(() => {
+    let objectUrl = '';
+    let cancelled = false;
+    apiFetch('/api/audio/recording-16')
+      .then(res => (res.ok ? res.blob() : Promise.reject(new Error('audio'))))
+      .then(blob => {
+        if (cancelled) return;
+        objectUrl = URL.createObjectURL(blob);
+        setAudioSrc(objectUrl);
+      })
+      .catch(() => { if (!cancelled) setAudioError(true); });
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, []);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(1102); // 18m 22s = 1102 seconds
@@ -254,7 +273,7 @@ export const VoiceRecordingTimespanPlayer: React.FC<{
       {/* Hidden Native Audio Element connecting to streaming endpoint */}
       <audio
         ref={audioRef}
-        src="/api/audio/recording-16"
+        src={audioSrc || undefined}
         onTimeUpdate={handleTimeUpdate}
         onLoadedMetadata={handleLoadedMetadata}
         onEnded={() => setIsPlaying(false)}

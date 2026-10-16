@@ -18,6 +18,7 @@ import {
   Calendar,
   Clock
 } from 'lucide-react';
+import { apiFetch } from '../services/apiClient';
 
 interface SecurityAuditModalProps {
   isOpen: boolean;
@@ -36,7 +37,7 @@ export const SecurityAuditModal: React.FC<SecurityAuditModalProps> = ({ isOpen, 
     setIsLoading(true);
     try {
       const clinicCode = user?.clinicCode || 'PEACE';
-      const res = await fetch(`/api/audit-logs?clinicCode=${encodeURIComponent(clinicCode)}`);
+      const res = await apiFetch(`/api/audit-logs?clinicCode=${encodeURIComponent(clinicCode)}`);
       if (res.ok) {
         const data = await res.json();
         setLogs(data.logs || []);

@@ -16,6 +16,18 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
 let accessToken = '';
 let activeClinicCode = '';
 
+let activeUserName = '';
+export const getActiveUserName = () => activeUserName;
+export const setActiveUserName = (name: string) => {
+  activeUserName = name;
+};
+
+let platformAdmin = false;
+export const getIsPlatformAdmin = () => platformAdmin;
+export const setIsPlatformAdmin = (value: boolean) => {
+  platformAdmin = value;
+};
+
 export const getAccessToken = () => accessToken;
 export const getActiveClinicCode = () => activeClinicCode;
 export const setActiveClinicCode = (code: string) => {
@@ -24,7 +36,10 @@ export const setActiveClinicCode = (code: string) => {
 
 supabase?.auth.onAuthStateChange((_event, session) => {
   accessToken = session?.access_token || '';
-  if (!session) activeClinicCode = '';
+  if (!session) {
+    activeClinicCode = '';
+    platformAdmin = false;
+  }
 });
 supabase?.auth.getSession().then(({ data }) => {
   if (!accessToken) accessToken = data.session?.access_token || '';

@@ -1,3 +1,5 @@
+import { apiFetch } from './apiClient';
+
 export interface ExtractedRubricItem {
   id: number;
   chapter: string;
@@ -663,7 +665,7 @@ export async function analyzeHindiConsultationAsync(
   }, timeoutMs);
 
   try {
-    const resp = await fetch('/api/ai-voice-analyze', {
+    const resp = await apiFetch('/api/ai-voice-analyze', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: abortController.signal,

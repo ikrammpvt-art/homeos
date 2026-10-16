@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { handleRepertoryApi } from './server/repertoryApi.js';
@@ -11,6 +11,11 @@ export default defineConfig({
     {
       name: 'repertory-api-plugin',
       configureServer(server) {
+        // The API runs inside the dev server, so give it the .env values (server secrets included).
+        const env = loadEnv(server.config.mode, server.config.root, '');
+        for (const [key, value] of Object.entries(env)) {
+          if (process.env[key] === undefined) process.env[key] = value;
+        }
         server.middlewares.use(handleRepertoryApi);
       }
     }

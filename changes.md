@@ -137,6 +137,21 @@ We added new files instead of editing `0001`, because an applied migration is ne
 
 **Not verified:** a real login from the app (chunk 6), real WhatsApp or Google Sheets calls, and anything on Railway. Still using the old JSON files: WhatsApp message storage and the saved Sheet link (`clinicDataService.js`, `auditService.js`), both to be replaced in chunks 7 and 8. The audio route `/api/audio/recording-16` now also needs a login, so a plain `<audio>` tag will need a different approach in chunk 6.
 
+### Step 13: Chunk 6, real login in the app, and the admin panel
+**What:**
+- **Login screen:** sign in with email and password, or "Continue with Google". A new doctor can create a clinic account; Google or confirmed-email users with no clinic get a short "Set up your clinic" page. Creating the clinic makes that person its owner.
+- **No more master keys:** the master keys, PIN 1234, default passwords, the PIN lock screen and the fake saved user are all gone. After 10 idle minutes the app signs you out (signing in again is the unlock).
+- **Staff accounts:** the owner opens "Staff accounts", adds a receptionist or doctor with a starting password, and can remove them. The server always adds them to the owner's own clinic. A receptionist sees only the front desk and gets "no access" from the repertory and WhatsApp on the server.
+- **Admin panel:** a new table `platform_admins` (migration 0004). Only people in it see the "Admin" button and can open the panel: list of clinics with counts, members, and recent changes. It is read-only and shows no patient data. The server decides who is an admin; the browser only asks.
+- **Every API call now carries your login token.** The audio player fetches the file with it. The AI simulator in the WhatsApp desk is switched off (its server route was removed in chunk 5).
+- `npm run dev` now loads your `.env` for the server part. `.env` got `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (browser-safe values only).
+
+**Why:** after chunk 5 nobody could log in. This gives real accounts, and one safe owner-only admin view instead of a typed master key.
+
+**What it means for you:** I tested in a real browser: sign in, create a clinic, add a receptionist, sign in as the receptionist (blocked from the repertory), and the admin panel. `auth-gate-check` passes 72/72, `rls-check` 28/28, build passes. All test users and clinics were deleted afterwards. **Patient data is still saved only in each browser** until chunk 7, so do not treat this as production yet.
+
+**Not verified:** Google sign-in (needs the Google provider set up in Supabase) and email delivery (needs SMTP; Supabase's built-in sender allows 2 emails per hour).
+
 ---
 
 ## Part 3: Your to-do list
@@ -148,7 +163,10 @@ We added new files instead of editing `0001`, because an applied migration is ne
 5. Install Node 22.
 6. For local testing, put the new keys in your `.env`: `GROQ_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_SERVICE_ACCOUNT_JSON`, `WHATSAPP_*`. Never paste keys into chat.
 7. ~~Chunk 5, the server login gate~~ Done. Next is chunk 6; tell me when ready.
-8. Later: add `WHATSAPP_APP_SECRET` to your `.env` and Railway-equivalent settings (never paste it in chat).
+8. In Supabase: Authentication, Providers: turn on Email and Google (Google needs an OAuth client from Google Cloud Console). Under URL Configuration add `http://localhost:3000` (the dev server uses port 3000) and `https://homeos.in`. Tell me when done and I will test Google.
+9. Sign up once in the app with each admin email (`penguin123ai@gmail.com`, `ikrammpvt@gmail.com`, `ekramqureshi@gmail.com`), then run `npm run seed-admins -- email1 email2 email3` after loading `.env`. Turn on 2-step verification on those Gmail accounts.
+10. Commit the chunk 5 and 6 work when ready (I only commit when asked).
+11. Later: add `WHATSAPP_APP_SECRET` to your `.env` and Railway-equivalent settings (never paste it in chat).
 
 ---
 
@@ -159,7 +177,7 @@ We added new files instead of editing `0001`, because an applied migration is ne
 | 3 | Database tables and rules | Create the real, safe database, so clinic A can never read clinic B |
 | 4 | ~~Leak test~~ | Done, 28/28 pass |
 | 5 | ~~Server login gate~~ | Done, 40/40 checks pass |
-| 6 | New login screen | Google / email login in the app |
+| 6 | ~~New login screen~~ | Done: email + Google login, staff accounts, admin panel. Google and email delivery still to be tested after Supabase setup |
 | 7 | Data moves to Supabase | Save each change instead of the whole dataset |
 | 8 | Sheets worker | Reliable Google Sheet sync, never deletes rows |
 | 9 | Backups | Automatic encrypted backups to Google Drive |

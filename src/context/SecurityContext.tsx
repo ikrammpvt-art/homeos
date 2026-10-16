@@ -1,151 +1,71 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { useAuth } from './AuthContext';
+import { apiFetch } from '../services/apiClient';
 
 interface SecurityContextType {
-  isScreenLocked: boolean;
-  lockReason: 'inactivity' | 'manual' | null;
   idleTimeoutMinutes: number;
   setIdleTimeoutMinutes: (minutes: number) => void;
   secondsRemaining: number;
-  lockScreenManually: () => void;
-  unlockScreen: (keyOrPin: string) => { success: boolean; message: string };
 }
 
 const SecurityContext = createContext<SecurityContextType | undefined>(undefined);
 
+/** Signs the user out after a period of inactivity. There is no PIN or key to type: signing in again is the unlock. */
 export const SecurityProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const { user, isDoctor, registeredClinics } = useAuth();
+  const { user, logout } = useAuth();
 
-  const [isScreenLocked, setIsScreenLocked] = useState(false);
-  const [lockReason, setLockReason] = useState<'inactivity' | 'manual' | null>(null);
   const [idleTimeoutMinutes, setIdleTimeoutMinutes] = useState<number>(() => {
     const saved = localStorage.getItem('homoeo_idle_timeout_min');
-    return saved ? parseInt(saved, 10) : 10; // Default 10 minutes clinical standard
+    const parsed = saved ? parseInt(saved, 10) : NaN;
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 10;
   });
-
   const [secondsRemaining, setSecondsRemaining] = useState(idleTimeoutMinutes * 60);
 
-  // Sync preference
   useEffect(() => {
     localStorage.setItem('homoeo_idle_timeout_min', String(idleTimeoutMinutes));
     setSecondsRemaining(idleTimeoutMinutes * 60);
   }, [idleTimeoutMinutes]);
 
-  const recordSecurityAudit = async (action: string, details: string, severity: 'info' | 'security' = 'info') => {
-    if (!user) return;
-    try {
-      await fetch('/api/audit-logs', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          actorName: user.name,
-          role: user.role,
-          clinicCode: user.clinicCode || 'PEACE',
-          action,
-          details,
-          severity,
-        }),
-      });
-    } catch {}
-  };
-
-  const lockScreen = useCallback((reason: 'inactivity' | 'manual') => {
-    setIsScreenLocked(true);
-    setLockReason(reason);
-    recordSecurityAudit(
-      'SCREEN_LOCKED',
-      reason === 'inactivity'
-        ? `Session paused automatically after ${idleTimeoutMinutes} minutes of clinical inactivity.`
-        : 'Doctor manually activated Privacy Screen Lock.',
-      'info'
-    );
-  }, [idleTimeoutMinutes, user]);
-
-  const lockScreenManually = () => {
-    lockScreen('manual');
-  };
-
-  const unlockScreen = (keyOrPin: string): { success: boolean; message: string } => {
-    const clean = keyOrPin.trim().toUpperCase();
-    if (!clean) {
-      return { success: false, message: 'Please enter Doctor Security Key or Clinic PIN.' };
-    }
-
-    // Check valid master keys
-    const VALID_KEYS = ['DR-2026', 'DOCTOR77', 'KULKARNI100', 'SANJEEVANI2026', 'HOMOEO99'];
-    if (VALID_KEYS.includes(clean)) {
-      setIsScreenLocked(false);
-      setLockReason(null);
-      setSecondsRemaining(idleTimeoutMinutes * 60);
-      recordSecurityAudit('SCREEN_UNLOCKED', 'Session unlocked with Attending Doctor Key.', 'info');
-      return { success: true, message: 'Welcome back, Doctor. Session resumed.' };
-    }
-
-    // Check against clinic PINs
-    const matchingClinic = registeredClinics.find(c => 
-      c.receptionPin === clean || 
-      c.doctorPin?.toUpperCase() === clean ||
-      (user?.clinicCode && c.clinicCode?.toUpperCase() === user.clinicCode.toUpperCase() && c.receptionPin === clean)
-    );
-
-    if (matchingClinic) {
-      setIsScreenLocked(false);
-      setLockReason(null);
-      setSecondsRemaining(idleTimeoutMinutes * 60);
-      recordSecurityAudit('SCREEN_UNLOCKED', `Session resumed with verified clinic authorization.`, 'info');
-      return { success: true, message: 'Session unlocked successfully.' };
-    }
-
-    recordSecurityAudit(
-      'LOGIN_FAILED',
-      `Failed unlock attempt on locked screen with key/PIN "${clean}".`,
-      'security'
-    );
-    return { success: false, message: 'Invalid Key or PIN. Please enter DR-2026 or your clinic PIN.' };
-  };
-
-  // Activity detection
   useEffect(() => {
-    if (!user || isScreenLocked) return;
+    if (!user) return;
 
-    let timeoutSeconds = idleTimeoutMinutes * 60;
-    setSecondsRemaining(timeoutSeconds);
+    const limit = idleTimeoutMinutes * 60;
+    let remaining = limit;
+    setSecondsRemaining(limit);
 
-    const resetTimer = () => {
-      setSecondsRemaining(timeoutSeconds);
-    };
-
+    const reset = () => { remaining = limit; };
     const events = ['mousemove', 'keydown', 'touchstart', 'scroll', 'click'];
-    events.forEach(evt => window.addEventListener(evt, resetTimer, { passive: true }));
+    events.forEach(evt => window.addEventListener(evt, reset, { passive: true }));
 
     const interval = setInterval(() => {
-      setSecondsRemaining(prev => {
-        if (prev <= 1) {
-          lockScreen('inactivity');
-          return 0;
+      remaining -= 1;
+      setSecondsRemaining(remaining);
+      if (remaining <= 0) {
+        clearInterval(interval);
+        if (user.clinicCode) {
+          apiFetch('/api/audit-logs', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'SESSION_IDLE_SIGNOUT',
+              details: `Signed out after ${idleTimeoutMinutes} minutes of inactivity.`,
+              severity: 'info',
+            }),
+          }).catch(() => {}).finally(logout);
+        } else {
+          logout();
         }
-        return prev - 1;
-      });
+      }
     }, 1000);
 
     return () => {
-      events.forEach(evt => window.removeEventListener(evt, resetTimer));
+      events.forEach(evt => window.removeEventListener(evt, reset));
       clearInterval(interval);
     };
-  }, [user, isScreenLocked, idleTimeoutMinutes, lockScreen]);
+  }, [user?.id, idleTimeoutMinutes, logout]);
 
   return (
-    <SecurityContext.Provider
-      value={{
-        isScreenLocked,
-        lockReason,
-        idleTimeoutMinutes,
-        setIdleTimeoutMinutes,
-        secondsRemaining,
-        lockScreenManually,
-        unlockScreen,
-      }}
-    >
+    <SecurityContext.Provider value={{ idleTimeoutMinutes, setIdleTimeoutMinutes, secondsRemaining }}>
       {children}
     </SecurityContext.Provider>
   );

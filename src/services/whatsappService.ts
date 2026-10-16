@@ -1,4 +1,5 @@
 import { WhatsAppMessage, WhatsAppThread, Patient } from '../types';
+import { apiFetch } from './apiClient';
 
 export function formatSafeName(
   title?: string, 
@@ -21,7 +22,7 @@ export async function fetchWhatsAppConfig(): Promise<{
   verifyToken?: string;
 }> {
   try {
-    const res = await fetch('/api/whatsapp/config');
+    const res = await apiFetch('/api/whatsapp/config');
     return await res.json();
   } catch (err: any) {
     return { success: false };
@@ -45,7 +46,7 @@ export async function fetchWhatsAppMessages(
       headers['Authorization'] = `Bearer ${params.token}`;
     }
 
-    const res = await fetch(`/api/whatsapp/messages?${query.toString()}`, { headers });
+    const res = await apiFetch(`/api/whatsapp/messages?${query.toString()}`, { headers });
     const data = await res.json();
     return data.success && Array.isArray(data.messages) ? data.messages : [];
   } catch (err) {
@@ -66,7 +67,7 @@ export async function fetchWhatsAppThreads(
       headers['Authorization'] = `Bearer ${token}`;
     }
 
-    const res = await fetch(`/api/whatsapp/threads?clinicCode=${encodeURIComponent(clinicCode)}`, { headers });
+    const res = await apiFetch(`/api/whatsapp/threads?clinicCode=${encodeURIComponent(clinicCode)}`, { headers });
     const data = await res.json();
     return data.success && Array.isArray(data.threads) ? data.threads : [];
   } catch (err) {
@@ -93,7 +94,7 @@ export async function sendWhatsAppMessage(params: {
       headers['Authorization'] = `Bearer ${params.token}`;
     }
 
-    const res = await fetch('/api/whatsapp/send', {
+    const res = await apiFetch('/api/whatsapp/send', {
       method: 'POST',
       headers,
       body: JSON.stringify(params)
@@ -121,7 +122,7 @@ export async function sendPatientWelcome(params: {
       headers['Authorization'] = `Bearer ${params.token}`;
     }
 
-    const res = await fetch('/api/whatsapp/send-welcome', {
+    const res = await apiFetch('/api/whatsapp/send-welcome', {
       method: 'POST',
       headers,
       body: JSON.stringify(params)
@@ -148,7 +149,7 @@ export async function sendPatientFollowup(params: {
       headers['Authorization'] = `Bearer ${params.token}`;
     }
 
-    const res = await fetch('/api/whatsapp/send-followup', {
+    const res = await apiFetch('/api/whatsapp/send-followup', {
       method: 'POST',
       headers,
       body: JSON.stringify(params)
@@ -177,7 +178,7 @@ export async function runBatchFollowups(clinicCode: string, token?: string): Pro
       headers['Authorization'] = `Bearer ${token}`;
     }
 
-    const res = await fetch(`/api/whatsapp/run-followups?clinicCode=${encodeURIComponent(clinicCode)}`, {
+    const res = await apiFetch(`/api/whatsapp/run-followups?clinicCode=${encodeURIComponent(clinicCode)}`, {
       method: 'POST',
       headers
     });
@@ -201,14 +202,7 @@ export async function simulateIncomingPatientMessage(params: {
   sentViaWhatsApp?: boolean;
   error?: string;
 }> {
-  try {
-    const res = await fetch('/api/whatsapp/simulate-incoming', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params)
-    });
-    return await res.json();
-  } catch (err: any) {
-    return { success: false, error: err.message };
-  }
+  // The server route was removed: it searched every clinic by phone number. A per-clinic simulator comes with the WhatsApp move to Supabase.
+  void params;
+  return { success: false, error: 'The AI simulator is switched off for now.' };
 }

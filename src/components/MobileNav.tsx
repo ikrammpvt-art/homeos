@@ -23,7 +23,7 @@ import {
 
 export const MobileNav: React.FC = () => {
   const { activeTab, setActiveTab } = useClinic();
-  const { user, isDoctor, isReceptionist, logout, setIsStaffModalOpen } = useAuth();
+  const { user, isDoctor, isReceptionist, isOwner, isPlatformAdmin, logout, setIsStaffModalOpen, setIsAdminPanelOpen } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
@@ -253,8 +253,21 @@ export const MobileNav: React.FC = () => {
 
         {/* Drawer Footer Actions */}
         <div className="p-4 bg-slate-50 dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
-          {/* Doctor: Share Front Desk Link Button */}
-          {isDoctor && (
+          {isPlatformAdmin && (
+            <button
+              type="button"
+              onClick={() => {
+                setIsDrawerOpen(false);
+                setIsAdminPanelOpen(true);
+              }}
+              className="w-full min-h-11 flex items-center p-2.5 rounded-lg bg-slate-900 text-white text-xs font-semibold cursor-pointer"
+            >
+              Platform admin
+            </button>
+          )}
+
+          {/* Owner: staff accounts */}
+          {isOwner && (
             <button
               type="button"
               onClick={() => {
@@ -265,7 +278,7 @@ export const MobileNav: React.FC = () => {
             >
               <div className="flex items-center gap-2.5">
                 <Key className="w-4 h-4 text-teal-700 dark:text-teal-400" />
-                <span>Front Desk PIN & Share Link</span>
+                <span>Staff accounts</span>
               </div>
               <Share2 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
             </button>

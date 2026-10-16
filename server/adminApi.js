@@ -10,6 +10,12 @@ export async function handleAdminApi(req, res, pathname, sendJson) {
     return true;
   }
 
+  // Lets the app ask "am I a platform admin?". Reaching this line already means yes.
+  if (pathname === '/api/admin/me') {
+    sendJson(200, { success: true, admin: true });
+    return true;
+  }
+
   if (pathname === '/api/admin/clinics') {
     const c = await sbRequest('/rest/v1/clinics?select=id,code,name,created_at&order=created_at.asc&limit=200');
     if (!c.ok) { sendJson(502, { success: false, error: 'LOOKUP_FAILED' }); return true; }

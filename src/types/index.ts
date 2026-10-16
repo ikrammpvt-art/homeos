@@ -270,28 +270,11 @@ export interface AuthUser {
   registrationNo?: string;
   phone?: string;
   avatar?: string;
-  token?: string; // Cryptographically signed JWT token from server
-  loginMethod: 'google' | 'otp' | 'key' | 'receptionist';
+  token?: string; // Supabase access token
+  loginMethod: 'google' | 'password';
+  isOwner?: boolean; // owner of the clinic (can manage staff)
+  isPlatformAdmin?: boolean; // confirmed by the server, never set by the browser
   loginTime: string;
-}
-
-export interface RegisteredClinic {
-  id: string;
-  doctorName: string;
-  clinicName: string;
-  clinicCode: string; // Unique clinic slug / identifier (e.g. 'PEACE', 'SANJEEVANI', 'SHARMA101')
-  receptionPin: string; // 4-to-6 digit staff access PIN set by attending doctor (default '1234')
-  receptionLoginId?: string; // Custom login ID or email created by doctor for front desk
-  receptionPassword?: string; // Password created by doctor for front desk
-  receptionStaffName?: string; // e.g. 'Pooja (Front Desk)'
-  email: string;
-  phone?: string;
-  registrationNo?: string;
-  doctorPin?: string;
-  doctorPassword?: string;
-  createdAt: string;
-  lastLoginAt?: string;
-  authMethod: 'google' | 'otp';
 }
 
 export type WhatsAppSenderType = 'patient' | 'doctor' | 'ai_assistant' | 'system';

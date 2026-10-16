@@ -1,29 +1,9 @@
-import { createClient } from '@supabase/supabase-js';
+import { supabase } from './supabaseClient';
 
-// Read client-safe Supabase credentials
-const supabaseUrl = (typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env.VITE_SUPABASE_URL : '') || '';
-const supabaseAnonKey = (typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env.VITE_SUPABASE_ANON_KEY : '') || '';
-
-let supabaseInstance: any = null;
-
+// Uses the shared signed-in client. The patient-photos bucket is private (per-clinic rules),
+// so uploads work only while signed in. Reading photos moves to signed URLs in chunk 7.
 function getSupabaseClient() {
-  if (!supabaseUrl || !supabaseAnonKey || !supabaseUrl.startsWith('https://')) {
-    return null;
-  }
-  if (!supabaseInstance) {
-    try {
-      supabaseInstance = createClient(supabaseUrl, supabaseAnonKey, {
-        auth: {
-          persistSession: false,
-          autoRefreshToken: false,
-        },
-      });
-    } catch (err) {
-      console.warn('[PhotoStorage] Could not initialize Supabase client:', err);
-      return null;
-    }
-  }
-  return supabaseInstance;
+  return supabase;
 }
 
 /**

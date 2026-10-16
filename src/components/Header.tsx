@@ -19,7 +19,7 @@ export const Header: React.FC = () => {
     setIsSheetModalOpen,
     setIsWhatsAppOpen,
   } = useClinic();
-  const { user, isDoctor, isReceptionist, logout, setIsStaffModalOpen } = useAuth();
+  const { user, isDoctor, isReceptionist, isOwner, isPlatformAdmin, logout, setIsStaffModalOpen, setIsAdminPanelOpen } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
 
@@ -110,16 +110,28 @@ export const Header: React.FC = () => {
             </span>
           </button>
 
-          {/* Doctor: Share Front Desk Link */}
-          {isDoctor && (
+          {/* Platform admin: only rendered after the server confirmed the admin role */}
+          {isPlatformAdmin && (
+            <button
+              type="button"
+              onClick={() => setIsAdminPanelOpen(true)}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer bg-slate-900 hover:bg-slate-800 text-white border-slate-900"
+              title="Platform admin"
+            >
+              <span>Admin</span>
+            </button>
+          )}
+
+          {/* Owner: add and remove staff accounts */}
+          {isOwner && (
             <button
               type="button"
               onClick={() => setIsStaffModalOpen(true)}
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer bg-teal-50 hover:bg-teal-100/80 dark:bg-teal-950/60 dark:hover:bg-teal-900/60 text-teal-800 dark:text-teal-300 border-teal-200 dark:border-teal-800/80 shadow-2xs"
-              title="Generate & Share Front Desk Link with Receptionist"
+              title="Add or remove staff accounts"
             >
               <Share2 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
-              <span className="hidden sm:inline">Front Desk Link</span>
+              <span className="hidden sm:inline">Staff accounts</span>
             </button>
           )}
 

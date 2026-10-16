@@ -6,6 +6,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { LoginScreen } from './components/LoginScreen';
+import { ClinicSetupScreen } from './components/ClinicSetupScreen';
 import { MobileNav } from './components/MobileNav';
 
 // Code-split heavy clinical workspaces to guarantee sub-second initial load speed
@@ -16,7 +17,7 @@ const RadarRepertoryDesk = React.lazy(() => import('./components/RadarRepertoryD
 const DailyOpdSheet = React.lazy(() => import('./components/DailyOpdSheet').then(m => ({ default: m.DailyOpdSheet })));
 const ClientMasterData = React.lazy(() => import('./components/ClientMasterData').then(m => ({ default: m.ClientMasterData })));
 const DoctorGatekeeper = React.lazy(() => import('./components/DoctorGatekeeper').then(m => ({ default: m.DoctorGatekeeper })));
-const ScreenLockOverlay = React.lazy(() => import('./components/ScreenLockOverlay').then(m => ({ default: m.ScreenLockOverlay })));
+const AdminPanel = React.lazy(() => import('./components/AdminPanel').then(m => ({ default: m.AdminPanel })));
 const StaffAccessModal = React.lazy(() => import('./components/StaffAccessModal').then(m => ({ default: m.StaffAccessModal })));
 const GoogleSheetsCrmModal = React.lazy(() => import('./components/GoogleSheetsCrmModal').then(m => ({ default: m.GoogleSheetsCrmModal })));
 const WhatsAppDeskModal = React.lazy(() => import('./components/WhatsAppDeskModal').then(m => ({ default: m.WhatsAppDeskModal })));
@@ -38,7 +39,7 @@ const MainLayout: React.FC = () => {
     setIsWhatsAppOpen,
     whatsAppTargetPatient
   } = useClinic();
-  const { user, isReceptionist, isStaffModalOpen, setIsStaffModalOpen } = useAuth();
+  const { user, isLoading, needsClinicSetup, isReceptionist, isStaffModalOpen, setIsStaffModalOpen, isAdminPanelOpen } = useAuth();
 
   // Auto-steer receptionist to OPD Triage & Queue upon session activation
   React.useEffect(() => {
@@ -47,9 +48,29 @@ const MainLayout: React.FC = () => {
     }
   }, [isReceptionist]);
 
-  // If session is fresh and user is not authenticated, show clinical login screen directly
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-sm text-slate-600 dark:text-slate-400" role="status">
+        Checking your sign-in
+      </div>
+    );
+  }
+
+  // Not signed in: show the sign-in screen. Signed in without a clinic: clinic setup.
+  if (needsClinicSetup) {
+    return <ClinicSetupScreen />;
+  }
   if (!user) {
     return <LoginScreen />;
+  }
+
+  // A platform admin with no clinic of their own only sees the admin panel.
+  if (user.isPlatformAdmin && (!user.clinicCode || isAdminPanelOpen)) {
+    return (
+      <React.Suspense fallback={<DeskLoadingFallback />}>
+        <AdminPanel canClose={Boolean(user.clinicCode)} />
+      </React.Suspense>
+    );
   }
 
   const renderActiveView = () => {
@@ -91,7 +112,6 @@ const MainLayout: React.FC = () => {
       </div>
       <MobileNav />
       <React.Suspense fallback={null}>
-        <ScreenLockOverlay />
         {isStaffModalOpen && (
           <StaffAccessModal isOpen={isStaffModalOpen} onClose={() => setIsStaffModalOpen(false)} />
         )}

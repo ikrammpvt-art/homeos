@@ -1,4 +1,6 @@
 import { Patient, OpdVisit } from '../types';
+import { apiFetch } from './apiClient';
+import { getActiveClinicCode, getIsPlatformAdmin, getActiveUserName } from './supabaseClient';
 
 export const SERVICE_ACCOUNT_EMAIL = 'homeoos-sheets-sync@yt-3-498422.iam.gserviceaccount.com';
 
@@ -21,26 +23,10 @@ export function extractSpreadsheetId(input: string): string {
 export const DEFAULT_SPREADSHEET_ID = '1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM2828Pg';
 
 export function getSavedSpreadsheetId(clinicCode?: string, email?: string): string | null {
-  let code = (clinicCode || '').toUpperCase();
-  let mail = (email || '').toLowerCase();
-
-  if (!code && !mail) {
-    try {
-      const savedUser = localStorage.getItem('homoeo_auth_user');
-      if (savedUser) {
-        const u = JSON.parse(savedUser);
-        code = (u.clinicCode || '').toUpperCase();
-        mail = (u.email || '').toLowerCase();
-      }
-    } catch {}
-  }
-
-  const OWNER_EMAILS = [
-    'ikrammpvt@gmail.com',
-    'ekramqureshi@gmail.com',
-    'ekramqureshi2001@gmail.com'
-  ];
-  const isOwner = code === 'PEACE' && OWNER_EMAILS.includes(mail.trim().toLowerCase());
+  void email;
+  const code = (clinicCode || getActiveClinicCode() || '').toUpperCase();
+  // Only a platform admin (confirmed by the server at sign-in) may use the master sheet.
+  const isOwner = getIsPlatformAdmin();
 
   // Check clinic-specific saved ID first
   const clinicSpecific = code ? localStorage.getItem(`homoeo_sheet_id_${code}`) : null;
@@ -81,7 +67,7 @@ export async function verifyGoogleSheet(sheetIdOrUrl: string, clinicCode?: strin
   }
 
   try {
-    const res = await fetch('/api/sheets/verify', {
+    const res = await apiFetch('/api/sheets/verify', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ spreadsheetId, clinicCode, email, doctorName })
@@ -99,14 +85,7 @@ export async function verifyGoogleSheet(sheetIdOrUrl: string, clinicCode?: strin
 }
 
 export function getActiveDoctorName(): string {
-  try {
-    const raw = localStorage.getItem('homoeo_auth_user');
-    if (raw) {
-      const u = JSON.parse(raw);
-      if (u.name) return u.name;
-    }
-  } catch {}
-  return 'Dr. Ekram Qureshi';
+  return getActiveUserName() || 'Doctor';
 }
 
 /**
@@ -127,7 +106,7 @@ export function pushEventToGoogleSheet(
   };
 
   // Execute in background
-  fetch('/api/sheets/sync-event', {
+  apiFetch('/api/sheets/sync-event', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -185,7 +164,7 @@ export async function syncAllDataToGoogleSheet(
       const isNew = visitNum <= 1 || v.isNewPatient === true;
       const visitTypeStr = isNew ? 'New Client' : `Follow-up (Visit #${visitNum})`;
 
-      await fetch('/api/sheets/sync-event', {
+      await apiFetch('/api/sheets/sync-event', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -244,7 +223,7 @@ export async function syncAllDataToGoogleSheet(
         const cleanFullName = [p.title, p.firstName, p.middleName, p.surname]
           .filter(Boolean).map(s => String(s).trim()).filter(Boolean).join(' ');
 
-        await fetch('/api/sheets/sync-event', {
+        await apiFetch('/api/sheets/sync-event', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

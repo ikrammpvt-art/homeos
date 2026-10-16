@@ -1,254 +1,172 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { 
-  Users, 
-  Key, 
-  Copy, 
-  Check, 
-  X, 
-  ShieldCheck, 
-  Building2,
-  CheckCircle2,
-  AlertCircle,
-  UserCheck,
-  RefreshCw
-} from 'lucide-react';
+import { listStaff, addStaff, removeStaff, StaffMember } from '../services/staffService';
 
 interface StaffAccessModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
+const inputClass =
+  'w-full h-11 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-base text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:border-teal-700';
+const labelClass = 'block text-sm font-semibold text-slate-800 dark:text-slate-200 mb-1';
+
+const ROLE_LABEL: Record<string, string> = { owner: 'Owner', doctor: 'Doctor', receptionist: 'Front desk' };
+
+/** The clinic owner adds and removes staff logins for their own clinic. */
 export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ isOpen, onClose }) => {
-  const { user, registeredClinics, updateClinicStaffCredentials } = useAuth();
-  
-  // Find current doctor's registered clinic
-  const currentClinic = registeredClinics.find(c => 
-    (user?.clinicId && c.id === user.clinicId) ||
-    (user?.email && c.email.toLowerCase() === user.email.toLowerCase()) ||
-    (user?.clinicCode && c.clinicCode?.toUpperCase() === user.clinicCode.toUpperCase())
-  ) || registeredClinics[0];
+  const { user } = useAuth();
+  const [staff, setStaff] = useState<StaffMember[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
-  const rawCode = currentClinic?.clinicCode || 'PEACE';
-  const defaultCode = rawCode.toUpperCase().startsWith('PEACE') ? 'PEACE' : rawCode;
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [role, setRole] = useState<'receptionist' | 'doctor'>('receptionist');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
-  const [clinicCodeInput, setClinicCodeInput] = useState(defaultCode);
-  const [staffName, setStaffName] = useState(currentClinic?.receptionStaffName || 'Pooja (Front Desk)');
-  const [pin, setPin] = useState(currentClinic?.receptionPin || '1234');
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      setStaff(await listStaff());
+    } catch (e: any) {
+      setLoadError(e.message || 'Could not load staff.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  const [isSaving, setIsSaving] = useState(false);
-  const [successToast, setSuccessToast] = useState('');
-  const [errorMessage, setErrorMessage] = useState('');
-  const [copiedLink, setCopiedLink] = useState(false);
-
-  // Keep state in sync if clinic changes
   useEffect(() => {
-    if (currentClinic?.clinicCode) {
-      const code = currentClinic.clinicCode.toUpperCase().startsWith('PEACE') ? 'PEACE' : currentClinic.clinicCode;
-      setClinicCodeInput(code);
-    }
-    if (currentClinic?.receptionPin) {
-      setPin(currentClinic.receptionPin);
-    }
-    if (currentClinic?.receptionStaffName) {
-      setStaffName(currentClinic.receptionStaffName);
-    }
-  }, [currentClinic?.id, currentClinic?.clinicCode, currentClinic?.receptionPin, currentClinic?.receptionStaffName]);
+    if (isOpen) refresh();
+  }, [isOpen, refresh]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://www.homeos.in';
-  const cleanCode = (clinicCodeInput.trim() || 'PEACE').toUpperCase();
-  const frontDeskUrl = `${origin}/?desk=reception&code=${encodeURIComponent(cleanCode)}`;
-
-  const handleCopyLink = () => {
-    navigator.clipboard.writeText(frontDeskUrl);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 3000);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    if (!email.trim()) return setError('Enter their email address.');
+    if (password.length < 8) return setError('Password must be at least 8 characters.');
+    setBusy(true);
+    try {
+      const added = await addStaff({ email, password, name, role });
+      setNotice(`${added.email} can now sign in. Share the password with them in person.`);
+      setName('');
+      setEmail('');
+      setPassword('');
+      await refresh();
+    } catch (err: any) {
+      setError(err.message || 'Could not add this person.');
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const handleSaveCredentials = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const saveCode = cleanCode;
-    if (!saveCode) {
-      setErrorMessage('Clinic code cannot be empty.');
-      return;
-    }
-    if (!staffName.trim()) {
-      setErrorMessage('Please enter staff display name.');
-      return;
-    }
-    if (!pin.trim() || pin.trim().length < 3) {
-      setErrorMessage('Reception PIN must be at least 3 digits / characters.');
-      return;
-    }
-
-    if (!currentClinic) {
-      setErrorMessage('No active clinic found.');
-      return;
-    }
-
-    setIsSaving(true);
-    setErrorMessage('');
-
+  const remove = async (member: StaffMember) => {
+    if (!window.confirm(`Remove ${member.email || 'this person'} from ${user?.clinicName || 'your clinic'}? They will no longer be able to open its records.`)) return;
+    setError('');
+    setNotice('');
     try {
-      const res = await updateClinicStaffCredentials(currentClinic.id, {
-        clinicCode: saveCode,
-        staffName: staffName.trim(),
-        pin: pin.trim(),
-      });
-
-      setIsSaving(false);
-      if (res.success) {
-        setSuccessToast(`Front-desk credentials saved! PIN: ${pin.trim()}`);
-        setTimeout(() => setSuccessToast(''), 4000);
-      } else {
-        setErrorMessage(res.message);
-      }
+      await removeStaff(member.userId);
+      await refresh();
     } catch (err: any) {
-      setIsSaving(false);
-      setErrorMessage(err.message || 'Failed to save credentials.');
+      setError(err.message || 'Could not remove this person.');
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-modal-backdrop">
-      <div 
-        className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden flex flex-col animate-modal-dialog"
-        onClick={e => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="bg-slate-900 px-5 py-4 text-white relative flex items-center justify-between border-b border-slate-800">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-teal-800 flex items-center justify-center text-teal-100 font-bold shadow-xs">
-              <Users className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-white leading-tight">
-                Front Desk Access Link
-              </h2>
-              <div className="text-xs text-slate-400 font-medium truncate max-w-[280px] sm:max-w-md">
-                {currentClinic?.clinicName || 'PEACE Clinical Homeopathy & Research Center'}
-              </div>
-            </div>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/40" role="dialog" aria-modal="true" aria-labelledby="staff-title">
+      <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+          <div>
+            <h2 id="staff-title" className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">Staff accounts</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {user?.clinicName || 'Your clinic'}{user?.clinicCode ? ` (${user.clinicCode})` : ''}
+            </p>
           </div>
-
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition-colors cursor-pointer"
-            aria-label="Close modal"
+            className="min-h-11 min-w-11 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
           >
-            <X className="w-5 h-5" />
+            Close
           </button>
         </div>
 
-        {/* Body */}
-        <div className="p-5 sm:p-6 space-y-5">
-          {/* Shareable Front-Desk Link with Big Copy Button */}
-          <div className="p-4 bg-teal-50/80 dark:bg-teal-950/40 border-2 border-teal-500/40 dark:border-teal-700/60 rounded-2xl space-y-2.5 shadow-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                Front Desk Direct Link
-              </span>
-              <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-teal-100 dark:bg-teal-900 text-teal-900 dark:text-teal-300 font-mono">
-                PIN: {pin || '1234'}
-              </span>
-            </div>
+        <div className="p-5 space-y-6">
+          <section aria-labelledby="staff-list-title">
+            <h3 id="staff-list-title" className="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-2">People with access</h3>
+            {loading && <p className="text-sm text-slate-500">Loading</p>}
+            {loadError && <p role="alert" className="text-sm text-rose-700 dark:text-rose-400">{loadError}</p>}
+            {!loading && !loadError && (
+              <ul className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg">
+                {staff.map(m => (
+                  <li key={m.userId} className="flex items-center justify-between gap-3 px-3 py-2">
+                    <div className="min-w-0">
+                      <p className="text-sm text-slate-900 dark:text-slate-100 truncate">{m.name || m.email}</p>
+                      <p className="text-xs text-slate-500 truncate">{m.name ? `${m.email} · ` : ''}{ROLE_LABEL[m.role] || m.role}</p>
+                    </div>
+                    {m.role !== 'owner' && (
+                      <button
+                        type="button"
+                        onClick={() => remove(m)}
+                        className="min-h-11 px-2 text-sm font-medium text-rose-700 dark:text-rose-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 rounded"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
 
-            {/* URL Input & 1-Click Copy */}
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                readOnly
-                value={frontDeskUrl}
-                className="flex-1 px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono font-semibold text-slate-800 dark:text-slate-200 select-all outline-none"
-              />
+          <section aria-labelledby="staff-add-title">
+            <h3 id="staff-add-title" className="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-2">Add a person</h3>
+            <form onSubmit={submit} className="space-y-4" noValidate>
+              <div>
+                <label htmlFor="staff-name" className={labelClass}>Name</label>
+                <input id="staff-name" className={inputClass} value={name} onChange={e => setName(e.target.value)} autoComplete="off" />
+              </div>
+              <div>
+                <label htmlFor="staff-email" className={labelClass}>Email</label>
+                <input id="staff-email" type="email" inputMode="email" className={inputClass} value={email} onChange={e => setEmail(e.target.value)} autoComplete="off" />
+              </div>
+              <div>
+                <label htmlFor="staff-password" className={labelClass}>Starting password</label>
+                <input id="staff-password" type="text" className={inputClass} value={password} onChange={e => setPassword(e.target.value)} autoComplete="off" />
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">At least 8 characters. They can change it after signing in.</p>
+              </div>
+              <div>
+                <label htmlFor="staff-role" className={labelClass}>Role</label>
+                <select id="staff-role" className={inputClass} value={role} onChange={e => setRole(e.target.value as 'receptionist' | 'doctor')}>
+                  <option value="receptionist">Front desk (patients and OPD queue only)</option>
+                  <option value="doctor">Doctor (full clinical access)</option>
+                </select>
+              </div>
+              {error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-400">{error}</p>}
+              {notice && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">{notice}</p>}
               <button
-                type="button"
-                onClick={handleCopyLink}
-                className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all shadow-sm shrink-0 ${
-                  copiedLink
-                    ? 'bg-emerald-600 text-white ring-2 ring-emerald-500/50'
-                    : 'bg-teal-800 hover:bg-teal-900 text-white'
-                }`}
-                title="Copy link to clipboard"
+                type="submit"
+                disabled={busy}
+                className="w-full h-11 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-teal-700 disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                {copiedLink ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                <span>{copiedLink ? 'Copied!' : 'Copy Link'}</span>
+                {busy ? 'Adding' : 'Add this person'}
               </button>
-            </div>
-          </div>
-
-          {/* Configuration Form */}
-          <form onSubmit={handleSaveCredentials} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {/* Permanent Clinic Code */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1">
-                  <Building2 className="w-3.5 h-3.5 text-teal-600" />
-                  Clinic Code
-                </label>
-                <div className="px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono font-bold text-teal-900 dark:text-teal-200 text-center select-all">
-                  {cleanCode}
-                </div>
-              </div>
-
-              {/* 4-Digit PIN */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1">
-                  <Key className="w-3.5 h-3.5 text-teal-600" />
-                  Access PIN
-                </label>
-                <input
-                  type="text"
-                  maxLength={6}
-                  value={pin}
-                  onChange={e => setPin(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-teal-600 focus:bg-white dark:focus:bg-slate-900 rounded-xl text-sm font-mono font-bold text-slate-800 dark:text-slate-100 outline-none transition-all tracking-wider text-center"
-                  required
-                />
-              </div>
-
-              {/* Staff / Receptionist Name */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1">
-                  <UserCheck className="w-3.5 h-3.5 text-teal-600" />
-                  Staff Name
-                </label>
-                <input
-                  type="text"
-                  value={staffName}
-                  onChange={e => setStaffName(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-teal-600 focus:bg-white dark:focus:bg-slate-900 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 outline-none transition-all"
-                  required
-                />
-              </div>
-            </div>
-
-            {errorMessage && (
-              <div className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-200 rounded-xl text-xs font-semibold flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
-                {errorMessage}
-              </div>
-            )}
-
-            {successToast && (
-              <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-200 rounded-xl text-xs font-bold flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                {successToast}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={isSaving}
-              className="w-full py-2.5 px-4 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer disabled:opacity-50"
-            >
-              {isSaving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
-              <span>Save PIN & Settings</span>
-            </button>
-          </form>
+            </form>
+          </section>
         </div>
       </div>
     </div>

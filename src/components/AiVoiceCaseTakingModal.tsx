@@ -29,6 +29,7 @@ import {
   Zap
 } from 'lucide-react';
 import { pushEventToGoogleSheet } from '../services/googleSheetsSyncService';
+import { apiFetch } from '../services/apiClient';
 
 interface Props {
   isOpen: boolean;
@@ -333,7 +334,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     let finalTranscript = payload.transcript || '';
 
     try {
-      const resp = await fetch('/api/ai-voice-analyze', {
+      const resp = await apiFetch('/api/ai-voice-analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
