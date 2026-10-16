@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { prnMatches } from '../utils/prn';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
 import { 
@@ -14,7 +15,6 @@ import {
   Eye
 } from 'lucide-react';
 import { ExportDataModal } from './ExportDataModal';
-import { pushEventToGoogleSheet } from '../services/googleSheetsSyncService';
 import { PatientAvatar } from './PatientAvatar';
 
 export const OpdDesk: React.FC = () => {
@@ -85,35 +85,7 @@ export const OpdDesk: React.FC = () => {
     setSaveToast(true);
     setTimeout(() => setSaveToast(false), 2500);
 
-    // Push OPD vitals & pre-case triage demeanor to Google Sheets smart upsert
-    if (activeVisit) {
-      const pat = activePatient;
-      const cleanFullName = pat 
-        ? [pat.title, pat.firstName, pat.middleName, pat.surname].filter(Boolean).map(s => String(s).trim()).join(' ')
-        : (activeVisit.prn || 'Patient');
-      const visitNum = activeVisit.visitNo || 1;
-      const isNew = visitNum <= 1 || activeVisit.isNewPatient === true;
-      const visitTypeStr = isNew ? 'New Client' : `Follow-up (Visit #${visitNum})`;
-
-      pushEventToGoogleSheet('consultation', {
-        prn: activeVisit.prn || pat?.prn || '',
-        fullName: cleanFullName,
-        patientName: cleanFullName,
-        age: pat?.age || '-',
-        gender: pat?.gender || '-',
-        phone: pat?.phone || '-',
-        city: pat?.city || '-',
-        opdNo: activeVisit.opdNo || '',
-        dateTime: `${activeVisit.date} ${activeVisit.time}`,
-        visitType: visitTypeStr,
-        isNewClient: isNew,
-        visitNo: visitNum,
-        vitals: activeVisit.vitals,
-        patientBehavior: activeVisit.vitals?.patientBehavior || '',
-        caseBeforeTaking: activeVisit.vitals?.caseBeforeTaking || '',
-        feesCharged: activeVisit.feesCharged !== undefined ? activeVisit.feesCharged : 600
-      }, user?.clinicCode, user?.email);
-    }
+    // (The Google Sheet copy is made by the server from the saved visit; nothing to send from here.)
 
     if (proceedToCase) {
       if (isDoctor) {
@@ -145,7 +117,7 @@ export const OpdDesk: React.FC = () => {
   const filteredPatients = patientSearch.trim()
     ? patients.filter(
         p =>
-          p.prn.toLowerCase().includes(patientSearch.toLowerCase()) ||
+          prnMatches(p.prn, patientSearch) ||
           `${p.firstName} ${p.surname}`.toLowerCase().includes(patientSearch.toLowerCase()) ||
           p.phone.includes(patientSearch)
       )

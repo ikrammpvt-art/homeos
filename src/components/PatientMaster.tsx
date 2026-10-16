@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { prnMatches } from '../utils/prn';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
 import { Patient, Gender, AgeUnit, Vitals } from '../types';
@@ -151,9 +152,9 @@ export const PatientMaster: React.FC = () => {
     const localPreview = URL.createObjectURL(source);
     setPreviewSrc(localPreview);
 
-    // 2. Background upload to patient-photos/${clinicCode}/${cleanPrn}.jpg
+    // 2. Background upload to the private patient-photos bucket (folder = clinic id)
     setIsUploadingPhoto(true);
-    const uploadPromise = uploadPatientPhoto(source, clinicCode, prn, 2500)
+    const uploadPromise = uploadPatientPhoto(source, user?.clinicId || '', 2500)
       .then(uploadedUrl => {
         setPhotoUrl(uploadedUrl);
         return uploadedUrl;
@@ -429,7 +430,7 @@ export const PatientMaster: React.FC = () => {
   // Follow-up search matching
   const matchingFollowUpPatients = followUpSearch.trim()
     ? patients.filter(p =>
-        p.prn.toLowerCase().includes(followUpSearch.toLowerCase()) ||
+        prnMatches(p.prn, followUpSearch) ||
         `${p.firstName} ${p.middleName || ''} ${p.surname}`.toLowerCase().includes(followUpSearch.toLowerCase()) ||
         p.phone.includes(followUpSearch)
       )
@@ -919,7 +920,7 @@ export const PatientMaster: React.FC = () => {
                     <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
                       Patient Photo
                     </span>
-                    {photoUrl && !previewSrc && photoUrl.startsWith('https://') && (
+                    {photoUrl && !previewSrc && (photoUrl.startsWith('photo:') || photoUrl.startsWith('https://')) && (
                       <span className="text-[9px] font-mono px-1.5 py-0.2 bg-teal-50 dark:bg-teal-950/80 text-teal-700 dark:text-teal-300 rounded border border-teal-200 dark:border-teal-800">
                         Cloud Synced
                       </span>

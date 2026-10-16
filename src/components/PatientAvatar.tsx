@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { getPatientPhotoSrc } from '../services/photoStorageService';
+import { resolvePatientPhotoSrc } from '../services/photoStorageService';
 
 interface PatientAvatarProps {
   photoUrl?: string | null;
@@ -23,11 +23,20 @@ export const PatientAvatar: React.FC<PatientAvatarProps> = ({
   className = '',
 }) => {
   const [imgError, setImgError] = useState(false);
-  const resolvedSrc = getPatientPhotoSrc(photoUrl);
+  const [resolvedSrc, setResolvedSrc] = useState<string | null>(null);
 
-  // Reset error if photo URL changes
+  // A stored "photo:..." reference needs a temporary signed link; other values show as they are.
+  // Until it arrives, the initials circle is shown.
   useEffect(() => {
+    let cancelled = false;
     setImgError(false);
+    setResolvedSrc(null);
+    resolvePatientPhotoSrc(photoUrl).then(src => {
+      if (!cancelled) setResolvedSrc(src);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [photoUrl]);
 
   // Compute initials (e.g., "John Doe" -> "JD", "Baby of Sita" -> "BS")

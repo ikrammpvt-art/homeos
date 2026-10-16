@@ -1,47 +1,11 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode, useRef } from 'react';
 import { Patient, OpdVisit, CertificateRecord, SymptomEntry, PrescriptionItem, Vitals } from '../types';
 import { useAuth } from './AuthContext';
-import { pushEventToGoogleSheet } from '../services/googleSheetsSyncService';
 import { sendPatientWelcome } from '../services/whatsappService';
 import { apiFetch } from '../services/apiClient';
-
-// Helpers to permanently filter out legacy dummy records (Rajesh, Pooja, Aarav)
-const isDummyPatient = (p: any): boolean => {
-  if (!p) return true;
-  const id = String(p.id || '').toLowerCase();
-  const prn = String(p.prn || '').toLowerCase();
-  const firstName = String(p.firstName || '').toLowerCase();
-  const surname = String(p.surname || '').toLowerCase();
-  const fullName = `${firstName} ${surname}`.trim();
-  if (id === 'pat-001' || id === 'pat-002' || id === 'pat-003') return true;
-  if (prn.startsWith('peace2609/')) return true;
-  if (fullName.includes('rajesh sharma') || fullName.includes('pooja patil') || fullName.includes('aarav kulkarni')) return true;
-  return false;
-};
-
-const sanitizeLoadedPatients = (list: any[]): Patient[] => {
-  if (!Array.isArray(list)) return [];
-  return list.filter(p => !isDummyPatient(p));
-};
-
-const sanitizeLoadedVisits = (list: any[]): OpdVisit[] => {
-  if (!Array.isArray(list)) return [];
-  return list.filter(v => {
-    if (!v) return false;
-    const pid = String(v.patientId || '').toLowerCase();
-    const prn = String(v.prn || '').toLowerCase();
-    return !['pat-001', 'pat-002', 'pat-003'].includes(pid) && !prn.startsWith('peace2609/');
-  });
-};
-
-const sanitizeLoadedCerts = (list: any[]): CertificateRecord[] => {
-  if (!Array.isArray(list)) return [];
-  return list.filter(c => {
-    if (!c) return false;
-    const pid = String(c.patientId || '').toLowerCase();
-    return !['pat-001', 'pat-002', 'pat-003'].includes(pid);
-  });
-};
+import { fetchSheetStatus } from '../services/googleSheetsSyncService';
+import { newId as createId, formatOpdNo } from '../services/clinicDataService';
+import { useClinicSync, SyncStatus } from './useClinicSync';
 
 interface ClinicContextType {
   patients: Patient[];
@@ -94,6 +58,9 @@ interface ClinicContextType {
   };
 
   isServerLoaded: boolean;
+  syncStatus: SyncStatus;
+  syncError: string;
+  retrySync: () => void;
   doctorSheetUrl: string | null;
   setDoctorSheetUrl: (url: string | null) => void;
   isSheetModalOpen: boolean;
@@ -116,60 +83,16 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   // Platform admins (confirmed by the server) may see the master sheet link.
   const isMasterSheetUser = Boolean(user?.isPlatformAdmin);
 
-  const patientsStorageKey = `homoeo_tenant_${activeClinicCode}_patients`;
-  const visitsStorageKey = `homoeo_tenant_${activeClinicCode}_visits`;
-  const certsStorageKey = `homoeo_tenant_${activeClinicCode}_certificates`;
+  const clinicId = user?.clinicId || '';
 
-  const [patients, setPatients] = useState<Patient[]>(() => {
-    try {
-      const saved = localStorage.getItem(`homoeo_tenant_${activeClinicCode}_patients`);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        const clean = sanitizeLoadedPatients(parsed);
-        if (Array.isArray(parsed) && clean.length !== parsed.length) {
-          localStorage.setItem(`homoeo_tenant_${activeClinicCode}_patients`, JSON.stringify(clean));
-        }
-        return clean;
-      }
-    } catch (e) {}
-    return [];
-  });
-
-  const [visits, setVisits] = useState<OpdVisit[]>(() => {
-    try {
-      const saved = localStorage.getItem(`homoeo_tenant_${activeClinicCode}_visits`);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        const clean = sanitizeLoadedVisits(parsed);
-        if (Array.isArray(parsed) && clean.length !== parsed.length) {
-          localStorage.setItem(`homoeo_tenant_${activeClinicCode}_visits`, JSON.stringify(clean));
-        }
-        return clean;
-      }
-    } catch (e) {}
-    return [];
-  });
-
-  const [certificates, setCertificates] = useState<CertificateRecord[]>(() => {
-    try {
-      const saved = localStorage.getItem(`homoeo_tenant_${activeClinicCode}_certificates`);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        const clean = sanitizeLoadedCerts(parsed);
-        if (Array.isArray(parsed) && clean.length !== parsed.length) {
-          localStorage.setItem(`homoeo_tenant_${activeClinicCode}_certificates`, JSON.stringify(clean));
-        }
-        return clean;
-      }
-    } catch (e) {}
-    return [];
-  });
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const [visits, setVisits] = useState<OpdVisit[]>([]);
+  const [certificates, setCertificates] = useState<CertificateRecord[]>([]);
 
   const [activeTab, setActiveTab] = useState<'opd' | 'patients' | 'casepaper' | 'repertory' | 'sheet' | 'masterdata'>('sheet');
-  const [selectedPatientId, setSelectedPatientId] = useState<string | null>(() => patients[0]?.id || null);
-  const [currentVisitId, setCurrentVisitId] = useState<string | null>(() => visits[0]?.id || null);
+  const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
+  const [currentVisitId, setCurrentVisitId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [isServerLoaded, setIsServerLoaded] = useState(false);
   
   const [isSheetModalOpen, setIsSheetModalOpen] = useState(false);
   const [isWhatsAppOpen, setIsWhatsAppOpen] = useState(false);
@@ -197,208 +120,42 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     return () => window.removeEventListener('open-sheet-modal', handleOpen);
   }, []);
 
-  // Instant synchronous fallback link + asynchronous server verified link
-  const [doctorSheetUrl, setDoctorSheetUrl] = useState<string | null>(() => {
-    const defaultSpreadsheetId = '1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM2828Pg';
-    const code = (user?.clinicCode || '').toUpperCase().trim();
-    const isOwner = isMasterSheetUser;
+  // Link to the clinic's Google Sheet (set when the owner connects one). The server decides what
+  // this clinic may see; nothing here is hard-coded.
+  const [doctorSheetUrl, setDoctorSheetUrl] = useState<string | null>(null);
 
-    // Check clinic-specific saved custom sheet URL
-    if (code && code !== 'PEACE' && !isOwner) {
-      const savedCustomUrl = localStorage.getItem(`homoeo_sheet_url_${code}`);
-      if (savedCustomUrl) return savedCustomUrl;
-    }
-
-    if (isOwner) {
-      return `https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=2028674815`;
-    }
-
-    // External doctor: strictly null until they connect their own sheet
-    return null;
-  });
-
-  // Track the clinic code we currently have authoritative data for to prevent save-before-load leaks
-  const loadedClinicCodeRef = useRef<string>('');
-  const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // Fetch Doctor's dedicated Google Sheet direct link
   useEffect(() => {
-    if (!user) {
+    if (!user || !user.clinicCode) {
       setDoctorSheetUrl(null);
       return;
     }
-    const defaultSpreadsheetId = '1XUp8f_kVSGiicFnIU3l5R4US4hPIbkfD2PvfM2828Pg';
-    const code = (user.clinicCode || '').toUpperCase().trim();
-    const isOwner = isMasterSheetUser;
+    let cancelled = false;
+    fetchSheetStatus().then(status => {
+      if (!cancelled) setDoctorSheetUrl(status?.connected && status.sheetUrl ? status.sheetUrl : null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.clinicCode]);
 
-    if (isOwner) {
-      setDoctorSheetUrl(`https://docs.google.com/spreadsheets/d/${defaultSpreadsheetId}/edit#gid=2028674815`);
-    } else {
-      const savedCustomUrl = (code && code !== 'PEACE') ? localStorage.getItem(`homoeo_sheet_url_${code}`) : null;
-      setDoctorSheetUrl(savedCustomUrl || null);
-    }
+  // Patients, visits and certificates live in Supabase; this hook loads them and saves changed rows.
+  const { status: syncStatus, error: syncError, isLoaded: isServerLoaded, retry: retrySync } = useClinicSync({
+    clinicId,
+    clinicCode: activeClinicCode,
+    patients,
+    visits,
+    certificates,
+    setPatients,
+    setVisits,
+    setCertificates,
+  });
 
-    const docName = user.name || (user.email ? `Dr. ${user.email.split('@')[0]}` : 'Doctor');
-    apiFetch(`/api/sheets/my-sheet?doctorName=${encodeURIComponent(docName)}&email=${encodeURIComponent(user.email || '')}&clinicCode=${encodeURIComponent(code)}`)
-      .then(res => res.json())
-      .then(data => {
-        if (data?.success && data?.directUrl) {
-          setDoctorSheetUrl(data.directUrl);
-          if (code && code !== 'PEACE') {
-            localStorage.setItem(`homoeo_sheet_url_${code}`, data.directUrl);
-          }
-        } else if (!isOwner) {
-          setDoctorSheetUrl(null);
-        }
-      })
-      .catch(err => console.warn('[ClinicContext] Could not fetch doctor sheet URL:', err));
-  }, [user?.name, user?.email, user?.clinicCode, user?.isPlatformAdmin]);
-
-  // 1. Immediate Synchronous State Reset on Clinic Change or Logout
+  // A different clinic or a sign-out starts with nothing selected.
   useEffect(() => {
-    // Invalidate loaded status and cancel pending autosaves immediately
-    setIsServerLoaded(false);
-    loadedClinicCodeRef.current = '';
-    if (autosaveTimerRef.current) {
-      clearTimeout(autosaveTimerRef.current);
-      autosaveTimerRef.current = null;
-    }
-
-    // Purge in-memory state so previous doctor's data never leaks
-    setPatients([]);
-    setVisits([]);
-    setCertificates([]);
     setSelectedPatientId(null);
     setCurrentVisitId(null);
-  }, [activeClinicCode]);
+  }, [clinicId]);
 
-  // 2. Global logout event handler
-  useEffect(() => {
-    const handleLogout = () => {
-      setIsServerLoaded(false);
-      loadedClinicCodeRef.current = '';
-      if (autosaveTimerRef.current) {
-        clearTimeout(autosaveTimerRef.current);
-        autosaveTimerRef.current = null;
-      }
-      setPatients([]);
-      setVisits([]);
-      setCertificates([]);
-      setSelectedPatientId(null);
-      setCurrentVisitId(null);
-    };
-    window.addEventListener('clinic-logout', handleLogout);
-    return () => window.removeEventListener('clinic-logout', handleLogout);
-  }, []);
-
-  // 3. Reactively hydrate when active clinic / user changes
-  useEffect(() => {
-    if (!activeClinicCode || activeClinicCode === 'GUEST') {
-      setIsServerLoaded(false);
-      loadedClinicCodeRef.current = '';
-      setPatients([]);
-      setVisits([]);
-      setCertificates([]);
-      setSelectedPatientId(null);
-      setCurrentVisitId(null);
-      return;
-    }
-
-    const currentTargetCode = activeClinicCode;
-    setIsServerLoaded(false);
-    loadedClinicCodeRef.current = '';
-
-    // Instant local cache load for THIS SPECIFIC clinic code
-    let localPatients: Patient[] = [];
-    let localVisits: OpdVisit[] = [];
-    let localCerts: CertificateRecord[] = [];
-
-    try {
-      const p = localStorage.getItem(patientsStorageKey);
-      if (p) localPatients = sanitizeLoadedPatients(JSON.parse(p) || []);
-      const v = localStorage.getItem(visitsStorageKey);
-      if (v) localVisits = sanitizeLoadedVisits(JSON.parse(v) || []);
-      const c = localStorage.getItem(certsStorageKey);
-      if (c) localCerts = sanitizeLoadedCerts(JSON.parse(c) || []);
-
-      localStorage.setItem(patientsStorageKey, JSON.stringify(localPatients));
-      localStorage.setItem(visitsStorageKey, JSON.stringify(localVisits));
-      localStorage.setItem(certsStorageKey, JSON.stringify(localCerts));
-    } catch (e) {}
-
-    if (localPatients.length > 0 || localVisits.length > 0) {
-      setPatients(localPatients);
-      setVisits(localVisits);
-      setCertificates(localCerts);
-      setSelectedPatientId(localPatients[0]?.id || null);
-      setCurrentVisitId(localVisits[0]?.id || null);
-    } else {
-      setPatients([]);
-      setVisits([]);
-      setCertificates([]);
-      setSelectedPatientId(null);
-      setCurrentVisitId(null);
-    }
-
-    // TODO (chunk 7): load patients and visits from Supabase here. The old /api/clinic-data route
-    // was removed in chunk 5, so for now each clinic's data lives only in this browser (localStorage).
-    loadedClinicCodeRef.current = currentTargetCode;
-    setIsServerLoaded(true);
-  }, [activeClinicCode, user?.email, patientsStorageKey, visitsStorageKey, certsStorageKey]);
-
-  // 4. Strict Autosave Guard (blocks saving when switching accounts, unverified state, or guest)
-  useEffect(() => {
-    // CRITICAL: Block autosave until server data has strictly loaded for THIS SPECIFIC clinic!
-    if (
-      !isServerLoaded || 
-      loadedClinicCodeRef.current !== activeClinicCode || 
-      !activeClinicCode || 
-      activeClinicCode === 'GUEST'
-    ) {
-      return;
-    }
-
-    // Safety shield: Never overwrite local storage or server with empty arrays if cached data exists
-    if (patients.length === 0) {
-      const cached = localStorage.getItem(patientsStorageKey);
-      if (cached) {
-        try {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            console.warn(`[ClinicContext] Autosave blocked: attempted to wipe ${parsed.length} cached patients with empty state.`);
-            return;
-          }
-        } catch (e) {}
-      }
-    }
-
-    localStorage.setItem(patientsStorageKey, JSON.stringify(patients));
-    localStorage.setItem(visitsStorageKey, JSON.stringify(visits));
-    localStorage.setItem(certsStorageKey, JSON.stringify(certificates));
-
-    if (autosaveTimerRef.current) {
-      clearTimeout(autosaveTimerRef.current);
-    }
-
-    autosaveTimerRef.current = setTimeout(() => {
-      // Re-verify guards inside timer callback to prevent post-delay race condition
-      if (
-        loadedClinicCodeRef.current !== activeClinicCode || 
-        !activeClinicCode || 
-        activeClinicCode === 'GUEST'
-      ) {
-        return;
-      }
-
-      // TODO (chunk 7): write changed rows to Supabase here (the old whole-dataset POST was removed).
-    }, 1500);
-
-    return () => {
-      if (autosaveTimerRef.current) {
-        clearTimeout(autosaveTimerRef.current);
-      }
-    };
-  }, [patients, visits, certificates, activeClinicCode, patientsStorageKey, visitsStorageKey, certsStorageKey, user?.token, user?.email, isServerLoaded]);
 
   // Helper to record medical audit trail
   const logClinicalEvent = async (action: string, details: string, prn?: string, patientName?: string) => {
@@ -440,12 +197,14 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   };
 
   const generateNextOpdNo = () => {
-    const count = visits.length + 1;
-    return `${activeClinicCode}-OPD-${String(count).padStart(3, '0')}`;
+    // Shown at once; the database gives the final number (one count per clinic per day) when it saves.
+    const today = new Date().toISOString().split('T')[0];
+    const count = visits.filter(v => v.date === today).length + 1;
+    return formatOpdNo(activeClinicCode, count);
   };
 
   const addPatient = (patientData: Omit<Patient, 'id'>): Patient => {
-    const newId = `pat-${Date.now()}`;
+    const newId = createId();
     let newPrn = patientData.prn?.trim() || '';
     
     // Strict uniqueness: if PRN is empty or already taken by another patient, generate next available
@@ -461,7 +220,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       id: newId,
       prn: newPrn,
       clinicCode: activeClinicCode,
-      clinicId: user?.clinicId || `clinic-${activeClinicCode.toLowerCase()}`,
+      clinicId: clinicId,
     };
 
     // Synchronously cache in ref to prevent asynchronous state update race conditions
@@ -485,32 +244,6 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       newPrn,
       cleanFullName
     );
-
-    // Auto-sync to personal Google Sheet CRM
-    const fullAddress = [newPatient.houseNo, newPatient.streetBuilding, newPatient.villageArea, newPatient.city, newPatient.state]
-      .filter(Boolean)
-      .map(s => String(s).trim())
-      .filter(Boolean)
-      .join(', ') || newPatient.address || '-';
-
-    pushEventToGoogleSheet('patient', {
-      registeredDate: `${newPatient.registeredDate || new Date().toISOString().split('T')[0]} ${newPatient.registeredTime || ''}`.trim(),
-      visitType: 'New Client',
-      isNewClient: true,
-      visitNo: 1,
-      prn: newPrn,
-      fullName: cleanFullName,
-      patientName: cleanFullName,
-      age: newPatient.age || '-',
-      gender: newPatient.gender || '-',
-      phone: newPatient.phone || '-',
-      city: newPatient.city || '-',
-      address: fullAddress,
-      bloodGroup: newPatient.bloodGroup || '-',
-      occupation: newPatient.occupation || '-',
-      maritalStatus: newPatient.maritalStatus || '-',
-      refBy: newPatient.refByDoctor || 'Self Registration'
-    });
 
     // 1. Automated New Patient Welcome WhatsApp Message
     if (newPatient.phone && newPatient.phone.replace(/[^0-9]/g, '').length >= 10) {
@@ -541,7 +274,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const createOpdVisit = (patientId: string, isNewPatient = false, initialVitals?: Partial<Vitals>, fallbackPatient?: Patient): OpdVisit => {
     const patient = patients.find(p => p.id === patientId) || fallbackPatient || patientsMapRef.current.get(patientId);
     const existingVisits = visits.filter(v => v.patientId === patientId);
-    const newVisitId = `visit-${Date.now()}`;
+    const newVisitId = createId();
     const now = new Date();
     const dateStr = now.toISOString().split('T')[0];
     const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
@@ -552,7 +285,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       patientId,
       prn: patient?.prn || fallbackPatient?.prn || '',
       clinicCode: activeClinicCode,
-      clinicId: user?.clinicId || `clinic-${activeClinicCode.toLowerCase()}`,
+      clinicId: clinicId,
       visitNo: existingVisits.length + 1,
       date: dateStr,
       time: timeStr,
@@ -761,7 +494,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const addCertificate = (cert: Omit<CertificateRecord, 'id'>): CertificateRecord => {
     const newCert: CertificateRecord = {
       ...cert,
-      id: `cert-${Date.now()}`,
+      id: createId(),
     };
     setCertificates(prev => [newCert, ...prev]);
     return newCert;
@@ -817,6 +550,9 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         selectedPatient,
         stats,
         isServerLoaded,
+        syncStatus,
+        syncError,
+        retrySync,
         doctorSheetUrl,
         setDoctorSheetUrl,
         isSheetModalOpen,

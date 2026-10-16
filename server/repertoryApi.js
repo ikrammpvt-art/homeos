@@ -1,13 +1,14 @@
 import { DatabaseSync } from 'node:sqlite';
 import path from 'path';
+import crypto from 'node:crypto';
 import fs from 'fs';
 import zlib from 'zlib';
-import { authenticateRequest, isPublicRoute, isAllowed, isPlatformAdmin, verifyMetaSignature, allowedOrigin } from './authGate.js';
+import { authenticateRequest, isPublicRoute, isAllowed, isPlatformAdmin, verifyMetaSignature, allowedOrigin, rateLimit, limitFor, clientIp } from './authGate.js';
 import { handleAdminApi } from './adminApi.js';
 import { listStaff, createStaff, removeStaff } from './staffAdmin.js';
 import { getAuditLogs, appendAuditLog } from './auditService.js';
-import { getClinics, saveClinicsList } from './clinicDataService.js';
-import { ensureSheetStructure, syncClinicEvent, getDoctorSheetLink, DEFAULT_SPREADSHEET_ID } from './googleSheetsService.js';
+import { handleSheetsApi } from './sheetsApi.js';
+import { runSheetsSyncOnce } from './sheetsWorker.js';
 import { analyzeVoiceConsultationDynamically, analyzeVoiceWithGemini } from './aiVoiceSynthesizer.js';
 import { transcribeAudioWithGroq } from './groqWhisperService.js';
 import { 
@@ -42,34 +43,6 @@ export function getDatabase() {
 }
 
 // Security: Validate external webhook URLs against SSRF
-function isValidExternalWebhook(targetUrl) {
-  try {
-    const parsed = new URL(targetUrl);
-    if (parsed.protocol !== 'https:') {
-      return false; // Disallow non-HTTPS
-    }
-    const host = parsed.hostname.toLowerCase();
-    // Block loopback, localhost, and private IPv4/IPv6 ranges
-    if (
-      host === 'localhost' ||
-      host === '127.0.0.1' ||
-      host === '0.0.0.0' ||
-      host === '::1' ||
-      host.endsWith('.local') ||
-      host.endsWith('.internal') ||
-      /^10\./.test(host) ||
-      /^192\.168\./.test(host) ||
-      /^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(host) ||
-      /^169\.254\./.test(host)
-    ) {
-      return false;
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function readRawBody(req, maxSize = 128 * 1024) {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -147,11 +120,39 @@ export async function handleRepertoryApi(req, res, next) {
     return;
   }
 
+  // Called by our scheduler (Cloud Scheduler or GitHub Actions) every minute. No user is signed in,
+  // so it proves itself with a shared secret. Without CRON_SECRET set, it refuses everyone.
+  if (pathname === '/api/cron/sheets-sync') {
+    const secret = process.env.CRON_SECRET || '';
+    const given = String(req.headers['x-cron-secret'] || '');
+    const a = Buffer.from(secret);
+    const b = Buffer.from(given);
+    const ok = secret.length >= 16 && a.length === b.length && crypto.timingSafeEqual(a, b);
+    if (req.method !== 'POST' || !ok) {
+      sendJson(401, { success: false, error: 'AUTH_REQUIRED' });
+      return;
+    }
+    try {
+      sendJson(200, { success: true, ...(await runSheetsSyncOnce()) });
+    } catch (err) {
+      console.error('[Sheets cron]:', err.message);
+      sendJson(500, { success: false, error: 'SYNC_FAILED' });
+    }
+    return;
+  }
+
   // Auth gate: every other route needs a verified Supabase session. Identity,
   // clinic and role come from the clinic_members table, never from request headers or bodies.
   if (!isPublicRoute(pathname)) {
     const result = await authenticateRequest(req);
     if (!result.ok) {
+      // Many failed sign-ins from one address: slow them down (each one costs a Supabase call).
+      const bad = result.status === 401 ? rateLimit(`bad-auth:${clientIp(req)}`, 30) : { ok: true };
+      if (!bad.ok) {
+        res.setHeader('Retry-After', String(bad.retryAfter));
+        sendJson(429, { success: false, error: 'RATE_LIMITED', message: 'Too many attempts. Wait a moment.' });
+        return;
+      }
       sendJson(result.status, {
         success: false,
         error: result.error,
@@ -160,6 +161,14 @@ export async function handleRepertoryApi(req, res, next) {
       return;
     }
     req.auth = result.identity;
+
+    const rl = limitFor(pathname, req.method);
+    const used = rateLimit(`${rl.name}:${req.auth.userId}`, rl.limit);
+    if (!used.ok) {
+      res.setHeader('Retry-After', String(used.retryAfter));
+      sendJson(429, { success: false, error: 'RATE_LIMITED', message: 'Too many requests. Wait a moment and try again.' });
+      return;
+    }
 
     if (!isAllowed(req.auth, pathname)) {
       sendJson(403, {
@@ -173,9 +182,7 @@ export async function handleRepertoryApi(req, res, next) {
     // Only platform admins may touch the master repertory and the master sheet.
     const platformOnly =
       pathname === '/api/rubrics/add' ||
-      pathname === '/api/rubrics/bulk-import' ||
-      pathname === '/api/sheet-config' ||
-      pathname === '/api/sync-to-google-sheet';
+      pathname === '/api/rubrics/bulk-import';
     if (platformOnly && !isPlatformAdmin(req.auth)) {
       sendJson(403, {
         success: false,
@@ -198,7 +205,7 @@ export async function handleRepertoryApi(req, res, next) {
 
     if (pathname === '/api/admin' || pathname.startsWith('/api/admin/')) {
       try {
-        await handleAdminApi(req, res, pathname, sendJson);
+        await handleAdminApi(req, res, pathname, sendJson, url.searchParams);
       } catch (err) {
         console.error('[Admin API Error]:', err.message);
         sendJson(500, { success: false, error: 'Internal Server Error' });
@@ -989,184 +996,16 @@ export async function handleRepertoryApi(req, res, next) {
       return;
     }
 
-    // 8. Google Sheet Live Connection Configuration
-    if (pathname === '/api/sheet-config' && req.method === 'GET') {
-      const configPath = path.resolve(process.cwd(), 'data/sheet_config.json');
-      let config = {
-        sheetUrl: 'https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit',
-        webhookUrl: '',
-        autoSyncEnabled: true,
-        lastSyncedAt: new Date().toISOString(),
-        totalSyncedRows: 18
-      };
-      if (fs.existsSync(configPath)) {
-        try {
-          config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-        } catch (e) {}
-      }
-      res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ success: true, config }));
-      return;
-    }
-
-    if (pathname === '/api/sheet-config' && req.method === 'POST') {
+    // 8. Google Sheets mirror: which sheet this clinic uses, status, resync (see server/sheetsApi.js)
+    if (pathname.startsWith('/api/sheets/')) {
       try {
-        const newConfig = await readJsonBody(req, 512 * 1024);
-        if (newConfig.webhookUrl && !isValidExternalWebhook(newConfig.webhookUrl)) {
-          res.statusCode = 400;
-          res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({ success: false, error: 'Invalid or restricted webhook URL. Must be a public HTTPS endpoint.' }));
-          return;
-        }
-
-        const configPath = path.resolve(process.cwd(), 'data/sheet_config.json');
-        fs.writeFileSync(configPath, JSON.stringify(newConfig, null, 2));
-        res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ success: true, config: newConfig }));
-      } catch (e) {
-        res.statusCode = 400;
-        res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ success: false, error: e.message || 'Invalid JSON payload' }));
-      }
-      return;
-    }
-
-    // 9. Real-Time Sync Entry into Live Connected Google Sheet (SSRF protected)
-    if (pathname === '/api/sync-to-google-sheet' && req.method === 'POST') {
-      try {
-        const rowData = await readJsonBody(req, 512 * 1024);
-        console.log(`[Google Sheet Live Sync] ⚡ Appending row for: ${rowData.name || rowData.prn || 'Patient'} to Live Google Sheet!`);
-        
-        const configPath = path.resolve(process.cwd(), 'data/sheet_config.json');
-        let config = { webhookUrl: '', totalSyncedRows: 0 };
-        if (fs.existsSync(configPath)) {
-          try { config = JSON.parse(fs.readFileSync(configPath, 'utf8')); } catch (e) {}
-        }
-
-        // SSRF validated external forward
-        if (config.webhookUrl && isValidExternalWebhook(config.webhookUrl)) {
-          try {
-            await fetch(config.webhookUrl, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(rowData),
-              signal: AbortSignal.timeout(5000) // 5s timeout
-            });
-          } catch (err) {
-            console.warn('[Google Sheet Webhook Warning]', err.message);
-          }
-        }
-
-        config.lastSyncedAt = new Date().toISOString();
-          config.totalSyncedRows = (config.totalSyncedRows || 0) + 1;
-          fs.writeFileSync(configPath, JSON.stringify(config, null, 2));
-
-          res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({
-            success: true,
-            message: 'Successfully saved in database and synced to live Google Sheet',
-            syncedAt: config.lastSyncedAt,
-            totalSynced: config.totalSyncedRows
-          }));
-        } catch (e) {
-          res.statusCode = 400;
-          res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({ success: false, error: 'Invalid JSON payload' }));
-        }
+        const handled = await handleSheetsApi(req, res, pathname, sendJson, readJsonBody);
+        if (handled) return;
+      } catch (err) {
+        console.error('[Sheets API Error]:', err.message);
+        sendJson(500, { success: false, error: 'Internal Server Error' });
         return;
       }
-
-    // 10a. Google Sheets - Get Doctor's personal sheet link
-    if (pathname === '/api/sheets/my-sheet' && req.method === 'GET') {
-      try {
-        const doctorName = url.searchParams.get('doctorName') || req.auth.name || '';
-        const email = req.auth.email;
-        const cleanCode = req.auth.clinicCode;
-        let spreadsheetId = url.searchParams.get('spreadsheetId') || '';
-
-        const clinic = getClinics().find(c => c.clinicCode === cleanCode);
-        if (!spreadsheetId && clinic?.googleSpreadsheetId) {
-          spreadsheetId = clinic.googleSpreadsheetId;
-        }
-
-        if (spreadsheetId === DEFAULT_SPREADSHEET_ID && !isPlatformAdmin(req.auth)) {
-          sendJson(403, { success: false, error: 'FORBIDDEN_MASTER_SHEET', message: 'The master sheet is reserved for the platform owner.' });
-          return;
-        }
-
-        // STRICT PRIVACY: If not owner and no custom sheet configured, DO NOT expose master sheet!
-        if (!spreadsheetId && !isPlatformAdmin(req.auth)) {
-          sendJson(200, {
-            success: true,
-            hasConnectedSheet: false,
-            directUrl: null,
-            message: 'No private Google Sheet connected for this clinic.'
-          });
-          return;
-        }
-
-        const targetSheetId = spreadsheetId || DEFAULT_SPREADSHEET_ID;
-        const result = await getDoctorSheetLink(doctorName, email, targetSheetId);
-        sendJson(200, { ...result, hasConnectedSheet: Boolean(result.directUrl) });
-      } catch (err) {
-        console.error('[Google Sheets My-Sheet Error]:', err.message);
-        sendJson(500, { success: false, error: err.message || 'Failed to get doctor sheet link' });
-      }
-      return;
-    }
-
-    // 10. Google Sheets CRM - Verify connection and ensure tabs
-    if (pathname === '/api/sheets/verify' && req.method === 'POST') {
-      try {
-        const body = await readJsonBody(req);
-        if (!body.spreadsheetId) {
-          sendJson(400, { success: false, error: 'Spreadsheet ID is required' });
-          return;
-        }
-        if (body.spreadsheetId === DEFAULT_SPREADSHEET_ID && !isPlatformAdmin(req.auth)) {
-          sendJson(403, { success: false, error: 'FORBIDDEN_MASTER_SHEET', message: 'The master sheet is reserved for the platform owner.' });
-          return;
-        }
-        const result = await ensureSheetStructure(body.spreadsheetId, body.doctorName);
-
-        // Remember the sheet on this user's own clinic only
-        if (result.success) {
-          const clinics = getClinics();
-          const idx = clinics.findIndex(c => c.clinicCode === req.auth.clinicCode);
-          if (idx >= 0) {
-            clinics[idx].googleSpreadsheetId = body.spreadsheetId;
-            clinics[idx].googleSpreadsheetUrl = `https://docs.google.com/spreadsheets/d/${body.spreadsheetId}/edit`;
-            saveClinicsList(clinics);
-          }
-        }
-
-        sendJson(200, result);
-      } catch (err) {
-        console.error('[Google Sheets Verify Error]:', err.message);
-        sendJson(400, { success: false, error: err.message || 'Failed to verify Google Sheet' });
-      }
-      return;
-    }
-
-    // 11. Google Sheets CRM - Sync clinical event (login, patient, consultation, transcript)
-    if (pathname === '/api/sheets/sync-event' && req.method === 'POST') {
-      try {
-        const body = await readJsonBody(req, 1024 * 1024);
-        if (!body.spreadsheetId || !body.eventType || !body.payload) {
-          sendJson(400, { success: false, error: 'Missing spreadsheetId, eventType, or payload' });
-          return;
-        }
-        if (body.spreadsheetId === DEFAULT_SPREADSHEET_ID && !isPlatformAdmin(req.auth)) {
-          sendJson(403, { success: false, error: 'FORBIDDEN_MASTER_SHEET', message: 'The master sheet is reserved for the platform owner.' });
-          return;
-        }
-        const result = await syncClinicEvent(body.spreadsheetId, body.eventType, body.payload);
-        sendJson(200, { success: true, result });
-      } catch (err) {
-        console.error('[Google Sheets Sync Error]:', err.message);
-        sendJson(500, { success: false, error: err.message || 'Failed to sync event' });
-      }
-      return;
     }
 
     // 12. Dynamic AI Voice Clinical Synthesis (Groq Whisper Large-v3 Scribe + Gemini Flash Repertory Engine)

@@ -1,232 +1,236 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
-import { 
-  SERVICE_ACCOUNT_EMAIL, 
-  getSavedSpreadsheetId, 
-  verifyGoogleSheet, 
-  DEFAULT_SPREADSHEET_ID,
-  extractSpreadsheetId
+import { useClinic } from '../context/ClinicContext';
+import {
+  SheetStatus,
+  fetchSheetStatus,
+  connectSheet,
+  resyncSheet,
+  disconnectSheet,
 } from '../services/googleSheetsSyncService';
-import { 
-  FileSpreadsheet, 
-  Check, 
-  Copy, 
-  RefreshCw, 
-  ExternalLink, 
-  AlertCircle, 
-  X 
-} from 'lucide-react';
+import { FileSpreadsheet, Check, Copy, RefreshCw, ExternalLink, AlertCircle, X } from 'lucide-react';
 
 interface GoogleSheetsCrmModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
+const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2';
+
 export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOpen, onClose }) => {
-  const { doctorSheetUrl, setDoctorSheetUrl } = useClinic();
-  const { user } = useAuth();
+  const { user, isOwner } = useAuth();
+  const { setDoctorSheetUrl } = useClinic();
 
+  const [status, setStatus] = useState<SheetStatus | null>(null);
+  const [loading, setLoading] = useState(true);
   const [sheetInput, setSheetInput] = useState('');
-  const [isVerifying, setIsVerifying] = useState(false);
-  const [copiedEmail, setCopiedEmail] = useState(false);
-  const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [connectedSheetTitle, setConnectedSheetTitle] = useState<string | null>(null);
+  const [busy, setBusy] = useState<'' | 'connect' | 'resync' | 'disconnect'>('');
+  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const s = await fetchSheetStatus();
+    setStatus(s);
+    setDoctorSheetUrl(s?.connected && s.sheetUrl ? s.sheetUrl : null);
+    setLoading(false);
+  }, [setDoctorSheetUrl]);
 
   useEffect(() => {
     if (!isOpen) return;
-    setStatusMessage(null);
-    const saved = getSavedSpreadsheetId(user?.clinicCode, user?.email);
-    if (saved && saved !== DEFAULT_SPREADSHEET_ID) {
-      setSheetInput(saved);
-      setConnectedSheetTitle('Connected Private Spreadsheet');
-    } else if (doctorSheetUrl) {
-      setConnectedSheetTitle('Connected Spreadsheet');
-    }
-  }, [isOpen, user?.clinicCode, user?.email, doctorSheetUrl]);
+    setMessage(null);
+    void load();
+  }, [isOpen, load]);
 
-  // Keyboard shortcut to close on Escape
   useEffect(() => {
     if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
+    const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
-  const handleCopyEmail = () => {
-    navigator.clipboard.writeText(SERVICE_ACCOUNT_EMAIL);
-    setCopiedEmail(true);
-    setTimeout(() => setCopiedEmail(false), 2500);
+  const copyEmail = () => {
+    if (!status?.serviceAccountEmail) return;
+    navigator.clipboard.writeText(status.serviceAccountEmail);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2500);
   };
 
   const handleConnect = async () => {
-    if (!sheetInput.trim()) {
-      setStatusMessage({ type: 'error', text: 'Please enter a Google Sheet URL or Spreadsheet ID.' });
+    setBusy('connect');
+    setMessage(null);
+    const result = await connectSheet(sheetInput, user?.name || user?.doctorName || '');
+    setBusy('');
+    if (result.error) {
+      setMessage({ type: 'error', text: result.error });
       return;
     }
-
-    setIsVerifying(true);
-    setStatusMessage(null);
-
-    const result = await verifyGoogleSheet(sheetInput, user?.clinicCode, user?.email, user?.name);
-    setIsVerifying(false);
-
-    if (result.success) {
-      const sheetTitle = result.sheetTitle || 'Google Sheet Connected';
-      setConnectedSheetTitle(sheetTitle);
-      const directUrl = result.directUrl || `https://docs.google.com/spreadsheets/d/${extractSpreadsheetId(sheetInput)}/edit`;
-      setDoctorSheetUrl(directUrl);
-      if (user?.clinicCode) {
-        localStorage.setItem(`homoeo_sheet_url_${user.clinicCode.toUpperCase()}`, directUrl);
-        localStorage.setItem(`homoeo_sheet_id_${user.clinicCode.toUpperCase()}`, extractSpreadsheetId(sheetInput));
-      }
-      setStatusMessage({
-        type: 'success',
-        text: `Connected to "${sheetTitle}"`
-      });
-    } else {
-      setStatusMessage({
-        type: 'error',
-        text: result.error || 'Connection failed. Please ensure editor access is granted and try again.'
-      });
-    }
+    setSheetInput('');
+    setMessage({ type: 'success', text: 'Sheet connected. Your visits will appear in it within a minute or two.' });
+    await load();
   };
 
+  const handleResync = async () => {
+    setBusy('resync');
+    setMessage(null);
+    const ok = await resyncSheet();
+    setBusy('');
+    setMessage(ok
+      ? { type: 'success', text: 'All visits are queued to be copied again.' }
+      : { type: 'error', text: 'Could not queue the visits. Try again.' });
+    await load();
+  };
+
+  const handleDisconnect = async () => {
+    if (!window.confirm('Disconnect this sheet? Your visits stay safe in HomeoOS. The sheet keeps what was already copied.')) return;
+    setBusy('disconnect');
+    setMessage(null);
+    const ok = await disconnectSheet();
+    setBusy('');
+    if (!ok) setMessage({ type: 'error', text: 'Could not disconnect. Try again.' });
+    await load();
+  };
+
+  const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString() : 'Not yet');
+  const btn = `min-h-11 px-4 rounded-xl text-sm font-medium flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
+
   return createPortal(
-    <div 
+    <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-modal-backdrop"
       onClick={e => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 text-slate-900 dark:text-slate-100 animate-modal-dialog">
-        
-        {/* Header */}
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sheet-dialog-title"
+        className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 text-slate-900 dark:text-slate-100 animate-modal-dialog max-h-[90vh] overflow-y-auto"
+      >
         <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-emerald-600/10 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-emerald-600/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
               <FileSpreadsheet className="w-4 h-4" />
             </div>
-            <h3 className="font-semibold text-base tracking-tight text-slate-900 dark:text-slate-100">
-              Connect Google Sheet
-            </h3>
+            <h3 id="sheet-dialog-title" className="font-semibold text-base tracking-tight">Google Sheet</h3>
           </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg transition-colors cursor-pointer"
-            aria-label="Close"
-          >
+          <button type="button" onClick={onClose} aria-label="Close" className={`min-h-11 min-w-11 flex items-center justify-center text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 rounded-lg cursor-pointer ${focusRing}`}>
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Content */}
         <div className="pt-5 space-y-4">
-          {/* Prominent Input & Connect Button */}
-          <div className="flex flex-col sm:flex-row gap-2">
-            <input
-              type="text"
-              placeholder="Paste Google Sheet Link or ID"
-              value={sheetInput}
-              onChange={e => setSheetInput(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === 'Enter' && !isVerifying) handleConnect();
-              }}
-              className="flex-1 min-w-0 px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm rounded-xl border border-slate-300 dark:border-slate-700 font-mono placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-hidden focus:border-emerald-600 dark:focus:border-emerald-500 focus:ring-1 focus:ring-emerald-600/20 transition-all"
-              autoFocus
-            />
-            <button
-              type="button"
-              onClick={handleConnect}
-              disabled={isVerifying || !sheetInput.trim()}
-              className="px-5 py-2.5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl font-medium text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors shrink-0 shadow-xs"
-            >
-              {isVerifying ? (
-                <>
-                  <RefreshCw className="w-4 h-4 animate-spin" />
-                  <span>Connecting...</span>
-                </>
-              ) : (
-                <span>Connect</span>
-              )}
-            </button>
-          </div>
+          {loading && <p role="status" className="text-sm text-slate-600 dark:text-slate-400">Loading</p>}
 
-          {/* Subtle Compact 1-line Helper */}
-          <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 px-0.5">
-            <div className="flex items-center gap-1.5 min-w-0 truncate">
-              <span>Ensure editor access is granted to:</span>
-              <span className="font-mono text-slate-700 dark:text-slate-300 font-medium truncate select-all">
-                {SERVICE_ACCOUNT_EMAIL}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={handleCopyEmail}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 transition-colors shrink-0 cursor-pointer"
-              title="Copy service account email"
-            >
-              {copiedEmail ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copiedEmail ? 'Copied' : 'Copy'}</span>
-            </button>
-          </div>
+          {!loading && !status && (
+            <p role="alert" className="text-sm text-rose-700 dark:text-rose-400">
+              Could not read the sheet status. Check your connection and open this window again.
+            </p>
+          )}
 
-          {/* Clean Status Banner (Success / Error) */}
-          {statusMessage && (
-            <div className={`p-3 rounded-xl text-xs font-medium flex items-center justify-between gap-2.5 ${
-              statusMessage.type === 'success'
-                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60'
-                : 'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60'
-            }`}>
-              <div className="flex items-center gap-2 min-w-0">
-                {statusMessage.type === 'success' ? (
-                  <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                ) : (
-                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+          {!loading && status?.connected && (
+            <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/50 bg-emerald-50/60 dark:bg-emerald-950/30 p-4 space-y-2 text-sm">
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-medium text-emerald-900 dark:text-emerald-300">Connected, tab "{status.tab}"</span>
+                {status.sheetUrl && (
+                  <a href={status.sheetUrl} target="_blank" rel="noopener noreferrer" className={`inline-flex items-center gap-1 min-h-11 font-semibold text-emerald-800 dark:text-emerald-400 hover:underline rounded ${focusRing}`}>
+                    Open sheet <ExternalLink className="w-3 h-3" />
+                  </a>
                 )}
-                <span className="truncate">{statusMessage.text}</span>
               </div>
-              {statusMessage.type === 'success' && doctorSheetUrl && (
-                <a
-                  href={doctorSheetUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-400 hover:underline shrink-0 text-xs ml-2"
-                >
-                  <span>Open Sheet</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-slate-700 dark:text-slate-300">
+                <dt className="text-slate-500">Last copied</dt>
+                <dd>{when(status.lastSyncAt)}</dd>
+                <dt className="text-slate-500">Waiting to copy</dt>
+                <dd>{status.pendingVisits ?? 0} {status.pendingVisits === 1 ? 'visit' : 'visits'}</dd>
+              </dl>
+              {status.lastError && (
+                <p role="alert" className="flex items-start gap-2 text-rose-800 dark:text-rose-300">
+                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                  <span>
+                    Google said: {status.lastError}.{' '}
+                    {status.waitingUntil ? `We try again after ${new Date(status.waitingUntil).toLocaleTimeString()}.` : ''}
+                  </span>
+                </p>
+              )}
+              {isOwner && (
+                <div className="flex flex-wrap gap-2 pt-2">
+                  <button type="button" onClick={handleResync} disabled={busy !== ''} className={`${btn} border border-emerald-700 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/60 dark:hover:bg-emerald-900/30`}>
+                    {busy === 'resync' ? <RefreshCw className="w-4 h-4 animate-spin" /> : null}
+                    Copy all visits again
+                  </button>
+                  <button type="button" onClick={handleDisconnect} disabled={busy !== ''} className={`${btn} border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800`}>
+                    Disconnect
+                  </button>
+                </div>
               )}
             </div>
           )}
 
-          {/* Active status indicator when already connected and no recent message */}
-          {!statusMessage && connectedSheetTitle && (
-            <div className="p-3 rounded-xl text-xs bg-emerald-50/60 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/40 flex items-center justify-between">
-              <div className="flex items-center gap-2 truncate">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-                <span className="font-medium truncate">Connected: {connectedSheetTitle}</span>
+          {!loading && status && !isOwner && !status.connected && (
+            <p className="text-sm text-slate-600 dark:text-slate-400">No sheet is connected. Only the clinic owner can connect one.</p>
+          )}
+
+          {!loading && status && isOwner && (
+            <div className="space-y-3">
+              <p className="text-sm font-medium">{status.connected ? 'Use a different sheet' : 'Connect a sheet'}</p>
+              <ol className="list-decimal pl-5 text-sm text-slate-700 dark:text-slate-300 space-y-1">
+                <li>
+                  In Google Sheets press Share and add this address as Editor:
+                  <div className="mt-1 flex items-center gap-2">
+                    <code className="font-mono text-xs break-all select-all">{status.serviceAccountEmail || 'not configured on the server'}</code>
+                    {status.serviceAccountEmail && (
+                      <button type="button" onClick={copyEmail} className={`inline-flex items-center gap-1 min-h-11 px-2 rounded text-xs font-medium text-emerald-800 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 cursor-pointer ${focusRing}`}>
+                        {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                        {copied ? 'Copied' : 'Copy'}
+                      </button>
+                    )}
+                  </div>
+                </li>
+                <li>Paste the sheet link below and press Connect sheet.</li>
+              </ol>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <label htmlFor="sheet-link" className="sr-only">Google Sheet link or id</label>
+                <input
+                  id="sheet-link"
+                  type="text"
+                  inputMode="url"
+                  placeholder="Google Sheet link or id"
+                  value={sheetInput}
+                  onChange={e => setSheetInput(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' && !busy && sheetInput.trim()) void handleConnect();
+                  }}
+                  className={`flex-1 min-w-0 min-h-11 px-3.5 bg-slate-50 dark:bg-slate-950 text-sm rounded-xl border border-slate-300 dark:border-slate-700 font-mono placeholder:font-sans placeholder:text-slate-500 ${focusRing}`}
+                />
+                <button type="button" onClick={handleConnect} disabled={busy !== '' || !sheetInput.trim()} className={`${btn} bg-emerald-700 hover:bg-emerald-800 text-white shrink-0`}>
+                  {busy === 'connect' ? <><RefreshCw className="w-4 h-4 animate-spin" /> Connecting</> : 'Connect sheet'}
+                </button>
               </div>
-              {doctorSheetUrl && (
-                <a
-                  href={doctorSheetUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-400 hover:underline shrink-0 text-xs ml-2"
-                >
-                  <span>Open Sheet</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              )}
             </div>
           )}
+
+          {message && (
+            <p
+              role={message.type === 'error' ? 'alert' : 'status'}
+              className={`p-3 rounded-xl text-sm ${
+                message.type === 'success'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60'
+                  : 'bg-rose-50 dark:bg-rose-950/40 text-rose-900 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60'
+              }`}
+            >
+              {message.text}
+            </p>
+          )}
+
+          <p className="text-xs text-slate-500">
+            The sheet is a copy: one row per visit, updated about once a minute after you save. Nothing is ever deleted from it. Text you type into a box the app leaves empty stays.
+          </p>
         </div>
       </div>
     </div>,

@@ -30,7 +30,6 @@ import {
   MessageSquare
 } from 'lucide-react';
 import { analyzeCaseForTimeline } from '../services/caseTimelineSynthesizer';
-import { pushEventToGoogleSheet } from '../services/googleSheetsSyncService';
 
 export const CasePaper: React.FC = () => {
   const { 
@@ -208,62 +207,6 @@ export const CasePaper: React.FC = () => {
         ...currentVisit.caseHistory,
         feesSpecialInstructionSos: `Consultation Fee: ₹${feeToCharge}`
       }
-    });
-
-    // Auto-sync consultation to personal Google Sheets CRM with full clinical totality
-    const rxSummary = (currentVisit.prescriptions || []).map(r => `${r.medicineName} ${r.potency || ''}`.trim()).filter(Boolean).join(', ');
-    const dosageSummary = (currentVisit.prescriptions || []).map(r => `${r.medicineName}: ${r.dosage || r.prescription || ''}`.trim()).filter(Boolean).join(' | ');
-    const patientAddress = selectedPatient 
-      ? [selectedPatient.houseNo, selectedPatient.streetBuilding, selectedPatient.villageArea, selectedPatient.city, selectedPatient.state].filter(Boolean).join(', ') || selectedPatient.address || '-' 
-      : '-';
-
-    const resolvedPrn = selectedPatient?.prn || currentVisit?.prn || '';
-    const resolvedName = selectedPatient 
-      ? [selectedPatient.title, selectedPatient.firstName, selectedPatient.middleName, selectedPatient.surname].filter(Boolean).map(s => String(s).trim()).filter(Boolean).join(' ')
-      : (currentVisit?.prn || 'Patient');
-    const visitNum = currentVisit?.visitNo || 1;
-    const isNew = visitNum <= 1;
-    const visitTypeStr = isNew ? 'New Client' : `Follow-up (Visit #${visitNum})`;
-
-    pushEventToGoogleSheet('consultation', {
-      dateTime: `${currentVisit.date} ${currentVisit.time}`,
-      visitType: visitTypeStr,
-      isNewClient: isNew,
-      visitNo: visitNum,
-      opdNo: currentVisit.opdNo || '',
-      prn: resolvedPrn,
-      patientName: resolvedName,
-      fullName: resolvedName,
-      age: selectedPatient?.age || '-',
-      gender: selectedPatient?.gender || '-',
-      phone: selectedPatient?.phone || '-',
-      city: selectedPatient?.city || '-',
-      address: patientAddress,
-      bloodGroup: selectedPatient?.bloodGroup || '-',
-      occupation: selectedPatient?.occupation || '-',
-      maritalStatus: selectedPatient?.maritalStatus || '-',
-      refBy: selectedPatient?.refByDoctor || 'SELF',
-      chiefComplaints: currentVisit.caseHistory?.chiefComplaints || '-',
-      associatedComplaints: currentVisit.caseHistory?.associatedComplaints || '-',
-      familyHistory: currentVisit.caseHistory?.familyHistory || '-',
-      diseaseHistoryAndPattern: currentVisit.caseHistory?.diseaseHistoryAndPattern || '-',
-      ongoingMedicine: currentVisit.caseHistory?.ongoingMedicine || '-',
-      sexualAndSurgicalHistory: currentVisit.caseHistory?.sexualAndSurgicalHistory || '-',
-      turningAndTriggeringPoints: currentVisit.caseHistory?.turningAndTriggeringPoints || '-',
-      physicalGenerals: currentVisit.physicalGenerals,
-      mindLanguages: currentVisit.mindLanguages,
-      prescriptions: rxSummary || '-',
-      dosageInstructions: dosageSummary || currentVisit.caseHistory?.feesSpecialInstructionSos || '-',
-      vitals: currentVisit.vitals,
-      patientBehavior: currentVisit.vitals?.patientBehavior || '',
-      caseBeforeTaking: currentVisit.vitals?.caseBeforeTaking || '',
-      afterCaseTaking: currentVisit.caseHistory?.afterCaseTaking || '',
-      instructionsToFollow: currentVisit.caseHistory?.instructionsToFollow || '',
-      investigationDietAdvised: currentVisit.caseHistory?.investigationDietAdvised || '-',
-      doctorNotes: currentVisit.doctorNotes || currentVisit.caseHistory?.remediesAndReviewCase || '-',
-      summaryOfTheCase: currentVisit.caseHistory?.summaryOfTheCase || (currentVisit.symptoms || []).map(s => s.rubricName || s.symptom).join(', ') || '-',
-      feesCharged: feeToCharge,
-      audioTranscript: caseHistory?.audioTranscript || currentVisit.audioTranscript || currentVisit.caseHistory?.audioTranscript || '-'
     });
 
     // Immediately redirect to Daily OPD Register as requested

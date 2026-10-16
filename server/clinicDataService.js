@@ -6,7 +6,6 @@ import {
   saveClinicDataToSupabase,
   getSupabaseClient
 } from './supabaseClient.js';
-import { syncDoctorDataToGoogleSheets, DEFAULT_SPREADSHEET_ID } from './googleSheetsService.js';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const TENANTS_DIR = path.join(DATA_DIR, 'tenants');
@@ -428,36 +427,7 @@ export function saveClinicData(data, clinicCode, userEmail) {
       });
     }
 
-    // 5. Asynchronous secondary auto-backup to Google Sheets
-    try {
-      const clinics = getClinics();
-      const currentClinic = clinics.find(c => c.clinicCode && c.clinicCode.toUpperCase() === cleanCode);
-      const doctorName = currentClinic?.doctorName || (cleanCode === 'PEACE' ? 'Dr. Ekram Qureshi' : `Dr. ${cleanCode}`);
-
-      // STRICT PRIVACY: Master sheet is reserved exclusively for verified owner emails. Other clinics only sync to their OWN sheet.
-      const OWNER_EMAILS = [
-        'ikrammpvt@gmail.com',
-        'ekramqureshi@gmail.com',
-        'ekramqureshi2001@gmail.com'
-      ];
-      const cleanUserEmail = (userEmail || '').toLowerCase().trim();
-      const isOwner = cleanCode === 'PEACE' && OWNER_EMAILS.includes(cleanUserEmail);
-      const targetSpreadsheetId = currentClinic?.googleSpreadsheetId || (isOwner ? DEFAULT_SPREADSHEET_ID : null);
-
-      if (targetSpreadsheetId) {
-        syncDoctorDataToGoogleSheets(doctorName, payload.patients, payload.visits, targetSpreadsheetId, cleanUserEmail)
-          .then(res => {
-            if (res?.queued) {
-              console.log(`[ClinicDataService] 📬 Enqueued background Google Sheets sync for ${doctorName} (Job: ${res.jobId}).`);
-            }
-          })
-          .catch(err => {
-            console.warn(`[Google Sheets Auto-Sync Warning for ${doctorName}]:`, err.message);
-          });
-      }
-    } catch (gErr) {
-      // Non-blocking background pass
-    }
+    // (The Google Sheets copy is made by server/sheetsWorker.js from the database, not from here.)
 
     return { success: true, clinicCode: cleanCode, savedAt: payload.lastSavedAt };
   } catch (err) {

@@ -96,7 +96,8 @@ export const Header: React.FC = () => {
             )
           )}
 
-          {/* Meta WhatsApp Cloud CRM & AI Follow-Up Desk */}
+          {/* Meta WhatsApp Cloud CRM & AI Follow-Up Desk (the server refuses front desk users, so no button for them) */}
+          {!isReceptionist && (
           <button
             type="button"
             onClick={() => setIsWhatsAppOpen(true)}
@@ -109,6 +110,7 @@ export const Header: React.FC = () => {
               AI Bot
             </span>
           </button>
+          )}
 
           {/* Platform admin: only rendered after the server confirmed the admin role */}
           {isPlatformAdmin && (

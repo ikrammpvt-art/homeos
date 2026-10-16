@@ -1,0 +1,208 @@
+import { useCallback, useEffect, useRef, useState, Dispatch, SetStateAction } from 'react';
+import { Patient, OpdVisit, CertificateRecord } from '../types';
+import {
+  loadClinicData,
+  patientToRow,
+  visitToRow,
+  certToRow,
+  insertPatient,
+  updatePatientRow,
+  insertVisit,
+  updateVisitRow,
+  insertCertificate,
+  updateCertificateRow,
+  formatOpdNo,
+} from '../services/clinicDataService';
+
+export type SyncStatus = 'idle' | 'loading' | 'saved' | 'saving' | 'error';
+
+interface Args {
+  clinicId: string;
+  clinicCode: string;
+  patients: Patient[];
+  visits: OpdVisit[];
+  certificates: CertificateRecord[];
+  setPatients: Dispatch<SetStateAction<Patient[]>>;
+  setVisits: Dispatch<SetStateAction<OpdVisit[]>>;
+  setCertificates: Dispatch<SetStateAction<CertificateRecord[]>>;
+}
+
+const SAVE_DELAY_MS = 1200;
+const RETRY_DELAY_MS = 8000;
+
+/**
+ * Loads the clinic's rows from Supabase and saves changed rows back, one row at a time.
+ * Screens keep calling setPatients / setVisits as before; this hook notices what differs from
+ * what the database last confirmed and writes only that. Patients are written before visits.
+ */
+export function useClinicSync(a: Args) {
+  const { clinicId, clinicCode, patients, visits, certificates, setPatients, setVisits, setCertificates } = a;
+  const [status, setStatus] = useState<SyncStatus>('idle');
+  const [error, setError] = useState('');
+  const [isLoaded, setIsLoaded] = useState(false);
+
+  // Always the newest state, readable from inside async saves.
+  const latest = useRef({ patients, visits, certificates });
+  latest.current = { patients, visits, certificates };
+
+  // id -> what the database holds for that row, as a string we can compare.
+  const saved = useRef(new Map<string, string>());
+  const loadedFor = useRef('');
+  const flushing = useRef(false);
+  const again = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const patientKey = (p: Patient) => JSON.stringify(patientToRow(p, clinicId));
+  // Numbers the database assigns (visit_no, opd_no) are not part of "did the doctor change this".
+  const visitKey = (v: OpdVisit) => {
+    const { visit_no, opd_no, ...rest } = visitToRow(v, clinicId);
+    void visit_no;
+    void opd_no;
+    return JSON.stringify(rest);
+  };
+  const certKey = (c: CertificateRecord) => JSON.stringify(certToRow(c, clinicId));
+
+  const flush = useCallback(async () => {
+    if (!clinicId || loadedFor.current !== clinicId) return;
+    if (flushing.current) {
+      again.current = true;
+      return;
+    }
+    flushing.current = true;
+    const myClinic = clinicId;
+    try {
+      do {
+        again.current = false;
+        if (loadedFor.current !== myClinic) return;
+        setStatus('saving');
+
+        for (const p of latest.current.patients) {
+          const key = patientKey(p);
+          if (saved.current.get(p.id) === key) continue;
+          const row = patientToRow(p, myClinic);
+          if (!saved.current.has(p.id)) {
+            const { prn } = await insertPatient(row);
+            if (prn !== p.prn) {
+              // Another device took this PRN first: take the one the database gave.
+              latest.current = {
+                ...latest.current,
+                patients: latest.current.patients.map(x => (x.id === p.id ? { ...x, prn } : x)),
+              };
+              setPatients(prev => prev.map(x => (x.id === p.id ? { ...x, prn } : x)));
+              setVisits(prev => prev.map(v => (v.patientId === p.id ? { ...v, prn } : v)));
+            }
+            saved.current.set(p.id, JSON.stringify({ ...row, prn }));
+          } else {
+            await updatePatientRow(row);
+            saved.current.set(p.id, key);
+          }
+        }
+
+        for (const v of latest.current.visits) {
+          const key = visitKey(v);
+          if (saved.current.get(v.id) === key) continue;
+          const row = visitToRow(v, myClinic);
+          if (!saved.current.has(v.id)) {
+            const { visit_no, opd_no } = await insertVisit(row);
+            const opdNo = formatOpdNo(clinicCode, opd_no);
+            if (visit_no !== v.visitNo || opdNo !== v.opdNo) {
+              latest.current = {
+                ...latest.current,
+                visits: latest.current.visits.map(x => (x.id === v.id ? { ...x, visitNo: visit_no, opdNo } : x)),
+              };
+              setVisits(prev => prev.map(x => (x.id === v.id ? { ...x, visitNo: visit_no, opdNo } : x)));
+            }
+          } else {
+            await updateVisitRow(row);
+          }
+          saved.current.set(v.id, key);
+        }
+
+        for (const c of latest.current.certificates) {
+          const key = certKey(c);
+          if (saved.current.get(c.id) === key) continue;
+          const row = certToRow(c, myClinic);
+          if (!saved.current.has(c.id)) await insertCertificate(row);
+          else await updateCertificateRow(row);
+          saved.current.set(c.id, key);
+        }
+      } while (again.current);
+      setStatus('saved');
+      setError('');
+    } catch (err) {
+      setStatus('error');
+      setError(err instanceof Error ? err.message : 'Could not save');
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => void flush(), RETRY_DELAY_MS);
+    } finally {
+      flushing.current = false;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clinicId, clinicCode]);
+
+  const load = useCallback(async () => {
+    saved.current = new Map();
+    loadedFor.current = '';
+    setIsLoaded(false);
+    if (timer.current) clearTimeout(timer.current);
+    setPatients([]);
+    setVisits([]);
+    setCertificates([]);
+    if (!clinicId) {
+      setStatus('idle');
+      return;
+    }
+    setStatus('loading');
+    setError('');
+    try {
+      const data = await loadClinicData(clinicId, clinicCode);
+      for (const p of data.patients) saved.current.set(p.id, patientKey(p));
+      for (const v of data.visits) saved.current.set(v.id, visitKey(v));
+      for (const c of data.certificates) saved.current.set(c.id, certKey(c));
+      latest.current = data;
+      setPatients(data.patients);
+      setVisits(data.visits);
+      setCertificates(data.certificates);
+      loadedFor.current = clinicId;
+      setIsLoaded(true);
+      setStatus('saved');
+    } catch (err) {
+      setStatus('error');
+      setError(err instanceof Error ? err.message : 'Could not load');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clinicId, clinicCode]);
+
+  // Load when the clinic changes (also clears the old clinic's rows from memory).
+  useEffect(() => {
+    void load();
+    return () => {
+      if (timer.current) clearTimeout(timer.current);
+      loadedFor.current = '';
+    };
+  }, [load]);
+
+  // Save a moment after the last change.
+  useEffect(() => {
+    if (loadedFor.current !== clinicId || !clinicId) return;
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => void flush(), SAVE_DELAY_MS);
+    return () => {
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, [patients, visits, certificates, clinicId, flush]);
+
+  // Warn before closing the tab while changes are not saved yet.
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (status === 'saving' || status === 'error') {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [status]);
+
+  return { status, error, isLoaded, retry: () => void (isLoaded ? flush() : load()) };
+}

@@ -5,6 +5,7 @@
    - `changes.md`: append a new numbered step at the bottom of Part 2 in beginner language: what changed, why, what it means for the owner. Update the to-do list (Part 3) and the next-chunks table (Part 4).
 3. The owner is a beginner: work in small chunks, give a plain guide, wait for their report before the next chunk. Never touch the live Railway app or the `main` branch; all work stays on `jkexp`.
 4. Never write secret values into any file. Say what was not verified.
+5. After any security-relevant change (auth, database rules, headers, secrets, logging, dependencies), update `securityaudit.md` (findings fixed, open items, test counts).
 
 <!-- antislop:start -->
 ## antislop

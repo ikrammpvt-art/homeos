@@ -1,7 +1,14 @@
 import { supabase } from './supabaseClient';
 
-// Uses the shared signed-in client. The patient-photos bucket is private (per-clinic rules),
-// so uploads work only while signed in. Reading photos moves to signed URLs in chunk 7.
+// Uses the shared signed-in client. The patient-photos bucket is private: a photo can be
+// uploaded or viewed only by a member of the same clinic, and the first folder in its path
+// must be the clinic's id (that is what the storage rules check).
+//
+// What we store on the patient is a short reference, "photo:<clinic_id>/<random>.jpg".
+// To show it, we ask Supabase for a temporary signed link (see resolvePatientPhotoSrc).
+const PHOTO_PREFIX = 'photo:';
+const SIGNED_URL_SECONDS = 60 * 60;
+
 function getSupabaseClient() {
   return supabase;
 }
@@ -137,24 +144,18 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 /**
- * Uploads a patient photo to Supabase Storage bucket `patient-photos`.
- * Path format: `patient-photos/${clinicCode}/${cleanPrn}.jpg`
+ * Uploads a patient photo to the private Supabase Storage bucket `patient-photos`.
+ * Path: `<clinic_id>/<random uuid>.jpg`. A fresh name on every upload means a retake never
+ * shows the old picture from a cache. Returns "photo:<path>".
  *
- * Guarantees:
- * - Strict multi-tenant isolation by clinicCode
- * - In-place upsert (overwrites on retake)
- * - Fast 2.5-second timeout with graceful compressed fallback if Supabase is offline/paused
- * - Returns a clean public CDN URL (or compact compressed data URL if offline)
+ * If the upload fails or is slow (2.5 s by default), the compressed picture is returned as a
+ * small data URL instead, so registering a patient is never blocked by a photo.
  */
 export async function uploadPatientPhoto(
   source: Blob | File | string,
-  clinicCode: string,
-  prn: string,
+  clinicId: string,
   timeoutMs = 2500
 ): Promise<string> {
-  const cleanClinicCode = (clinicCode || 'PEACE').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
-  const cleanPrn = (prn || 'TEMP').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '') || '0001';
-
   // 1. Compress the image to a lightweight 400x400 JPEG (~25KB)
   let compressedBlob: Blob;
   try {
@@ -163,47 +164,51 @@ export async function uploadPatientPhoto(
     compressedBlob = source instanceof Blob ? source : dataUrlToBlob(source as string);
   }
 
-  const supabase = getSupabaseClient();
-  if (!supabase) {
-    console.info('[PhotoStorage] Supabase not configured, using compressed local fallback.');
+  const client = getSupabaseClient();
+  if (!client || !clinicId) {
     return blobToDataUrl(compressedBlob);
   }
 
-  const storagePath = `${cleanClinicCode}/${cleanPrn}.jpg`;
+  const storagePath = `${clinicId}/${crypto.randomUUID()}.jpg`;
 
   try {
-    // 2. Upload to Supabase Storage with strict timeout
-    const uploadPromise = supabase.storage
+    const uploadPromise = client.storage
       .from('patient-photos')
-      .upload(storagePath, compressedBlob, {
-        contentType: 'image/jpeg',
-        upsert: true,
-      });
+      .upload(storagePath, compressedBlob, { contentType: 'image/jpeg' });
 
     const timeoutPromise = new Promise<{ data: null; error: Error }>((_, reject) =>
-      setTimeout(() => reject(new Error('Supabase Storage upload timed out')), timeoutMs)
+      setTimeout(() => reject(new Error('Photo upload timed out')), timeoutMs)
     );
 
     const { error } = await Promise.race([uploadPromise, timeoutPromise]);
-
     if (error) {
       console.warn('[PhotoStorage] Upload error, using compressed local fallback:', error.message);
       return blobToDataUrl(compressedBlob);
     }
-
-    // 3. Return clean permanent public CDN URL
-    const { data: publicUrlData } = supabase.storage
-      .from('patient-photos')
-      .getPublicUrl(storagePath);
-
-    if (publicUrlData?.publicUrl) {
-      // Add a timestamp query param to bust browser cache on photo re-takes
-      return `${publicUrlData.publicUrl}?t=${Date.now()}`;
-    }
-
-    return blobToDataUrl(compressedBlob);
+    return `${PHOTO_PREFIX}${storagePath}`;
   } catch (err: any) {
     console.warn('[PhotoStorage] Upload exception, using compressed local fallback:', err.message);
     return blobToDataUrl(compressedBlob);
   }
+}
+
+const signedUrlCache = new Map<string, { url: string; expires: number }>();
+
+/**
+ * Turns whatever is stored on a patient into something an <img> can show.
+ * "photo:<path>" references get a temporary signed link (kept for 50 minutes so scrolling a
+ * list does not ask Supabase again and again). Older values (https, data:, blob:) pass through.
+ */
+export async function resolvePatientPhotoSrc(photoUrl?: string | null): Promise<string | null> {
+  if (!photoUrl || typeof photoUrl !== 'string') return null;
+  if (!photoUrl.startsWith(PHOTO_PREFIX)) return getPatientPhotoSrc(photoUrl);
+  const path = photoUrl.slice(PHOTO_PREFIX.length);
+  const hit = signedUrlCache.get(path);
+  if (hit && hit.expires > Date.now()) return hit.url;
+  const client = getSupabaseClient();
+  if (!client) return null;
+  const { data, error } = await client.storage.from('patient-photos').createSignedUrl(path, SIGNED_URL_SECONDS);
+  if (error || !data?.signedUrl) return null;
+  signedUrlCache.set(path, { url: data.signedUrl, expires: Date.now() + (SIGNED_URL_SECONDS - 600) * 1000 });
+  return data.signedUrl;
 }

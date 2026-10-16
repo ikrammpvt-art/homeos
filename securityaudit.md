@@ -1,0 +1,134 @@
+# HomeoOS security audit (branch `jkexp`, new stack)
+
+Last updated: 2026-10-16. Written for the owner, who is learning, so each item says what it is, why it matters and what was done.
+This is a living file: update it after every security-relevant change (see `AGENTS.md`).
+
+## 0. Honest scope
+
+**What this audit is.** A code and configuration review done by the AI developer while building the new stack, backed by automated tests that attack the system on purpose (`npm run rls-check`, `npm run auth-gate-check`). It is not an independent penetration test.
+
+**What it covers.** Browser app, the Node server, the Supabase database, login, storage bucket, security headers, secrets in the repository, dependencies, logging.
+
+**What it does not cover yet.**
+- The Google Sheets mirror has been tested only against a pretend sheet, not real Google (O-17).
+- Hosting (Cloudflare, Cloud Run) and backups (chunks 9 and 10): nothing is deployed on the new stack.
+- WhatsApp: set aside at the owner's request on 2026-10-16. Its open items are listed in section 4 so they are not forgotten.
+- Google sign-in and email delivery were never tested (Supabase setup is not done).
+
+**Before real patients use the new stack**, the items marked **Open, must fix before launch** in section 4 must be closed. A real patient list should not be put into any system that has open launch blockers.
+
+## 1. The model in one page (how access is decided)
+
+1. **Who you are** comes only from a Supabase login token. The server asks Supabase "is this token real?" on every API call (cached 30 seconds).
+2. **Which clinic and role you have** comes only from the `clinic_members` table. Nothing the browser says about its own clinic or role is believed. A user in several clinics may pick one with `X-Clinic-Code`, but only among clinics they really belong to.
+3. **The database enforces it again.** Row level security (RLS) on every table means that even a stolen login or a direct call to the database can only touch the user's own clinic. This is the real wall; the server checks are a second wall.
+4. **Platform admins** (you three) are rows in `platform_admins`, which no browser can read or write. They are the only people who can use `/api/admin/*`, the master repertory edits and the master sheet. Being a clinic owner is not enough.
+5. **Default deny.** A route nobody listed is open only to owner and doctor; front desk is refused everywhere except the patient and visit tables.
+
+## 2. Controls in place and how each is tested
+
+| Control | Where | Proof |
+|---|---|---|
+| Login required on every API route except `/api/health` and the signed webhook | `server/authGate.js` | `auth-gate-check`: 20+ routes return 401 with no token, garbage token is 401 |
+| Clinic isolation in the database (RLS), no delete policies | `supabase/migrations/0001..0007` | `rls-check` 42/42: doctor A cannot read, insert, move or change clinic B rows; cannot join clinic B; cannot rename it |
+| Roles: receptionist limited | RLS + trigger (0007) | `rls-check`: front desk reads 0 certificates, 0 audit rows, no WhatsApp writes; can register, create visits, record vitals; **cannot** change case history, prescriptions, notes or fees |
+| Spoofing refused | `authGate.js` | `auth-gate-check`: `X-Clinic-Code: PEACE`, `?clinicCode=PEACE`, body `clinicId`, forged role are all ignored |
+| Platform-only routes | `repertoryApi.js`, `adminApi.js` | owner/doctor/front desk get 403 on rubric edit, sheet config, `/api/admin/*`; no clinic means 403 on per-clinic routes |
+| Admin patient finder returns only name, PRN, phone, clinic, doctors | `adminApi.js` | test checks the exact field list; **every search is written to `admin_access_log`** (kind, clinic, result count; never the text typed); if the log cannot be written, no results are returned |
+| Search text cannot change the database query | `adminApi.js` `cleanSearch` | test sends `x*,or=(id.neq.0)`; returns nothing, breaks nothing |
+| Staff accounts: owner only, always the owner's own clinic, cannot remove an owner, rollback if the membership insert fails | `staffAdmin.js` | `auth-gate-check` staff section |
+| Rate limits per user per minute (AI 20, admin finder 60, staff writes 20, general 600) and 30 bad tokens per address per minute | `authGate.js` | `auth-gate-check` (blocks the 21st call; 35 bad tokens end in 429) |
+| Forwarding headers (`X-Forwarded-For`) ignored unless `TRUST_PROXY=1` | `authGate.js` `clientIp` | `auth-gate-check` |
+| Webhook signature (HMAC SHA-256), fails closed when `WHATSAPP_APP_SECRET` is not set | `verifyMetaSignature` | `auth-gate-check` |
+| CORS limited to `ALLOWED_ORIGINS` (default homeos.in) | `allowedOrigin` | `auth-gate-check` |
+| Security headers on every page and file: CSP (no inline scripts, no framing, no plugins, only Supabase and Google Fonts as outside sources), HSTS, `nosniff`, `X-Frame-Options: DENY`, Permissions-Policy, COOP | `server/securityHeaders.js`, `public/_headers` (Cloudflare) | `auth-gate-check` compares the two copies and checks the CSP; production build opened in a real browser with the CSP on: sign-in and data loading work, no violations |
+| Photos: private bucket, per-clinic folder, JPEG only, 1 MB max, temporary signed links | migrations 0001, 0007 | `rls-check`: other clinic refused, plain public link refused, 1.5 MB file refused, HTML file refused |
+| Numbering cannot be raced or repeated | triggers 0002, 0005 | `rls-check`: 20 parallel inserts give 20 distinct PRNs; duplicate PRN refused; automatic PRN follows a supplied one |
+| Audit log of data changes is insert-only and stores changed field names, not values | trigger `write_audit` | `rls-check`: clinic sees only its own audit rows |
+| No secret in the browser bundle | build | the real secret key and database URL are absent from `dist/` (checked by searching for the values) |
+| Dependencies | `npm audit --omit=dev` | 0 known vulnerabilities (2026-10-16) |
+| Google Sheets mirror cannot cross clinics | `clinic_sheets` (server-only table, one sheet per clinic via `unique`), 0008 | `auth-gate-check`: owner cannot link the master sheet, cannot write a sheet link or edit clinic settings from the browser, front desk cannot connect or resync |
+| Sheet writes never delete and never use formulas | `sheetsMirror.js` (no delete method; RAW mode) | `sheets-sync-check` 35 checks against a pretend sheet: exact PRN + visit number only, same-name-different-PRN row untouched, duplicates left alone, rate-limit back-off, edit-during-sync, two workers never share a visit |
+| Cron route needs a secret | `/api/cron/sheets-sync`, `CRON_SECRET` (16+ characters), constant-time compare, refuses all when unset | `auth-gate-check`: no secret, wrong secret, GET, user token, secret unset are all 401 |
+| Old unsafe features removed | chunks 5, 6 | typed master keys, PIN 1234, default `<name>123` passwords, home-made token minting, open clinic-takeover routes, WhatsApp simulator, boot-time database purge in `prodServer.js` are gone |
+
+## 3. Findings fixed (what was wrong, what changed)
+
+| ID | Severity | Problem | Fix | Chunk |
+|---|---|---|---|---|
+| S-01 | Critical | Secrets written in code | Moved to environment variables, `server/env.js` has no defaults | 2 |
+| S-02 | Critical | No login check on API routes; clinic and role taken from what the browser sent | Auth gate (`authGate.js`) | 5 |
+| S-03 | Critical | Anyone could mint a valid token (`/api/auth/token`); master keys, PIN 1234, default passwords | Deleted; Supabase Auth only | 5, 6 |
+| S-04 | Critical | Open takeover routes (`clinics/register`, `update-staff`, `update-sheet`, listing all clinics) | Deleted | 5 |
+| S-05 | High | WhatsApp webhook unsigned | HMAC check, fail closed | 5 |
+| S-06 | High | CORS `*` | Allow-list | 5 |
+| S-07 | High | Clinic code from the browser used as a file path (path traversal) | Routes using it deleted; clinic now comes from the database | 5 |
+| S-08 | High | Patient data only in browsers (loss, no isolation) | Per-row Supabase storage with RLS | 7 |
+| S-09 | High | Fake AI case: a ready-written case about a real person returned when a transcript contained certain Hindi words | Removed; the app now says the analysis failed and adds nothing | 7 |
+| S-10 | Medium | No rate limits (AI calls cost money; bad tokens each cost a Supabase call) | Rate limiter | 8-sec |
+| S-11 | Medium | No security headers or CSP on pages | `securityHeaders.js`, `_headers` | 8-sec |
+| S-12 | Medium | Admin lookups of patients left no trace | `admin_access_log` | 8-sec |
+| S-13 | Medium | Front desk login could rewrite doctor's notes and prescriptions through the API | Database trigger (0007) | 8-sec |
+| S-14 | Medium | Photo bucket accepted any file type and size | JPEG only, 1 MB (0007) | 8-sec |
+| S-15 | Low | Unused third-party script (Google sign-in script) loaded on every page; inline font trick would break the CSP | Removed | 8-sec |
+| S-16 | Low | A boot-time job in `prodServer.js` deleted rows from a database on every start | Removed | 8-sec |
+| S-17 | Low | Static file server had no explicit "stay inside dist/" check | Added | 8-sec |
+| S-19 | High | A clinic owner could edit any column of their clinic row, including a settings field a sheet link could have lived in, pointing their patients' rows at someone else's sheet | Owners may now edit only the clinic name; sheet links live in a server-only table, one sheet per clinic | 8 |
+| S-20 | High | Sheet sync deleted rows on fuzzy name match (could erase a real patient's row) and the master sheet id and owner emails were hard-coded | New worker matches only on exact PRN + visit number and has no delete method; master sheet id comes from `MASTER_SPREADSHEET_ID` and only a platform admin can link it; old `googleSheetsService.js` deleted | 8 |
+| S-21 | Medium | Text typed by a patient (for example `=HYPERLINK(...)`) could run as a formula in the Sheet | Written in RAW mode, so everything stays plain text (also keeps PRN `0042` as text) | 8 |
+| S-22 | Low | Sheet sync ran from the browser (any signed-in browser could push rows) | Browser no longer sends sheet events; the server copies from the database | 8 |
+| S-18 | Low | `.dockerignore` did not exclude patient/tenant JSON files, so they could be baked into a container image | Added | 8-sec |
+
+("8-sec" = the security pass done on 2026-10-16 alongside chunk 8 preparation.)
+
+## 4. Open items
+
+Severity is a judgement of harm if exploited. "Launch blocker" means: do not put real patients in the new stack until closed.
+
+| ID | Severity | Item | What to do | Who | When |
+|---|---|---|---|---|---|
+| O-01 | **High, launch blocker** | The old API keys (Groq, Gemini, Google service account, WhatsApp, old Supabase) are still inside the git history and are still valid | Revoke and re-issue every one when Railway is retired, then purge the history (git filter-repo) | Owner + AI | Chunk 10 |
+| O-02 | **High, launch blocker** | Admin accounts have no second factor | Turn on 2-step verification on the three Gmail accounts; in Supabase turn on MFA and require it for admins (planned: enforce in the server for `platform_admins`) | Owner | Before launch |
+| O-03 | **High, launch blocker** | Supabase Auth settings not done: email confirmation, SMTP, password rules, redirect URLs | Dashboard: enable Email and Google, "Confirm email" ON for production, set a real SMTP sender, minimum password 10, add only `https://homeos.in` (and localhost while testing) as redirect URLs | Owner | Before launch |
+| O-04 | **High, launch blocker** | No backups | Weekly encrypted dump + restore test | AI | Chunk 9 |
+| O-05 | Medium | Patient phone numbers and message text appear in the WhatsApp server logs (`whatsappCloudService.js`) | Remove from logs when WhatsApp work resumes (set aside at the owner's request, **do not forget**). The Sheets code no longer logs names | AI | When WhatsApp resumes |
+| O-06 | Medium | A clinic's Google Sheet holds patient names, phones and clinical text. Access is whatever the owner shares in Google | Tell owners to share the sheet with only the people who should see it. Rotate the service-account key at chunk 10 (the old one is in git history) | Owner | Chunk 10 |
+| O-17 | Medium | The Sheets mirror has only been run against a pretend sheet, never real Google | Test with one real sheet and the real service account after `GOOGLE_SERVICE_ACCOUNT_JSON` is set | Owner + AI | Before launch |
+| O-07 | Medium | Container runs as root; no image scan | `USER node`, scan the image in CI | AI | Chunk 9/10 |
+| O-08 | Medium | `WHATSAPP_APP_SECRET` not set: webhook rejects everything (safe, but WhatsApp inbound is off) | Owner adds it to `.env` and Cloud Run when WhatsApp resumes | Owner | Later |
+| O-09 | Medium | No automated checks on every push (tests, `npm audit`, secret scan) | GitHub Actions | AI | Chunk 9 |
+| O-10 | Low | Front desk can read doctors' clinical notes (read access to visits is by clinic membership) | Decision for the owner: if front desk should not read case history, move clinical JSON to a doctor-only table or a view | Owner decides | Optional |
+| O-11 | Low | Platform admins can see patient names and phones (logged, but visible) | Accepted by the owner on 2026-10-16 (find only, no medical record). Review the `admin_access_log` regularly | Owner | Ongoing |
+| O-12 | Low | Login token is kept in the browser's `localStorage` (standard for supabase-js). If a script ever ran on the page it could read it | The CSP blocks injected scripts; no inline scripts; keep dependencies few. Cookie-based sessions are an option later | AI | Review at chunk 10 |
+| O-13 | Low | Rate-limit counters live in memory of each server copy | Fine as a safety net; add Cloudflare rate-limit rules at the edge | AI | Chunk 10 |
+| O-14 | Low | Patient and tenant JSON files exist on the local disk (untracked by git) | Delete them after the live data is imported and verified | Owner | After import |
+| O-15 | Low | Old server files still write patient data to disk (`clinicDataService.js`, `auditService.js`, `supabaseClient.js`); only WhatsApp still uses them | Delete when WhatsApp moves to the database | AI | When WhatsApp resumes / chunk 10 |
+| O-16 | Info | Supabase free plan: no leaked-password check, projects pause after 7 idle days | Keep-alive job (chunk 9); consider Pro before launch | Owner | Before launch |
+
+## 5. Owner checklist (nothing here needs code)
+
+1. Supabase, Authentication: turn on Email and Google; "Confirm email" on; SMTP; minimum password length 10; Site URL `https://homeos.in`; extra redirect `http://localhost:3000` only while testing.
+2. 2-step verification on `penguin123ai@gmail.com`, `ikrammpvt@gmail.com`, `ekramqureshi@gmail.com`.
+3. Sign up with each admin email, then `npm run seed-admins -- <the three emails>` (loads `.env` first).
+4. Keep the Supabase account itself on a strong password and 2-step verification: whoever owns it can re-add or remove platform admins.
+5. Never paste keys or patient data into chat. Put them in `.env` (local) or the host's secret settings.
+6. Delete `data/*.json` patient files and old exports once the import is verified.
+7. Look at the admin access log now and then: `select created_at, admin_email, detail from admin_access_log order by id desc limit 50;`
+
+## 6. How to re-run the evidence
+
+```bash
+set -a; . ./.env; set +a
+npx -p node@22 npm run rls-check          # database wall: 42 checks
+npx -p node@22 npm run auth-gate-check    # server wall, rate limits, headers, sheet rules: 105 checks
+npx -p node@22 npm run sheets-sync-check  # Google Sheets mirror against a pretend sheet: 35 checks
+npx -p node@22 npm run build              # must have zero errors
+npm audit --omit=dev                      # dependency problems
+```
+
+Both test scripts create fake users and clinics (`@rls-check.invalid`, `@auth-gate.invalid`) and delete them at the end.
+
+## 7. Change log of this file
+
+- 2026-10-16: first version. Fixed S-10 to S-18; wrote the open-items list.
+- 2026-10-16: chunk 8 (Google Sheets mirror). Fixed S-19 to S-22; closed the old O-06 (fuzzy-match deletes), added O-17.

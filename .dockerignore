@@ -4,3 +4,10 @@ node_modules
 data/homeopathy_master.db
 data_source
 scratch
+data/tenants
+data/whatsapp
+data/audit_logs.json
+data/clinic_data.json
+data/clinics.json
+data/sheet_config.json
+data/backups

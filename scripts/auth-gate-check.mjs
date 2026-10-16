@@ -21,6 +21,7 @@ process.env.WHATSAPP_APP_SECRET = appSecret;
 process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN = '';
 
 const { handleRepertoryApi } = await import('../server/repertoryApi.js');
+const { resetRateLimits: resetLimits } = await import('../server/authGate.js');
 
 const server = http.createServer((req, res) => {
   handleRepertoryApi(req, res, () => { res.statusCode = 404; res.end('not found'); });
@@ -69,11 +70,12 @@ async function makeUser(label) {
 async function cleanup() {
   console.log('\nCleaning up fake data...');
   for (const cid of created.clinics) {
-    for (const t of ['clinic_counters', 'audit_logs']) await admin.from(t).delete().eq('clinic_id', cid);
+    for (const t of ['visits', 'patients', 'clinic_sheets', 'clinic_counters', 'audit_logs']) await admin.from(t).delete().eq('clinic_id', cid);
     await admin.from('clinic_members').delete().eq('clinic_id', cid);
     await admin.from('hosted_clinics').delete().eq('clinic_id', cid);
     await admin.from('clinics').delete().eq('id', cid);
   }
+  for (const uid of created.users) await admin.from('admin_access_log').delete().eq('admin_id', uid);
   for (const uid of created.users) await admin.from('platform_admins').delete().eq('user_id', uid);
   for (const uid of created.users) await admin.auth.admin.deleteUser(uid);
   const { count } = await admin.from('clinics').select('id', { count: 'exact', head: true }).in('id', created.clinics);
@@ -85,8 +87,11 @@ async function main() {
   const protectedRoutes = [
     ['GET', '/api/stats'], ['GET', '/api/rubrics?q=fever'], ['GET', '/api/audit-logs'],
     ['POST', '/api/audit-logs'], ['GET', '/api/whatsapp/config'], ['GET', '/api/whatsapp/messages'],
-    ['POST', '/api/whatsapp/send'], ['GET', '/api/sheet-config'], ['POST', '/api/sheet-config'],
-    ['POST', '/api/rubrics/add'], ['POST', '/api/sheets/verify'], ['POST', '/api/ai-voice-analyze'],
+    ['POST', '/api/whatsapp/send'], ['GET', '/api/sheets/status'], ['POST', '/api/sheets/connect'],
+    ['POST', '/api/sheets/resync'], ['POST', '/api/sheets/disconnect'],
+    ['POST', '/api/rubrics/add'], ['POST', '/api/ai-voice-analyze'],
+    // the old sheet routes are gone
+    ['GET', '/api/sheet-config'], ['POST', '/api/sync-to-google-sheet'], ['POST', '/api/sheets/verify'], ['POST', '/api/sheets/sync-event'],
     // routes that used to exist must not answer anything useful
     ['POST', '/api/auth/token'], ['POST', '/api/auth/unified-login'], ['GET', '/api/clinics'],
     ['POST', '/api/clinics/register'], ['GET', '/api/clinic-data'], ['POST', '/api/clinic-data'],
@@ -148,24 +153,50 @@ async function main() {
   for (const [m, p, body] of [
     ['POST', '/api/rubrics/add', { chapter: 'x', rubricName: 'y' }],
     ['POST', '/api/rubrics/bulk-import', { items: [{ chapter: 'x', rubricName: 'y' }] }],
-    ['GET', '/api/sheet-config', undefined],
-    ['POST', '/api/sheet-config', {}],
-    ['POST', '/api/sync-to-google-sheet', {}],
   ]) {
     const r = await call(m, p, { token: docA.token, body });
     check(`clinic A owner: ${m} ${p} is 403`, r.status === 403, `got ${r.status}`);
   }
-  const { DEFAULT_SPREADSHEET_ID } = await import('../server/googleSheetsService.js');
-  const m1 = await call('POST', '/api/sheets/verify', { token: docA.token, body: { spreadsheetId: DEFAULT_SPREADSHEET_ID } });
-  check('clinic A owner cannot verify the master sheet', m1.status === 403, `got ${m1.status}`);
-  const m2 = await call('POST', '/api/sheets/sync-event', { token: docA.token, body: { spreadsheetId: DEFAULT_SPREADSHEET_ID, eventType: 'x', payload: {} } });
-  check('clinic A owner cannot write to the master sheet', m2.status === 403, `got ${m2.status}`);
-  const m3 = await call('GET', `/api/sheets/my-sheet?spreadsheetId=${DEFAULT_SPREADSHEET_ID}`, { token: docA.token });
-  check('clinic A owner cannot get the master sheet link', m3.status === 403, `got ${m3.status}`);
-  const m4 = await call('GET', '/api/sheets/my-sheet', { token: docA.token });
-  check('clinic A owner with no sheet gets "not connected", not the master sheet',
-    m4.status === 200 && m4.json?.hasConnectedSheet === false, `status ${m4.status}`);
+  console.log('\nGoogle Sheets connection rules');
+  const FAKE_MASTER = 'MasterSheetIdForTestsOnly_0123456789abcdef';
+  process.env.MASTER_SPREADSHEET_ID = FAKE_MASTER;
+  const m1 = await call('POST', '/api/sheets/connect', { token: docA.token, body: { spreadsheetId: FAKE_MASTER } });
+  check('clinic owner cannot connect the master sheet', m1.status === 403 && m1.json?.error === 'FORBIDDEN_MASTER_SHEET', `got ${m1.status}`);
+  const m2 = await call('POST', '/api/sheets/connect', { token: docA.token, body: { spreadsheetId: 'not a sheet' } });
+  check('a bad sheet id is refused (400)', m2.status === 400, `got ${m2.status}`);
+  const m3 = await call('POST', '/api/sheets/connect', { token: recA.token, body: { spreadsheetId: FAKE_MASTER } });
+  check('front desk cannot connect a sheet', m3.status === 403, `got ${m3.status}`);
+  const m4 = await call('GET', '/api/sheets/status', { token: docA.token });
+  check('clinic with no sheet reports "not connected" and never the master sheet', m4.status === 200 && m4.json?.connected === false && !('sheetUrl' in m4.json), `status ${m4.status}`);
+  const m5 = await call('POST', '/api/sheets/connect', { token: docA.token, body: { spreadsheetId: 'x'.repeat(30), spreadsheetIdOverride: FAKE_MASTER } });
+  check('a sheet id that Google cannot open does not get saved', m5.status === 400 || m5.status === 503, `got ${m5.status}`);
+  const { data: linked } = await admin.from('clinic_sheets').select('clinic_id').eq('clinic_id', clinicA);
+  check('nothing was saved for the failed connects', (linked || []).length === 0);
+  const m6 = await call('POST', '/api/sheets/resync', { token: recA.token });
+  check('front desk cannot trigger a resync', m6.status === 403, `got ${m6.status}`);
+  const rlsLeak = await docA.client.from('clinic_sheets').select('*');
+  check('browsers cannot read the sheet links table', !!rlsLeak.error || (rlsLeak.data || []).length === 0);
+  const rlsWrite = await docA.client.from('clinic_sheets').insert({ clinic_id: clinicA, spreadsheet_id: 'y'.repeat(30), tab_name: 'Dr_X' });
+  check('a clinic owner cannot write a sheet link straight into the database', !!rlsWrite.error);
+  const settingsWrite = await docA.client.from('clinics').update({ settings: { sheet: 'evil' } }).eq('id', clinicA);
+  check('a clinic owner can no longer edit clinic settings', !!settingsWrite.error);
+  delete process.env.MASTER_SPREADSHEET_ID;
 
+  console.log('\nSheets cron route');
+  process.env.CRON_SECRET = 'cron-secret-for-tests-0123456789';
+  const c1 = await call('POST', '/api/cron/sheets-sync');
+  check('cron without the secret is 401', c1.status === 401);
+  const c2 = await call('POST', '/api/cron/sheets-sync', { headers: { 'X-Cron-Secret': 'wrong-secret-wrong-secret-xx' } });
+  check('cron with a wrong secret is 401', c2.status === 401);
+  const c3 = await call('GET', '/api/cron/sheets-sync', { headers: { 'X-Cron-Secret': process.env.CRON_SECRET } });
+  check('cron only accepts POST', c3.status === 401);
+  const c4 = await call('POST', '/api/cron/sheets-sync', { token: docA.token });
+  check('a signed-in user token does not open the cron route', c4.status === 401);
+  delete process.env.CRON_SECRET;
+  const c5 = await call('POST', '/api/cron/sheets-sync', { headers: { 'X-Cron-Secret': 'anything-at-all-anything-at-all' } });
+  check('with no CRON_SECRET set the cron route refuses everyone', c5.status === 401);
+
+  resetLimits(); // the bad-token checks above used up this address's allowance
   console.log('\nAdmin panel API is for platform admins only');
   const platformAdmin = await makeUser('admin');
   const { error: eAdm } = await admin.from('platform_admins').insert({ user_id: platformAdmin.id, email: `admin-${tag}@auth-gate.invalid` });
@@ -186,10 +217,67 @@ async function main() {
   check('platform admin reads the audit list', ad3.status === 200 && Array.isArray(ad3.json.logs), `status ${ad3.status}`);
   const ad4 = await call('POST', '/api/admin/clinics', { token: platformAdmin.token, body: {} });
   check('admin API is read-only (POST is 405)', ad4.status === 405, `got ${ad4.status}`);
-  const ad5 = await call('GET', '/api/sheet-config', { token: platformAdmin.token });
-  check('platform admin may open the master sheet config', ad5.status === 200, `got ${ad5.status}`);
+  const ad5 = await call('GET', '/api/sheets/status', { token: platformAdmin.token });
+  check('platform admin with no clinic cannot use per-clinic sheets', ad5.status === 403, `got ${ad5.status}`);
   const ad6 = await call('GET', '/api/whatsapp/config', { token: platformAdmin.token });
   check('platform admin with no clinic cannot use per-clinic WhatsApp', ad6.status === 403, `got ${ad6.status}`);
+
+  resetLimits();
+  console.log('\nAdmin patient finder');
+  const { data: pAdm } = await admin.from('patients').insert({ clinic_id: clinicA, prn: '0042', data: { firstName: 'Zubin', surname: 'Findtest', phone: '9123456780' } }).select('prn').single();
+  const f = async (q, extra = '') => call('GET', `/api/admin/patients?q=${encodeURIComponent(q)}${extra}`, { token: platformAdmin.token });
+  const fx1 = await f(`${codeA}-0042`);
+  check('finds a patient by CLINIC-PRN', fx1.status === 200 && fx1.json.patients.length === 1 && fx1.json.patients[0].fullName === 'Zubin Findtest', `status ${fx1.status}`);
+  const fx2 = await f(`${codeA}-42`);
+  check('CLINIC-42 finds the same patient (leading zeros do not matter)', fx2.json?.patients?.length === 1);
+  const fx3 = await f('Findtest');
+  check('finds a patient by part of the name', fx3.json?.patients?.some(p => p.prn === '0042' && p.clinicCode === codeA));
+  const fx4 = await f('9123456780');
+  check('finds a patient by phone number', fx4.json?.patients?.some(p => p.phone === '9123456780'));
+  const fx5 = await f('Findtest', `&clinic=${('GATEB' + tag).toUpperCase()}`);
+  check('clinic filter hides patients of other clinics', fx5.status === 200 && fx5.json.patients.length === 0);
+  const fx6 = await f('Findtest');
+  const first = fx6.json?.patients?.[0] || {};
+  check('result has only name, PRN, phone, clinic and doctors', Object.keys(first).sort().join(',') === 'clinicCode,clinicName,doctors,fullName,phone,prn,registeredAt');
+  const fx7 = await f('a');
+  check('one-letter search is refused (400)', fx7.status === 400);
+  const fx8 = await f("x*,or=(id.neq.0)");
+  check('filter characters in the search text do not break out', fx8.status === 200 && fx8.json.patients.length === 0, `status ${fx8.status}`);
+  for (const [label, u] of [['clinic owner', docA], ['receptionist', recA]]) {
+    const r = await call('GET', `/api/admin/patients?q=Findtest`, { token: u.token });
+    check(`${label} gets 403 on the patient finder`, r.status === 403, `got ${r.status}`);
+  }
+  const fx9 = await call('GET', '/api/admin/patients?q=Findtest');
+  check('patient finder without a token is 401', fx9.status === 401);
+  const { data: logRows } = await admin.from('admin_access_log').select('action, detail').eq('admin_id', platformAdmin.id);
+  check('every admin patient search was recorded', (logRows || []).length >= 6 && logRows.every(r => r.action === 'patient_search'), `rows ${(logRows || []).length}`);
+  check('the record keeps the kind of search, not the text typed', JSON.stringify(logRows || []).indexOf('Findtest') === -1 && JSON.stringify(logRows || []).indexOf('9123456780') === -1);
+  void pAdm;
+
+  console.log('\nRate limits and security headers');
+  const { rateLimit, limitFor, resetRateLimits } = await import('../server/authGate.js');
+  resetRateLimits(); // earlier checks already used up this address's bad-token budget
+  const burst = Array.from({ length: 25 }, () => rateLimit(`test:${tag}`, 20));
+  check('rate limiter lets 20 through and blocks the 21st', burst.slice(0, 20).every(r => r.ok) && !burst[20].ok && burst[20].retryAfter >= 1);
+  check('AI route has a lower limit than normal routes', limitFor('/api/ai-voice-analyze', 'POST').limit < limitFor('/api/stats', 'GET').limit);
+  // A made-up address (only honoured when TRUST_PROXY=1) so earlier bad-token checks do not count.
+  process.env.TRUST_PROXY = '1';
+  const flood = [];
+  for (let i = 0; i < 35; i++) flood.push(await call('GET', '/api/stats', { token: 'garbage-' + i, headers: { 'X-Forwarded-For': `203.0.113.${tag.length}` } }));
+  delete process.env.TRUST_PROXY;
+  const { clientIp } = await import('../server/authGate.js');
+  const fakeReq = { headers: { 'x-forwarded-for': '198.51.100.7', 'cf-connecting-ip': '198.51.100.8' }, socket: { remoteAddress: '10.0.0.1' } };
+  check('forged forwarding headers are ignored unless TRUST_PROXY=1', clientIp(fakeReq) === '10.0.0.1');
+  process.env.TRUST_PROXY = '1';
+  check('with TRUST_PROXY=1 the Cloudflare address is used', clientIp(fakeReq) === '198.51.100.8');
+  delete process.env.TRUST_PROXY;
+  check('many bad tokens from one address end in 429', flood.slice(0, 30).every(r => r.status === 401) && flood.slice(30).every(r => r.status === 429), flood.map(r => r.status).join(','));
+  const { CSP, securityHeaders } = await import('../server/securityHeaders.js');
+  const fs = await import('node:fs');
+  const hf = fs.readFileSync(new URL('../public/_headers', import.meta.url), 'utf8');
+  const sameAsServer = Object.entries(securityHeaders()).every(([k, v]) => hf.includes(`  ${k}: ${v}\n`));
+  check('public/_headers matches the server security headers', sameAsServer);
+  check('CSP forbids inline scripts, framing and plugins', /script-src 'self'(;|$)/.test(CSP) && CSP.includes("frame-ancestors 'none'") && CSP.includes("object-src 'none'") && !/script-src[^;]*unsafe/.test(CSP));
 
   console.log('\nStaff accounts');
   const staffEmail = `staff-${tag}@auth-gate.invalid`;

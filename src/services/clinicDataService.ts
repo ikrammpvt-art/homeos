@@ -1,0 +1,109 @@
+import { supabase } from './supabaseClient';
+import type { Patient, OpdVisit, CertificateRecord } from '../types';
+import {
+  patientToRow, rowToPatient, visitToRow, rowToVisit, certToRow, rowToCert, formatOpdNo, isUuid, newId,
+  type PatientRow, type VisitRow, type CertificateRow,
+} from './clinicMapping';
+
+export { patientToRow, rowToPatient, visitToRow, rowToVisit, certToRow, rowToCert, formatOpdNo, isUuid, newId };
+export type { PatientRow, VisitRow, CertificateRow };
+
+/**
+ * Reads and writes the clinic's patients, visits and certificates in Supabase.
+ * The signed-in session decides what a user can touch (row level security), so every
+ * function here only needs the clinic id to fill in the row. Nothing is kept in the browser.
+ */
+
+function db() {
+  if (!supabase) throw new Error('Supabase is not configured');
+  return supabase;
+}
+
+// ---------- reading ----------
+
+const PAGE = 1000;
+
+async function fetchAll<T>(table: string, clinicId: string): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await db()
+      .from(table)
+      .select('*')
+      .eq('clinic_id', clinicId)
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(from, from + PAGE - 1);
+    if (error) throw new Error(`${table}: ${error.message}`);
+    out.push(...((data || []) as T[]));
+    if (!data || data.length < PAGE) break;
+  }
+  return out;
+}
+
+export async function loadClinicData(clinicId: string, clinicCode: string) {
+  const [patientRows, visitRows, certRows] = await Promise.all([
+    fetchAll<PatientRow>('patients', clinicId),
+    fetchAll<VisitRow>('visits', clinicId),
+    fetchAll<CertificateRow>('certificates', clinicId), // front desk users get none: the database hides them
+  ]);
+  const patients = patientRows.map(r => rowToPatient(r, clinicCode));
+  const prnById = new Map(patients.map(p => [p.id, p.prn]));
+  const visits = visitRows.map(r => rowToVisit(r, prnById.get(r.patient_id) || '', clinicCode));
+  const certificates = certRows.map(rowToCert);
+  return { patients, visits, certificates };
+}
+
+// ---------- writing ----------
+
+const isUniqueClash = (err: { code?: string } | null) => err?.code === '23505';
+
+/** Inserts a new patient. If the PRN is already taken (another device), the database picks the next one. */
+export async function insertPatient(row: PatientRow): Promise<{ prn: string }> {
+  let res = await db().from('patients').insert(row).select('prn').single();
+  if (isUniqueClash(res.error)) {
+    res = await db().from('patients').insert({ ...row, prn: null }).select('prn').single();
+  }
+  if (res.error) throw new Error(`patients: ${res.error.message}`);
+  return { prn: res.data.prn as string };
+}
+
+export async function updatePatientRow(row: PatientRow): Promise<void> {
+  const { error } = await db().from('patients').update({ prn: row.prn, data: row.data }).eq('id', row.id);
+  if (error) throw new Error(`patients: ${error.message}`);
+}
+
+/** Inserts a new visit. The OPD number is always given by the database (one count per clinic per day). */
+export async function insertVisit(row: VisitRow): Promise<{ visit_no: number; opd_no: number }> {
+  const base = { ...row, opd_no: null };
+  let res = await db().from('visits').insert(base).select('visit_no, opd_no').single();
+  if (isUniqueClash(res.error)) {
+    res = await db().from('visits').insert({ ...base, visit_no: null }).select('visit_no, opd_no').single();
+  }
+  if (res.error) throw new Error(`visits: ${res.error.message}`);
+  return res.data as { visit_no: number; opd_no: number };
+}
+
+export async function updateVisitRow(row: VisitRow): Promise<void> {
+  const { error } = await db()
+    .from('visits')
+    .update({
+      date: row.date,
+      status: row.status,
+      vitals: row.vitals,
+      case_history: row.case_history,
+      prescriptions: row.prescriptions,
+      notes: row.notes,
+    })
+    .eq('id', row.id);
+  if (error) throw new Error(`visits: ${error.message}`);
+}
+
+export async function insertCertificate(row: CertificateRow): Promise<void> {
+  const { error } = await db().from('certificates').insert(row);
+  if (error) throw new Error(`certificates: ${error.message}`);
+}
+
+export async function updateCertificateRow(row: CertificateRow): Promise<void> {
+  const { error } = await db().from('certificates').update({ patient_id: row.patient_id, data: row.data }).eq('id', row.id);
+  if (error) throw new Error(`certificates: ${error.message}`);
+}

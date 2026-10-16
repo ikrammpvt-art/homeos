@@ -10,7 +10,10 @@
     "start": "node server/prodServer.js",
     "rls-check": "node scripts/rls-check.mjs",
     "auth-gate-check": "node scripts/auth-gate-check.mjs",
-    "seed-admins": "node scripts/seed-admins.mjs"
+    "seed-admins": "node scripts/seed-admins.mjs",
+    "import-legacy": "node --experimental-strip-types scripts/import-legacy.mjs",
+    "sheets-sync-check": "node scripts/sheets-sync-check.mjs",
+    "sheets-sync": "node scripts/run-sheets-sync.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.1",

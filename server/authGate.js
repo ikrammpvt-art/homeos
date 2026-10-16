@@ -8,12 +8,16 @@ import { optionalEnv } from './env.js';
  */
 
 // Routes anyone may call (Meta calls the webhook; it checks its own secret/signature).
-const PUBLIC_ROUTES = new Set(['/api/whatsapp/webhook', '/api/health']);
+// /api/cron/sheets-sync is called by our own scheduler and checks a shared secret itself.
+const PUBLIC_ROUTES = new Set(['/api/whatsapp/webhook', '/api/health', '/api/cron/sheets-sync']);
 
 // Who may call what. First matching prefix wins. Anything not listed is
 // owner + doctor only, so a receptionist is denied by default.
 const ROLE_RULES = [
   ['/api/staff', ['owner']],
+  ['/api/sheets/connect', ['owner']],
+  ['/api/sheets/resync', ['owner']],
+  ['/api/sheets/disconnect', ['owner']],
   ['/api/admin', []], // platform admins only, see isAllowed()
 ];
 const DEFAULT_ROLES = ['owner', 'doctor'];
@@ -176,4 +180,51 @@ export function allowedOrigin(origin) {
     list.push('http://localhost:5173', 'http://127.0.0.1:5173');
   }
   return list.includes(origin) ? origin : '';
+}
+
+// ---------- rate limiting ----------
+// Fixed one-minute counters kept in memory. They stop one account (or one address) from
+// hammering expensive or sensitive routes: AI calls cost money, staff creation and the admin
+// patient finder are sensitive, and bad tokens would otherwise make us ask Supabase every time.
+// With several server copies each keeps its own counters, which is fine as a safety net.
+const counters = new Map(); // key -> { resetAt, count }
+
+/** For tests only: forget all counters. */
+export function resetRateLimits() {
+  counters.clear();
+}
+
+export function rateLimit(key, limit, windowMs = 60 * 1000) {
+  const now = Date.now();
+  let c = counters.get(key);
+  if (!c || c.resetAt <= now) {
+    c = { resetAt: now + windowMs, count: 0 };
+    counters.set(key, c);
+    if (counters.size > 5000) for (const [k, v] of counters) if (v.resetAt <= now) counters.delete(k);
+  }
+  c.count++;
+  return { ok: c.count <= limit, retryAfter: Math.max(1, Math.ceil((c.resetAt - now) / 1000)) };
+}
+
+/** Requests per minute for one signed-in user on a route. Costly or sensitive routes get less. */
+export function limitFor(pathname, method) {
+  if (pathname === '/api/ai-voice-analyze') return { name: 'ai', limit: 20 };
+  if (pathname === '/api/admin/patients') return { name: 'admin-find', limit: 60 };
+  if (pathname.startsWith('/api/staff') && method !== 'GET') return { name: 'staff-write', limit: 20 };
+  if (pathname === '/api/whatsapp/send') return { name: 'wa-send', limit: 30 };
+  return { name: 'general', limit: 600 };
+}
+
+/**
+ * The caller's address. Forwarding headers can be forged by anyone who reaches the server
+ * directly, so they are only read when TRUST_PROXY=1 (set it on Cloud Run behind Cloudflare).
+ */
+export function clientIp(req) {
+  if (optionalEnv('TRUST_PROXY') === '1') {
+    const cf = String(req.headers['cf-connecting-ip'] || '').trim();
+    if (cf) return cf;
+    const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    if (fwd) return fwd;
+  }
+  return req.socket?.remoteAddress || 'unknown';
 }

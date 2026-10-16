@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { 
-  analyzeHindiConsultation, 
   HindiCaseAnalysisResult,
   ExtractedRubricItem
 } from '../services/hindiCaseSynthesizer';
@@ -28,7 +27,6 @@ import {
   Languages,
   Zap
 } from 'lucide-react';
-import { pushEventToGoogleSheet } from '../services/googleSheetsSyncService';
 import { apiFetch } from '../services/apiClient';
 
 interface Props {
@@ -354,11 +352,11 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
       console.warn('Backend AI analysis endpoint unavailable, using local synthesizer fallback', err);
     }
 
-    // Client-side fallback if offline
+    // No made-up fallback: if the server could not analyse the consultation, say so and stop.
     if (!finalResult) {
-      const fallbackText = finalTranscript || transcript || 'Patient clinical consultation';
-      finalResult = analyzeHindiConsultation(fallbackText);
-      finalTranscript = fallbackText;
+      setIsAnalyzing(false);
+      alert('The AI analysis could not be completed. Nothing was added to the case paper. Check your connection and try again.');
+      return;
     }
 
     if (!finalResult.reconstructedTranscript) {
@@ -466,56 +464,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
       });
     }
 
-    // 6. Push 35-Column Google Sheets Single-Row Totality Sync
-    const patientAddress = selectedPatient 
-      ? [selectedPatient.houseNo, selectedPatient.streetBuilding, selectedPatient.villageArea, selectedPatient.city, selectedPatient.state].filter(Boolean).join(', ') || selectedPatient.address || '-' 
-      : '-';
-
-    const resolvedPrn = selectedPatient?.prn || currentVisit?.prn || '';
-    const resolvedName = selectedPatient 
-      ? [selectedPatient.title, selectedPatient.firstName, selectedPatient.middleName, selectedPatient.surname].filter(Boolean).map(s => String(s).trim()).filter(Boolean).join(' ')
-      : (currentVisit?.prn || 'Patient');
-    const visitNum = currentVisit?.visitNo || 1;
-    const isNew = visitNum <= 1;
-    const visitTypeStr = isNew ? 'New Client' : `Follow-up (Visit #${visitNum})`;
-
-    pushEventToGoogleSheet('transcript', {
-      dateTime: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
-      visitType: visitTypeStr,
-      isNewClient: isNew,
-      visitNo: visitNum,
-      opdNo: currentVisit?.opdNo || '',
-      prn: resolvedPrn,
-      patientName: resolvedName,
-      fullName: resolvedName,
-      age: selectedPatient?.age || '-',
-      gender: selectedPatient?.gender || '-',
-      phone: selectedPatient?.phone || '-',
-      city: selectedPatient?.city || '-',
-      address: patientAddress,
-      bloodGroup: selectedPatient?.bloodGroup || '-',
-      occupation: selectedPatient?.occupation || '-',
-      maritalStatus: selectedPatient?.maritalStatus || '-',
-      refBy: selectedPatient?.refByDoctor || 'SELF',
-      chiefComplaints: result.chiefComplaints 
-        ? [result.chiefComplaints.location, result.chiefComplaints.sensation, result.chiefComplaints.modalities].filter(Boolean).join('; ') || result.englishSummary || '-'
-        : (result.englishSummary || '-'),
-      associatedComplaints: result.chiefComplaints?.concomitant || (result.caseHistory as any)?.associatedComplaints || '-',
-      familyHistory: result.caseHistory?.familyHistory || '-',
-      diseaseHistoryAndPattern: result.caseHistory?.diseaseHistoryAndPattern || '-',
-      ongoingMedicine: result.caseHistory?.ongoingMedicine || '-',
-      sexualAndSurgicalHistory: result.caseHistory?.sexualAndSurgicalHistory || '-',
-      turningAndTriggeringPoints: result.caseHistory?.turningAndTriggeringPoints || '-',
-      physicalGenerals: result.physicalGenerals || currentVisit?.physicalGenerals,
-      mindLanguages: result.mindLanguages || currentVisit?.mindLanguages,
-      topRemedies: (result.topRemedies || []).map(r => `${r.name} (${r.potency})`).join(', '),
-      dosageInstructions: result.topRemedies?.[0] ? `${result.topRemedies[0].name} ${result.topRemedies[0].potency}: 4 globules in morning on empty stomach` : '-',
-      vitals: currentVisit?.vitals,
-      investigationDietAdvised: result.caseHistory?.investigationDietAdvised || '-',
-      duration: formatTime(recordingTimeRef.current || recordingTime),
-      transcript: fullTranscriptText.slice(0, 5000),
-      summary: result.englishSummary || ''
-    });
+    // The Google Sheet row is written by the server from the saved visit.
 
     setAppliedToast(true);
     setTimeout(() => setAppliedToast(false), 3000);

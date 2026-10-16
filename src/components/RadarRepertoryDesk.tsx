@@ -56,13 +56,8 @@ export const RadarRepertoryDesk: React.FC = () => {
   const { currentVisit, selectedPatient, addPrescription } = useClinic();
 
   // Database stats & chapters
-  const [dbStats, setDbStats] = useState({
-    rubrics: 146201,
-    remedies: 2432,
-    chapters: 103,
-    links: 1379592,
-    materiaMedica: 686,
-  });
+  // Real counts from the server; null until they arrive (or if the server cannot be reached).
+  const [dbStats, setDbStats] = useState<{ rubrics: number; remedies: number; chapters: number } | null>(null);
   const [chapters, setChapters] = useState<ChapterItem[]>([]);
   const [selectedChapter, setSelectedChapter] = useState('Mind');
 
@@ -389,7 +384,9 @@ export const RadarRepertoryDesk: React.FC = () => {
           <div className="flex items-center gap-2 px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-300">
             <Database className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
             <span>
-              {dbStats.rubrics.toLocaleString()} Rubrics • {dbStats.remedies.toLocaleString()} Remedies • {dbStats.chapters} Chapters
+              {dbStats
+                ? `${dbStats.rubrics.toLocaleString()} Rubrics • ${dbStats.remedies.toLocaleString()} Remedies • ${dbStats.chapters} Chapters`
+                : 'Repertory counts not available'}
             </span>
           </div>
 

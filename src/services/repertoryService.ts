@@ -63,20 +63,15 @@ export const RADAR_CLIPBOARDS: ClipboardItem[] = [
   { id: 4, name: 'Causation', icon: 'Zap', color: 'amber', description: 'Triggering factors & eliminative rubrics' },
 ];
 
-export async function fetchDatabaseStats() {
+/** Real counts from the server, or null if it cannot be reached (never invented numbers). */
+export async function fetchDatabaseStats(): Promise<{ rubrics: number; remedies: number; chapters: number } | null> {
   try {
     const res = await fetch('/api/stats', { headers: getAuthHeaders() });
-    if (!res.ok) throw new Error('API failed');
+    if (!res.ok) return null;
     const data = await res.json();
-    return data.stats;
-  } catch (err) {
-    return {
-      rubrics: 146201,
-      remedies: 2432,
-      chapters: 103,
-      links: 1379592,
-      materiaMedica: 686,
-    };
+    return data.stats || null;
+  } catch {
+    return null;
   }
 }
 
@@ -87,7 +82,7 @@ export async function fetchAllChapters(): Promise<ChapterItem[]> {
     const data = await res.json();
     return data.chapters || [];
   } catch (err) {
-    return REPERTORY_CHAPTERS.map(ch => ({ name: ch, rubric_count: 5 }));
+    return [];
   }
 }
 

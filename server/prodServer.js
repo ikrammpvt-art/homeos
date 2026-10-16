@@ -4,6 +4,8 @@ import path from 'path';
 import zlib from 'zlib';
 import { fileURLToPath } from 'url';
 import { handleRepertoryApi, getDatabase } from './repertoryApi.js';
+import { securityHeaders } from './securityHeaders.js';
+import { startSheetsWorkerTimer } from './sheetsWorker.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -31,6 +33,8 @@ const MIME_TYPES = {
 };
 
 function serveStaticFile(req, res, filePath) {
+  for (const [name, value] of Object.entries(securityHeaders())) res.setHeader(name, value);
+
   const isHtml = filePath.endsWith('.html') || filePath.endsWith('/') || !path.extname(filePath);
   const targetFile = isHtml ? path.join(DIST_DIR, 'index.html') : filePath;
   const acceptEncoding = req.headers['accept-encoding'] || '';
@@ -155,6 +159,13 @@ const server = http.createServer((req, res) => {
     const safePath = path.normalize(cleanUrl).replace(/^(\.\.[/\\])+/, '');
     const requestedFile = path.join(DIST_DIR, safePath === '/' ? 'index.html' : safePath);
 
+    // Never serve anything outside dist/, whatever the URL looks like.
+    if (requestedFile !== DIST_DIR && !requestedFile.startsWith(DIST_DIR + path.sep)) {
+      res.statusCode = 403;
+      res.end('Forbidden');
+      return;
+    }
+
     serveStaticFile(req, res, requestedFile);
   });
 });
@@ -164,7 +175,7 @@ server.listen(PORT, HOST, () => {
   console.log(`🚀 Homeopathy SaaS Cloud Server is LIVE on Railway!`);
   console.log(`📡 URL: http://${HOST}:${PORT}`);
   console.log(`📁 Static files serving from: ${DIST_DIR} ->`, fs.existsSync(DIST_DIR) ? fs.readdirSync(DIST_DIR) : 'NOT FOUND');
-  console.log(`🔒 Security: JWT Protected & Multi-Tenant RLS Enabled`);
+  console.log('🔒 Security: Supabase session login on every API route, row level security per clinic');
   try {
     console.log('📦 Initializing Master Repertory Database...');
     getDatabase();
@@ -173,12 +184,10 @@ server.listen(PORT, HOST, () => {
     console.warn('⚠️ Database pre-init notice:', err.message);
   }
 
-  // Purge any dummy records (pat-001, pat-002, pat-003, PEACE2609) from Supabase Cloud on boot
-  import('./supabaseClient.js').then(m => {
-    if (m.isSupabaseConfigured()) {
-      m.purgeDummyPatientsFromSupabase().catch(() => {});
-    }
-  }).catch(() => {});
+  // Copy changed visits to Google Sheets. On Cloud Run a scheduler calls /api/cron/sheets-sync instead;
+  // set SHEETS_WORKER_INTERVAL_MS (for example 60000) only on a server that stays running.
+  const sheetsTimer = startSheetsWorkerTimer(Number(process.env.SHEETS_WORKER_INTERVAL_MS) || 0);
+  if (sheetsTimer) console.log(`Sheets worker runs every ${Number(process.env.SHEETS_WORKER_INTERVAL_MS) / 1000}s inside this server`);
 
   console.log('====================================================');
 });

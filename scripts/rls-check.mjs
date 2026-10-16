@@ -41,7 +41,7 @@ async function cleanup() {
   console.log('\nCleaning up fake data...');
   for (const path of created.storage) await admin.storage.from('patient-photos').remove([path]);
   for (const cid of created.clinics) {
-    for (const t of ['whatsapp_messages', 'certificates', 'visits', 'patients', 'clinic_counters', 'audit_logs']) {
+    for (const t of ['whatsapp_messages', 'certificates', 'visits', 'patients', 'clinic_sheets', 'clinic_counters', 'audit_logs']) {
       await admin.from(t).delete().eq('clinic_id', cid);
     }
     await admin.from('clinic_members').delete().eq('clinic_id', cid);
@@ -122,6 +122,20 @@ async function main() {
   const recPat = await recA.client.from('patients').insert(mk(clinicA, 'Intake'));
   check('receptionist can register a patient (intake)', !recPat.error, recPat.error?.message);
 
+  console.log('\nFront desk cannot touch clinical notes');
+  const recV = await recA.client.from('visits').insert({ clinic_id: clinicA, patient_id: pA.id }).select().single();
+  check('front desk can create a visit', !recV.error, recV.error?.message);
+  const recVit = await recA.client.from('visits').update({ vitals: { pulseBpm: 80 }, status: 'In Consultation' }).eq('id', recV.data?.id);
+  check('front desk can record vitals and change status', !recVit.error, recVit.error?.message);
+  const recNote = await recA.client.from('visits').update({ case_history: { chiefComplaints: 'x' } }).eq('id', recV.data?.id);
+  check('front desk cannot change case history', !!recNote.error);
+  const recRx = await recA.client.from('visits').update({ prescriptions: { items: [{ medicineName: 'x' }] } }).eq('id', recV.data?.id);
+  check('front desk cannot change prescriptions', !!recRx.error);
+  const recFee = await recA.client.from('visits').update({ notes: { feesCharged: 0 } }).eq('id', recV.data?.id);
+  check('front desk cannot change notes or fees', !!recFee.error);
+  const docNote = await docA.client.from('visits').update({ case_history: { chiefComplaints: 'fever' } }).eq('id', recV.data?.id);
+  check('doctor can still write the case history', !docNote.error, docNote.error?.message);
+
   console.log('\nNo deletes, no anonymous access');
   const del = await docA.client.from('patients').delete().eq('id', pA.id);
   const { data: still } = await admin.from('patients').select('id').eq('id', pA.id);
@@ -137,6 +151,12 @@ async function main() {
   const dup = await docA.client.from('patients').insert({ ...mk(clinicA, 'Dup'), prn: pA.prn });
   check('duplicate PRN in same clinic is rejected', !!dup.error);
 
+  console.log('\nPRN counter follows a supplied PRN');
+  const exp = await docA.client.from('patients').insert({ ...mk(clinicA, 'Explicit'), prn: '0500' }).select('prn').single();
+  const nxt = await docA.client.from('patients').insert(mk(clinicA, 'Auto')).select('prn').single();
+  check('supplied PRN 0500 is kept', exp.data?.prn === '0500', exp.error?.message);
+  check('next automatic PRN is 0501, not a repeat', nxt.data?.prn === '0501', `got ${nxt.data?.prn}`);
+
   console.log('\nPhoto bucket');
   const body = new Blob(['x'], { type: 'image/jpeg' });
   const pathA = `${clinicA}/${pA.id}.jpg`;
@@ -146,8 +166,20 @@ async function main() {
   const upB = await docA.client.storage.from('patient-photos').upload(`${clinicB}/${pB.id}.jpg`, body);
   if (!upB.error) created.storage.push(`${clinicB}/${pB.id}.jpg`);
   check('doctor cannot upload to clinic B folder', !!upB.error);
+  const big = await docA.client.storage.from('patient-photos').upload(`${clinicA}/big.jpg`, new Blob([new Uint8Array(1.5 * 1024 * 1024)], { type: 'image/jpeg' }));
+  check('photo over 1 MB is refused', !!big.error);
+  const notJpg = await docA.client.storage.from('patient-photos').upload(`${clinicA}/x.html`, new Blob(['<script>1</script>'], { type: 'text/html' }));
+  check('non-JPEG upload is refused', !!notJpg.error);
   const recUp = await recB.client.storage.from('patient-photos').download(pathA);
   check('other clinic cannot download the photo', !!recUp.error);
+  const signedOwn = await docA.client.storage.from('patient-photos').createSignedUrl(pathA, 60);
+  check('doctor gets a signed link for own clinic photo', !!signedOwn.data?.signedUrl, signedOwn.error?.message);
+  const signedOther = await docB.client.storage.from('patient-photos').createSignedUrl(pathA, 60);
+  check('other clinic cannot get a signed link', !!signedOther.error || !signedOther.data?.signedUrl);
+  const link = signedOwn.data?.signedUrl ? await fetch(signedOwn.data.signedUrl) : null;
+  check('the signed link really returns the picture', link?.status === 200);
+  const bare = await fetch(`${URL}/storage/v1/object/public/patient-photos/${pathA}`);
+  check('the bucket is not public (plain link is refused)', bare.status >= 400);
 }
 
 let crashed = false;

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { prnMatches, prnIsExact } from '../utils/prn';
 import { useClinic } from '../context/ClinicContext';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
@@ -162,10 +163,11 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({ isOpen
   const matchedPatients: PaletteItem[] = q
     ? patients
         .filter(p => 
-          p.prn.toLowerCase().includes(q) ||
+          prnMatches(p.prn, q) ||
           `${p.firstName} ${p.middleName || ''} ${p.surname}`.toLowerCase().includes(q) ||
           p.phone.includes(q)
         )
+        .sort((a, b) => Number(prnIsExact(b.prn, q)) - Number(prnIsExact(a.prn, q)))
         .slice(0, 5)
         .map(p => ({
           id: `patient_${p.id}`,

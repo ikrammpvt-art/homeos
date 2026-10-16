@@ -154,6 +154,74 @@ We added new files instead of editing `0001`, because an applied migration is ne
 
 ---
 
+### Step 14: Chunk 7 part A, patients and visits now save to Supabase
+1. **Why:** until now every clinic's patients lived only in the browser. Clear the browser or switch computer and they were gone. Now each patient, visit and certificate is a row in Supabase, and Supabase's rules keep clinic A out of clinic B.
+2. **What changed:** the app loads the clinic's rows after sign-in, and a short moment after any change it saves only the rows that changed. Patients are saved before their visits. Patient data is **no longer kept in browser storage** (old `homoeo_tenant_*` keys are simply left unread). New file `src/services/clinicDataService.ts` (reads and writes), `src/context/useClinicSync.ts` (decides what to save, retries if it fails), `src/components/SyncBanner.tsx` (a bar that appears only while loading, or when saving or loading fails). `ClinicContext.tsx` no longer has the old localStorage code.
+3. **Numbers:** the screen shows a PRN and visit number at once; the database confirms them. If two devices pick the same PRN, the database gives the next free one and the screen updates. The OPD number is now one count per clinic per day, given by the database. New migration `0005` makes the PRN counter move up when a PRN is supplied, so an automatic PRN can never repeat one already used (applied to Supabase).
+4. **Tested:** `npm run rls-check` 30 of 30 (two new checks for the PRN counter). In a real browser with a test doctor: registered a patient (PRN 0001 saved), reloaded and the patient was still there, created a visit (visit 1, OPD 1), edited vitals and the row updated (one visit, not two; audit log shows INSERT, INSERT, UPDATE). Test user and clinic deleted afterwards.
+5. **Not done yet (part B):** patient photos (private bucket needs signed links), importing your live data, hiding the WhatsApp button for front desk users, and removing the fake numbers fallback in `fetchDatabaseStats`. Also not tested: two devices at once, a long offline period, a clinic with thousands of patients.
+
+### Step 15: PRN made easy to search, and an admin patient finder
+1. **Your request:** the PRN (patient number) should be short, unique and fast for doctors to search, and you (the platform admin) should be able to find a specific patient of a specific doctor.
+2. **Decisions you made:** (a) a PRN is unique **inside one clinic** (0001, 0002...) and the pair **clinic code + PRN** (like `PEACE-0042`) is unique across the whole system; (b) the admin finder shows **only name, PRN, phone and clinic**, never the medical record.
+3. **Why per clinic:** short numbers are easier to say and type at the front desk. A global number would grow to 6 or 7 digits and doctors would see gaps in their own list. The database already refuses two patients with the same PRN in one clinic.
+4. **Doctor side:** new helper `src/utils/prn.ts`. Typing `42`, `042`, `0042` or `PEACE-0042` all find PRN 0042, and the exact match comes first in the search box (Ctrl+K), the OPD desk, the follow-up search and the Master Client Data search. Search runs in the browser on the already loaded list, so it is instant.
+5. **Admin side:** new tab **Find patient** in the admin panel. Type a name, a PRN (up to 6 digits), a phone number (7 digits or more) or `CLINIC-PRN`. An optional clinic picker narrows it. Results show Patient ID (`PEACE-0042`), name, phone, clinic and that clinic's doctors. The server route is `GET /api/admin/patients`, platform admins only (owners, doctors and receptionists get 403, no token gets 401). Search text is cleaned so special characters cannot change the database query. New migration `0006` adds a fast name-search index (applied).
+6. **Tested:** `auth-gate-check` 83 of 83 (11 new checks: CLINIC-PRN, leading zeros, name, phone, clinic filter, only allowed fields returned, too-short search refused, injection attempt harmless, owner/receptionist 403, no token 401). The PRN helper passed 9 small checks. Build passes. Not checked in a browser yet: the new admin tab, because the admin accounts are not seeded yet.
+7. **Honest limit:** the admin searches are not written to the audit log (patient phone numbers are visible to you). If you want every admin search recorded, that is a small follow-up.
+
+### Step 16: Chunk 7 part B, photos, import tool and clean-ups
+**1. Patient photos now work with the private bucket.**
+- *Problem:* the photo bucket is private (only members of the same clinic may touch it), and its rule says the first folder in a file's path must be the clinic's id. The old code saved photos under the clinic *code* and read them through a public link, so neither worked any more.
+- *Fix:* photos are saved as `<clinic id>/<random id>.jpg` and the patient keeps a short reference `photo:<path>`. To show a photo the app asks Supabase for a temporary signed link (valid 1 hour, remembered for 50 minutes). A random name on every upload means a retake never shows the old picture. If the upload fails or takes longer than 2.5 seconds, a small compressed copy is stored inside the patient record instead, so registering a patient is never blocked.
+- *Files:* `photoStorageService.ts`, `PatientAvatar.tsx`, `PatientMaster.tsx`.
+
+**2. Import tool for your live data: `scripts/import-legacy.mjs`** (run with `npm run import-legacy -- <file.json> --clinic PEACE --dry-run`, then again without `--dry-run`).
+- It reads the JSON export of your live clinic data and writes patients, visits and certificates into the clinic's Supabase rows. The clinic must already exist (its owner signs up first).
+- *Safe to run twice:* every old record gets a fixed new id calculated from the clinic and the old id (a "v5 UUID"). Records already in the database are skipped, never overwritten, so edits made after the first import are never lost.
+- *Cleaning:* the 3 old demo patients are skipped; a second patient with a repeated PRN gets the next free PRN; a visit whose patient is missing is skipped and counted; a repeated visit number is renumbered by the database.
+- It never prints patient details, only counts, and finishes by comparing counts in the database with what it expected. `--dry-run` shows the plan and writes nothing.
+- To let the browser and this script share one translation, the pure translation code moved to `src/services/clinicMapping.ts`.
+
+**3. Clean-ups.** The WhatsApp buttons are hidden for front desk users (the server already refused them). The AI voice screen no longer has an offline "fallback": it used to return a ready-written case for a real person (recording 16) whenever the transcript contained certain Hindi words, which could put another patient's story in a record. If the server cannot analyse a consultation, the app now says so and adds nothing to the case paper. The repertory screen no longer shows invented counts or invented chapters when the server cannot be reached.
+
+**4. Tested.** `rls-check` 34 of 34 (4 new: signed link works for own clinic, refused for another clinic, really returns the picture, the bucket is not public). `auth-gate-check` 83 of 83. Build passes. A test import with made-up data: dry run wrote nothing; the real run inserted 3 patients, 2 visits, 1 certificate (the repeated PRN became 0003, the repeated visit number became 2, the certificate linked to its patient, the demo patient and the orphan visit were skipped); the second run inserted nothing. In a real browser a photo uploaded, got a signed link, and the link returned the picture. All test users, clinics and files were deleted.
+
+**5. Not tested.** Importing your real export (I have not seen it; the field names in it may differ), photos through the actual Camera/Upload buttons, the front-desk view with the WhatsApp buttons hidden, and the old `data:` photo copies from the live app (they pass through unchanged but were not tried).
+
+### Step 17: Security pass and the new `securityaudit.md`
+You asked me to set WhatsApp aside, focus on what remains, and take care of security. This step is the security part; the Google Sheets worker (chunk 8) is next. The full list is in `securityaudit.md`; here is what changed and why.
+1. **Security headers and a Content-Security-Policy (CSP).** A CSP is a rule list the browser follows: "only run scripts that come from my own site". If an attacker ever slipped a script into a page, the browser would refuse to run it. The same rules are in `server/securityHeaders.js` (for our server) and `public/_headers` (for Cloudflare Pages); a test fails if the two ever differ. I also removed an unused Google sign-in script from `index.html` and an inline font trick the CSP would block. I opened the production build in a real browser with the rules on: sign-in and data loading work and the console showed no violations.
+2. **Rate limits.** Each user can only make so many requests a minute (AI calls 20, admin patient finder 60, adding staff 20, everything else 600), and one address that sends 30 bad tokens a minute gets a "429 slow down". This protects your AI bill and stops guessing attacks. Forwarding headers are ignored unless `TRUST_PROXY=1`, because anyone can fake them.
+3. **Admin lookups are logged.** Every time a platform admin searches patients, a row is written to a new table `admin_access_log` (who, kind of search, clinic, how many results, never the text typed). If the log cannot be written, the search returns nothing. Only the server can read or write that table.
+4. **Front desk cannot edit doctors' notes.** A database rule (trigger) now stops a front desk login from changing case history, prescriptions, notes or fees, even if someone calls the API directly. They can still register patients, create visits and record vitals.
+5. **Photo bucket limits.** Only JPEG pictures up to 1 MB are accepted.
+6. **Small fixes.** The server will not serve files outside `dist/`; `.dockerignore` now keeps patient JSON files out of container images; a leftover job that deleted rows from a database every time the server started was removed.
+7. **Tests.** `rls-check` 42 of 42, `auth-gate-check` 92 of 92, build passes, `npm audit` shows 0 problems. Test users and clinics were deleted.
+8. **Honest result:** the biggest risks that remain are not code: the old keys are still in git history (revoke them at chunk 10), admin accounts need 2-step verification, Supabase email/password settings are not done, and there are no backups yet (chunk 9). They are listed as "launch blockers" in `securityaudit.md`. Do not put real patients into the new stack until they are closed.
+
+### Step 18: Chunk 8, the Google Sheets copy now runs on the server
+**The problem.** Before, the browser pushed rows to the Google Sheet and the server tried to guess which existing row belonged to a patient by comparing names and phones. If two people had similar names it could overwrite or even delete the wrong row, and anything the browser sent was trusted.
+
+**The new way (a "mirror").** Visits are saved in Supabase first. A small background job on the server then copies the visits that changed into the clinic's Google Sheet, one row per visit. Think of it as a photocopier that only copies pages that changed since the last copy, and never throws away a page.
+
+**How each part works.**
+1. *Which visits need copying?* Every visit has two time stamps: `updated_at` (last edit) and `sheet_synced_at` (last time it was copied). If the edit is newer than the copy, it is waiting. The job copies and then sets `sheet_synced_at` to the edit time it saw, so an edit made while it was writing is not lost: it simply stays waiting for the next round.
+2. *Finding the right row.* Only two things count: the PRN and the visit number (the "key"). `0042` and `42` are the same PRN. Names and phones are never used to match, so a similar name can never hit the wrong row. If the row exists it is rewritten in place, otherwise a new row is added at the bottom. **Nothing is ever deleted.** If someone typed in a box the app leaves empty, their text stays.
+3. *Plain text only.* Rows are written as plain text. A patient who types `=HYPERLINK(...)` as a name cannot run a formula in your sheet, and `0042` stays `0042`.
+4. *Which sheet belongs to which clinic.* A new table `clinic_sheets` stores the link, and only the server can touch it. Each sheet can belong to one clinic only. The owner connects a sheet in "Connect Sheet" (share it with the service account address, paste the link). Only a platform admin can connect the master sheet. Also, clinic owners can no longer edit anything on their clinic row except its name, closing a way to point rows at someone else's sheet.
+5. *Safe to run twice or in parallel.* The database hands each waiting visit to only one worker at a time ("skip locked", a 5 minute reservation), so two workers never write the same visit.
+6. *Google rate limits.* If Google says "too many requests", the clinic is paused for 2 minutes and the visits stay waiting. Other errors (for example the sheet is no longer shared) pause for 10 minutes and show the message in the Connect Sheet window.
+7. *Who starts it.* `POST /api/cron/sheets-sync` with the header `X-Cron-Secret`, called every minute by a scheduler (set up in chunk 9 and 10). It refuses everyone unless `CRON_SECRET` (16+ characters) is set. On a server that stays running you can instead set `SHEETS_WORKER_INTERVAL_MS`. By hand: `npm run sheets-sync`.
+
+**What was removed.** The old 1,373-line `googleSheetsService.js`, the browser code that pushed events, the old sheet routes, and the hard-coded master sheet id and owner emails. A patient who is registered but has no visit yet does not appear in the sheet until a visit exists (one visit = one row).
+
+**Screen.** "Connect Sheet" now shows: connected or not, tab name, when it was last copied, how many visits are waiting, any Google error, and (owner only) "Copy all visits again" and "Disconnect".
+
+**Tested.** `sheets-sync-check` 35 of 35 against a pretend sheet kept in memory: 35 columns, name without double spaces, edit updates the same row, hand-typed text survives, patient phone change rewrites their visits, same name with another PRN left alone, duplicate rows never deleted, rate limit back-off, edit during a write, two workers never share a visit, no sheet means no write. `auth-gate-check` 105 of 105 (master sheet rules, cron secret, owner cannot write the links table). `rls-check` 42 of 42. Build passes. The screen was opened in a real browser and shows a clear message when Google is not set up.
+
+**Not tested.** Real Google: that needs `GOOGLE_SERVICE_ACCOUNT_JSON` in `.env` and a sheet shared with that account. Please test once with a throwaway sheet before you trust it.
+
 ## Part 3: Your to-do list
 
 1. ~~Confirm Mumbai region~~ Done: ap-south-1.
@@ -165,8 +233,12 @@ We added new files instead of editing `0001`, because an applied migration is ne
 7. ~~Chunk 5, the server login gate~~ Done. Next is chunk 6; tell me when ready.
 8. In Supabase: Authentication, Providers: turn on Email and Google (Google needs an OAuth client from Google Cloud Console). Under URL Configuration add `http://localhost:3000` (the dev server uses port 3000) and `https://homeos.in`. Tell me when done and I will test Google.
 9. Sign up once in the app with each admin email (`penguin123ai@gmail.com`, `ikrammpvt@gmail.com`, `ekramqureshi@gmail.com`), then run `npm run seed-admins -- email1 email2 email3` after loading `.env`. Turn on 2-step verification on those Gmail accounts.
-10. Commit the chunk 5 and 6 work when ready (I only commit when asked).
+10. Commit the chunk 5 to 7A work when ready (I only commit when asked).
+12. Open `securityaudit.md` section 5 and do the owner checklist (2-step verification, Supabase Auth settings).
+13. For the Sheets mirror: put the Google service account key in `.env` as `GOOGLE_SERVICE_ACCOUNT_JSON` (never in chat), make a throwaway Google Sheet, share it with the service account address shown in Connect Sheet, connect it, save a visit, and run `npm run sheets-sync`. Tell me what you see.
+14. For the import, export your live data (the Railway app's saved clinic data) to a JSON file and keep it somewhere safe; I will write the import script. Never paste patient data into chat.
 11. Later: add `WHATSAPP_APP_SECRET` to your `.env` and Railway-equivalent settings (never paste it in chat).
+13. Fix the JSX transform error in `src/components/Header.tsx` before relying on the local browser preview.
 
 ---
 
@@ -178,12 +250,30 @@ We added new files instead of editing `0001`, because an applied migration is ne
 | 4 | ~~Leak test~~ | Done, 28/28 pass |
 | 5 | ~~Server login gate~~ | Done, 40/40 checks pass |
 | 6 | ~~New login screen~~ | Done: email + Google login, staff accounts, admin panel. Google and email delivery still to be tested after Supabase setup |
-| 7 | Data moves to Supabase | Save each change instead of the whole dataset |
-| 8 | Sheets worker | Reliable Google Sheet sync, never deletes rows |
+| 7 | ~~Data moves to Supabase~~ | Done: per-row saving, photos, import tool, clean-ups. The real import happens at cutover (chunk 10) |
+| 8 | ~~Sheets worker~~ | Done and tested with a pretend sheet; real Google test is yours |
 | 9 | Backups | Automatic encrypted backups to Google Drive |
 | 10 | Move hosting | Cloudflare + Cloud Run live; then retire Railway and revoke old keys |
+| Before browser preview | Fix the current `Header.tsx` JSX transform error; Vite starts, but the UI module does not compile |
+| Local development | Start/stop the Vite server with the VS Code task `Frontend: Vite dev server (Node 22)`; it runs while VS Code keeps the task alive |
 
-Local Git identity setup is complete. Remaining preparation before chunk 5 is to confirm the second Supabase project, make a Google Sheet backup, install Node 22, and set local test environment variables without sharing their values.
+Local Git identity setup is complete. Node 22 starts Vite on port 3000 via a VS Code background task; the root page responds, but a JSX parse error currently prevents `Header.tsx` from compiling. No application code was changed for this startup request.
+
+### Step 16: Start the frontend locally
+**What:** Started the Vite development server with Node 22. It is available at `http://localhost:3000/` and the root URL returns HTTP 200.
+
+**Why:** This confirms the frontend development command can launch in this environment.
+
+**What it means for you:** The server remains running, but the frontend is not ready to use yet: Vite reports a JSX transform error in the already-modified `src/components/Header.tsx` around line 114. A missing Google site-verification placeholder is also warned about; neither issue was changed as part of starting the server. The production build was not run for this task.
+
+**Follow-up:** The initial shell-launched server process exited with code 143, and its restart did too. I configured `.vscode/tasks.json` with a VS Code background task and confirmed `http://localhost:3000/` returns HTTP 200 under that task. The JSX compile error remains. The task is not guaranteed to survive closing VS Code.
+
+### Step 19: Keep the local frontend task running
+**What:** Added a VS Code background task named `Frontend: Vite dev server (Node 22)` in `.vscode/tasks.json`. It starts the existing `npm run dev` script using Node 22.
+
+**Why:** The prior shell-launched server processes exited with code 143, so the frontend is now started as a workspace task instead.
+
+**What it means for you:** The task is running at `http://localhost:3000/` and the server returned HTTP 200 when checked. Use VS Code's task controls to stop or restart it. Vite still reports the pre-existing JSX transform error in `src/components/Header.tsx`, so this only keeps the server available; it does not make the page compile.
 
 ## Glossary
 - **Branch**: a separate copy of the code history. `main` is live; `jkexp` is our workshop.

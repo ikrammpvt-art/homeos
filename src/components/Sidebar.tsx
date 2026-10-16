@@ -162,6 +162,7 @@ export const Sidebar: React.FC = () => {
 
       {/* Quick Action */}
       <div className="p-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+        {!isReceptionist && (
         <button
           type="button"
           onClick={() => setIsWhatsAppOpen(true)}
@@ -176,6 +177,7 @@ export const Sidebar: React.FC = () => {
             AI Bot
           </span>
         </button>
+        )}
 
         <button
           type="button"
