@@ -187,3 +187,31 @@
     margin: 12mm 15mm 12mm 15mm;
   }
 }
+
+@layer components {
+  .header-actions > button,
+  .header-actions > div > a,
+  .header-actions > div > button {
+    min-height: 44px;
+    min-width: 44px;
+    flex-shrink: 0;
+  }
+
+  .clinical-workspace input:not([type="radio"]):not([type="checkbox"]),
+  .clinical-workspace select,
+  .clinical-workspace textarea {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  @media (max-width: 767px) {
+    .clinical-workspace input:not([type="radio"]):not([type="checkbox"]),
+    .clinical-workspace select {
+      min-height: 44px;
+    }
+
+    .clinical-workspace {
+      padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+    }
+  }
+}

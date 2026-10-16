@@ -160,7 +160,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     if (!user?.token || user.role !== 'doctor') return { success: false, message: 'Doctor sign-in required.' };
     const target = registeredClinics.find(c => c.id === clinicId);
     const clinicCode = target?.clinicCode || (clinicId === user.clinicId ? user.clinicCode : undefined);
-    if (!clinicCode) return { success: false, message: 'Clinic not found.' };
+    if (!clinicCode || clinicCode.toUpperCase() !== user.clinicCode?.toUpperCase()) return { success: false, message: 'Select your signed-in clinic to update staff access.' };
     try {
       const res = await apiFetch('/api/clinics/update-staff', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -169,7 +169,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           pin: creds.pin, doctorPassword: creds.doctorPassword })
       });
       const data = await res.json();
-      if (!res.ok || !data.success) return { success: false, message: data.error || 'Credentials could not be saved.' };
+      if (!res.ok || !data.success) return { success: false, message: data.message || data.error || 'Credentials could not be saved.' };
       setRegisteredClinics(prev => prev.map(c => c.id === clinicId ? data.clinic : c));
       return { success: true, message: 'Credentials saved.' };
     } catch { return { success: false, message: 'Unable to save credentials. Please try again.' }; }

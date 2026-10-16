@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useDeferredValue } from 'react';
+import { createPortal } from 'react-dom';
 import { useClinic } from '../context/ClinicContext';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
@@ -58,7 +59,13 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({ isOpen
   }, [isOpen]);
 
   // Global Esc listener is handled, plus internal keyboard navigation
-  const q = query.trim().toLowerCase();
+  const q = useDeferredValue(query.trim().toLowerCase());
+  const keyboardNavigation = useRef(false);
+  const patientIndex = useMemo(() => patients.map(p => ({
+    patient: p,
+    name: [p.title, p.firstName, p.middleName, p.surname].filter(Boolean).map(s => String(s).trim()).filter(Boolean).join(' '),
+    search: [p.prn, p.firstName, p.middleName, p.surname, p.phone].filter(Boolean).join(' ').toLowerCase()
+  })), [patients]);
 
   // 1. Navigation items
   const navItems: PaletteItem[] = [
@@ -158,18 +165,22 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({ isOpen
     }
   ];
 
+  const matchingEntries = useMemo(() => {
+    if (!isOpen || !q) return [];
+    const matches: typeof patientIndex = [];
+    for (const entry of patientIndex) {
+      if (entry.search.includes(q)) matches.push(entry);
+      if (matches.length === 5) break;
+    }
+    return matches;
+  }, [isOpen, q, patientIndex]);
+
   // 3. Matched Patients
   const matchedPatients: PaletteItem[] = q
-    ? patients
-        .filter(p => 
-          p.prn.toLowerCase().includes(q) ||
-          `${p.firstName} ${p.middleName || ''} ${p.surname}`.toLowerCase().includes(q) ||
-          p.phone.includes(q)
-        )
-        .slice(0, 5)
-        .map(p => ({
+    ? matchingEntries
+        .map(({ patient: p, name }) => ({
           id: `patient_${p.id}`,
-          title: `${p.title} ${p.firstName} ${p.surname}`,
+          title: name,
           subtitle: `PRN: ${p.prn} • ${p.age}y • ${p.phone}`,
           category: 'Patients',
           icon: Users,
@@ -207,9 +218,11 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({ isOpen
   // Handle arrow keys and Enter
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') {
+      keyboardNavigation.current = true;
       e.preventDefault();
       setSelectedIndex(prev => (prev + 1 < allItems.length ? prev + 1 : 0));
     } else if (e.key === 'ArrowUp') {
+      keyboardNavigation.current = true;
       e.preventDefault();
       setSelectedIndex(prev => (prev - 1 >= 0 ? prev - 1 : allItems.length - 1));
     } else if (e.key === 'Enter') {
@@ -225,25 +238,26 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({ isOpen
 
   // Scroll active item into view
   useEffect(() => {
-    if (listRef.current) {
+    if (isOpen && keyboardNavigation.current && listRef.current) {
+      keyboardNavigation.current = false;
       const activeEl = listRef.current.querySelector('[data-selected="true"]');
       if (activeEl) {
         activeEl.scrollIntoView({ block: 'nearest' });
       }
     }
-  }, [selectedIndex]);
+  }, [selectedIndex, isOpen]);
 
   if (!isOpen) return null;
 
-  return (
+  return createPortal(
     <div 
-      className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 px-4 bg-slate-900/40 backdrop-blur-xs animate-modal-backdrop"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 px-4 bg-slate-900/40 animate-modal-backdrop"
       onClick={e => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div 
-        className="w-full max-w-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col animate-modal-dialog"
+        className="w-full max-w-xl max-h-[calc(100dvh-8rem)] bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col animate-modal-dialog"
         onKeyDown={handleKeyDown}
       >
         {/* Search Input Bar */}
@@ -258,7 +272,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({ isOpen
               setQuery(e.target.value);
               setSelectedIndex(0);
             }}
-            className="flex-1 bg-transparent text-sm font-medium text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 outline-none"
+            className="min-w-0 flex-1 bg-transparent text-sm font-medium text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 outline-none"
           />
           {query ? (
             <button
@@ -281,7 +295,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({ isOpen
         {/* Results List */}
         <div 
           ref={listRef}
-          className="max-h-[380px] overflow-y-auto p-2 space-y-1 select-none"
+          className="min-h-0 max-h-[380px] overflow-y-auto p-2 space-y-1 select-none"
         >
           {allItems.length === 0 ? (
             <div className="py-10 text-center text-xs text-slate-400 dark:text-slate-500">
@@ -297,8 +311,8 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({ isOpen
                   key={item.id}
                   data-selected={isSelected}
                   onClick={() => item.action()}
-                  onMouseEnter={() => setSelectedIndex(idx)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl cursor-pointer transition-all ${
+                  onMouseEnter={() => { keyboardNavigation.current = false; setSelectedIndex(idx); }}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl cursor-pointer transition-colors ${
                     isSelected
                       ? 'bg-teal-700/10 dark:bg-teal-400/15 text-teal-950 dark:text-teal-200 shadow-2xs font-semibold'
                       : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60'
@@ -352,6 +366,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({ isOpen
           <span className="font-mono text-[10px]">HomeoOS Spotlight</span>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

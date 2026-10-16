@@ -406,7 +406,7 @@ export const CasePaper: React.FC = () => {
         </div>
 
         {/* Vitals Ribbon */}
-        <div className="px-5 py-2 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 grid grid-cols-2 sm:grid-cols-4 md:grid-cols-8 gap-2.5 text-xs items-center transition-colors">
+        <div className="px-5 py-2 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2.5 text-xs items-center transition-colors">
           <div>
             <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">BP (mmHg)</label>
             <input
@@ -753,7 +753,7 @@ export const CasePaper: React.FC = () => {
         </div>
 
         {/* 10 Clinical History Fields */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-3 text-xs">
           <div className="bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-md border border-slate-200 dark:border-slate-700/60 space-y-1">
             <span className="font-bold text-[11px] text-slate-700 dark:text-slate-300 block truncate">
               Ongoing Regular Medications

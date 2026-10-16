@@ -57,7 +57,7 @@ export const MobileNav: React.FC = () => {
       {/* Fixed Bottom Navigation Bar on Mobile (Phones & Small Tablets) */}
       <nav 
         aria-label="Mobile Bottom Navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 shadow-lg px-2 py-1 flex items-center justify-around select-none transition-colors"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 shadow-lg px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] flex items-center justify-around select-none transition-colors"
       >
         {bottomItems.map(item => {
           const Icon = item.icon;

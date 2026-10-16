@@ -94,7 +94,7 @@ const MainLayout: React.FC = () => {
         <div className="no-print hidden md:block">
           <Sidebar />
         </div>
-        <main className="flex-1 overflow-y-auto min-h-[calc(100vh-65px)] pb-24 md:pb-8 bg-slate-50 dark:bg-slate-950">
+        <main className="clinical-workspace min-w-0 flex-1 overflow-y-auto min-h-[calc(100vh-65px)] pb-24 md:pb-8 bg-slate-50 dark:bg-slate-950">
           <React.Suspense fallback={<DeskLoadingFallback />}>
             {renderActiveView()}
           </React.Suspense>

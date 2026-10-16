@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { Search, LogOut, Moon, Sun, Menu, Share2, Command, FileSpreadsheet, ExternalLink, Settings, MessageSquare } from 'lucide-react';
+import { Search, LogOut, Moon, Sun, Share2, Command, FileSpreadsheet, ExternalLink, Settings, MessageSquare } from 'lucide-react';
 import { CommandPaletteModal } from './CommandPaletteModal';
 
 export const Header: React.FC = () => {
@@ -38,26 +38,26 @@ export const Header: React.FC = () => {
 
   return (
     <header className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 sticky top-0 z-40 transition-colors duration-150">
-      <div className="px-3 sm:px-6 py-2 sm:py-2.5 flex items-center justify-between gap-2 sm:gap-4">
+      <div className="px-3 sm:px-6 py-2 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-4">
         {/* Quick Search Trigger (Opens Command Palette) */}
-        <div className="relative flex-1 max-w-md min-w-0">
+        <div className="relative w-full min-w-0 xl:w-auto xl:flex-1 xl:max-w-md">
           <button
             type="button"
             onClick={() => setIsCommandPaletteOpen(true)}
-            className="w-full flex items-center justify-between pl-3 pr-2.5 py-1.5 bg-slate-50/90 dark:bg-slate-800/70 hover:bg-slate-100/90 dark:hover:bg-slate-800 text-xs rounded-xl border border-slate-200 dark:border-slate-700 hover:border-teal-600 dark:hover:border-teal-500 text-left transition-all cursor-pointer shadow-2xs group"
+            className="w-full min-h-11 min-w-0 flex items-center justify-between gap-2 pl-3 pr-2.5 py-1.5 bg-slate-50/90 dark:bg-slate-800/70 hover:bg-slate-100/90 dark:hover:bg-slate-800 text-xs rounded-xl border border-slate-200 dark:border-slate-700 hover:border-teal-600 dark:hover:border-teal-500 text-left transition-all cursor-pointer shadow-2xs group"
           >
-            <div className="flex items-center gap-2 text-slate-400 dark:text-slate-500 group-hover:text-slate-600 dark:group-hover:text-slate-300">
-              <Search className="w-4 h-4 text-teal-700 dark:text-teal-400" />
+            <div className="flex min-w-0 items-center gap-2 text-slate-400 dark:text-slate-500 group-hover:text-slate-600 dark:group-hover:text-slate-300">
+              <Search className="w-4 h-4 shrink-0 text-teal-700 dark:text-teal-400" />
               <span className="font-medium truncate">Search patients, PRN, or run clinical commands...</span>
             </div>
-            <kbd className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-mono font-medium text-slate-400 dark:text-slate-500 bg-white dark:bg-slate-900 rounded border border-slate-200 dark:border-slate-700 group-hover:border-teal-500/50">
+            <kbd className="hidden lg:inline-flex shrink-0 items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-mono font-medium text-slate-400 dark:text-slate-500 bg-white dark:bg-slate-900 rounded border border-slate-200 dark:border-slate-700 group-hover:border-teal-500/50">
               ⌘K
             </kbd>
           </button>
         </div>
 
         {/* Right Section: Theme Toggle + User Identity & Actions */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="header-actions flex w-full flex-wrap items-center justify-end gap-1 sm:gap-2 xl:w-auto xl:shrink-0">
           {/* Doctor: Google Sheet Live Backup Direct Link / Connect Option */}
           {isDoctor && (
             doctorSheetUrl ? (
@@ -70,8 +70,8 @@ export const Header: React.FC = () => {
                   title="Open Your Dedicated Live Google Sheet (32 Clinical Columns)"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 group-hover:scale-110 transition-transform" />
-                  <span className="hidden sm:inline">My Google Sheet</span>
-                  <ExternalLink className="w-3 h-3 text-emerald-600/70 dark:text-emerald-400/70" />
+                  <span className="hidden lg:inline">My Google Sheet</span>
+                  <ExternalLink className="hidden lg:block w-3 h-3 text-emerald-600/70 dark:text-emerald-400/70" />
                 </a>
                 <button
                   type="button"
@@ -91,7 +91,7 @@ export const Header: React.FC = () => {
                 title="Connect Your Private Google Sheet"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
-                <span className="hidden sm:inline">Connect Sheet</span>
+                <span className="hidden lg:inline">Connect Sheet</span>
               </button>
             )
           )}
@@ -104,8 +104,8 @@ export const Header: React.FC = () => {
             title="Open Meta WhatsApp Cloud CRM & AI Clinical Assistant Desk"
           >
             <MessageSquare className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 group-hover:scale-110 transition-transform" />
-            <span className="hidden sm:inline">WhatsApp Desk</span>
-            <span className="inline-flex items-center px-1.5 py-0.2 rounded-full text-[9px] bg-emerald-600 text-white font-mono font-bold">
+            <span className="hidden lg:inline">WhatsApp Desk</span>
+            <span className="hidden lg:inline-flex items-center px-1.5 py-0.2 rounded-full text-[9px] bg-emerald-600 text-white font-mono font-bold">
               AI Bot
             </span>
           </button>
@@ -119,7 +119,7 @@ export const Header: React.FC = () => {
               title="Generate & Share Front Desk Link with Receptionist"
             >
               <Share2 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
-              <span className="hidden sm:inline">Front Desk Link</span>
+              <span className="hidden lg:inline">Front Desk Link</span>
             </button>
           )}
 
@@ -134,32 +134,21 @@ export const Header: React.FC = () => {
             {isDark ? (
               <>
                 <Sun className="w-3.5 h-3.5 text-amber-400" />
-                <span className="hidden sm:inline text-[11px]">Day Mode</span>
+                <span className="hidden lg:inline text-[11px]">Day Mode</span>
               </>
             ) : (
               <>
                 <Moon className="w-3.5 h-3.5 text-teal-700" />
-                <span className="hidden sm:inline text-[11px]">Evening Mode</span>
+                <span className="hidden lg:inline text-[11px]">Evening Mode</span>
               </>
             )}
           </button>
 
-          {/* Mobile Menu Trigger Button */}
-          <button
-            type="button"
-            onClick={() => window.dispatchEvent(new CustomEvent('open-mobile-drawer'))}
-            className="md:hidden p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 cursor-pointer transition-colors"
-            title="Open Menu"
-            aria-label="Open mobile navigation menu"
-          >
-            <Menu className="w-4 h-4" />
-          </button>
-
           {/* User Identity & Actions */}
-          <div className="flex items-center gap-2 sm:gap-3 border-l border-slate-200 dark:border-slate-800 pl-2 sm:pl-3">
+          <div className="flex items-center gap-2 sm:gap-3 sm:border-l border-slate-200 dark:border-slate-800 sm:pl-3">
             {user ? (
               <>
-                <div className="flex items-center gap-2.5 text-left">
+                <div className="hidden sm:flex items-center gap-2.5 text-left">
                   <div className="relative">
                     {user.avatar ? (
                       <img
@@ -174,9 +163,9 @@ export const Header: React.FC = () => {
                     )}
                     <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900"></span>
                   </div>
-                  <div className="text-left hidden sm:block">
+                  <div className="text-left min-w-0 hidden 2xl:block">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">{user.name}</span>
+                      <span className="text-xs font-semibold max-w-36 truncate text-slate-900 dark:text-slate-100">{user.name}</span>
                       <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                         {isDoctor ? 'Doctor' : 'Reception'}
                       </span>
@@ -194,7 +183,7 @@ export const Header: React.FC = () => {
                   title="Sign Out"
                 >
                   <LogOut className="w-3.5 h-3.5" />
-                  <span className="hidden md:inline">Sign Out</span>
+                  <span className="hidden lg:inline">Sign Out</span>
                 </button>
               </>
             ) : (

@@ -361,18 +361,18 @@ For any queries, reply to this WhatsApp.`;
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/70 backdrop-blur-xs animate-in fade-in duration-200">
       <div 
-        className="w-full max-w-5xl h-[92vh] max-h-[820px] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden text-slate-900 dark:text-slate-100"
+        className="w-full max-w-5xl h-[92dvh] max-h-[820px] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden text-slate-900 dark:text-slate-100"
         role="dialog"
         aria-modal="true"
       >
         {/* Top Header */}
-        <div className="px-5 py-3.5 bg-gradient-to-r from-emerald-800 via-teal-800 to-teal-900 text-white flex items-center justify-between shrink-0 shadow-md">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-white/10 backdrop-blur-xs flex items-center justify-center border border-white/20 shadow-inner">
+        <div className="px-5 py-3.5 bg-gradient-to-r from-emerald-800 via-teal-800 to-teal-900 text-white flex items-start justify-between gap-2 shrink-0 shadow-md">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="hidden sm:flex shrink-0 w-10 h-10 rounded-xl bg-white/10 backdrop-blur-xs flex items-center justify-center border border-white/20 shadow-inner">
               <MessageSquare className="w-5 h-5 text-emerald-300" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-base font-bold tracking-tight">WhatsApp CRM & AI Clinical Follow-Up Desk</h2>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">
                   Clinic: {activeClinicCode}
@@ -395,7 +395,7 @@ For any queries, reply to this WhatsApp.`;
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={handleRunBatchFollowups}
@@ -442,9 +442,9 @@ For any queries, reply to this WhatsApp.`;
         )}
 
         {/* Workspace Body: Split View */}
-        <div className="flex-1 flex overflow-hidden">
+        <div className="min-h-0 flex-1 flex flex-col md:flex-row overflow-hidden">
           {/* Left Pane: Conversation Threads */}
-          <div className="w-72 sm:w-80 border-r border-slate-200 dark:border-slate-800 flex flex-col bg-slate-50/70 dark:bg-slate-900/70 shrink-0">
+          <div className="w-full md:w-72 lg:w-80 max-h-[35%] md:max-h-none min-h-0 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 flex flex-col bg-slate-50/70 dark:bg-slate-900/70 shrink-0">
             {/* Search & Filter */}
             <div className="p-3 border-b border-slate-200 dark:border-slate-800 space-y-2">
               <div className="relative">
@@ -599,7 +599,7 @@ For any queries, reply to this WhatsApp.`;
           </div>
 
           {/* Right Pane: Active View (Chat / Simulator / Config) */}
-          <div className="flex-1 flex flex-col bg-white dark:bg-slate-950 overflow-hidden">
+          <div className="min-w-0 min-h-0 flex-1 flex flex-col bg-white dark:bg-slate-950 overflow-hidden">
             {activeTab === 'simulate' ? (
               /* Interactive AI Bot Simulator Panel */
               <div className="flex-1 p-6 overflow-y-auto space-y-4 max-w-2xl">
@@ -715,7 +715,7 @@ For any queries, reply to this WhatsApp.`;
               /* Active Chat Conversation View */
               <>
                 {/* Conversation Header */}
-                <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0 bg-slate-50/50 dark:bg-slate-900/50">
+                <div className="px-3 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0 bg-slate-50/50 dark:bg-slate-900/50">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-8 h-8 rounded-full bg-emerald-600 text-white font-bold flex items-center justify-center text-xs shrink-0">
                       {activePatientName.slice(0, 2).toUpperCase()}
@@ -826,7 +826,7 @@ For any queries, reply to this WhatsApp.`;
                             </div>
 
                             {/* Message Content */}
-                            <div className="whitespace-pre-wrap font-sans text-xs">
+                            <div className="whitespace-pre-wrap break-words font-sans text-xs">
                               {msg.messageText}
                             </div>
 
@@ -914,7 +914,7 @@ For any queries, reply to this WhatsApp.`;
                         }
                       }}
                       placeholder={`Message ${activePatientName} on WhatsApp... (Press Enter to send)`}
-                      className="flex-1 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100 focus:outline-hidden focus:border-emerald-600 resize-none shadow-2xs"
+                      className="min-w-0 flex-1 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100 focus:outline-hidden focus:border-emerald-600 resize-none shadow-2xs"
                     />
 
                     <button

@@ -538,11 +538,11 @@ export const PatientMaster: React.FC = () => {
         </div>
 
         {/* Primary Option Switcher */}
-        <div className="flex items-center bg-slate-100 dark:bg-slate-800/90 p-1 rounded-xl border border-slate-200 dark:border-slate-700/80">
+        <div className="flex w-full sm:w-auto flex-wrap items-center bg-slate-100 dark:bg-slate-800/90 p-1 rounded-xl border border-slate-200 dark:border-slate-700/80">
           <button
             type="button"
             onClick={() => setIntakeMode('new')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+            className={`flex-1 sm:flex-none px-2 sm:px-4 py-2 min-h-11 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
               intakeMode === 'new'
                 ? 'bg-white dark:bg-slate-900 text-teal-900 dark:text-teal-300 shadow-xs border border-slate-200/80 dark:border-slate-700'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -555,7 +555,7 @@ export const PatientMaster: React.FC = () => {
           <button
             type="button"
             onClick={() => setIntakeMode('followup')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+            className={`flex-1 sm:flex-none px-2 sm:px-4 py-2 min-h-11 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
               intakeMode === 'followup'
                 ? 'bg-white dark:bg-slate-900 text-teal-900 dark:text-teal-300 shadow-xs border border-slate-200/80 dark:border-slate-700'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -573,7 +573,7 @@ export const PatientMaster: React.FC = () => {
       {intakeMode === 'followup' && (
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs relative">
           {/* Banner */}
-          <div className="bg-slate-800 dark:bg-slate-900/95 text-white px-5 py-3 flex items-center justify-between border-b border-slate-700 dark:border-slate-800 rounded-t-xl">
+          <div className="bg-slate-800 dark:bg-slate-900/95 text-white px-5 py-3 flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 dark:border-slate-800 rounded-t-xl">
             <div className="flex items-center gap-2.5">
               <span className="bg-teal-900/80 text-teal-200 px-2 py-0.5 rounded text-[11px] font-mono">Follow-Up</span>
               <h2 className="text-sm font-bold tracking-wide">Quick Follow-Up Triage & Vitals</h2>
@@ -834,7 +834,7 @@ export const PatientMaster: React.FC = () => {
       {intakeMode === 'new' && (
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs relative">
           {/* Form22 Header Banner */}
-          <div className="bg-teal-800 dark:bg-slate-900/90 text-white px-4 sm:px-5 py-3 flex items-center justify-between border-b border-teal-700/50 dark:border-slate-800 rounded-t-xl">
+          <div className="bg-teal-800 dark:bg-slate-900/90 text-white px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3 border-b border-teal-700/50 dark:border-slate-800 rounded-t-xl">
             <div className="flex items-center gap-2.5">
               <span className="bg-teal-950/60 dark:bg-slate-950 px-2 py-0.5 rounded text-[11px] font-mono text-teal-200 dark:text-teal-400">Form22</span>
               <h2 className="text-sm sm:text-base font-bold tracking-wide">
@@ -858,11 +858,11 @@ export const PatientMaster: React.FC = () => {
             </div>
           </div>
 
-          <div className="p-6 space-y-6">
+          <div className="p-3 sm:p-6 space-y-4 sm:space-y-6">
             {/* PRN & Barcode Top Bar */}
             <div className="bg-slate-50 dark:bg-slate-950 p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
               <div className="flex flex-col gap-1.5">
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   <span className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">PRN NO:</span>
                   {editingPatientId ? (
                     <div className="flex items-center gap-2">
@@ -928,7 +928,7 @@ export const PatientMaster: React.FC = () => {
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
                       Patient Photo
                     </span>
@@ -939,7 +939,7 @@ export const PatientMaster: React.FC = () => {
                     )}
                   </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       onClick={startWebcam}
@@ -997,8 +997,8 @@ export const PatientMaster: React.FC = () => {
               </div>
 
               {/* Name Row: Title, First, Middle, Surname */}
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                <div className="sm:col-span-2">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+                <div className="lg:col-span-2">
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Title</label>
                   <select
                     value={title}
@@ -1013,7 +1013,7 @@ export const PatientMaster: React.FC = () => {
                     <option>Baby</option>
                   </select>
                 </div>
-                <div className="sm:col-span-3">
+                <div className="lg:col-span-3">
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">F.Name *</label>
                   <input
                     type="text"
@@ -1022,7 +1022,7 @@ export const PatientMaster: React.FC = () => {
                     className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
                   />
                 </div>
-                <div className="sm:col-span-3">
+                <div className="lg:col-span-3">
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">M.Name</label>
                   <input
                     type="text"
@@ -1031,7 +1031,7 @@ export const PatientMaster: React.FC = () => {
                     className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
                   />
                 </div>
-                <div className="sm:col-span-4">
+                <div className="lg:col-span-4">
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">S.Name (Surname) *</label>
                   <input
                     type="text"
@@ -1043,8 +1043,8 @@ export const PatientMaster: React.FC = () => {
               </div>
 
               {/* Guardian & Mother's Name */}
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                <div className="sm:col-span-3">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+                <div className="lg:col-span-3">
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Guardian Relation</label>
                   <select
                     value={guardianPrefix}
@@ -1058,7 +1058,7 @@ export const PatientMaster: React.FC = () => {
                     <option>Self</option>
                   </select>
                 </div>
-                <div className="sm:col-span-5">
+                <div className="lg:col-span-5">
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Guardian Name</label>
                   <input
                     type="text"
@@ -1067,7 +1067,7 @@ export const PatientMaster: React.FC = () => {
                     className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
                   />
                 </div>
-                <div className="sm:col-span-4">
+                <div className="lg:col-span-4">
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Mother's Name</label>
                   <input
                     type="text"
@@ -1079,9 +1079,9 @@ export const PatientMaster: React.FC = () => {
               </div>
 
               {/* Sex, Age, DOB, Phone */}
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
                 {/* Sex Radios */}
-                <div className="sm:col-span-3">
+                <div className="lg:col-span-3">
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Sex</label>
                   <div className="flex items-center gap-3 p-2 bg-white dark:bg-slate-900 rounded-lg border border-slate-300 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-200">
                     <label className="flex items-center gap-1 cursor-pointer">
@@ -1108,7 +1108,7 @@ export const PatientMaster: React.FC = () => {
                 </div>
 
                 {/* Age */}
-                <div className="sm:col-span-3">
+                <div className="lg:col-span-3">
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Age</label>
                   <div className="flex gap-1">
                     <input
@@ -1130,7 +1130,7 @@ export const PatientMaster: React.FC = () => {
                 </div>
 
                 {/* Date of Birth */}
-                <div className="sm:col-span-3">
+                <div className="lg:col-span-3">
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Date of Birth</label>
                   <input
                     type="date"
@@ -1141,7 +1141,7 @@ export const PatientMaster: React.FC = () => {
                 </div>
 
                 {/* Phone */}
-                <div className="sm:col-span-3">
+                <div className="lg:col-span-3">
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Phone / Mobile</label>
                   <input
                     type="tel"
@@ -1161,8 +1161,8 @@ export const PatientMaster: React.FC = () => {
                 Contact Address
               </span>
 
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                <div className="sm:col-span-8">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+                <div className="lg:col-span-8">
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Address</label>
                   <input
                     type="text"
@@ -1171,7 +1171,7 @@ export const PatientMaster: React.FC = () => {
                     className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
                   />
                 </div>
-                <div className="sm:col-span-4">
+                <div className="lg:col-span-4">
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">City</label>
                   <input
                     type="text"
@@ -1251,7 +1251,7 @@ export const PatientMaster: React.FC = () => {
             <UserPlus className="w-4 h-4 text-teal-700 dark:text-teal-400" />
             <h3 className="font-semibold text-slate-800 dark:text-slate-100 text-sm">Recent Registered Patients ({patients.length})</h3>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={() => setIsExportModalOpen(true)}
@@ -1354,7 +1354,7 @@ export const PatientMaster: React.FC = () => {
       {isWebcamOpen && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-300 dark:border-slate-800 shadow-2xl overflow-hidden max-w-sm w-full animate-in fade-in zoom-in-95 duration-150">
-            <div className="bg-slate-900 text-white px-4 py-3 flex items-center justify-between">
+            <div className="bg-slate-900 text-white px-4 py-3 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <Camera className="w-4 h-4 text-teal-400" />
                 <h3 className="font-bold text-xs">Patient Webcam Capture</h3>
