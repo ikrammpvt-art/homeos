@@ -148,3 +148,5 @@ Both test scripts create fake users and clinics (`@rls-check.invalid`, `@auth-ga
 - 2026-10-16: chunk 10 preparation (nothing deployed): preflight, DEPLOY.md, Cloud Run script, Cloudflare Worker, API base URL, CSP names the API address. Added O-21, O-22.
 - 2026-10-16: chunk 9 (backups, CI, keep-alive, non-root Dockerfile). Backup tool restore-tested; O-01 now has evidence from the history scan; added O-18 to O-20.
 - 2026-10-16: chunk 8 (Google Sheets mirror). Fixed S-19 to S-22; closed the old O-06 (fuzzy-match deletes), added O-17.
+- 2026-10-17: re-ran all checks, no code change: `rls-check` 42/42, `auth-gate-check` 105/105, `sheets-sync-check` 35/35, `backup-restore-check` 20/20, `worker-check` 7/7, `secret-scan` clean (current files). `preflight`: 5 FAIL (CRON_SECRET unset, Google sign-in off, admins not seeded, GOOGLE_SERVICE_ACCOUNT_JSON unset (O-17), old keys in history (O-01)). Still open, unchanged.
+- 2026-10-17: browser check of the receptionist role (fake accounts, since deleted): no WhatsApp/Staff/Admin/Sheet buttons, and `/api/staff`, `/api/whatsapp/config`, `/api/admin/me`, `/api/sheets/status` all 403. No code change.

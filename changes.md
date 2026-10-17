@@ -258,6 +258,41 @@ Going live needs things only you can do (accounts, billing, DNS, revoking keys, 
 
 **Tested:** build OK, `auth-gate-check` 105/105 (includes the header match), `worker-check` 7/7, `preflight` runs against the real project.
 
+### Step 21: Baseline check (plan chunk 1)
+**What:** I ran the production build and started the dev server on Node 22. The build passed with no errors. The server answered HTTP 200 for the home page, `main.tsx` and `Header.tsx`, with no JSX error. I stopped the server afterwards. I also fixed old notes in `memory.md` and here that said the chunk 2 to 10 work was "uncommitted" (git says it is all committed) and that `Header.tsx` was broken (it is not).
+
+**Why:** Before running the bigger checks I wanted to know the starting point is healthy.
+
+**What it means for you:** The app compiles. I did not open it in a real browser yet; that is the smoke test in the next steps. The leftover note about a Google site-verification placeholder is only a warning. Nothing in the code changed, so `securityaudit.md` needs no update.
+
+### Step 22: All local checks (plan chunk 2)
+**What:** I ran every automatic check. `rls-check` 42/42, `auth-gate-check` 105/105, `sheets-sync-check` 35/35, `backup-restore-check` 20/20, `worker-check` 7/7, `secret-scan` clean. All fake test data was cleaned up (0 leftover clinics). I did not change any code.
+
+**Why:** To prove nothing broke before we start the owner-side setup.
+
+**What it means for you:** The code is healthy. `npm run preflight` still says "Not ready", and every FAIL is something only you can do: set `CRON_SECRET` in `.env`, turn on Google sign-in in Supabase, sign up the three admins and run `seed-admins`, add the Google service-account key to `.env`, and revoke the old keys that are still in git history. Also set `TRUST_PROXY=1` when deploying and add `GROQ_API_KEY` / `GEMINI_API_KEY` to `.env` for voice and AI. Your database currently has 2 test clinics (DSVDSVDSV, DSVDSVD738); delete them if you do not want them.
+
+**Not verified:** anything that needs a real browser, real Google, or real GitHub Actions.
+
+### Step 23: Browser smoke test (plan chunk 3)
+**What:** I drove the real app in a browser against your Supabase project with fake accounts (`smoke-*@rls-check.invalid`). I signed in, created a clinic (code `SMOKE`), registered two patients, sent one to OPD, opened the case paper, typed a chief complaint and saved, then signed in as a receptionist in a private window. Afterwards I deleted every fake clinic, patient, visit and user (0 left) and stopped the dev server.
+
+**Results (checked in the database, not only on screen):**
+- Sign-in works. A new user with no clinic gets "Set up your clinic", then lands on the OPD desk.
+- Patients saved with PRN 0001 and 0002, names single-spaced ("Ramesh Patil"), phone saved as 10 digits.
+- The OPD visit got token `SMOKE-OPD-001` (visit 1, opd 1). The case paper loaded, and the saved visit holds the chief complaint. The audit log recorded rows.
+- Receptionist: no WhatsApp, Staff accounts, Admin or Connect Sheet buttons; the clinical section is labelled DOCTOR ONLY; `/api/staff`, `/api/whatsapp/config`, `/api/admin/me` and `/api/sheets/status` all answer 403.
+
+**Small problems found (not fixed yet, none lose data):**
+1. **Age shows wrong.** The registration form pre-fills age 25 and a date of birth; I never set them. The OPD desk showed Age "—", the case paper header "0 Years", and the timeline "28y". Three screens disagree.
+2. **Title does not follow sex.** The Title dropdown defaults to "Mr." so a female patient showed as "Mr. Sunita Joshi" unless the title is changed by hand.
+3. **The age box appends.** Typing into the pre-filled age box adds digits to "25" instead of replacing it (that gave 2534).
+4. A harmless "400" console message appears on the sign-in page.
+
+**What it means for you:** The main flow works end to end. Items 1 to 3 are worth a fix chunk before real patients use it. I will not start that unless you say so.
+
+**Not verified:** Camera and Upload photo buttons, voice case taking, printing a prescription, Google sign-in, email sending.
+
 ## Part 3: Your to-do list
 
 1. ~~Confirm Mumbai region~~ Done: ap-south-1.
@@ -275,7 +310,6 @@ Going live needs things only you can do (accounts, billing, DNS, revoking keys, 
 14. Backups: (a) `node scripts/backup-keygen.mjs ~/homeos-backup-keys`; copy `backup-private.pem` to a password manager AND a USB stick, never into the project or chat. (b) GitHub, your repo, Settings, Secrets and variables, Actions: add secrets `SUPABASE_A_URL`, `SUPABASE_A_SECRET_KEY`, `SUPABASE_A_PUBLISHABLE_KEY`, `BACKUP_PUBLIC_KEY` (contents of `backup-public.pem`). (c) Actions tab, Nightly backup, Run workflow; download the file from the run page and keep a second copy elsewhere. (d) Later, make a second free Supabase project as a TEST project and add `SUPABASE_TEST_URL`, `SUPABASE_TEST_PUBLISHABLE_KEY`, `SUPABASE_TEST_SECRET_KEY` so the checks can run.
 15. For the import, export your live data (the Railway app's saved clinic data) to a JSON file and keep it somewhere safe; I will write the import script. Never paste patient data into chat.
 11. Later: add `WHATSAPP_APP_SECRET` to your `.env` and Railway-equivalent settings (never paste it in chat).
-13. Fix the JSX transform error in `src/components/Header.tsx` before relying on the local browser preview.
 
 ---
 
@@ -290,8 +324,8 @@ Going live needs things only you can do (accounts, billing, DNS, revoking keys, 
 | 7 | ~~Data moves to Supabase~~ | Done: per-row saving, photos, import tool, clean-ups. The real import happens at cutover (chunk 10) |
 | 8 | ~~Sheets worker~~ | Done and tested with a pretend sheet; real Google test is yours |
 | 9 | ~~Backups, checks, keep-alive~~ | Built and tested here; you turn them on with GitHub secrets (see to-do) |
+| 3b | Fix age and title bugs found in the smoke test | Optional small chunk, waits for your OK |
 | 10 | Move hosting | Prepared (guide `DEPLOY.md`, scripts, preflight). Needs your accounts and the five launch blockers closed before the real deploy |
-| Before browser preview | Fix the current `Header.tsx` JSX transform error; Vite starts, but the UI module does not compile |
 | Local development | Start/stop the Vite server with the VS Code task `Frontend: Vite dev server (Node 22)`; it runs while VS Code keeps the task alive |
 
 Local Git identity setup is complete. Node 22 starts Vite on port 3000 via a VS Code background task; the root page responds, but a JSX parse error currently prevents `Header.tsx` from compiling. No application code was changed for this startup request.
