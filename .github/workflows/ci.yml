@@ -1,0 +1,82 @@
+# Runs on every push to jkexp and on pull requests. It never deploys anything.
+name: Checks
+
+on:
+  push:
+    branches: [jkexp]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-scan:
+    name: Build, dependencies, secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build (zero errors required)
+        run: npm run build
+      - name: Known vulnerabilities in the packages we ship
+        run: npm audit --omit=dev --audit-level=high
+      - name: Passwords or keys in git
+        run: node scripts/secret-scan.mjs
+      - name: Cloudflare scheduler logic
+        run: node scripts/worker-check.mjs
+
+  database-tests:
+    name: Database and server tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # These tests create and delete fake users and clinics. Point SUPABASE_TEST_* at a TEST project,
+    # never at the project that holds real patients. Without those secrets this job does nothing.
+    env:
+      SUPABASE_A_URL: ${{ secrets.SUPABASE_TEST_URL }}
+      SUPABASE_A_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_TEST_PUBLISHABLE_KEY }}
+      SUPABASE_A_SECRET_KEY: ${{ secrets.SUPABASE_TEST_SECRET_KEY }}
+    steps:
+      - name: Are the test secrets set?
+        id: gate
+        run: |
+          if [ -n "$SUPABASE_A_URL" ] && [ -n "$SUPABASE_A_SECRET_KEY" ] && [ -n "$SUPABASE_A_PUBLISHABLE_KEY" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::SUPABASE_TEST_* secrets are not set, so the database tests were skipped."
+          fi
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.gate.outputs.run == 'true'
+        run: npm ci
+      - if: steps.gate.outputs.run == 'true'
+        name: Clinic isolation (database rules)
+        run: npm run rls-check
+      - if: steps.gate.outputs.run == 'true'
+        name: Server login gate, roles, rate limits, headers
+        run: npm run auth-gate-check
+      - if: steps.gate.outputs.run == 'true'
+        name: Google Sheets mirror (pretend sheet)
+        run: npm run sheets-sync-check
+      - if: steps.gate.outputs.run == 'true'
+        name: Backup, delete, restore
+        run: npm run backup-restore-check

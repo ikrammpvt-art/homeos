@@ -13,7 +13,12 @@
     "seed-admins": "node scripts/seed-admins.mjs",
     "import-legacy": "node --experimental-strip-types scripts/import-legacy.mjs",
     "sheets-sync-check": "node scripts/sheets-sync-check.mjs",
-    "sheets-sync": "node scripts/run-sheets-sync.mjs"
+    "sheets-sync": "node scripts/run-sheets-sync.mjs",
+    "backup-db": "node scripts/backup-db.mjs",
+    "backup-restore-check": "node scripts/backup-restore-check.mjs",
+    "secret-scan": "node scripts/secret-scan.mjs",
+    "preflight": "node scripts/preflight.mjs",
+    "worker-check": "node scripts/worker-check.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.1",

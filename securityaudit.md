@@ -11,7 +11,7 @@ This is a living file: update it after every security-relevant change (see `AGEN
 
 **What it does not cover yet.**
 - The Google Sheets mirror has been tested only against a pretend sheet, not real Google (O-17).
-- Hosting (Cloudflare, Cloud Run) and backups (chunks 9 and 10): nothing is deployed on the new stack.
+- Hosting (Cloudflare, Cloud Run, chunk 10): nothing is deployed on the new stack. The GitHub workflows and the Dockerfile are written but have not run or built yet.
 - WhatsApp: set aside at the owner's request on 2026-10-16. Its open items are listed in section 4 so they are not forgotten.
 - Google sign-in and email delivery were never tested (Supabase setup is not done).
 
@@ -50,6 +50,13 @@ This is a living file: update it after every security-relevant change (see `AGEN
 | Google Sheets mirror cannot cross clinics | `clinic_sheets` (server-only table, one sheet per clinic via `unique`), 0008 | `auth-gate-check`: owner cannot link the master sheet, cannot write a sheet link or edit clinic settings from the browser, front desk cannot connect or resync |
 | Sheet writes never delete and never use formulas | `sheetsMirror.js` (no delete method; RAW mode) | `sheets-sync-check` 35 checks against a pretend sheet: exact PRN + visit number only, same-name-different-PRN row untouched, duplicates left alone, rate-limit back-off, edit-during-sync, two workers never share a visit |
 | Cron route needs a secret | `/api/cron/sheets-sync`, `CRON_SECRET` (16+ characters), constant-time compare, refuses all when unset | `auth-gate-check`: no secret, wrong secret, GET, user token, secret unset are all 401 |
+| Encrypted, restore-tested backups | `scripts/backup-lib.mjs`: RSA public key locks a random AES-256-GCM key; compressed; includes tables, sign-in users (no passwords) and photos | `backup-restore-check` 20/20: a fake clinic is backed up, deleted completely (rows, photo, sign-in user), restored with the same ids, PRNs, visit numbers, photo bytes; wrong key, changed file and random file are refused; the file holds no readable patient text; restoring twice adds nothing |
+| Secrets cannot be committed unnoticed | `scripts/secret-scan.mjs` (current files on every push; `--history` for past commits). `.gitignore` and `.dockerignore` cover `.env`, `*.pem`, `*.hosbk`, `backups/` | Passes on the current tree; the history scan found the old keys (O-01) |
+| Automatic checks | `.github/workflows/ci.yml`, `dependabot.yml` (weekly npm and Actions updates) | Written, validated as YAML; not yet run on GitHub |
+| Database kept awake | `heartbeat()` function (0009) + `keepalive.yml` | Function answers over the public API (HTTP 200); workflow not yet run |
+| Go-live check that checks itself | `scripts/preflight.mjs` (`npm run preflight`, after deploy `-- --api <address>`): reads the live login settings, tables, admins, Google key, secret scan incl. history, and on a deployed server tests 401 without login, CORS for homeos.in only, cron route refused without secret | Ran against the real project: correctly reports the five open blockers; deployed-server checks not run yet |
+| Site and server on different addresses, still locked down | `VITE_API_BASE_URL` (frontend), CORS allow-list (`ALLOWED_ORIGINS`), CSP `connect-src` names the server address (`API_ORIGIN`) | `auth-gate-check` compares `server/securityHeaders.js` with `public/_headers`; build with a custom base URL verified to put it into the bundle |
+| Second scheduler | `deploy/cloudflare-worker` (Cloudflare Worker cron) next to Cloud Scheduler | `worker-check` 7/7 with a pretend network; never deployed |
 | Old unsafe features removed | chunks 5, 6 | typed master keys, PIN 1234, default `<name>123` passwords, home-made token minting, open clinic-takeover routes, WhatsApp simulator, boot-time database purge in `prodServer.js` are gone |
 
 ## 3. Findings fixed (what was wrong, what changed)
@@ -87,16 +94,16 @@ Severity is a judgement of harm if exploited. "Launch blocker" means: do not put
 
 | ID | Severity | Item | What to do | Who | When |
 |---|---|---|---|---|---|
-| O-01 | **High, launch blocker** | The old API keys (Groq, Gemini, Google service account, WhatsApp, old Supabase) are still inside the git history and are still valid | Revoke and re-issue every one when Railway is retired, then purge the history (git filter-repo) | Owner + AI | Chunk 10 |
+| O-01 | **High, launch blocker** | The old API keys are still inside the git history and still valid. `node scripts/secret-scan.mjs --history` (values hidden) found a **Groq key** and a **Google service-account private key** in 52 past commits each. The scanner only knows some key shapes, so also assume the Gemini key, the WhatsApp token and the old Supabase keys leaked | Revoke and re-issue every one when Railway is retired, then purge the history (git filter-repo). Re-run the history scan afterwards: it must say none | Owner + AI | Chunk 10 |
 | O-02 | **High, launch blocker** | Admin accounts have no second factor | Turn on 2-step verification on the three Gmail accounts; in Supabase turn on MFA and require it for admins (planned: enforce in the server for `platform_admins`) | Owner | Before launch |
 | O-03 | **High, launch blocker** | Supabase Auth settings not done: email confirmation, SMTP, password rules, redirect URLs | Dashboard: enable Email and Google, "Confirm email" ON for production, set a real SMTP sender, minimum password 10, add only `https://homeos.in` (and localhost while testing) as redirect URLs | Owner | Before launch |
-| O-04 | **High, launch blocker** | No backups | Weekly encrypted dump + restore test | AI | Chunk 9 |
+| O-04 | **High, launch blocker** | Backups: the tool is built and restore-tested (section 2), but nothing runs yet | Owner: make the key pair offline (`node scripts/backup-keygen.mjs ~/homeos-backup-keys`), add the GitHub secrets (`SUPABASE_A_URL`, `SUPABASE_A_SECRET_KEY`, `BACKUP_PUBLIC_KEY`), run the Nightly backup once by hand, keep a copy of the file somewhere else, then do a restore drill into a test project | Owner + AI | Before launch |
 | O-05 | Medium | Patient phone numbers and message text appear in the WhatsApp server logs (`whatsappCloudService.js`) | Remove from logs when WhatsApp work resumes (set aside at the owner's request, **do not forget**). The Sheets code no longer logs names | AI | When WhatsApp resumes |
 | O-06 | Medium | A clinic's Google Sheet holds patient names, phones and clinical text. Access is whatever the owner shares in Google | Tell owners to share the sheet with only the people who should see it. Rotate the service-account key at chunk 10 (the old one is in git history) | Owner | Chunk 10 |
 | O-17 | Medium | The Sheets mirror has only been run against a pretend sheet, never real Google | Test with one real sheet and the real service account after `GOOGLE_SERVICE_ACCOUNT_JSON` is set | Owner + AI | Before launch |
-| O-07 | Medium | Container runs as root; no image scan | `USER node`, scan the image in CI | AI | Chunk 9/10 |
+| O-07 | Medium | Container: the new `Dockerfile` runs as a normal user (`USER node`) with a health check, but has never been built (no Docker on the dev machine); no image scan yet | First build and scan in chunk 10 | AI | Chunk 10 |
 | O-08 | Medium | `WHATSAPP_APP_SECRET` not set: webhook rejects everything (safe, but WhatsApp inbound is off) | Owner adds it to `.env` and Cloud Run when WhatsApp resumes | Owner | Later |
-| O-09 | Medium | No automated checks on every push (tests, `npm audit`, secret scan) | GitHub Actions | AI | Chunk 9 |
+| O-09 | Medium | Automatic checks on every push are written (`.github/workflows/ci.yml`: build, `npm audit`, secret scan, and the four database test suites) but have not run on GitHub yet. The database tests only run when `SUPABASE_TEST_*` secrets point at a separate TEST project | Push, watch the first run; create the test project | Owner + AI | Chunk 9/10 |
 | O-10 | Low | Front desk can read doctors' clinical notes (read access to visits is by clinic membership) | Decision for the owner: if front desk should not read case history, move clinical JSON to a doctor-only table or a view | Owner decides | Optional |
 | O-11 | Low | Platform admins can see patient names and phones (logged, but visible) | Accepted by the owner on 2026-10-16 (find only, no medical record). Review the `admin_access_log` regularly | Owner | Ongoing |
 | O-12 | Low | Login token is kept in the browser's `localStorage` (standard for supabase-js). If a script ever ran on the page it could read it | The CSP blocks injected scripts; no inline scripts; keep dependencies few. Cookie-based sessions are an option later | AI | Review at chunk 10 |
@@ -104,6 +111,11 @@ Severity is a judgement of harm if exploited. "Launch blocker" means: do not put
 | O-14 | Low | Patient and tenant JSON files exist on the local disk (untracked by git) | Delete them after the live data is imported and verified | Owner | After import |
 | O-15 | Low | Old server files still write patient data to disk (`clinicDataService.js`, `auditService.js`, `supabaseClient.js`); only WhatsApp still uses them | Delete when WhatsApp moves to the database | AI | When WhatsApp resumes / chunk 10 |
 | O-16 | Info | Supabase free plan: no leaked-password check, projects pause after 7 idle days | Keep-alive job (chunk 9); consider Pro before launch | Owner | Before launch |
+| O-18 | Medium | Passwords cannot be saved in a backup. After a restore people must use "forgot password" or Google | Tell doctors and staff; consider adding a full `pg_dump` of the `auth` schema in the nightly job later | AI | Optional |
+| O-19 | Medium | GitHub runs scheduled workflows (nightly backup, keep-alive, sheet copy) only from the repository's default branch, which is `main` (the live Railway app, never touched). They do not run on a schedule until `jkexp` becomes the default branch at cutover | Until then run the backup by hand (Actions tab, Run workflow). At cutover a second scheduler (Cloudflare Worker, Cloud Scheduler) takes over so one failure cannot stop all of them | AI | Chunk 10 |
+| O-20 | Low | Backups are stored as GitHub Actions files for 90 days. If the GitHub account is lost, so are they. They are encrypted, so the copy location is not a privacy risk | Also save a copy elsewhere (Google Drive, another computer) every week | Owner | Weekly |
+| O-21 | Medium | Deploy files (`deploy/cloudrun/deploy.sh`, `wrangler.toml`, `DEPLOY.md`) and the Dockerfile are untested: commands come from documentation knowledge, not from a real run | Run Part by Part with the owner; fix what errors; update the guide | AI + Owner | Chunk 10 |
+| O-22 | Medium | The CSP names `https://api.homeos.in`. If the server is first deployed at another address (for example a `run.app` address), the browser will refuse to talk to it until `API_ORIGIN` and `public/_headers` are changed together | Change both after the first deploy (a test keeps them identical); avoid wildcards like `*.run.app` because they would allow anyone's Cloud Run service | AI | Chunk 10 |
 
 ## 5. Owner checklist (nothing here needs code)
 
@@ -122,6 +134,8 @@ set -a; . ./.env; set +a
 npx -p node@22 npm run rls-check          # database wall: 42 checks
 npx -p node@22 npm run auth-gate-check    # server wall, rate limits, headers, sheet rules: 105 checks
 npx -p node@22 npm run sheets-sync-check  # Google Sheets mirror against a pretend sheet: 35 checks
+npx -p node@22 npm run backup-restore-check  # backup, delete, restore: 20 checks
+npm run secret-scan                       # passwords or keys in git (add -- --history for past commits)
 npx -p node@22 npm run build              # must have zero errors
 npm audit --omit=dev                      # dependency problems
 ```
@@ -131,4 +145,6 @@ Both test scripts create fake users and clinics (`@rls-check.invalid`, `@auth-ga
 ## 7. Change log of this file
 
 - 2026-10-16: first version. Fixed S-10 to S-18; wrote the open-items list.
+- 2026-10-16: chunk 10 preparation (nothing deployed): preflight, DEPLOY.md, Cloud Run script, Cloudflare Worker, API base URL, CSP names the API address. Added O-21, O-22.
+- 2026-10-16: chunk 9 (backups, CI, keep-alive, non-root Dockerfile). Backup tool restore-tested; O-01 now has evidence from the history scan; added O-18 to O-20.
 - 2026-10-16: chunk 8 (Google Sheets mirror). Fixed S-19 to S-22; closed the old O-06 (fuzzy-match deletes), added O-17.

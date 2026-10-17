@@ -222,6 +222,42 @@ You asked me to set WhatsApp aside, focus on what remains, and take care of secu
 
 **Not tested.** Real Google: that needs `GOOGLE_SERVICE_ACCOUNT_JSON` in `.env` and a sheet shared with that account. Please test once with a throwaway sheet before you trust it.
 
+### Step 19: Chunk 9, backups, automatic checks, keep-alive
+**1. Encrypted backups you can actually restore.** A backup you have never restored is only a hope, so this was built and tested together.
+- *What a backup contains:* every table, every sign-in user (email and name, **not** passwords, nobody can read those), and every patient photo, in one file ending `.hosbk`.
+- *How it is locked:* with a **public key**, like a letterbox: anyone holding the public key can drop a backup in, but only the **private key** (kept offline by you) can open it. So the GitHub job that makes the backups can never read them, and if GitHub is ever hacked, the backups stay unreadable. If you lose the private key, the backups can never be opened, so keep a copy in two safe places.
+- *Why not `pg_dump`:* it must match the database version exactly and needs a direct database connection, which I cannot test from here. This works through the normal API and I tested it fully.
+- *The test (`npm run backup-restore-check`, 20 checks):* it builds a fake clinic with patients, visits, a certificate, a sheet link and a photo; backs it up; **deletes everything of that clinic including the sign-in user and the photo**; restores from the encrypted file; and compares. Same ids, PRNs, visit numbers, notes, creation times and the photo byte for byte; the next automatic PRN continues correctly; running the restore twice adds nothing; a wrong key, a file changed by one byte, or a random file is refused. The test found one real problem (two columns the database fills in itself cannot be written back), now fixed.
+- *Commands:* `node scripts/backup-keygen.mjs ~/homeos-backup-keys` (once), `npm run backup-db`, `node scripts/restore-backup.mjs <file> --private-key <key> --dry-run`.
+
+**2. Automatic checks on every push** (`.github/workflows/ci.yml`): builds the site, checks packages for known problems (`npm audit`), scans git for passwords and keys (`npm run secret-scan`), and runs the four database test suites. Those four need a separate TEST Supabase project, because they create and delete fake data; without the secrets they are skipped with a note. Weekly update suggestions for packages come from `dependabot.yml`.
+
+**3. Secret scan finds the old keys.** `node scripts/secret-scan.mjs --history` looks through every past commit (it never prints the secret). It found a **Groq key** and a **Google service-account private key** in 52 commits each. That is exactly the list to revoke in chunk 10. The scan also passes on today's files.
+
+**4. Keep-alive.** A tiny database function `heartbeat()` (migration 0009) and a workflow that calls it every 12 hours, so the free Supabase project never sits idle for 7 days.
+
+**5. Nightly backup and sheet-copy workflows** are written (`backup.yml`, `sheets-sync.yml`).
+
+**6. Safer container.** The `Dockerfile` now builds in two stages and runs as a normal user instead of root, with a health check. It has not been built yet (no Docker here); the first real build is in chunk 10.
+
+**7. A bug I noticed and fixed.** Your test sign-up created **two** clinics for one account (both named "dsvdsvdsv"). Sign-up creates the clinic while the "Set up your clinic" screen can already appear, and pressing the button made a second one. Now only one creation runs at a time and an account that already has a clinic just continues. (The two test clinics are still in your database; they are harmless and can be deleted from the Supabase table editor when you want.)
+
+**8. An important limit.** GitHub only runs *scheduled* workflows from the repository's **default branch**, which is `main` (the live app, which we never touch). So the nightly backup, keep-alive and sheet copy will not run on their own until `jkexp` becomes the default branch at cutover (chunk 10). Until then you can start any of them by hand in GitHub: Actions tab, pick the workflow, Run workflow. Because one scheduler is not enough, chunk 10 adds a second one (Cloudflare Worker / Cloud Scheduler).
+
+**Tested:** `backup-restore-check` 20/20, `rls-check` 42/42, `auth-gate-check` 105/105, `sheets-sync-check` 35/35, build OK, `npm audit` 0 problems, secret scan clean on current files, workflow files valid YAML, heartbeat function answers (HTTP 200).
+**Not tested:** the workflows on GitHub (they have not run), the Dockerfile, a restore into a brand new empty project.
+
+### Step 20: Chunk 10 preparation, everything I can do before you press go
+Going live needs things only you can do (accounts, billing, DNS, revoking keys, the 2-step verification steps). So I prepared and tested everything else. **Nothing is deployed, the live Railway app and `main` were not touched.**
+1. **The site can now talk to a server at a different address.** Today the site and server are one program. In production the site is on Cloudflare and the server on Google Cloud Run, so every call to the server now goes through one helper that adds the server address from `VITE_API_BASE_URL` (empty on your computer, so nothing changes locally). I checked that a build with a custom address puts it into the site.
+2. **Security rules know the server address.** The Content-Security-Policy (the browser's list of allowed destinations) now includes `https://api.homeos.in`. The same line lives in `server/securityHeaders.js` and `public/_headers` and a test fails if they ever differ. If the server first appears at another address, both must be changed together (`securityaudit.md` O-22).
+3. **`npm run preflight`, a go-live check that checks itself.** It reads the real settings and prints OK, FAIL, WARN or TODO. Today it correctly says: not ready. It found: `CRON_SECRET` missing, Google sign-in off in Supabase, the three admins not yet created, Google service-account key not set, and the old keys still in git history. Email sign-in is on and email confirmation is required (good). After deploying, `npm run preflight -- --api <server address>` also checks that the server refuses requests with no login, allows only your site (CORS), and protects the cron route.
+4. **Second scheduler.** `deploy/cloudflare-worker` is a small Cloudflare Worker that asks the server to copy visits to Sheets every 5 minutes and touches the database every 12 hours. Cloud Scheduler is the first scheduler (every minute). Two independent ones mean a single failure cannot stop the backups' keep-alive or the sheet copy. `npm run worker-check` tests its logic (7 of 7) with a pretend network.
+5. **`deploy/cloudrun/deploy.sh`** holds the Cloud Run commands (Mumbai region, 1 GiB memory, secrets from Google Secret Manager, only the site's address allowed, scheduler job). **`DEPLOY.md`** is the step-by-step guide for you: readiness check, accounts and a budget alert, secrets, deploy, schedulers, the site on a test address first (`pages.dev`, so `homeos.in` stays untouched), full test, data import, backup and restore drill, cutover with a rollback plan (point `homeos.in` back at Railway), revoking old keys, and cleaning git history.
+6. **Not tested and not done:** the Dockerfile, `deploy.sh`, the Worker on Cloudflare, anything in `DEPLOY.md` (they need accounts I do not have; treat each command as unverified until it runs), revoking keys and purging history (destructive; only after you confirm the new stack works), moving DNS.
+
+**Tested:** build OK, `auth-gate-check` 105/105 (includes the header match), `worker-check` 7/7, `preflight` runs against the real project.
+
 ## Part 3: Your to-do list
 
 1. ~~Confirm Mumbai region~~ Done: ap-south-1.
@@ -236,7 +272,8 @@ You asked me to set WhatsApp aside, focus on what remains, and take care of secu
 10. Commit the chunk 5 to 7A work when ready (I only commit when asked).
 12. Open `securityaudit.md` section 5 and do the owner checklist (2-step verification, Supabase Auth settings).
 13. For the Sheets mirror: put the Google service account key in `.env` as `GOOGLE_SERVICE_ACCOUNT_JSON` (never in chat), make a throwaway Google Sheet, share it with the service account address shown in Connect Sheet, connect it, save a visit, and run `npm run sheets-sync`. Tell me what you see.
-14. For the import, export your live data (the Railway app's saved clinic data) to a JSON file and keep it somewhere safe; I will write the import script. Never paste patient data into chat.
+14. Backups: (a) `node scripts/backup-keygen.mjs ~/homeos-backup-keys`; copy `backup-private.pem` to a password manager AND a USB stick, never into the project or chat. (b) GitHub, your repo, Settings, Secrets and variables, Actions: add secrets `SUPABASE_A_URL`, `SUPABASE_A_SECRET_KEY`, `SUPABASE_A_PUBLISHABLE_KEY`, `BACKUP_PUBLIC_KEY` (contents of `backup-public.pem`). (c) Actions tab, Nightly backup, Run workflow; download the file from the run page and keep a second copy elsewhere. (d) Later, make a second free Supabase project as a TEST project and add `SUPABASE_TEST_URL`, `SUPABASE_TEST_PUBLISHABLE_KEY`, `SUPABASE_TEST_SECRET_KEY` so the checks can run.
+15. For the import, export your live data (the Railway app's saved clinic data) to a JSON file and keep it somewhere safe; I will write the import script. Never paste patient data into chat.
 11. Later: add `WHATSAPP_APP_SECRET` to your `.env` and Railway-equivalent settings (never paste it in chat).
 13. Fix the JSX transform error in `src/components/Header.tsx` before relying on the local browser preview.
 
@@ -252,8 +289,8 @@ You asked me to set WhatsApp aside, focus on what remains, and take care of secu
 | 6 | ~~New login screen~~ | Done: email + Google login, staff accounts, admin panel. Google and email delivery still to be tested after Supabase setup |
 | 7 | ~~Data moves to Supabase~~ | Done: per-row saving, photos, import tool, clean-ups. The real import happens at cutover (chunk 10) |
 | 8 | ~~Sheets worker~~ | Done and tested with a pretend sheet; real Google test is yours |
-| 9 | Backups | Automatic encrypted backups to Google Drive |
-| 10 | Move hosting | Cloudflare + Cloud Run live; then retire Railway and revoke old keys |
+| 9 | ~~Backups, checks, keep-alive~~ | Built and tested here; you turn them on with GitHub secrets (see to-do) |
+| 10 | Move hosting | Prepared (guide `DEPLOY.md`, scripts, preflight). Needs your accounts and the five launch blockers closed before the real deploy |
 | Before browser preview | Fix the current `Header.tsx` JSX transform error; Vite starts, but the UI module does not compile |
 | Local development | Start/stop the Vite server with the VS Code task `Frontend: Vite dev server (Node 22)`; it runs while VS Code keeps the task alive |
 

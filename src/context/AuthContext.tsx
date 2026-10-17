@@ -1,6 +1,7 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, ReactNode } from 'react';
+import React, { useRef, createContext, useContext, useState, useEffect, useMemo, useCallback, ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { UserRole, AuthUser } from '../types';
+import { apiUrl } from '../services/apiClient';
 import { supabase, isSupabaseConfigured, setActiveClinicCode, setIsPlatformAdmin, setActiveUserName } from '../services/supabaseClient';
 
 type MembershipRole = 'owner' | 'doctor' | 'receptionist';
@@ -95,7 +96,7 @@ async function loadProfile(session: Session): Promise<Profile> {
   // The server decides who is a platform admin. We only ask it; we never store or trust a flag.
   let isPlatformAdmin = false;
   try {
-    const res = await fetch('/api/admin/me', { headers: { Authorization: `Bearer ${session.access_token}` } });
+    const res = await fetch(apiUrl('/api/admin/me'), { headers: { Authorization: `Bearer ${session.access_token}` } });
     isPlatformAdmin = res.ok;
   } catch {
     isPlatformAdmin = false;
@@ -195,21 +196,35 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     return { success: true, message: 'Signed in.' };
   }, []);
 
-  const createClinic = useCallback(async (clinicName: string): Promise<AuthResult> => {
-    if (!supabase) return NOT_CONFIGURED;
-    const name = clinicName.trim();
-    if (!name) return { success: false, message: 'Enter your clinic name.' };
-    let code = generateClinicCode(name);
-    for (let attempt = 0; attempt < 6; attempt++) {
-      const { error } = await supabase.rpc('create_clinic', { p_code: code, p_name: name });
-      if (!error) return { success: true, message: 'Clinic created.' };
-      if (error.code === '23505') {
-        code = `${generateClinicCode(name).replace(/\d+$/, '').slice(0, 7)}${Math.floor(100 + Math.random() * 900)}`;
-        continue;
+  // Only one clinic creation runs at a time. Sign-up creates the clinic while the "Set up your
+  // clinic" screen can already be showing, and a second press used to make a second clinic.
+  const creatingRef = useRef<Promise<AuthResult> | null>(null);
+
+  const createClinic = useCallback((clinicName: string): Promise<AuthResult> => {
+    if (creatingRef.current) return creatingRef.current;
+    const run = (async (): Promise<AuthResult> => {
+      if (!supabase) return NOT_CONFIGURED;
+      const name = clinicName.trim();
+      if (!name) return { success: false, message: 'Enter your clinic name.' };
+      // Already in a clinic (for example sign-up just finished creating it): nothing more to do.
+      const { data: existing } = await supabase.from('clinic_members').select('clinic_id').limit(1);
+      if (existing && existing.length > 0) return { success: true, message: 'Clinic created.' };
+      let code = generateClinicCode(name);
+      for (let attempt = 0; attempt < 6; attempt++) {
+        const { error } = await supabase.rpc('create_clinic', { p_code: code, p_name: name });
+        if (!error) return { success: true, message: 'Clinic created.' };
+        if (error.code === '23505') {
+          code = `${generateClinicCode(name).replace(/\d+$/, '').slice(0, 7)}${Math.floor(100 + Math.random() * 900)}`;
+          continue;
+        }
+        return { success: false, message: friendlyAuthError(error.message) };
       }
-      return { success: false, message: friendlyAuthError(error.message) };
-    }
-    return { success: false, message: 'Could not find a free clinic code. Try a different clinic name.' };
+      return { success: false, message: 'Could not find a free clinic code. Try a different clinic name.' };
+    })().finally(() => {
+      creatingRef.current = null;
+    });
+    creatingRef.current = run;
+    return run;
   }, []);
 
   const createClinicForCurrentUser = useCallback(

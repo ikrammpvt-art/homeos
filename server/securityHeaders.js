@@ -5,6 +5,10 @@
  * Content-Security-Policy tells the browser which places the page may load code, styles, images
  * and data from. If an attacker ever injects a script tag, the browser refuses to run it.
  */
+// Where the browser may send requests besides this site: Supabase, and our own server on Cloud Run.
+// If the server moves to another address, change it here AND in public/_headers (a test compares them).
+export const API_ORIGIN = 'https://api.homeos.in';
+
 export const CSP = [
   "default-src 'self'",
   "script-src 'self'",
@@ -12,7 +16,7 @@ export const CSP = [
   "font-src 'self' https://fonts.gstatic.com data:",
   "img-src 'self' data: blob: https://*.supabase.co",
   "media-src 'self' blob:",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
+  `connect-src 'self' https://*.supabase.co wss://*.supabase.co ${API_ORIGIN}`,
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",

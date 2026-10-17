@@ -1,0 +1,14 @@
+# Cloudflare Worker that calls the server on a timer. Deploy with:  cd deploy/cloudflare-worker && npx wrangler deploy
+name = "homeos-scheduler"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+[triggers]
+crons = ["*/5 * * * *", "17 */12 * * *"]
+
+# Plain settings (not secret). Change API_BASE_URL if the server lives somewhere else.
+[vars]
+API_BASE_URL = "https://api.homeos.in"
+SUPABASE_URL = "https://unnoncqkjzyzkfvrwlfs.supabase.co"
+
+# Secrets are set once with:  npx wrangler secret put CRON_SECRET   and   npx wrangler secret put SUPABASE_PUBLISHABLE_KEY

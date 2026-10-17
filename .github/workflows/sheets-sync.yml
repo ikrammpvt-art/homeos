@@ -1,0 +1,27 @@
+# Asks the server to copy changed visits into Google Sheets. GitHub can run this at most every 5 minutes
+# and may be late; Cloud Scheduler calls the same address every minute once the server is live (chunk 10).
+# It does nothing until the repository variable API_BASE_URL (for example https://api.homeos.in) is set.
+name: Copy visits to Google Sheets
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: ${{ vars.API_BASE_URL != '' }}
+    steps:
+      - name: Call the cron route
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl --fail --silent --show-error --max-time 120 -X POST \
+            "$API_BASE_URL/api/cron/sheets-sync" -H "X-Cron-Secret: $CRON_SECRET" > /dev/null
+          echo "Server accepted the request."

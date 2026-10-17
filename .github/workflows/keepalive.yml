@@ -1,0 +1,26 @@
+# Free Supabase projects pause after 7 days without activity. This touches the database every 12 hours.
+# Scheduled runs need this file on the default branch; a second keep-alive (a Cloudflare Worker) is set up at cutover.
+name: Keep database awake
+
+on:
+  schedule:
+    - cron: '17 */12 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  heartbeat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call the heartbeat function
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_A_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_A_PUBLISHABLE_KEY }}
+        run: |
+          curl --fail --silent --show-error --max-time 30 \
+            -X POST "$SUPABASE_URL/rest/v1/rpc/heartbeat" \
+            -H "apikey: $SUPABASE_KEY" -H "Content-Type: application/json" -d '{}' > /dev/null
+          echo "Database answered."

@@ -1,0 +1,40 @@
+# Every night at 2:00 AM India time: one encrypted backup of the whole database, sign-in users and photos.
+# The file is locked with a PUBLIC key; only the owner's offline private key can open it.
+# NOTE: GitHub runs scheduled workflows only from the repository's default branch. Until jkexp becomes the
+# default branch (cutover), start it by hand from the Actions tab (Run workflow) or run npm run backup-db.
+name: Nightly backup
+
+on:
+  schedule:
+    - cron: '30 20 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_A_URL: ${{ secrets.SUPABASE_A_URL }}
+      SUPABASE_A_SECRET_KEY: ${{ secrets.SUPABASE_A_SECRET_KEY }}
+      BACKUP_PUBLIC_KEY: ${{ secrets.BACKUP_PUBLIC_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Make the encrypted backup
+        run: node scripts/backup-db.mjs --out backups
+      - name: Keep it for 90 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: homeos-backup-${{ github.run_id }}
+          path: backups/*.hosbk
+          retention-days: 90
+          if-no-files-found: error

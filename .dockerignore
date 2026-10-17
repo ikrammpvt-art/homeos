@@ -11,3 +11,6 @@ data/clinic_data.json
 data/clinics.json
 data/sheet_config.json
 data/backups
+backups
+*.pem
+*.hosbk
