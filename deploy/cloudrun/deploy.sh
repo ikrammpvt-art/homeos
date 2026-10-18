@@ -12,8 +12,9 @@ PROJECT_ID="${PROJECT_ID:?set PROJECT_ID, your Google Cloud project id}"
 REGION="asia-south1"                        # Mumbai
 SERVICE="homeos-api"
 SUPABASE_URL="${SUPABASE_URL:?set SUPABASE_URL, for example https://xxxx.supabase.co}"
-SITE_ORIGINS="https://homeos.in,https://www.homeos.in"   # add your pages.dev address while testing
+SITE_ORIGINS="${SITE_ORIGINS:-https://homeos.in,https://www.homeos.in}"   # add your pages.dev address while testing
 MIN_INSTANCES="${MIN_INSTANCES:-0}"         # 0 = cheapest, first request after idle is slow; 1 = always ready, costs more
+MAX_INSTANCES="${MAX_INSTANCES:-2}"         # hard ceiling on copies, so a traffic spike or a bug cannot run up a bill
 MEMORY="1Gi"                                # the repertory unpacks to about 150 MB
 
 # Secrets that must already exist in Secret Manager (names only):
@@ -36,7 +37,7 @@ case "${1:-}" in
       --allow-unauthenticated \
       --port 3000 \
       --memory "$MEMORY" --cpu 1 \
-      --min-instances "$MIN_INSTANCES" --max-instances 3 \
+      --min-instances "$MIN_INSTANCES" --max-instances "$MAX_INSTANCES" \
       --set-env-vars "^@^SUPABASE_A_URL=$SUPABASE_URL@TRUST_PROXY=1@NODE_ENV=production@ALLOWED_ORIGINS=$SITE_ORIGINS" \
       --set-secrets "$SECRETS"
     gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)'

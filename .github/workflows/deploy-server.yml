@@ -1,0 +1,88 @@
+# Deploys the server to Google Cloud Run (Mumbai) after the checks pass.
+# NOT yet run. It does nothing until you finish DEPLOY.md Part 3b and set the repository variable
+# DEPLOY_ENABLED to true (or start it by hand with "Run workflow").
+#
+# No Google key is stored in GitHub: GitHub proves who it is to Google for each run
+# (Workload Identity Federation), and Google only accepts this repository on the jkexp branch.
+# The website is NOT deployed here; Cloudflare Pages updates itself from GitHub.
+# Database migrations are never run from here; apply them by hand.
+name: Deploy server
+
+on:
+  push:
+    branches: [jkexp]
+    paths:
+      - 'server/**'
+      - 'data/**'
+      - 'Dockerfile'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'deploy/cloudrun/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-server
+  cancel-in-progress: false   # never stop a deploy half way
+
+jobs:
+  checks:
+    name: Checks before deploying
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build (zero errors required)
+        run: npm run build
+      - name: Known vulnerabilities in the packages we ship
+        run: npm audit --omit=dev --audit-level=high
+      - name: Passwords or keys in git
+        run: node scripts/secret-scan.mjs
+      - name: Cloudflare scheduler logic
+        run: node scripts/worker-check.mjs
+
+  deploy:
+    name: Deploy to Cloud Run
+    needs: checks
+    # Automatic runs need DEPLOY_ENABLED=true. A manual run (Run workflow) always goes ahead.
+    if: github.event_name == 'workflow_dispatch' || vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Create an Environment called "production" in GitHub (Settings, Environments) and add yourself
+    # as a required reviewer: every deploy then waits for your click.
+    environment: production
+    permissions:
+      contents: read
+      id-token: write   # lets this run prove its identity to Google
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Deploy (same script you use by hand)
+        env:
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SITE_ORIGINS: ${{ vars.SITE_ORIGINS }}
+          MAX_INSTANCES: ${{ vars.MAX_INSTANCES }}
+          MIN_INSTANCES: ${{ vars.MIN_INSTANCES }}
+        run: |
+          # Empty variables fall back to the defaults inside deploy.sh.
+          [ -n "$SITE_ORIGINS" ] || unset SITE_ORIGINS
+          [ -n "$MAX_INSTANCES" ] || unset MAX_INSTANCES
+          [ -n "$MIN_INSTANCES" ] || unset MIN_INSTANCES
+          bash deploy/cloudrun/deploy.sh deploy

@@ -309,6 +309,7 @@ Going live needs things only you can do (accounts, billing, DNS, revoking keys, 
 13. For the Sheets mirror: put the Google service account key in `.env` as `GOOGLE_SERVICE_ACCOUNT_JSON` (never in chat), make a throwaway Google Sheet, share it with the service account address shown in Connect Sheet, connect it, save a visit, and run `npm run sheets-sync`. Tell me what you see.
 14. Backups: (a) `node scripts/backup-keygen.mjs ~/homeos-backup-keys`; copy `backup-private.pem` to a password manager AND a USB stick, never into the project or chat. (b) GitHub, your repo, Settings, Secrets and variables, Actions: add secrets `SUPABASE_A_URL`, `SUPABASE_A_SECRET_KEY`, `SUPABASE_A_PUBLISHABLE_KEY`, `BACKUP_PUBLIC_KEY` (contents of `backup-public.pem`). (c) Actions tab, Nightly backup, Run workflow; download the file from the run page and keep a second copy elsewhere. (d) Later, make a second free Supabase project as a TEST project and add `SUPABASE_TEST_URL`, `SUPABASE_TEST_PUBLISHABLE_KEY`, `SUPABASE_TEST_SECRET_KEY` so the checks can run.
 15. For the import, export your live data (the Railway app's saved clinic data) to a JSON file and keep it somewhere safe; I will write the import script. Never paste patient data into chat.
+16. Go-live accounts, in order: (a) finish Google sign-in in Supabase (Apple off), (b) 2-step verification on Supabase and GitHub, (c) three admin users and the PEACE clinic, then `seed-admins`, (d) `CRON_SECRET` in `.env`, (e) Cloudflare: add `homeos.in` without changing nameservers, create the Pages project, (f) tell me the card type and whether `homeos.in` has email, (g) Google Cloud project with a budget alert first. Guide: `DEPLOY.md` Parts 1b to 5.
 11. Later: add `WHATSAPP_APP_SECRET` to your `.env` and Railway-equivalent settings (never paste it in chat).
 
 ---
@@ -345,6 +346,15 @@ Local Git identity setup is complete. Node 22 starts Vite on port 3000 via a VS 
 **Why:** The prior shell-launched server processes exited with code 143, so the frontend is now started as a workspace task instead.
 
 **What it means for you:** The task is running at `http://localhost:3000/` and the server returned HTTP 200 when checked. Use VS Code's task controls to stop or restart it. Vite still reports the pre-existing JSX transform error in `src/components/Header.tsx`, so this only keeps the server available; it does not make the page compile.
+
+### Step 24: Costs, paying from India, and automatic server updates (prepared, nothing deployed)
+You asked how to leave Railway for free and whether the server can update itself when you push. I checked current pricing pages, then prepared the parts that need no account.
+1. **`DEPLOY.md` Part 1b, "Costs and paying from India".** Says plainly what can and cannot charge you: Cloudflare Pages, Supabase free and Render free have no card so no bill is possible; Google Cloud Run has a free monthly allowance but a card is attached, so a bill is possible. It lists the guards (budget alert first, a ceiling on copies, check the bill monthly) and the Indian card rules (Visa or Mastercard, international payments on, RBI limits on automatic charges, GST). It also says Supabase free has no backups and a 1 GB photo limit, and that I have not tested the server on Render's 512 MB plan.
+2. **A hard ceiling on Cloud Run copies.** `deploy/cloudrun/deploy.sh` now takes `MAX_INSTANCES` (default 2, was fixed at 3) so a traffic spike or a bug cannot start many copies. `SITE_ORIGINS` and `MIN_INSTANCES` can also be set from outside.
+3. **Automatic server updates.** The website already updates itself (Cloudflare Pages rebuilds when you push to `jkexp`). I added `.github/workflows/deploy-server.yml`: on a push that changes server files it runs the checks, then deploys with the same `deploy.sh` you use by hand. Google is told who GitHub is with a short-lived proof instead of a stored key (Workload Identity Federation). It does nothing until you turn it on (`DEPLOY_ENABLED`), and with a GitHub `production` Environment it waits for your click before every deploy. Database changes are never run by it. Guide: `DEPLOY.md` Part 3b.
+4. **Not tested:** this workflow has never run, and the Google commands in Part 3b are from memory (the guide says the error message names any missing permission). Nothing was deployed; Railway and `main` were not touched. Added `securityaudit.md` O-23.
+
+**What it means for you:** pick the free path (Pages + Cloud Run + Supabase, card for verification only), set the budget alert before anything else, and do Part 3b only after the first deploy works by hand.
 
 ## Glossary
 - **Branch**: a separate copy of the code history. `main` is live; `jkexp` is our workshop.

@@ -23,6 +23,35 @@ It lists what is OK, what to FIX, and what only a person can confirm (TODO). Do 
 - **Cloudflare** (free plan is enough to start).
 - **GitHub** repo (you have it).
 
+## Part 1b. Costs and paying from India (read before you add a card anywhere)
+
+Nothing here is verified against your own bill. Prices and limits change; check each page yourself.
+
+**What can charge you, and what cannot**
+- **No card attached, so no bill is possible:** Cloudflare Pages (site), Supabase free plan, Render free plan. Past their limits they slow down or stop; they do not bill.
+- **Card attached, so a bill is possible:** Google Cloud Run. It has a monthly free allowance (2 million requests, about 240,000 vCPU-seconds, 450,000 GiB-seconds in Mumbai); beyond that it bills per use. The one-minute sheet copy alone is about 43,000 requests a month, which fits in the allowance, but real traffic is on top and has not been measured.
+- Your domain renews yearly at GoDaddy, whatever hosting you use. Groq and Gemini (voice and AI) may bill past their own free limits.
+
+**Guards to set before the first deploy**
+1. A **budget alert** at a very low amount (for example Rs 100): Google Cloud, Billing, Budgets & alerts. It sends an email; it does **not** stop spending.
+2. `MAX_INSTANCES` is 2 in `deploy/cloudrun/deploy.sh`: Cloud Run never runs more than two copies at once.
+3. `MIN_INSTANCES` stays 0 (no copy kept running all day). The first visit after a quiet period is slow.
+4. Look at the Billing page once a month for the first three months.
+5. If you create a new Google account with a trial credit, do not click Upgrade unless you mean to. I believe a trial account does not charge until upgraded; not verified for India.
+
+**Paying from India (Google Cloud)**
+- An Indian billing address is billed in rupees by Google Cloud India, with 18% GST on the invoice; a GSTIN can be added.
+- Visa or Mastercard only (no American Express, Diners, Discover). The card must allow international or online recurring payments.
+- RBI rules: automatic charges are limited (Rs 5,000 per charge unless extra set-up is done, and extra authentication above Rs 15,000). A larger bill may need a manual payment. If a bill goes unpaid, services can be suspended, so check the Billing page.
+- Google may ask for one manual payment before it saves your card.
+- There may be an India surcharge on the billing account; the amount was not found.
+
+**Supabase**
+- Free plan: 500 MB database, 1 GB files (about a thousand 1 MB photos in the worst case), no backups, a project pauses after 7 idle days (the keep-alive timer prevents that). Pro (about 25 USD a month) adds daily backups and removes the pause; I recommend it once real patients are in. Test that your Indian card works with it before relying on it.
+
+**If you have no card at all: Render free plan (not prepared)**
+The server could run on Render's free plan, deployed from the `Dockerfile`. It sleeps when idle (the first request takes about a minute), has 512 MB of memory (I have **not** tested whether the 150 MB repertory fits), and has small bandwidth limits. I have not written or tested a Render config. Say so if you need it.
+
 ## Part 2. Put the secrets in Google Secret Manager
 
 Secret Manager is Google's locked cupboard for passwords. The server reads from it at start; the values are never in code or in the image.
@@ -49,6 +78,35 @@ bash deploy/cloudrun/deploy.sh deploy
 - `MIN_INSTANCES=0` is cheapest; the first visit after a quiet period is slow because the 150 MB repertory unpacks. `MIN_INSTANCES=1` keeps one copy ready but costs every hour. Your decision.
 - Check it: `npm run preflight -- --api https://homeos-api-xxxx-el.a.run.app`
   It checks that the server answers, refuses requests with no login, allows only `https://homeos.in` (CORS), and refuses the cron route without the secret.
+
+## Part 3b. Update the server by itself when you push (optional, do it after Part 3 works by hand)
+
+The site updates itself: Cloudflare Pages rebuilds when you push to `jkexp`. The server does not, unless you set this up. `.github/workflows/deploy-server.yml` runs the checks and then runs the same `deploy.sh deploy` you ran by hand. It has **never run**; expect to fix something.
+
+How it logs in to Google without a stored key (Workload Identity Federation): GitHub shows Google a signed proof of "this run is repository X, branch jkexp", and Google accepts only that. Replace `PROJECT_ID`, `PROJECT_NUMBER` (the number, shown on the Google Cloud home page) and `OWNER/REPO`:
+
+```
+gcloud iam service-accounts create homeos-deployer
+gcloud iam workload-identity-pools create github --location=global
+gcloud iam workload-identity-pools providers create-oidc github-provider \
+  --location=global --workload-identity-pool=github \
+  --issuer-uri="https://token.actions.githubusercontent.com" \
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" \
+  --attribute-condition="assertion.repository=='OWNER/REPO' && assertion.ref=='refs/heads/jkexp'"
+gcloud iam service-accounts add-iam-policy-binding \
+  homeos-deployer@PROJECT_ID.iam.gserviceaccount.com \
+  --role roles/iam.workloadIdentityUser \
+  --member "principalSet://iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/github/attribute.repository/OWNER/REPO"
+```
+Give `homeos-deployer` the roles it needs to deploy from source: Cloud Run Admin, Cloud Build Editor, Artifact Registry Writer, Service Account User, Service Usage Consumer and Storage Object Admin (IAM, Grant access). This list is from memory; if a deploy fails with "permission denied", the message names the missing role. After you change `jkexp` to `main` at cutover, the `attribute.ref` condition must be changed too.
+
+Then in GitHub (Settings, Secrets and variables, Actions, **Variables** tab, these are not secrets): `GCP_PROJECT_ID`, `GCP_WIF_PROVIDER` (`projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/github/providers/github-provider`), `GCP_DEPLOY_SA` (`homeos-deployer@PROJECT_ID.iam.gserviceaccount.com`), `SUPABASE_URL`, and optionally `SITE_ORIGINS`, `MAX_INSTANCES`, `MIN_INSTANCES`.
+
+Two safety switches:
+1. Automatic runs happen only when the variable `DEPLOY_ENABLED` is `true`. Until then use Actions, Deploy server, **Run workflow** by hand.
+2. Create a GitHub Environment named `production` (Settings, Environments) and add yourself as a **required reviewer**. Every deploy then waits for your click, so a bad push cannot reach your doctors by itself.
+
+Database changes (`supabase/migrations`) are never run by this workflow. Apply them by hand.
 
 ## Part 4. Schedulers (the sheet copy and the keep-alive)
 
