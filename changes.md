@@ -369,6 +369,9 @@ You asked that a person who is not an admin must enter a PIN that an admin sets,
 
 **What it means for you:** the new owner flow is: you set a PIN in Access PINs, tell them in person, they sign in, enter it once, and create their clinic.
 
+### Step 26: Website config for Cloudflare's Workers flow
+Cloudflare's dashboard sent you to the Workers setup instead of Pages. A Worker can publish a static website too, but it needs a config file, so I added `wrangler.jsonc` at the repo root (publish the `dist` folder; unknown addresses go to `index.html`). A dry run read the 27 built files. Nothing was deployed. In the setup screen: build command `npm run build`, deploy command `npx wrangler deploy`, **turn off "Protect with Cloudflare Access"** (it would put a login wall on the whole site), add the build variables, then set the production branch to `jkexp` under Settings, Builds, Branch control. You must commit and push `wrangler.jsonc` before the first build on `jkexp` can work.
+
 ## Glossary
 - **Branch**: a separate copy of the code history. `main` is live; `jkexp` is our workshop.
 - **Secret / API key**: a password that lets software use a service.

@@ -1,0 +1,11 @@
+// Tells Cloudflare to publish the built website (the dist folder) as a static site.
+// "single-page-application" sends every unknown address to index.html so the app's own screens work.
+// public/_headers (copied into dist by the build) carries the security headers.
+{
+  "name": "homeos",
+  "compatibility_date": "2025-10-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}

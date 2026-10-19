@@ -122,12 +122,16 @@ Database changes (`supabase/migrations`) are never run by this workflow. Apply t
    Edit `API_BASE_URL` in `wrangler.toml` to the real server address first.
    It copies sheets every 5 minutes and touches the database every 12 hours. Running next to Cloud Scheduler is safe: the server hands each visit to one worker at a time. `node scripts/worker-check.mjs` tests its logic.
 
-## Part 5. The site on Cloudflare Pages (test address first)
+## Part 5. The site on Cloudflare (test address first)
 
-1. Cloudflare, Workers & Pages, Create, Pages, connect the GitHub repo, branch **jkexp**.
-2. Build command `npm run build`, output folder `dist`.
-3. Environment variables (these are public values, not secrets): `NODE_VERSION=22`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_API_BASE_URL` = the server address from Part 3 (no slash at the end).
-4. Cloudflare gives you a test address like `https://homeos-xxxx.pages.dev`. **Use it for all testing; `homeos.in` is untouched.**
+Cloudflare now steers new projects to its Workers flow, which can also publish a static site. The repo has `wrangler.jsonc` (publishes the `dist` folder, sends unknown addresses to `index.html`). Use the "Continue to Pages" link instead if your dashboard still shows it; the steps below are the Workers version.
+
+1. Cloudflare, Compute, Workers & Pages, Create application, connect GitHub, pick the repo.
+2. Project name `homeos`. **Build command** `npm run build`. **Deploy command** `npx wrangler deploy` (leave the preview command as offered).
+3. Turn **"Protect with Cloudflare Access" OFF** (it puts a login wall in front of the whole site).
+4. Advanced settings, build variables (public values, not secrets): `NODE_VERSION=22`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_API_BASE_URL` = the server address from Part 3 (no slash at the end; leave it out until the server exists).
+5. The first build runs on the repo's default branch (`main`). After creating it, open the project, Settings, Builds, Branch control, and set the production branch to **jkexp**, then trigger a new build. (The config file only exists on `jkexp`.)
+4. Cloudflare gives you a test address like `https://homeos.<your-account>.workers.dev` (or `homeos-xxxx.pages.dev` on the Pages flow). **Use it for all testing; `homeos.in` is untouched.**
 5. Two places must learn the server address, together:
    - `server/securityHeaders.js` (`API_ORIGIN`) and `public/_headers` (the `connect-src` line). Until they match the real address, the browser will refuse to talk to the server. A test (`npm run auth-gate-check`) fails if the two files differ. Ask me to make this edit once you have the address.
    - On Cloud Run, `ALLOWED_ORIGINS` must include the pages.dev address while you test (`SITE_ORIGINS` in `deploy.sh`), then go back to `https://homeos.in,https://www.homeos.in`.
