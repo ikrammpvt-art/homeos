@@ -372,6 +372,9 @@ You asked that a person who is not an admin must enter a PIN that an admin sets,
 ### Step 26: Website config for Cloudflare's Workers flow
 Cloudflare's dashboard sent you to the Workers setup instead of Pages. A Worker can publish a static website too, but it needs a config file, so I added `wrangler.jsonc` at the repo root (publish the `dist` folder; unknown addresses go to `index.html`). A dry run read the 27 built files. Nothing was deployed. In the setup screen: build command `npm run build`, deploy command `npx wrangler deploy`, **turn off "Protect with Cloudflare Access"** (it would put a login wall on the whole site), add the build variables, then set the production branch to `jkexp` under Settings, Builds, Branch control. You must commit and push `wrangler.jsonc` before the first build on `jkexp` can work.
 
+### Step 27: First Cloudflare build (learning)
+The first Cloudflare build ran on `main` (the old live app's code) and Cloudflare deployed it to a `workers.dev` address (harmless: Railway is not touched, and it is only the old front end). Changing the production branch to `jkexp` does not start a build by itself; a push to `jkexp` does. This note is that push. After this build, check that the newest deployment in Cloudflare shows branch `jkexp`, and that the page says "Sign in", not "Physician Portal".
+
 ## Glossary
 - **Branch**: a separate copy of the code history. `main` is live; `jkexp` is our workshop.
 - **Secret / API key**: a password that lets software use a service.
