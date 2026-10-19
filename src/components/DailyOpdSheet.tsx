@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { dailyRevenue, indiaDateKey } from '../utils/dailyRevenue';
 import { useClinic } from '../context/ClinicContext';
 import { 
   Download, 
@@ -20,6 +21,19 @@ export const DailyOpdSheet: React.FC = () => {
     setSelectedPatientId, 
     setActiveTab,
   } = useClinic();
+
+  const [today, setToday] = useState(() => indiaDateKey());
+  useEffect(() => {
+    const refresh = () => setToday(indiaDateKey());
+    const timer = window.setInterval(refresh, 30_000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Completed' | 'Waiting' | 'In Consultation'>('All');
@@ -79,7 +93,7 @@ export const DailyOpdSheet: React.FC = () => {
   const totalCount = rows.length || 1;
   const completionRate = Math.round((totalCompleted / totalCount) * 100);
   const waitingRate = Math.round((totalWaiting / totalCount) * 100);
-  const avgRevenuePerPt = totalCompleted > 0 ? Math.round(totalRevenue / totalCompleted) : 0;
+  const { revenue: todayRevenue, average: avgRevenuePerPt } = dailyRevenue(rows, today);
 
   const handleExportCSV = () => {
     const headers = ['#', 'Date', 'Time', 'Token', 'PRN', 'Patient Name', 'Age/Gender', 'Mobile', 'Status', 'Chief Complaint', 'Prescribed Remedy', 'Dosage', 'Fees (INR)'];
@@ -211,7 +225,7 @@ export const DailyOpdSheet: React.FC = () => {
             <div className="flex items-baseline gap-1">
               <span className="text-sm font-bold font-mono text-slate-400 dark:text-slate-500">₹</span>
               <span className="text-2xl font-bold font-mono tracking-tight text-slate-900 dark:text-slate-50">
-                {totalRevenue.toLocaleString('en-IN')}
+                {todayRevenue.toLocaleString('en-IN')}
               </span>
             </div>
           </div>

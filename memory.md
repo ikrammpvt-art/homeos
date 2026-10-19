@@ -110,3 +110,6 @@ Cloudflare now routes new projects to the Workers flow. `wrangler.jsonc` (repo r
 - `vite.config.ts` imports server code at build time with NODE_ENV=production, so module top-level code must not throw on missing env (that is why `tokenService` checks lazily).
 - Repertory scoring: grade 1 to 4 points times clipboard weight, ranked by `is_eliminated ASC, symptoms_covered DESC, total_score DESC`.
 - Doc claims to re-check before relying on them: Supabase free-tier limits, Gmail SMTP daily limit.
+
+## Ekram branch revenue fix (2026-10-20)
+Branch ekram is based on jkexp db09c926. Day’s Revenue and Avg / Consult use only today’s visit dates in Asia/Kolkata independently of register filters; recorded fees from all statuses count. Timer and focus/visibility refresh handle date rollover. Historical table totals retain prior behavior. Focused checks and build pass. No database or deployment change.

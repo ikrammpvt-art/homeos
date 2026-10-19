@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import { stripTypeScriptTypes } from 'node:module';
+import { readFileSync } from 'node:fs';
+const code = stripTypeScriptTypes(readFileSync(new URL('../src/utils/dailyRevenue.ts', import.meta.url), 'utf8'));
+const { indiaDateKey, dailyRevenue } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+assert.equal(indiaDateKey(new Date('2026-10-19T18:29:59Z')), '2026-10-19');
+assert.equal(indiaDateKey(new Date('2026-10-19T18:30:00Z')), '2026-10-20');
+const rows = [{date:'2026-10-19',fees:3000},{date:'2026-10-20',fees:600},{date:'2026-10-20',fees:400}];
+assert.deepEqual(dailyRevenue(rows,'2026-10-20'),{revenue:1000,average:500});
+assert.deepEqual(dailyRevenue(rows,'2026-10-21'),{revenue:0,average:0});
+assert.deepEqual(dailyRevenue([{date:'2026-10-20',fees:0}],'2026-10-20'),{revenue:0,average:0});
+assert.deepEqual(rows.map(r=>r.fees),[3000,600,400]);
+console.log('Daily revenue: 6 checks passed.');

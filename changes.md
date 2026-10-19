@@ -382,3 +382,6 @@ The first Cloudflare build ran on `main` (the old live app's code) and Cloudflar
 - **RLS**: database rules about who can see which rows.
 - **Region**: the physical location of a provider's servers. Mumbai keeps data in India.
 - **Build**: turning the source code into the website files in `dist/`.
+
+### Step 28: Today’s revenue separate from history (ekram, 2026-10-20)
+Day’s Revenue and its average now count only visits dated today in India, even when the register shows older visits. Refreshes across midnight and when returning to the tab. Six focused checks and build passed. Pushed only to ekram; no database or deployment change.
