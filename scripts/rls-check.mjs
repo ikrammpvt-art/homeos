@@ -24,13 +24,19 @@ function check(name, ok, detail = '') {
   else { failed++; console.log(`  FAIL  ${name} ${detail}`); }
 }
 
-const created = { users: [], clinics: [], storage: [] };
+const created = { users: [], clinics: [], storage: [], emails: [] };
 
-async function makeUser(label) {
+async function makeUser(label, { activate = true } = {}) {
   const email = `${label}-${tag}@rls-check.invalid`;
   const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
   if (error) throw new Error(`createUser ${label}: ${error.message}`);
   created.users.push(data.user.id);
+  created.emails.push(email.toLowerCase());
+  // Fake people are let in, like real ones after they enter their PIN (migration 0010).
+  if (activate) {
+    const { error: eAct } = await admin.from('access_pins').upsert({ email: email.toLowerCase(), activated_user_id: data.user.id, activated_at: new Date().toISOString() }, { onConflict: 'email' });
+    if (eAct) throw new Error(`activate ${label}: ${eAct.message}`);
+  }
   const client = createClient(URL, PUB, opts);
   const { error: e2 } = await client.auth.signInWithPassword({ email, password });
   if (e2) throw new Error(`signIn ${label}: ${e2.message}`);
@@ -48,6 +54,9 @@ async function cleanup() {
     await admin.from('hosted_clinics').delete().eq('clinic_id', cid);
     await admin.from('clinics').delete().eq('id', cid);
   }
+  if (created.emails.length) await admin.from('access_pins').delete().in('email', created.emails);
+  for (const uid of created.users) await admin.from('platform_admins').delete().eq('user_id', uid);
+  await admin.from('access_pins').delete().like('email', '%@rls-check.invalid');
   for (const uid of created.users) await admin.auth.admin.deleteUser(uid);
   const { count } = await admin.from('clinics').select('id', { count: 'exact', head: true }).in('id', created.clinics);
   console.log(`Leftover fake clinics: ${count ?? 0}`);
@@ -180,6 +189,61 @@ async function main() {
   check('the signed link really returns the picture', link?.status === 200);
   const bare = await fetch(`${URL}/storage/v1/object/public/patient-photos/${pathA}`);
   check('the bucket is not public (plain link is refused)', bare.status >= 400);
+
+  console.log('\nActivation PIN gate (migration 0010)');
+  // A member who has not entered their PIN is locked out of everything, even with a membership row.
+  const late = await makeUser('late', { activate: false });
+  const lateEmail = `late-${tag}@rls-check.invalid`;
+  await admin.from('clinic_members').insert({ clinic_id: clinicA, user_id: late.id, role: 'doctor' });
+  const lateIs = await late.client.rpc('is_activated');
+  check('is_activated() is false before the PIN', lateIs.data === false, JSON.stringify(lateIs.error || lateIs.data));
+  const lateRead = await late.client.from('patients').select('id').eq('clinic_id', clinicA);
+  check('not activated: cannot read patients of the clinic they belong to', !lateRead.error && lateRead.data.length === 0, `rows ${lateRead.data?.length}`);
+  const lateVisits = await late.client.from('visits').select('id').eq('clinic_id', clinicA);
+  check('not activated: cannot read visits', !lateVisits.error && lateVisits.data.length === 0);
+  const lateClinic = await late.client.from('clinics').select('id').eq('id', clinicA);
+  check('not activated: cannot even read the clinic row', !lateClinic.error && lateClinic.data.length === 0);
+  const lateIns = await late.client.from('patients').insert(mk(clinicA, 'Locked'));
+  check('not activated: cannot add a patient', !!lateIns.error);
+  const lateCert = await late.client.from('certificates').insert({ clinic_id: clinicA, patient_id: pA.id, data: {} });
+  check('not activated: cannot add a certificate', !!lateCert.error);
+  const lateUp = await late.client.storage.from('patient-photos').upload(`${clinicA}/late.jpg`, body);
+  if (!lateUp.error) created.storage.push(`${clinicA}/late.jpg`);
+  check('not activated: cannot upload a photo', !!lateUp.error);
+  const lateDown = await late.client.storage.from('patient-photos').createSignedUrl(pathA, 60);
+  check('not activated: cannot get a photo link', !!lateDown.error || !lateDown.data?.signedUrl);
+  const lateMake = await late.client.rpc('create_clinic', { p_code: `LATE${tag}`.toUpperCase(), p_name: 'Late Clinic' });
+  check('not activated: cannot create a clinic', !!lateMake.error && /activation/i.test(lateMake.error.message), lateMake.error?.message);
+
+  // The PIN table and its functions are closed to browsers.
+  const pinRead = await docA.client.from('access_pins').select('*');
+  check('browsers cannot read access_pins', !!pinRead.error || (pinRead.data || []).length === 0);
+  const pinWrite = await docA.client.from('access_pins').insert({ email: `evil-${tag}@rls-check.invalid`, activated_user_id: late.id });
+  check('browsers cannot write access_pins (cannot activate themselves)', !!pinWrite.error);
+  const pinSelf = await late.client.from('access_pins').update({ activated_user_id: late.id }).eq('email', lateEmail.toLowerCase());
+  const stillLocked = await late.client.rpc('is_activated');
+  check('a locked-out person cannot activate themselves', stillLocked.data === false, JSON.stringify(pinSelf.error || stillLocked.data));
+  const fnA = await docA.client.rpc('access_pin_attempt', { p_email: lateEmail });
+  const fnS = await docA.client.rpc('access_pin_success', { p_email: lateEmail, p_user: late.id });
+  check('browsers cannot call the PIN functions', !!fnA.error && !!fnS.error, `${fnA.error?.message} / ${fnS.error?.message}`);
+  const anonIs = await anon.rpc('is_activated');
+  check('a signed-out visitor cannot call is_activated', !!anonIs.error || anonIs.data !== true);
+
+  // After the server activates them, everything opens at once.
+  created.emails.push(lateEmail.toLowerCase());
+  await admin.from('access_pins').upsert({ email: lateEmail.toLowerCase(), activated_user_id: late.id, activated_at: new Date().toISOString() }, { onConflict: 'email' });
+  const lateNow = await late.client.from('patients').select('id').eq('clinic_id', clinicA);
+  check('activated: the same person now sees the clinic patients', !lateNow.error && lateNow.data.length > 0, `rows ${lateNow.data?.length}`);
+  const lateAdd = await late.client.from('patients').insert(mk(clinicA, 'Welcome'));
+  check('activated: can add a patient', !lateAdd.error, lateAdd.error?.message);
+  const lateOther = await late.client.from('patients').select('id').eq('clinic_id', clinicB);
+  check('activated: still cannot see another clinic', !lateOther.error && lateOther.data.length === 0);
+
+  // Platform admins are always let in.
+  const adm = await makeUser('adm', { activate: false });
+  await admin.from('platform_admins').insert({ user_id: adm.id, email: `adm-${tag}@rls-check.invalid` });
+  const admIs = await adm.client.rpc('is_activated');
+  check('a platform admin counts as activated without a PIN', admIs.data === true, JSON.stringify(admIs.error || admIs.data));
 }
 
 let crashed = false;

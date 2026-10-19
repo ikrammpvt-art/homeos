@@ -1,4 +1,5 @@
 import { sbRequest } from './supabaseAdmin.js';
+import { setPin, generatePin, isValidPin, statusByUserAndEmail } from './accessPins.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const STAFF_ROLES = ['doctor', 'receptionist'];
@@ -21,10 +22,11 @@ export async function listStaff(clinicId) {
       createdAt: row.created_at,
     });
   }
-  return out;
+  const status = await statusByUserAndEmail(out.map(x => x.userId), out.map(x => x.email));
+  return out.map(x => ({ ...x, activation: status.get(x.userId) || 'none' }));
 }
 
-export async function createStaff(clinicId, { email, password, name, role }) {
+export async function createStaff(clinicId, { email, password, name, role, pin }, ownerUserId = null) {
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanName = String(name || '').trim().slice(0, 100);
   if (!EMAIL_RE.test(cleanEmail)) return { status: 400, error: 'Enter a valid email address.' };
@@ -32,6 +34,11 @@ export async function createStaff(clinicId, { email, password, name, role }) {
   if (typeof password !== 'string' || password.length < 8) {
     return { status: 400, error: 'Password must be at least 8 characters.' };
   }
+  if (pin !== undefined && pin !== null && pin !== '' && !isValidPin(pin)) {
+    return { status: 400, error: 'The PIN must be exactly 6 digits.' };
+  }
+  const generated = pin === undefined || pin === null || pin === '';
+  const staffPin = generated ? generatePin() : pin;
 
   const created = await sbRequest('/auth/v1/admin/users', {
     method: 'POST',
@@ -51,7 +58,34 @@ export async function createStaff(clinicId, { email, password, name, role }) {
     await sbRequest(`/auth/v1/admin/users/${encodeURIComponent(userId)}`, { method: 'DELETE' });
     return { status: 502, error: 'Could not add the account to the clinic.' };
   }
-  return { status: 200, staff: { userId, email: cleanEmail, name: cleanName, role } };
+  // The new person must enter this PIN once before they can use the clinic.
+  const saved = await setPin({ email: cleanEmail, pin: staffPin, setBy: ownerUserId, clinicId });
+  if (!saved.ok) {
+    await sbRequest(`/rest/v1/clinic_members?clinic_id=eq.${encodeURIComponent(clinicId)}&user_id=eq.${encodeURIComponent(userId)}`, { method: 'DELETE' });
+    await sbRequest(`/auth/v1/admin/users/${encodeURIComponent(userId)}`, { method: 'DELETE' });
+    return { status: 502, error: 'Could not set the PIN.' };
+  }
+  // The PIN is returned only when the server made it up, once, so the owner can pass it on.
+  return { status: 200, staff: { userId, email: cleanEmail, name: cleanName, role }, pin: generated ? staffPin : undefined };
+}
+
+/**
+ * New PIN for a doctor or receptionist of THIS clinic (the clinic comes from the verified session).
+ * Owners cannot be reset here, and anyone outside the clinic is "not found".
+ */
+export async function resetStaffPin(clinicId, userId, pin, ownerUserId = null) {
+  const id = encodeURIComponent(String(userId || ''));
+  const found = await sbRequest(`/rest/v1/clinic_members?clinic_id=eq.${encodeURIComponent(clinicId)}&user_id=eq.${id}&select=role`);
+  if (!found.ok || !found.json.length) return { status: 404, error: 'Staff member not found in your clinic.' };
+  if (found.json[0].role === 'owner') return { status: 403, error: 'Ask a platform administrator to reset an owner.' };
+  if (pin !== undefined && pin !== null && pin !== '' && !isValidPin(pin)) return { status: 400, error: 'The PIN must be exactly 6 digits.' };
+  const u = await sbRequest(`/auth/v1/admin/users/${id}`);
+  if (!u.ok || !u.json?.email) return { status: 502, error: 'Could not find this account.' };
+  const generated = pin === undefined || pin === null || pin === '';
+  const next = generated ? generatePin() : pin;
+  const saved = await setPin({ email: u.json.email, pin: next, setBy: ownerUserId, clinicId });
+  if (!saved.ok) return { status: 502, error: 'Could not set the PIN.' };
+  return { status: 200, pin: generated ? next : undefined };
 }
 
 /** Removes staff access to this clinic. The login itself is kept; owners cannot be removed here. */

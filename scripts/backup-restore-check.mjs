@@ -35,6 +35,7 @@ async function wipe() {
     const { data: files } = await admin.storage.from('patient-photos').list(cid);
     if (files?.length) await admin.storage.from('patient-photos').remove(files.map(f => `${cid}/${f.name}`));
   }
+  await admin.from('access_pins').delete().like('email', '%@backup-check.invalid');
   if (state.userId) await admin.auth.admin.deleteUser(state.userId);
 }
 
@@ -44,6 +45,8 @@ async function main() {
   const { data: u, error: ue } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: 'Backup Tester' } });
   if (ue) throw new Error(ue.message);
   state.userId = u.user.id;
+  // Let the fake person in, like a real one after entering their PIN (migration 0010).
+  await admin.from('access_pins').upsert({ email: email.toLowerCase(), activated_user_id: u.user.id, activated_at: new Date().toISOString() }, { onConflict: 'email' });
   const doc = createClient(url, PUB, opts);
   await doc.auth.signInWithPassword({ email, password });
   const code = `BAK${tag}`.toUpperCase();
@@ -72,7 +75,7 @@ async function main() {
   console.log('\nBackup and encryption');
   const { backup, counts } = await exportAll({ url, secret, clinicId });
   check('the backup holds the clinic, 2 patients, 2 visits, 1 certificate, 1 photo, 1 user', counts.clinics === 1 && counts.patients === 2 && counts.visits === 2 && counts.certificates === 1 && counts.photos === 1 && counts.authUsers === 1, JSON.stringify(counts));
-  check('a one-clinic backup leaves out admin-wide tables', !('platform_admins' in backup.tables) && !('admin_access_log' in backup.tables));
+  check('a one-clinic backup leaves out admin-wide tables', !('platform_admins' in backup.tables) && !('admin_access_log' in backup.tables) && !('access_pins' in backup.tables));
   const keys = generateKeyPair();
   const other = generateKeyPair();
   const file = encryptBackup(Buffer.from(JSON.stringify(backup)), keys.publicKey);

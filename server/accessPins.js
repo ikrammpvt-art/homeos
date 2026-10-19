@@ -1,0 +1,134 @@
+import crypto from 'node:crypto';
+import { promisify } from 'node:util';
+import { sbRequest } from './supabaseAdmin.js';
+
+/**
+ * Activation PINs (migration 0010). A person who is not a platform admin must enter the one-time
+ * 6-digit PIN that an admin (or their clinic owner, for staff) set for their email before the
+ * database lets them see any clinic data.
+ *
+ * Rules: the PIN is stored only as a salted scrypt hash and is deleted once used; the server counts
+ * every try before comparing (5 tries, then locked until a new PIN is set); the email being
+ * activated comes from the verified sign-in token, never from the request.
+ */
+
+const scrypt = promisify(crypto.scrypt);
+const PIN_RE = /^\d{6}$/;
+const MAX_TRIES = 5;
+
+export const isValidPin = pin => typeof pin === 'string' && PIN_RE.test(pin);
+export const generatePin = () => String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+
+const hashPin = async (pin, saltHex) => (await scrypt(pin, Buffer.from(saltHex, 'hex'), 32)).toString('hex');
+
+/**
+ * Creates or replaces the PIN for an email. Replacing also unlocks it. A person who is already
+ * activated stays activated. Returns { ok } only; the PIN is never stored or logged in plain text.
+ */
+export async function setPin({ email, pin, setBy = null, clinicId = null }) {
+  const clean = String(email || '').trim().toLowerCase();
+  if (!clean || !isValidPin(pin)) return { ok: false };
+  const salt = crypto.randomBytes(16).toString('hex');
+  const r = await sbRequest('/rest/v1/access_pins?on_conflict=email', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: {
+      email: clean,
+      pin_hash: await hashPin(pin, salt),
+      salt,
+      set_by: setBy,
+      set_by_clinic: clinicId,
+      failed_attempts: 0,
+      locked_at: null,
+      updated_at: new Date().toISOString(),
+    },
+  });
+  return { ok: r.ok };
+}
+
+// People whose email has no PIN row get the same answers as a wrong PIN (including the lock after
+// 5 tries), so the screen never tells anyone whether an email has a PIN. Kept in memory per account.
+const noRowTries = new Map();
+const noteNoRow = userId => {
+  if (noRowTries.size > 2000) noRowTries.clear();
+  const n = (noRowTries.get(userId) || 0) + 1;
+  noRowTries.set(userId, n);
+  return n;
+};
+
+const DUMMY_SALT = crypto.randomBytes(16).toString('hex');
+
+/** Checks the PIN for the signed-in person. Returns { status, body }. */
+export async function activateWithPin({ userId, email, pin, isPlatformAdmin }) {
+  if (isPlatformAdmin) return { status: 200, body: { success: true, alreadyActivated: true } };
+  if (!isValidPin(pin)) return { status: 400, body: { success: false, error: 'PIN_FORMAT', message: 'Enter the 6-digit PIN.' } };
+
+  const done = await sbRequest(`/rest/v1/access_pins?activated_user_id=eq.${encodeURIComponent(userId)}&select=email&limit=1`);
+  if (!done.ok) return { status: 503, body: { success: false, error: 'LOOKUP_FAILED' } };
+  if (done.json.length) return { status: 200, body: { success: true, alreadyActivated: true } };
+
+  const attempt = await sbRequest('/rest/v1/rpc/access_pin_attempt', { method: 'POST', body: { p_email: email } });
+  if (!attempt.ok || !attempt.json) return { status: 503, body: { success: false, error: 'LOOKUP_FAILED' } };
+  const a = attempt.json;
+
+  const wrong = left => ({
+    status: 401,
+    body: { success: false, error: 'WRONG_PIN', attemptsLeft: Math.max(0, left), message: 'That PIN is not correct.' },
+  });
+  const locked = () => ({
+    status: 423,
+    body: { success: false, error: 'LOCKED', message: 'Too many wrong tries. Ask your administrator for a new PIN.' },
+  });
+
+  if (!a.found) {
+    await hashPin(pin, DUMMY_SALT); // same work as a real check
+    const n = noteNoRow(userId);
+    return n > MAX_TRIES ? locked() : wrong(MAX_TRIES - n);
+  }
+  if (a.locked) return locked();
+
+  const given = Buffer.from(await hashPin(pin, a.salt), 'hex');
+  const stored = Buffer.from(a.pin_hash, 'hex');
+  const match = given.length === stored.length && crypto.timingSafeEqual(given, stored);
+  if (!match) return wrong(MAX_TRIES - a.attempts);
+
+  const ok = await sbRequest('/rest/v1/rpc/access_pin_success', { method: 'POST', body: { p_email: email, p_user: userId } });
+  if (!ok.ok) return { status: 503, body: { success: false, error: 'LOOKUP_FAILED' } };
+  noRowTries.delete(userId);
+  return { status: 200, body: { success: true } };
+}
+
+const statusOf = r => (r.activated_user_id ? 'activated' : r.locked_at ? 'locked' : r.pin_hash ? 'pending' : 'none');
+
+/** Every email with a PIN row and where it stands. Never returns hashes. */
+export async function listPins() {
+  const r = await sbRequest('/rest/v1/access_pins?select=email,pin_hash,failed_attempts,locked_at,activated_user_id,activated_at,created_at,set_by_clinic&order=created_at.desc&limit=500');
+  if (!r.ok) return null;
+  return r.json.map(x => ({
+    email: x.email,
+    status: statusOf(x),
+    failedAttempts: x.failed_attempts,
+    createdAt: x.created_at,
+    activatedAt: x.activated_at,
+    issuedByOwner: Boolean(x.set_by_clinic),
+  }));
+}
+
+/** Status of a few specific people (for the owner's staff list): user id -> status. */
+export async function statusByUserAndEmail(userIds, emails) {
+  const out = new Map();
+  if (!userIds.length) return out;
+  const ids = userIds.map(encodeURIComponent).join(',');
+  const quoted = emails.map(e => `"${String(e).toLowerCase().replace(/["\\,()]/g, '')}"`).join(',');
+  const [byId, byMail] = await Promise.all([
+    sbRequest(`/rest/v1/access_pins?activated_user_id=in.(${ids})&select=email,pin_hash,locked_at,activated_user_id&limit=500`),
+    sbRequest(`/rest/v1/access_pins?email=in.(${encodeURIComponent(quoted)})&select=email,pin_hash,locked_at,activated_user_id&limit=500`),
+  ]);
+  const activated = new Map((byId.ok ? byId.json : []).map(x => [x.activated_user_id, x]));
+  const mail = new Map((byMail.ok ? byMail.json : []).map(x => [x.email, x]));
+  userIds.forEach((id, i) => {
+    const row = activated.get(id) || mail.get(String(emails[i]).toLowerCase());
+    out.set(id, row ? statusOf(row) : 'none');
+  });
+  return out;
+}

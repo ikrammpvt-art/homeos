@@ -3,9 +3,10 @@ import path from 'path';
 import crypto from 'node:crypto';
 import fs from 'fs';
 import zlib from 'zlib';
-import { authenticateRequest, isPublicRoute, isAllowed, isPlatformAdmin, verifyMetaSignature, allowedOrigin, rateLimit, limitFor, clientIp } from './authGate.js';
+import { authenticateRequest, isPublicRoute, isAllowed, isPlatformAdmin, verifyMetaSignature, allowedOrigin, rateLimit, limitFor, clientIp, forgetUser } from './authGate.js';
+import { activateWithPin } from './accessPins.js';
 import { handleAdminApi } from './adminApi.js';
-import { listStaff, createStaff, removeStaff } from './staffAdmin.js';
+import { listStaff, createStaff, removeStaff, resetStaffPin } from './staffAdmin.js';
 import { getAuditLogs, appendAuditLog } from './auditService.js';
 import { handleSheetsApi } from './sheetsApi.js';
 import { runSheetsSyncOnce } from './sheetsWorker.js';
@@ -144,7 +145,7 @@ export async function handleRepertoryApi(req, res, next) {
   // Auth gate: every other route needs a verified Supabase session. Identity,
   // clinic and role come from the clinic_members table, never from request headers or bodies.
   if (!isPublicRoute(pathname)) {
-    const result = await authenticateRequest(req);
+    const result = await authenticateRequest(req, { allowUnactivated: pathname === '/api/access/activate' });
     if (!result.ok) {
       // Many failed sign-ins from one address: slow them down (each one costs a Supabase call).
       const bad = result.status === 401 ? rateLimit(`bad-auth:${clientIp(req)}`, 30) : { ok: true };
@@ -167,6 +168,31 @@ export async function handleRepertoryApi(req, res, next) {
     if (!used.ok) {
       res.setHeader('Retry-After', String(used.retryAfter));
       sendJson(429, { success: false, error: 'RATE_LIMITED', message: 'Too many requests. Wait a moment and try again.' });
+      return;
+    }
+
+    // Activation PIN: the one route a signed-in person who is not let in yet may call.
+    if (pathname === '/api/access/activate') {
+      if (req.method !== 'POST') { sendJson(405, { success: false, error: 'METHOD_NOT_ALLOWED' }); return; }
+      const ipUsed = rateLimit(`activate-ip:${clientIp(req)}`, 30);
+      if (!ipUsed.ok) {
+        res.setHeader('Retry-After', String(ipUsed.retryAfter));
+        sendJson(429, { success: false, error: 'RATE_LIMITED', message: 'Too many attempts. Wait a moment.' });
+        return;
+      }
+      try {
+        const body = await readJsonBody(req, 4 * 1024);
+        const out = await activateWithPin({
+          userId: req.auth.userId,
+          email: req.auth.email,
+          pin: body?.pin,
+          isPlatformAdmin: req.auth.isPlatformAdmin,
+        });
+        if (out.status === 200) forgetUser(req.auth.userId);
+        sendJson(out.status, out.body);
+      } catch {
+        sendJson(400, { success: false, error: 'BAD_REQUEST' });
+      }
       return;
     }
 
@@ -205,7 +231,7 @@ export async function handleRepertoryApi(req, res, next) {
 
     if (pathname === '/api/admin' || pathname.startsWith('/api/admin/')) {
       try {
-        await handleAdminApi(req, res, pathname, sendJson, url.searchParams);
+        await handleAdminApi(req, res, pathname, sendJson, url.searchParams, readJsonBody);
       } catch (err) {
         console.error('[Admin API Error]:', err.message);
         sendJson(500, { success: false, error: 'Internal Server Error' });
@@ -225,8 +251,8 @@ export async function handleRepertoryApi(req, res, next) {
     if (pathname === '/api/staff' && req.method === 'POST') {
       try {
         const body = await readJsonBody(req);
-        const result = await createStaff(req.auth.clinicId, body);
-        sendJson(result.status, result.status === 200 ? { success: true, staff: result.staff } : { success: false, error: result.error });
+        const result = await createStaff(req.auth.clinicId, body, req.auth.userId);
+        sendJson(result.status, result.status === 200 ? { success: true, staff: result.staff, pin: result.pin } : { success: false, error: result.error });
         if (result.status === 200) {
           appendAuditLog({
             action: 'STAFF_ADDED',
@@ -237,6 +263,17 @@ export async function handleRepertoryApi(req, res, next) {
             role: req.auth.role
           });
         }
+      } catch (err) {
+        sendJson(400, { success: false, error: err.message || 'Invalid request' });
+      }
+      return;
+    }
+    // New PIN for a staff member of the owner's own clinic (also unlocks a locked one).
+    if (pathname === '/api/staff/pin' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req, 4 * 1024);
+        const result = await resetStaffPin(req.auth.clinicId, body?.userId, body?.pin, req.auth.userId);
+        sendJson(result.status, result.status === 200 ? { success: true, pin: result.pin } : { success: false, error: result.error });
       } catch (err) {
         sendJson(400, { success: false, error: err.message || 'Invalid request' });
       }

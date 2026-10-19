@@ -73,6 +73,7 @@ async function cleanup() {
     await admin.from('hosted_clinics').delete().eq('clinic_id', cid);
     await admin.from('clinics').delete().eq('id', cid);
   }
+  await admin.from('access_pins').delete().like('email', '%@sheets-check.invalid');
   if (created.user) await admin.auth.admin.deleteUser(created.user);
   const { count } = await admin.from('clinics').select('id', { count: 'exact', head: true }).eq('id', created.clinic || '00000000-0000-0000-0000-000000000000');
   console.log(`Leftover fake clinics: ${count ?? 0}`);
@@ -101,6 +102,8 @@ async function main() {
   const { data: u, error: ue } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
   if (ue) throw new Error(ue.message);
   created.user = u.user.id;
+  // Let the fake person in, like a real one after entering their PIN (migration 0010).
+  await admin.from('access_pins').upsert({ email: email.toLowerCase(), activated_user_id: u.user.id, activated_at: new Date().toISOString() }, { onConflict: 'email' });
   const doc = createClient(URL_, PUB, opts);
   await doc.auth.signInWithPassword({ email, password });
   const { data: clinicId, error: ce } = await doc.rpc('create_clinic', { p_code: `SHT${tag}`.toUpperCase(), p_name: 'Sheets Test' });

@@ -16,6 +16,15 @@ interface Membership {
 interface Profile {
   membership: Membership | null;
   isPlatformAdmin: boolean;
+  /** Has entered the one-time activation PIN (platform admins never need one). */
+  activated: boolean;
+}
+
+export interface ActivationResult {
+  success: boolean;
+  message: string;
+  locked?: boolean;
+  attemptsLeft?: number;
 }
 
 export interface AuthResult {
@@ -31,6 +40,8 @@ export interface AuthContextType {
   isLoading: boolean;
   /** Signed in, but not yet part of any clinic and not a platform admin: show clinic setup. */
   needsClinicSetup: boolean;
+  /** Signed in, but has not entered the activation PIN an administrator gave them. */
+  needsActivation: boolean;
   /** Name typed at sign-up, used to prefill clinic setup after email confirmation. */
   pendingClinicName: string;
   sessionEmail: string;
@@ -54,6 +65,7 @@ export interface AuthContextType {
     registrationNo?: string;
   }) => Promise<AuthResult>;
   signInWithGoogle: () => Promise<AuthResult>;
+  activateWithPin: (pin: string) => Promise<ActivationResult>;
   createClinicForCurrentUser: (details: { clinicName: string; doctorName?: string }) => Promise<AuthResult>;
   sendPasswordReset: (email: string) => Promise<AuthResult>;
   logout: () => void;
@@ -75,7 +87,12 @@ const NOT_CONFIGURED: AuthResult = {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 async function loadProfile(session: Session): Promise<Profile> {
-  if (!supabase) return { membership: null, isPlatformAdmin: false };
+  if (!supabase) return { membership: null, isPlatformAdmin: false, activated: true };
+
+  // The database is the real gate (it hides everything until the PIN is entered). This question only
+  // decides which screen to show. If it cannot be asked, carry on: the server and database still refuse.
+  const act = await supabase.rpc('is_activated');
+  if (!act.error && act.data === false) return { membership: null, isPlatformAdmin: false, activated: false };
 
   const { data } = await supabase
     .from('clinic_members')
@@ -102,7 +119,7 @@ async function loadProfile(session: Session): Promise<Profile> {
     isPlatformAdmin = false;
   }
 
-  return { membership, isPlatformAdmin };
+  return { membership, isPlatformAdmin, activated: true };
 }
 
 function friendlyAuthError(message: string): string {
@@ -146,6 +163,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setActiveClinicCode(next.membership?.clinicCode || '');
     setIsPlatformAdmin(next.isPlatformAdmin);
     setProfile(next);
+    // Platform admins land on the admin panel first; the header takes them to their own clinic.
+    if (next.isPlatformAdmin) setIsAdminPanelOpen(true);
     setIsLoading(false);
   }, [session]);
 
@@ -187,7 +206,33 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setActiveUserName(user?.name || '');
   }, [user?.name]);
 
-  const needsClinicSetup = Boolean(session && profile && !profile.membership && !profile.isPlatformAdmin);
+  const needsActivation = Boolean(session && profile && !profile.activated);
+  const needsClinicSetup = Boolean(session && profile && profile.activated && !profile.membership && !profile.isPlatformAdmin);
+
+  const activateWithPin = useCallback(async (pin: string): Promise<ActivationResult> => {
+    if (!session) return { success: false, message: 'Please sign in again.' };
+    try {
+      const res = await fetch(apiUrl('/api/access/activate'), {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin }),
+      });
+      let data: any = null;
+      try { data = await res.json(); } catch { /* not json */ }
+      if (res.ok && data?.success) {
+        await refreshProfile();
+        return { success: true, message: '' };
+      }
+      return {
+        success: false,
+        message: data?.message || 'Could not check the PIN. Try again.',
+        locked: res.status === 423,
+        attemptsLeft: typeof data?.attemptsLeft === 'number' ? data.attemptsLeft : undefined,
+      };
+    } catch {
+      return { success: false, message: 'Could not reach the server. Check your connection and try again.' };
+    }
+  }, [session, refreshProfile]);
 
   const signInWithPassword = useCallback(async (email: string, password: string): Promise<AuthResult> => {
     if (!supabase) return NOT_CONFIGURED;
@@ -316,6 +361,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         isAuthenticated: Boolean(user),
         isLoading,
         needsClinicSetup,
+        needsActivation,
         sessionEmail: session?.user.email || '',
         pendingClinicName: String(session?.user.user_metadata?.clinic_name || ''),
         pendingDoctorName: String(session?.user.user_metadata?.full_name || session?.user.user_metadata?.name || ''),
@@ -331,6 +377,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         signInWithPassword,
         signUpDoctor,
         signInWithGoogle,
+        activateWithPin,
         createClinicForCurrentUser,
         sendPasswordReset,
         logout,

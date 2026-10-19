@@ -135,7 +135,7 @@ Database changes (`supabase/migrations`) are never run by this workflow. Apply t
 
 ## Part 6. Test the whole thing on the test address
 
-Sign in with email, sign in with Google, create a patient and a visit, reload, check the photo, connect a Sheet and watch the row appear, open the admin panel as an admin, add a front desk user and sign in as them. Then run `npm run preflight -- --api <server address>` again.
+First owner: `npm run set-pin -- ekramqureshi@gmail.com` (prints a PIN once); anyone who is not a platform admin must enter their one-time PIN after signing in, and you set PINs for new owners in the admin panel (Access PINs tab). Then: sign in with email, sign in with Google, create a patient and a visit, reload, check the photo, connect a Sheet and watch the row appear, open the admin panel as an admin, add a front desk user and sign in as them. Then run `npm run preflight -- --api <server address>` again.
 
 ## Part 7. Import the live data
 

@@ -2,17 +2,27 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import {
   fetchAdminClinics, fetchAdminMembers, fetchAdminAudit, searchAdminPatients,
-  AdminClinicRow, AdminMemberRow, AdminAuditRow, AdminPatientRow,
+  fetchAdminPins, fetchAdminPeople, issueAdminPin,
+  AdminClinicRow, AdminMemberRow, AdminAuditRow, AdminPatientRow, AdminPinRow, AdminPersonRow,
 } from '../services/adminService';
 import { fullPrn } from '../utils/prn';
 
+const ACTIVATION_LABEL: Record<string, string> = {
+  activated: 'Active',
+  pending: 'Waiting for PIN',
+  locked: 'Locked',
+  none: 'No PIN set',
+};
+const ROLE_LABEL: Record<string, string> = { owner: 'Owner', doctor: 'Doctor', receptionist: 'Front desk' };
+
 /**
- * Read-only platform admin view. It is only rendered for a user the server confirmed
- * as a platform admin, and every call here is checked again by the server.
+ * Platform admin view. It is only rendered for a user the server confirmed as a platform admin, and
+ * every call here is checked again by the server. It shows clinics, people, patient finder results
+ * (name, PRN, phone, clinic) and activation PINs; it never shows medical records.
  */
 export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
   const { setIsAdminPanelOpen, logout, sessionEmail } = useAuth();
-  const [tab, setTab] = useState<'clinics' | 'patients' | 'audit'>('clinics');
+  const [tab, setTab] = useState<'clinics' | 'people' | 'pins' | 'patients' | 'audit'>('clinics');
   const [clinics, setClinics] = useState<AdminClinicRow[] | null>(null);
   const [audit, setAudit] = useState<AdminAuditRow[] | null>(null);
   const [selected, setSelected] = useState<string>('');
@@ -22,6 +32,13 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
   const [findClinic, setFindClinic] = useState('');
   const [found, setFound] = useState<AdminPatientRow[] | null>(null);
   const [finding, setFinding] = useState(false);
+  const [people, setPeople] = useState<AdminPersonRow[] | null>(null);
+  const [peopleQuery, setPeopleQuery] = useState('');
+  const [pins, setPins] = useState<AdminPinRow[] | null>(null);
+  const [pinEmail, setPinEmail] = useState('');
+  const [pinValue, setPinValue] = useState('');
+  const [pinBusy, setPinBusy] = useState(false);
+  const [issued, setIssued] = useState<{ email: string; pin?: string } | null>(null);
 
   // Search a moment after typing stops. Clinics are needed for the clinic picker.
   useEffect(() => {
@@ -44,6 +61,38 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
     if (tab === 'clinics' && !clinics) fetchAdminClinics().then(setClinics).catch(e => setError(e.message));
     if (tab === 'audit' && !audit) fetchAdminAudit().then(setAudit).catch(e => setError(e.message));
   }, [tab, clinics, audit]);
+
+  // People across all clinics, searched a moment after typing stops.
+  useEffect(() => {
+    if (tab !== 'people') return;
+    const t = setTimeout(() => {
+      fetchAdminPeople(peopleQuery.trim())
+        .then(rows => { setPeople(rows); setError(''); })
+        .catch(e => setError(e.message));
+    }, 300);
+    return () => clearTimeout(t);
+  }, [tab, peopleQuery]);
+
+  useEffect(() => {
+    if (tab === 'pins' && !pins) fetchAdminPins().then(setPins).catch(e => setError(e.message));
+  }, [tab, pins]);
+
+  const issuePin = async (email: string, typed?: string) => {
+    setPinBusy(true);
+    setError('');
+    setIssued(null);
+    try {
+      const pin = await issueAdminPin(email, typed);
+      setIssued({ email, pin });
+      setPinEmail('');
+      setPinValue('');
+      setPins(await fetchAdminPins());
+    } catch (e: any) {
+      setError(e.message || 'Could not set the PIN.');
+    } finally {
+      setPinBusy(false);
+    }
+  };
 
   const openClinic = (code: string) => {
     setSelected(code);
@@ -76,8 +125,10 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
       </header>
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 py-5">
-        <div role="tablist" className="flex border-b border-slate-200 dark:border-slate-800 mb-4">
+        <div role="tablist" className="flex flex-wrap border-b border-slate-200 dark:border-slate-800 mb-4">
           <button role="tab" aria-selected={tab === 'clinics'} className={tabClass(tab === 'clinics')} onClick={() => setTab('clinics')}>Clinics</button>
+          <button role="tab" aria-selected={tab === 'people'} className={tabClass(tab === 'people')} onClick={() => setTab('people')}>People</button>
+          <button role="tab" aria-selected={tab === 'pins'} className={tabClass(tab === 'pins')} onClick={() => setTab('pins')}>Access PINs</button>
           <button role="tab" aria-selected={tab === 'patients'} className={tabClass(tab === 'patients')} onClick={() => setTab('patients')}>Find patient</button>
           <button role="tab" aria-selected={tab === 'audit'} className={tabClass(tab === 'audit')} onClick={() => setTab('audit')}>Recent changes</button>
         </div>
@@ -139,6 +190,143 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
               </section>
             )}
           </>
+        )}
+
+        {tab === 'people' && (
+          <section>
+            <label htmlFor="admin-people" className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Name, email, role or clinic</label>
+            <input
+              id="admin-people"
+              type="search"
+              value={peopleQuery}
+              onChange={e => setPeopleQuery(e.target.value)}
+              placeholder="Example: PEACE or doctor"
+              className="w-full max-w-md min-h-11 px-3 mb-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
+            />
+            {!people && !error && <p className="text-sm text-slate-500">Loading</p>}
+            {people && people.length === 0 && <p className="text-sm text-slate-600">No one matches that.</p>}
+            {people && people.length > 0 && (
+              <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                      <th className="px-3 py-2 font-semibold">Name</th>
+                      <th className="px-3 py-2 font-semibold">Email</th>
+                      <th className="px-3 py-2 font-semibold">Clinic</th>
+                      <th className="px-3 py-2 font-semibold">Role</th>
+                      <th className="px-3 py-2 font-semibold">Access</th>
+                      <th className="px-3 py-2 font-semibold">Last sign-in</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {people.map(p => (
+                      <tr key={`${p.clinicCode}-${p.email}`} className="border-b last:border-0 border-slate-100 dark:border-slate-800">
+                        <td className="px-3 py-2">{p.name || 'Not given'}</td>
+                        <td className="px-3 py-2 break-all">{p.email}</td>
+                        <td className="px-3 py-2"><span className="font-mono">{p.clinicCode}</span> <span className="text-slate-500">{p.clinicName}</span></td>
+                        <td className="px-3 py-2">{ROLE_LABEL[p.role] || p.role}</td>
+                        <td className="px-3 py-2">{ACTIVATION_LABEL[p.activation]}</td>
+                        <td className="px-3 py-2 whitespace-nowrap">{p.lastSignInAt ? new Date(p.lastSignInAt).toLocaleDateString() : 'Never'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <p className="mt-3 text-xs text-slate-500">Names, roles and access only. Patient records stay inside the clinic.</p>
+          </section>
+        )}
+
+        {tab === 'pins' && (
+          <section>
+            <form
+              onSubmit={e => { e.preventDefault(); if (pinEmail.trim()) void issuePin(pinEmail.trim(), pinValue.trim()); }}
+              className="flex flex-wrap items-end gap-3 mb-4"
+              noValidate
+            >
+              <div className="flex-1 min-w-[16rem]">
+                <label htmlFor="pin-email" className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Email the person signs in with</label>
+                <input
+                  id="pin-email"
+                  type="email"
+                  inputMode="email"
+                  value={pinEmail}
+                  onChange={e => setPinEmail(e.target.value)}
+                  autoComplete="off"
+                  className="w-full min-h-11 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
+                />
+              </div>
+              <div>
+                <label htmlFor="pin-value" className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">PIN (optional)</label>
+                <input
+                  id="pin-value"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={pinValue}
+                  onChange={e => setPinValue(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="Made for you"
+                  autoComplete="off"
+                  className="w-36 min-h-11 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={pinBusy || !pinEmail.trim() || (pinValue !== '' && pinValue.length !== 6)}
+                className="min-h-11 px-4 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-teal-700 disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {pinBusy ? 'Saving' : 'Set PIN'}
+              </button>
+            </form>
+            <div aria-live="polite">
+              {issued && (
+                <p className="mb-4 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2 text-sm text-emerald-900 dark:text-emerald-200">
+                  {issued.pin
+                    ? <>PIN for {issued.email}: <span className="font-mono font-bold tracking-widest">{issued.pin}</span>. It is shown only now. Give it to them in private.</>
+                    : <>PIN saved for {issued.email}.</>}
+                </p>
+              )}
+            </div>
+            {!pins && !error && <p className="text-sm text-slate-500">Loading</p>}
+            {pins && pins.length === 0 && <p className="text-sm text-slate-600">No PINs yet.</p>}
+            {pins && pins.length > 0 && (
+              <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                      <th className="px-3 py-2 font-semibold">Email</th>
+                      <th className="px-3 py-2 font-semibold">Status</th>
+                      <th className="px-3 py-2 font-semibold">Wrong tries</th>
+                      <th className="px-3 py-2 font-semibold">Set</th>
+                      <th className="px-3 py-2 font-semibold"><span className="sr-only">Action</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pins.map(p => (
+                      <tr key={p.email} className="border-b last:border-0 border-slate-100 dark:border-slate-800">
+                        <td className="px-3 py-2 break-all">{p.email}</td>
+                        <td className="px-3 py-2">{ACTIVATION_LABEL[p.status]}</td>
+                        <td className="px-3 py-2 tabular-nums">{p.status === 'activated' ? '' : p.failedAttempts}</td>
+                        <td className="px-3 py-2 whitespace-nowrap">{new Date(p.createdAt).toLocaleDateString()}</td>
+                        <td className="px-3 py-1 text-right">
+                          {p.status !== 'activated' && (
+                            <button
+                              type="button"
+                              disabled={pinBusy}
+                              onClick={() => void issuePin(p.email)}
+                              className="min-h-11 px-2 text-teal-700 dark:text-teal-400 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 rounded disabled:opacity-60"
+                            >
+                              {p.status === 'locked' ? 'Unlock with new PIN' : 'New PIN'}
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <p className="mt-3 text-xs text-slate-500">A PIN works once. Five wrong tries lock it until you set a new one. Only a scrambled copy is stored, so a PIN cannot be looked up later.</p>
+          </section>
         )}
 
         {tab === 'patients' && (

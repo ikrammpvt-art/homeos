@@ -28,6 +28,9 @@ export const TABLES = [
   { name: 'whatsapp_messages', clinicCol: 'clinic_id', order: ['id'], conflict: 'id' },
   { name: 'clinic_sheets', clinicCol: 'clinic_id', order: ['clinic_id'], conflict: 'clinic_id' },
   { name: 'platform_admins', clinicCol: null, order: ['user_id'], conflict: 'user_id' },
+  // Who has entered their activation PIN. Without this a restore would lock everyone out. Pending PINs
+  // are stored only as hashes, and the whole backup file is encrypted.
+  { name: 'access_pins', clinicCol: null, order: ['email'], conflict: 'email' },
   // These two have a counter-style id that the database hands out itself, so rows are added without it.
   { name: 'audit_logs', clinicCol: 'clinic_id', order: ['id'], generatedId: true },
   { name: 'admin_access_log', clinicCol: null, order: ['id'], generatedId: true },

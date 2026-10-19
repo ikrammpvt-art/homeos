@@ -66,7 +66,7 @@ export function isAllowed(auth, pathname) {
  * If the user belongs to several clinics, X-Clinic-Code may pick one of them;
  * a code the user is not a member of is ignored.
  */
-export async function authenticateRequest(req) {
+export async function authenticateRequest(req, { allowUnactivated = false } = {}) {
   const cfg = supabaseConfig();
   if (!cfg) {
     return { ok: false, status: 503, error: 'AUTH_NOT_CONFIGURED' };
@@ -125,8 +125,26 @@ export async function authenticateRequest(req) {
       }
       const adminRows = await adminRes.json();
 
+      const isAdmin = Array.isArray(adminRows) && adminRows.length > 0;
+      let activated = isAdmin;
+      if (!activated) {
+        const actRes = await fetch(
+          `${cfg.url}/rest/v1/access_pins?activated_user_id=eq.${encodeURIComponent(user.id)}&select=email&limit=1`,
+          {
+            headers: { apikey: cfg.secretKey, Authorization: `Bearer ${cfg.secretKey}` },
+            signal: AbortSignal.timeout(8000),
+          }
+        );
+        if (!actRes.ok) {
+          return { ok: false, status: 503, error: 'AUTH_LOOKUP_FAILED' };
+        }
+        const actRows = await actRes.json();
+        activated = Array.isArray(actRows) && actRows.length > 0;
+      }
+
       entry = {
-        isPlatformAdmin: Array.isArray(adminRows) && adminRows.length > 0,
+        isPlatformAdmin: isAdmin,
+        activated,
         expires: Date.now() + CACHE_MS,
         user: {
           userId: user.id,
@@ -145,7 +163,11 @@ export async function authenticateRequest(req) {
     }
   }
 
-  if (entry.memberships.length === 0 && !entry.isPlatformAdmin) {
+  // Not let in yet (no activation PIN entered): nothing works except the activation route itself.
+  if (!entry.activated && !allowUnactivated) {
+    return { ok: false, status: 403, error: 'ACTIVATION_REQUIRED' };
+  }
+  if (entry.memberships.length === 0 && !entry.isPlatformAdmin && !allowUnactivated) {
     return { ok: false, status: 403, error: 'NO_CLINIC_MEMBERSHIP' };
   }
 
@@ -153,8 +175,13 @@ export async function authenticateRequest(req) {
   const membership =
     entry.memberships.find(m => m.clinicCode === wanted) ||
     entry.memberships[0] ||
-    { clinicId: '', clinicCode: '', clinicName: '', role: 'platform_admin' };
-  return { ok: true, identity: { ...entry.user, ...membership, isPlatformAdmin: entry.isPlatformAdmin } };
+    { clinicId: '', clinicCode: '', clinicName: '', role: entry.isPlatformAdmin ? 'platform_admin' : 'none' };
+  return { ok: true, identity: { ...entry.user, ...membership, isPlatformAdmin: entry.isPlatformAdmin, activated: entry.activated } };
+}
+
+/** Forget cached sign-in lookups for one person (after they enter their PIN, so it takes effect at once). */
+export function forgetUser(userId) {
+  for (const [k, v] of cache) if (v.user?.userId === userId) cache.delete(k);
 }
 
 /** HMAC check for Meta webhook bodies (X-Hub-Signature-256). Fails closed if the secret is not set. */
@@ -209,6 +236,8 @@ export function rateLimit(key, limit, windowMs = 60 * 1000) {
 /** Requests per minute for one signed-in user on a route. Costly or sensitive routes get less. */
 export function limitFor(pathname, method) {
   if (pathname === '/api/ai-voice-analyze') return { name: 'ai', limit: 20 };
+  if (pathname === '/api/access/activate') return { name: 'activate', limit: 10 };
+  if (pathname === '/api/admin/pins' && method !== 'GET') return { name: 'admin-pins', limit: 20 };
   if (pathname === '/api/admin/patients') return { name: 'admin-find', limit: 60 };
   if (pathname.startsWith('/api/staff') && method !== 'GET') return { name: 'staff-write', limit: 20 };
   if (pathname === '/api/whatsapp/send') return { name: 'wa-send', limit: 30 };

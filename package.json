@@ -18,6 +18,7 @@
     "backup-restore-check": "node scripts/backup-restore-check.mjs",
     "secret-scan": "node scripts/secret-scan.mjs",
     "preflight": "node scripts/preflight.mjs",
+    "set-pin": "node scripts/set-access-pin.mjs",
     "worker-check": "node scripts/worker-check.mjs"
   },
   "dependencies": {

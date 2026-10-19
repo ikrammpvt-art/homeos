@@ -47,7 +47,7 @@ const opts = { auth: { persistSession: false, autoRefreshToken: false } };
 const admin = createClient(URL_, SECRET, opts);
 const tag = crypto.randomBytes(3).toString('hex');
 const password = crypto.randomBytes(16).toString('hex') + 'Aa1!';
-const created = { users: [], clinics: [] };
+const created = { users: [], clinics: [], emails: [] };
 
 let passed = 0;
 let failed = 0;
@@ -56,11 +56,17 @@ function check(name, ok, detail = '') {
   else { failed++; console.log(`  FAIL  ${name} ${detail}`); }
 }
 
-async function makeUser(label) {
+async function makeUser(label, { activate = true } = {}) {
   const email = `${label}-${tag}@auth-gate.invalid`;
   const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
   if (error) throw new Error(`createUser ${label}: ${error.message}`);
   created.users.push(data.user.id);
+  created.emails.push(email.toLowerCase());
+  // Fake people are let in, like real ones after they enter their PIN (migration 0010).
+  if (activate) {
+    const { error: eAct } = await admin.from('access_pins').upsert({ email: email.toLowerCase(), activated_user_id: data.user.id, activated_at: new Date().toISOString() }, { onConflict: 'email' });
+    if (eAct) throw new Error(`activate ${label}: ${eAct.message}`);
+  }
   const client = createClient(URL_, PUB, opts);
   const { data: s, error: e2 } = await client.auth.signInWithPassword({ email, password });
   if (e2) throw new Error(`signIn ${label}: ${e2.message}`);
@@ -77,6 +83,8 @@ async function cleanup() {
   }
   for (const uid of created.users) await admin.from('admin_access_log').delete().eq('admin_id', uid);
   for (const uid of created.users) await admin.from('platform_admins').delete().eq('user_id', uid);
+  await admin.from('access_pins').delete().like('email', '%@auth-gate.invalid');
+  if (created.emails.length) await admin.from('access_pins').delete().in('email', created.emails);
   for (const uid of created.users) await admin.auth.admin.deleteUser(uid);
   const { count } = await admin.from('clinics').select('id', { count: 'exact', head: true }).in('id', created.clinics);
   console.log(`Leftover fake clinics: ${count ?? 0}`);
@@ -308,6 +316,129 @@ async function main() {
   check('owner cannot be removed', st9.status === 403, `got ${st9.status}`);
   const st10 = await call('POST', '/api/staff/remove', { token: docA.token, body: { userId: st1.json?.staff?.userId } });
   check('owner A removes their receptionist', st10.status === 200, `got ${st10.status}`);
+
+  // ---------- activation PINs (migration 0010) ----------
+  resetLimits();
+  console.log('\nActivation PIN');
+  const signIn = async email => {
+    const c = createClient(URL_, PUB, opts);
+    const { data, error } = await c.auth.signInWithPassword({ email, password });
+    return error ? null : data.session.access_token;
+  };
+  const sixDigits = v => typeof v === 'string' && /^\d{6}$/.test(v);
+  const wrongOf = pin => (pin === '000000' ? '111111' : '000000');
+
+  // Staff made by an owner cannot use anything until they enter the PIN.
+  const pEmail = `pin-${tag}@auth-gate.invalid`;
+  const stp = await call('POST', '/api/staff', { token: docA.token, body: { email: pEmail, password, name: 'Pin Person', role: 'doctor' } });
+  if (stp.json?.staff?.userId) created.users.push(stp.json.staff.userId);
+  created.emails.push(pEmail);
+  check('owner creates staff and gets a 6-digit PIN back once', stp.status === 200 && sixDigits(stp.json?.pin), `status ${stp.status}`);
+  const pTok = await signIn(pEmail);
+  const act0 = await call('GET', '/api/stats', { token: pTok });
+  check('staff without activation is refused (403 ACTIVATION_REQUIRED)', act0.status === 403 && act0.json?.error === 'ACTIVATION_REQUIRED', `got ${act0.status} ${act0.json?.error}`);
+  const act1 = await call('POST', '/api/access/activate', { body: { pin: '123456' } });
+  check('activation without a sign-in is 401', act1.status === 401);
+  const act2 = await call('GET', '/api/access/activate', { token: pTok });
+  check('activation only accepts POST', act2.status === 405, `got ${act2.status}`);
+  const act3 = await call('POST', '/api/access/activate', { token: pTok, body: { pin: '12ab' } });
+  check('a PIN that is not 6 digits is 400', act3.status === 400, `got ${act3.status}`);
+
+  const wrong = wrongOf(stp.json?.pin);
+  const tries = [];
+  for (let i = 0; i < 6; i++) tries.push(await call('POST', '/api/access/activate', { token: pTok, body: { pin: wrong } }));
+  check('five wrong PINs are 401 with the tries left', tries.slice(0, 5).every((r, i) => r.status === 401 && r.json?.attemptsLeft === 4 - i), tries.map(r => `${r.status}/${r.json?.attemptsLeft}`).join(' '));
+  check('the sixth try is locked (423)', tries[5].status === 423 && tries[5].json?.error === 'LOCKED', `got ${tries[5].status}`);
+  const lockedOk = await call('POST', '/api/access/activate', { token: pTok, body: { pin: stp.json?.pin } });
+  check('even the right PIN is refused while locked', lockedOk.status === 423, `got ${lockedOk.status}`);
+  const { data: pinRow } = await admin.from('access_pins').select('*').eq('email', pEmail).single();
+  check('the PIN is stored only as a hash and the row is locked',
+    Boolean(pinRow?.pin_hash) && pinRow.pin_hash !== stp.json?.pin && !JSON.stringify(pinRow).includes(stp.json?.pin) && Boolean(pinRow.locked_at) && !pinRow.activated_user_id);
+
+  // Who may issue a new PIN for staff
+  resetLimits();
+  const pr1 = await call('POST', '/api/staff/pin', { token: recA.token, body: { userId: stp.json?.staff?.userId } });
+  check('a receptionist cannot reset PINs', pr1.status === 403, `got ${pr1.status}`);
+  const pr2 = await call('POST', '/api/staff/pin', { token: docB.token, body: { userId: stp.json?.staff?.userId } });
+  check('owner of another clinic cannot reset this staff PIN (404)', pr2.status === 404, `got ${pr2.status}`);
+  const pr3 = await call('POST', '/api/staff/pin', { token: docA.token, body: { userId: docA.id } });
+  check('an owner cannot be reset through the staff route', pr3.status === 403, `got ${pr3.status}`);
+  const pr4 = await call('POST', '/api/staff/pin', { token: docA.token, body: { userId: stp.json?.staff?.userId, pin: '12' } });
+  check('owner reset with a bad PIN is 400', pr4.status === 400, `got ${pr4.status}`);
+  const pr5 = await call('POST', '/api/staff/pin', { token: docA.token, body: { userId: stp.json?.staff?.userId } });
+  check('owner A resets the PIN of their own staff (unlocks it)', pr5.status === 200 && sixDigits(pr5.json?.pin), `got ${pr5.status}`);
+  const okAct = await call('POST', '/api/access/activate', { token: pTok, body: { pin: pr5.json?.pin } });
+  check('the new PIN activates the staff member', okAct.status === 200 && okAct.json?.success === true, `got ${okAct.status}`);
+  const afterAct = await call('GET', '/api/stats', { token: pTok });
+  check('after activation the staff member passes the gate at once', afterAct.status !== 403 && afterAct.status !== 401, `got ${afterAct.status}`);
+  const { data: used } = await admin.from('access_pins').select('pin_hash, salt, activated_user_id').eq('email', pEmail).single();
+  check('a used PIN is deleted (one-time)', used && used.pin_hash === null && used.salt === null && Boolean(used.activated_user_id));
+
+  // Admin issues PINs for new owners
+  resetLimits();
+  const newEmail = `newowner-${tag}@auth-gate.invalid`;
+  const ap0 = await call('POST', '/api/admin/pins', { token: docA.token, body: { email: newEmail } });
+  const ap0b = await call('POST', '/api/admin/pins', { token: recA.token, body: { email: newEmail } });
+  check('clinic owners and receptionists cannot issue admin PINs', ap0.status === 403 && ap0b.status === 403, `got ${ap0.status}/${ap0b.status}`);
+  const ap1 = await call('POST', '/api/admin/pins', { token: platformAdmin.token, body: { email: 'not-an-email' } });
+  const ap2 = await call('POST', '/api/admin/pins', { token: platformAdmin.token, body: { email: newEmail, pin: '12ab' } });
+  check('admin PIN with a bad email or a bad PIN is 400', ap1.status === 400 && ap2.status === 400, `got ${ap1.status}/${ap2.status}`);
+  const ap3 = await call('POST', '/api/admin/pins', { token: platformAdmin.token, body: { email: newEmail } });
+  check('admin issues a PIN and gets a generated 6-digit PIN back once', ap3.status === 200 && sixDigits(ap3.json?.pin), `got ${ap3.status}`);
+  created.emails.push(newEmail);
+  const ap4 = await call('POST', '/api/admin/pins', { token: platformAdmin.token, body: { email: `typed-${tag}@auth-gate.invalid`, pin: '246810' } });
+  created.emails.push(`typed-${tag}@auth-gate.invalid`);
+  check('a PIN the admin typed is not echoed back', ap4.status === 200 && ap4.json?.pin === undefined);
+  const ap5 = await call('GET', '/api/admin/pins', { token: platformAdmin.token });
+  const listed = (ap5.json?.pins || []).find(x => x.email === newEmail);
+  check('admin list shows the PIN as pending', ap5.status === 200 && listed?.status === 'pending', `got ${ap5.status}`);
+  check('admin list never contains a hash, salt or PIN', !/pin_hash|salt|246810/.test(JSON.stringify(ap5.json)) && !JSON.stringify(ap5.json).includes(ap3.json?.pin));
+  const ap6 = await call('GET', '/api/admin/pins', { token: docA.token });
+  check('only admins can list PINs', ap6.status === 403, `got ${ap6.status}`);
+  const { data: alog } = await admin.from('admin_access_log').select('action, detail').eq('admin_id', platformAdmin.id).eq('action', 'pin_set');
+  check('PIN changes are logged without the PIN', (alog || []).length >= 2 && !JSON.stringify(alog).includes(ap3.json?.pin) && !JSON.stringify(alog).includes('246810'), `rows ${(alog || []).length}`);
+
+  // A new person with no clinic: same answers whether or not a PIN exists, then in through the admin's PIN
+  resetLimits();
+  const fresh = await makeUser('fresh', { activate: false });
+  const f0 = await call('GET', '/api/stats', { token: fresh.token });
+  check('a new sign-in without a PIN is refused (403 ACTIVATION_REQUIRED)', f0.status === 403 && f0.json?.error === 'ACTIVATION_REQUIRED', `got ${f0.status}`);
+  const noRow = [];
+  for (let i = 0; i < 6; i++) noRow.push(await call('POST', '/api/access/activate', { token: fresh.token, body: { pin: '000000' } }));
+  check('an email with no PIN gets the same answers and the same lock as a wrong PIN',
+    noRow.slice(0, 5).every((r, i) => r.status === 401 && r.json?.attemptsLeft === 4 - i) && noRow[5].status === 423, noRow.map(r => `${r.status}/${r.json?.attemptsLeft}`).join(' '));
+  const freshEmail = `fresh-${tag}@auth-gate.invalid`;
+  resetLimits();
+  const f1 = await call('POST', '/api/admin/pins', { token: platformAdmin.token, body: { email: freshEmail, pin: '135790' } });
+  check('admin sets a PIN for that person', f1.status === 200);
+  const f2 = await call('POST', '/api/access/activate', { token: fresh.token, body: { pin: '135790' } });
+  check('the PIN lets them in', f2.status === 200, `got ${f2.status}`);
+  const f3 = await call('GET', '/api/stats', { token: fresh.token });
+  check('signed in and activated but with no clinic: NO_CLINIC_MEMBERSHIP', f3.status === 403 && f3.json?.error === 'NO_CLINIC_MEMBERSHIP', `got ${f3.status} ${f3.json?.error}`);
+  const fc = await fresh.client.rpc('create_clinic', { p_code: `GATEF${tag}`.toUpperCase(), p_name: 'Fresh Clinic' });
+  if (fc.data) created.clinics.push(fc.data);
+  check('after activation the person can create a clinic', !fc.error && Boolean(fc.data), fc.error?.message);
+
+  // Many guesses at once cannot beat the limit
+  resetLimits();
+  const brute = await makeUser('brute', { activate: false });
+  await call('POST', '/api/admin/pins', { token: platformAdmin.token, body: { email: `brute-${tag}@auth-gate.invalid`, pin: '864209' } });
+  const pinBurst = await Promise.all(Array.from({ length: 20 }, () => call('POST', '/api/access/activate', { token: brute.token, body: { pin: '000001' } })));
+  const n401 = pinBurst.filter(r => r.status === 401).length;
+  const nSuccess = pinBurst.filter(r => r.status === 200).length;
+  check('20 guesses at once: at most 5 are counted as tries and none succeeds', n401 <= 5 && nSuccess === 0, `401:${n401} 200:${nSuccess}`);
+  resetLimits();
+  const bruteRight = await call('POST', '/api/access/activate', { token: brute.token, body: { pin: '864209' } });
+  check('after the burst the account is locked, even for the right PIN', bruteRight.status === 423, `got ${bruteRight.status}`);
+
+  // Admins never need a PIN
+  resetLimits();
+  const admin2 = await makeUser('admin2', { activate: false });
+  await admin.from('platform_admins').insert({ user_id: admin2.id, email: `admin2-${tag}@auth-gate.invalid` });
+  const adm2 = await call('GET', '/api/admin/me', { token: admin2.token });
+  check('a platform admin passes without a PIN', adm2.status === 200, `got ${adm2.status}`);
+  const adm3 = await admin2.client.rpc('is_activated');
+  check('the database also treats an admin as let in', adm3.data === true, JSON.stringify(adm3.error || adm3.data));
 }
 
 try {

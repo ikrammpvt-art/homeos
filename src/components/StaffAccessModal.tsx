@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { listStaff, addStaff, removeStaff, StaffMember } from '../services/staffService';
+import { listStaff, addStaff, removeStaff, resetStaffPin, StaffMember } from '../services/staffService';
 
 interface StaffAccessModalProps {
   isOpen: boolean;
@@ -12,6 +12,7 @@ const inputClass =
 const labelClass = 'block text-sm font-semibold text-slate-800 dark:text-slate-200 mb-1';
 
 const ROLE_LABEL: Record<string, string> = { owner: 'Owner', doctor: 'Doctor', receptionist: 'Front desk' };
+const ACTIVATION_LABEL: Record<string, string> = { activated: 'Active', pending: 'Waiting for PIN', locked: 'Locked', none: '' };
 
 /** The clinic owner adds and removes staff logins for their own clinic. */
 export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ isOpen, onClose }) => {
@@ -24,6 +25,8 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ isOpen, onCl
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<'receptionist' | 'doctor'>('receptionist');
+  const [pin, setPin] = useState('');
+  const [shownPin, setShownPin] = useState<{ who: string; pin: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -57,20 +60,37 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ isOpen, onCl
     e.preventDefault();
     setError('');
     setNotice('');
+    setShownPin(null);
     if (!email.trim()) return setError('Enter their email address.');
     if (password.length < 8) return setError('Password must be at least 8 characters.');
+    if (pin && !/^\d{6}$/.test(pin)) return setError('The PIN must be exactly 6 digits, or leave it empty.');
     setBusy(true);
     try {
-      const added = await addStaff({ email, password, name, role });
-      setNotice(`${added.email} can now sign in. Share the password with them in person.`);
+      const added = await addStaff({ email, password, name, role, pin: pin || undefined });
+      setNotice(`${added.staff.email} can sign in with the password, then must enter the PIN once. Share both with them in person.`);
+      if (added.pin) setShownPin({ who: added.staff.email, pin: added.pin });
       setName('');
       setEmail('');
       setPassword('');
+      setPin('');
       await refresh();
     } catch (err: any) {
       setError(err.message || 'Could not add this person.');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const newPin = async (member: StaffMember) => {
+    setError('');
+    setNotice('');
+    setShownPin(null);
+    try {
+      const made = await resetStaffPin(member.userId);
+      if (made) setShownPin({ who: member.email, pin: made });
+      await refresh();
+    } catch (err: any) {
+      setError(err.message || 'Could not set the PIN.');
     }
   };
 
@@ -110,14 +130,31 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ isOpen, onCl
             <h3 id="staff-list-title" className="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-2">People with access</h3>
             {loading && <p className="text-sm text-slate-500">Loading</p>}
             {loadError && <p role="alert" className="text-sm text-rose-700 dark:text-rose-400">{loadError}</p>}
+            {shownPin && (
+              <p role="status" className="mb-2 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2 text-sm text-emerald-900 dark:text-emerald-200">
+                PIN for {shownPin.who}: <span className="font-mono font-bold tracking-widest">{shownPin.pin}</span>. It is shown only now.
+              </p>
+            )}
             {!loading && !loadError && (
               <ul className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg">
                 {staff.map(m => (
                   <li key={m.userId} className="flex items-center justify-between gap-3 px-3 py-2">
                     <div className="min-w-0">
                       <p className="text-sm text-slate-900 dark:text-slate-100 truncate">{m.name || m.email}</p>
-                      <p className="text-xs text-slate-500 truncate">{m.name ? `${m.email} · ` : ''}{ROLE_LABEL[m.role] || m.role}</p>
+                      <p className="text-xs text-slate-500 truncate">
+                        {m.name ? `${m.email} · ` : ''}{ROLE_LABEL[m.role] || m.role}
+                        {m.role !== 'owner' && m.activation && ACTIVATION_LABEL[m.activation] ? ` · ${ACTIVATION_LABEL[m.activation]}` : ''}
+                      </p>
                     </div>
+                    {m.role !== 'owner' && m.activation !== 'activated' && (
+                      <button
+                        type="button"
+                        onClick={() => newPin(m)}
+                        className="min-h-11 px-2 text-sm font-medium text-teal-700 dark:text-teal-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 rounded"
+                      >
+                        {m.activation === 'locked' ? 'Unlock' : 'New PIN'}
+                      </button>
+                    )}
                     {m.role !== 'owner' && (
                       <button
                         type="button"
@@ -148,6 +185,11 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ isOpen, onCl
                 <label htmlFor="staff-password" className={labelClass}>Starting password</label>
                 <input id="staff-password" type="text" className={inputClass} value={password} onChange={e => setPassword(e.target.value)} autoComplete="off" />
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">At least 8 characters. They can change it after signing in.</p>
+              </div>
+              <div>
+                <label htmlFor="staff-pin" className={labelClass}>Activation PIN (optional)</label>
+                <input id="staff-pin" inputMode="numeric" maxLength={6} className={inputClass} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))} autoComplete="off" placeholder="Made for you if empty" />
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">6 digits. They enter it once after their first sign-in. Five wrong tries lock it.</p>
               </div>
               <div>
                 <label htmlFor="staff-role" className={labelClass}>Role</label>
