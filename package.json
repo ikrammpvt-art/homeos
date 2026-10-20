@@ -19,6 +19,7 @@
     "secret-scan": "node scripts/secret-scan.mjs",
     "preflight": "node scripts/preflight.mjs",
     "set-pin": "node scripts/set-access-pin.mjs",
+    "local-test-user": "node scripts/local-test-user.mjs",
     "worker-check": "node scripts/worker-check.mjs"
   },
   "dependencies": {

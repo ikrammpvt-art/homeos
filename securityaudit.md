@@ -87,6 +87,7 @@ This is a living file: update it after every security-relevant change (see `AGEN
 | S-22 | Low | Sheet sync ran from the browser (any signed-in browser could push rows) | Browser no longer sends sheet events; the server copies from the database | 8 |
 | S-18 | Low | `.dockerignore` did not exclude patient/tenant JSON files, so they could be baked into a container image | Added | 8-sec |
 | S-23 | Medium | Anyone who signed in with Google or email could create a clinic and use the product with no approval from you | Activation PIN gate (migration 0010): the database refuses clinic data and clinic creation until the person enters the PIN an admin set; the old unauthenticated `1234` PIN idea stays deleted | 10-pin |
+| S-24 | Low | The app decided "this person is a platform admin" when `/api/admin/me` merely answered 200. On a static host with no server behind it (the first Cloudflare test site), every address answers 200 with the home page, so every signed-in user saw the admin screens (no data, because there is no server, and the server still checks every call) | The app now needs the server's JSON `{success:true, admin:true}`; the real gate was always the server | 10-pin |
 
 ("8-sec" = the security pass done on 2026-10-16 alongside chunk 8 preparation.)
 
@@ -156,3 +157,4 @@ Both test scripts create fake users and clinics (`@rls-check.invalid`, `@auth-ga
 - 2026-10-17: browser check of the receptionist role (fake accounts, since deleted): no WhatsApp/Staff/Admin/Sheet buttons, and `/api/staff`, `/api/whatsapp/config`, `/api/admin/me`, `/api/sheets/status` all 403. No code change.
 - 2026-10-18: added the Cloud Run deploy workflow (key-less Google login, manual approval, off until enabled) and a hard `MAX_INSTANCES` ceiling in `deploy.sh`. Added O-23. Nothing deployed.
 - 2026-10-19: activation PIN gate (migration 0010, server, app, admin panel, tests). Added S-23 and O-24. `rls-check` 60/60, `auth-gate-check` 140/140, `sheets-sync-check` 35/35, `backup-restore-check` 20/20, `worker-check` 7/7. Backups now include `access_pins`.
+- 2026-10-19: S-24 (admin screens shown on a static host without a server). Admin flag in the app now requires the server's JSON answer.

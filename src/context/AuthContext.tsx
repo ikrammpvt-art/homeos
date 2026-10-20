@@ -114,7 +114,10 @@ async function loadProfile(session: Session): Promise<Profile> {
   let isPlatformAdmin = false;
   try {
     const res = await fetch(apiUrl('/api/admin/me'), { headers: { Authorization: `Bearer ${session.access_token}` } });
-    isPlatformAdmin = res.ok;
+    // Only the server's own answer counts. A static host with no server behind it can answer any
+    // address with the home page and a 200, so "the request worked" is not proof of anything.
+    const body = res.ok ? await res.json().catch(() => null) : null;
+    isPlatformAdmin = body?.success === true && body?.admin === true;
   } catch {
     isPlatformAdmin = false;
   }
