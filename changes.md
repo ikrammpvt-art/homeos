@@ -375,6 +375,12 @@ Cloudflare's dashboard sent you to the Workers setup instead of Pages. A Worker 
 ### Step 27: First Cloudflare build (learning)
 The first Cloudflare build ran on `main` (the old live app's code) and Cloudflare deployed it to a `workers.dev` address (harmless: Railway is not touched, and it is only the old front end). Changing the production branch to `jkexp` does not start a build by itself; a push to `jkexp` does. This note is that push. After this build, check that the newest deployment in Cloudflare shows branch `jkexp`, and that the page says "Sign in", not "Physician Portal".
 
+### Step 28: Admin screens appeared on the test website, and "Could not set the PIN"
+You signed in on the Cloudflare test site (`workers.dev`) and saw the admin panel, and setting a PIN there said "Could not set the PIN." Cause: that site has no server yet. The app asked the server "am I an admin?" and the static site answered every address with its home page and status 200, which the app took as "yes". So the admin screens showed, but every real action (set a PIN, list people) needs the server and failed. The real protection was never at risk (the server checks every call). Fix: the app now accepts "admin" only when the server answers with the proper JSON. Rebuild passed. **What it means:** the admin panel and the PIN screen only work where a server exists: on your computer (`npm run dev`, http://localhost:3000) now, and on the `workers.dev` or `homeos.in` site after the Cloud Run server is deployed.
+
+### Step 29: Google Cloud billing fixed; deploy script works with the secrets you have
+Google Cloud billing was off because the project was linked to a closed billing account while a second one was open (India's free trial also needs a small prepayment). The project `project-7638c7c7-82ff-41ea-ace` (account `ikrammpvt@gmail.com`) is now linked to the open account and `billingEnabled` is true. `deploy/cloudrun/deploy.sh` now needs only three secrets (`SUPABASE_A_SECRET_KEY`, `SUPABASE_A_PUBLISHABLE_KEY`, `CRON_SECRET`) and attaches the Google key, Groq and Gemini secrets only if they exist, so the first deploy can happen before those exist (Sheets and AI then say "not configured"). A new `iam` step gives the server permission to read secrets and Cloud Build permission to build. Not tested yet: the script has still never run.
+
 ## Glossary
 - **Branch**: a separate copy of the code history. `main` is live; `jkexp` is our workshop.
 - **Secret / API key**: a password that lets software use a service.

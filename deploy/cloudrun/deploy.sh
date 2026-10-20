@@ -17,9 +17,23 @@ MIN_INSTANCES="${MIN_INSTANCES:-0}"         # 0 = cheapest, first request after 
 MAX_INSTANCES="${MAX_INSTANCES:-2}"         # hard ceiling on copies, so a traffic spike or a bug cannot run up a bill
 MEMORY="1Gi"                                # the repertory unpacks to about 150 MB
 
-# Secrets that must already exist in Secret Manager (names only):
-SECRETS="SUPABASE_A_SECRET_KEY=SUPABASE_A_SECRET_KEY:latest,SUPABASE_A_PUBLISHABLE_KEY=SUPABASE_A_PUBLISHABLE_KEY:latest,GOOGLE_SERVICE_ACCOUNT_JSON=GOOGLE_SERVICE_ACCOUNT_JSON:latest,CRON_SECRET=CRON_SECRET:latest,GROQ_API_KEY=GROQ_API_KEY:latest,GEMINI_API_KEY=GEMINI_API_KEY:latest"
-# Optional extra secret: MASTER_SPREADSHEET_ID (append ,MASTER_SPREADSHEET_ID=MASTER_SPREADSHEET_ID:latest above if you use the master sheet)
+# Secrets (names only; values live in Secret Manager, never in files).
+# REQUIRED ones must exist. OPTIONAL ones are attached only if they exist, so a first deploy works before
+# you have the Google service-account key or the AI keys (those features then answer "not configured").
+REQUIRED_SECRETS="SUPABASE_A_SECRET_KEY SUPABASE_A_PUBLISHABLE_KEY CRON_SECRET"
+OPTIONAL_SECRETS="GOOGLE_SERVICE_ACCOUNT_JSON GROQ_API_KEY GEMINI_API_KEY MASTER_SPREADSHEET_ID"
+
+build_secrets_flag() {
+  local list="" name
+  for name in $REQUIRED_SECRETS; do
+    gcloud secrets describe "$name" >/dev/null 2>&1 || { echo "Missing required secret: $name (create it first, see DEPLOY.md Part 2)" >&2; exit 1; }
+    list="${list:+$list,}$name=$name:latest"
+  done
+  for name in $OPTIONAL_SECRETS; do
+    if gcloud secrets describe "$name" >/dev/null 2>&1; then list="$list,$name=$name:latest"; else echo "Skipping optional secret $name (not created yet)" >&2; fi
+  done
+  echo "$list"
+}
 
 gcloud config set project "$PROJECT_ID" >/dev/null
 
@@ -28,7 +42,17 @@ case "${1:-}" in
     gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
       secretmanager.googleapis.com cloudscheduler.googleapis.com
     ;;
+  iam)
+    # Run once. Lets the server read its secrets and lets Cloud Build build from source in a new project.
+    NUM="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
+    SA="${NUM}-compute@developer.gserviceaccount.com"
+    for ROLE in roles/secretmanager.secretAccessor roles/cloudbuild.builds.builder roles/artifactregistry.writer roles/logging.logWriter; do
+      gcloud projects add-iam-policy-binding "$PROJECT_ID" --member "serviceAccount:$SA" --role "$ROLE" --condition=None >/dev/null
+      echo "granted $ROLE to $SA"
+    done
+    ;;
   deploy)
+    SECRETS="$(build_secrets_flag)"
     # Builds the Dockerfile in the cloud and deploys it. --allow-unauthenticated only means "anyone can
     # reach the address"; every API route still demands a signed-in user (or the cron secret).
     gcloud run deploy "$SERVICE" \
@@ -54,7 +78,7 @@ case "${1:-}" in
       --headers "X-Cron-Secret=$SECRET" --attempt-deadline 120s
     ;;
   *)
-    echo "Usage: bash deploy/cloudrun/deploy.sh enable | deploy | scheduler"
+    echo "Usage: bash deploy/cloudrun/deploy.sh enable | iam | deploy | scheduler"
     exit 1
     ;;
 esac

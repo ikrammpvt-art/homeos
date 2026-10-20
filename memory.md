@@ -105,6 +105,9 @@ A person who is not a platform admin cannot use any clinic data until they enter
 ## 10k. Cloudflare site hosting (2026-10-19)
 Cloudflare now routes new projects to the Workers flow. `wrangler.jsonc` (repo root) publishes `dist` as static assets with SPA fallback; build command `npm run build`, deploy command `npx wrangler deploy`; production branch must be set to `jkexp` in Settings, Builds, Branch control (default is `main`, where the file does not exist); keep "Protect with Cloudflare Access" OFF. DNS: `homeos.in` zone added to Cloudflare (pending, nameservers NOT changed); the A and `www` records point at Railway and must stay DNS only (grey cloud). Old live app uses different Google OAuth clients (978928352706-...) than Supabase (555249679744-..., project jkikram). Domain registrar: GoDaddy.
 
+## 10l. Google Cloud (2026-10-21)
+Project `project-7638c7c7-82ff-41ea-ace`, owner account ikrammpvt@gmail.com, billing account 01873A-7345E8-765AEB (the project was first linked to a closed account 01C79D-...; fixed with `gcloud billing projects link`). Cloud Shell is the owner's terminal (command `gcloud`); gcloud is also installed on the dev machine at `~/google-cloud-sdk/bin/gcloud` but not logged in. `deploy.sh` subcommands: enable, iam (run once), deploy, scheduler; REQUIRED secrets SUPABASE_A_SECRET_KEY, SUPABASE_A_PUBLISHABLE_KEY, CRON_SECRET; optional ones attached only if they exist. For testing, `SITE_ORIGINS` must include the workers.dev site (`https://homeos.tanush-medical.workers.dev`).
+
 ## 11. Gotchas
 - Build under Node 18 fails (`styleText`); use Node 22.
 - `vite.config.ts` imports server code at build time with NODE_ENV=production, so module top-level code must not throw on missing env (that is why `tokenService` checks lazily).
