@@ -3,7 +3,8 @@ import { useAuth } from '../context/AuthContext';
 import {
   fetchAdminClinics, fetchAdminMembers, fetchAdminAudit, searchAdminPatients,
   fetchAdminPins, fetchAdminPeople, issueAdminPin,
-  AdminClinicRow, AdminMemberRow, AdminAuditRow, AdminPatientRow, AdminPinRow, AdminPersonRow,
+  fetchAdminAdmins, addAdmin, removeAdmin, revokeAdminPin, setPersonSuspended, checkAdminPin,
+  AdminClinicRow, AdminMemberRow, AdminAuditRow, AdminPatientRow, AdminPinRow, AdminPersonRow, AdminAdminRow,
 } from '../services/adminService';
 import { fullPrn } from '../utils/prn';
 
@@ -22,7 +23,7 @@ const ROLE_LABEL: Record<string, string> = { owner: 'Owner', doctor: 'Doctor', r
  */
 export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
   const { setIsAdminPanelOpen, logout, sessionEmail } = useAuth();
-  const [tab, setTab] = useState<'clinics' | 'people' | 'pins' | 'patients' | 'audit'>('clinics');
+  const [tab, setTab] = useState<'clinics' | 'people' | 'pins' | 'admins' | 'patients' | 'audit'>('clinics');
   const [clinics, setClinics] = useState<AdminClinicRow[] | null>(null);
   const [audit, setAudit] = useState<AdminAuditRow[] | null>(null);
   const [selected, setSelected] = useState<string>('');
@@ -39,6 +40,14 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
   const [pinValue, setPinValue] = useState('');
   const [pinBusy, setPinBusy] = useState(false);
   const [issued, setIssued] = useState<{ email: string; pin?: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [checkEmail, setCheckEmail] = useState('');
+  const [checkValue, setCheckValue] = useState('');
+  const [checkResult, setCheckResult] = useState('');
+  const [admins, setAdmins] = useState<AdminAdminRow[] | null>(null);
+  const [newAdminEmail, setNewAdminEmail] = useState('');
+  const [adminBusy, setAdminBusy] = useState(false);
+  const [notice, setNotice] = useState('');
 
   // Search a moment after typing stops. Clinics are needed for the clinic picker.
   useEffect(() => {
@@ -58,6 +67,8 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
 
   useEffect(() => {
     setError('');
+    setNotice('');
+    setCheckResult('');
     if (tab === 'clinics' && !clinics) fetchAdminClinics().then(setClinics).catch(e => setError(e.message));
     if (tab === 'audit' && !audit) fetchAdminAudit().then(setAudit).catch(e => setError(e.message));
   }, [tab, clinics, audit]);
@@ -76,6 +87,60 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
   useEffect(() => {
     if (tab === 'pins' && !pins) fetchAdminPins().then(setPins).catch(e => setError(e.message));
   }, [tab, pins]);
+
+  useEffect(() => {
+    if (tab === 'admins' && !admins) fetchAdminAdmins().then(setAdmins).catch(e => setError(e.message));
+  }, [tab, admins]);
+
+  // One place for the small actions: run it, show the result, reload what changed.
+  const act = async (work: () => Promise<string | void>, reload: () => Promise<void>) => {
+    setAdminBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const msg = await work();
+      if (msg) setNotice(msg);
+      await reload();
+    } catch (e: any) {
+      setError(e.message || 'Something went wrong.');
+    } finally {
+      setAdminBusy(false);
+    }
+  };
+  const reloadAdmins = async () => setAdmins(await fetchAdminAdmins());
+  const reloadPins = async () => setPins(await fetchAdminPins());
+  const reloadPeople = async () => setPeople(await fetchAdminPeople(peopleQuery.trim()));
+
+  const addNewAdmin = () => {
+    const email = newAdminEmail.trim();
+    if (!email) return;
+    void act(async () => { await addAdmin(email); setNewAdminEmail(''); return `${email.toLowerCase()} is now an admin.`; }, reloadAdmins);
+  };
+  const removeOneAdmin = (email: string) => {
+    if (!window.confirm(`Remove ${email} as an admin? They lose the admin panel at once. Their own login and clinic stay.`)) return;
+    void act(async () => { await removeAdmin(email); return `${email} is no longer an admin.`; }, reloadAdmins);
+  };
+  const revokePin = (email: string) => {
+    if (!window.confirm(`Revoke the unused PIN for ${email}? They will need a new PIN to get in.`)) return;
+    void act(async () => { await revokeAdminPin(email); return `The PIN for ${email} was revoked.`; }, reloadPins);
+  };
+  const toggleSuspend = (p: AdminPersonRow) => {
+    const suspend = !p.suspended;
+    const ask = suspend
+      ? `Suspend ${p.email}? They are signed out of clinic data at once and cannot sign in. To bring them back you turn them on and set a new PIN.`
+      : `Turn ${p.email} back on? They can sign in again but need a new PIN.`;
+    if (!window.confirm(ask)) return;
+    void act(async () => { await setPersonSuspended(p.email, suspend); return suspend ? `${p.email} is suspended.` : `${p.email} is turned back on. Set a new PIN in Access PINs.`; }, async () => { await reloadPeople(); if (pins) await reloadPins(); });
+  };
+  const runCheck = (e: React.FormEvent) => {
+    e.preventDefault();
+    setCheckResult('');
+    void act(async () => {
+      const r = await checkAdminPin(checkEmail.trim(), checkValue);
+      setCheckResult(r.status === 'none' ? 'No PIN is saved for that email.' : r.match ? 'Match. This is the PIN that was saved.' : r.status === 'activated' ? 'That PIN was already used, so nothing is left to compare.' : 'No match.');
+      setCheckValue('');
+    }, async () => {});
+  };
 
   const issuePin = async (email: string, typed?: string) => {
     setPinBusy(true);
@@ -129,6 +194,7 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
           <button role="tab" aria-selected={tab === 'clinics'} className={tabClass(tab === 'clinics')} onClick={() => setTab('clinics')}>Clinics</button>
           <button role="tab" aria-selected={tab === 'people'} className={tabClass(tab === 'people')} onClick={() => setTab('people')}>People</button>
           <button role="tab" aria-selected={tab === 'pins'} className={tabClass(tab === 'pins')} onClick={() => setTab('pins')}>Access PINs</button>
+          <button role="tab" aria-selected={tab === 'admins'} className={tabClass(tab === 'admins')} onClick={() => setTab('admins')}>Admins</button>
           <button role="tab" aria-selected={tab === 'patients'} className={tabClass(tab === 'patients')} onClick={() => setTab('patients')}>Find patient</button>
           <button role="tab" aria-selected={tab === 'audit'} className={tabClass(tab === 'audit')} onClick={() => setTab('audit')}>Recent changes</button>
         </div>
@@ -216,6 +282,7 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
                       <th className="px-3 py-2 font-semibold">Role</th>
                       <th className="px-3 py-2 font-semibold">Access</th>
                       <th className="px-3 py-2 font-semibold">Last sign-in</th>
+                      <th className="px-3 py-2 font-semibold"><span className="sr-only">Action</span></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -225,14 +292,25 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
                         <td className="px-3 py-2 break-all">{p.email}</td>
                         <td className="px-3 py-2"><span className="font-mono">{p.clinicCode}</span> <span className="text-slate-500">{p.clinicName}</span></td>
                         <td className="px-3 py-2">{ROLE_LABEL[p.role] || p.role}</td>
-                        <td className="px-3 py-2">{ACTIVATION_LABEL[p.activation]}</td>
+                        <td className="px-3 py-2">{p.suspended ? 'Suspended' : ACTIVATION_LABEL[p.activation]}</td>
                         <td className="px-3 py-2 whitespace-nowrap">{p.lastSignInAt ? new Date(p.lastSignInAt).toLocaleDateString() : 'Never'}</td>
+                        <td className="px-3 py-1 text-right">
+                          <button
+                            type="button"
+                            disabled={adminBusy}
+                            onClick={() => toggleSuspend(p)}
+                            className="min-h-11 px-2 text-rose-700 dark:text-rose-400 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 rounded disabled:opacity-60"
+                          >
+                            {p.suspended ? 'Turn back on' : 'Suspend'}
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
             )}
+            <div aria-live="polite">{notice && <p className="mt-3 text-sm text-emerald-700 dark:text-emerald-400">{notice}</p>}</div>
             <p className="mt-3 text-xs text-slate-500">Names, roles and access only. Patient records stay inside the clinic.</p>
           </section>
         )}
@@ -277,11 +355,53 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
                 {pinBusy ? 'Saving' : 'Set PIN'}
               </button>
             </form>
+            <form onSubmit={runCheck} className="flex flex-wrap items-end gap-3 mb-4" noValidate>
+              <div className="flex-1 min-w-[16rem]">
+                <label htmlFor="check-email" className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Check a PIN you wrote down: email</label>
+                <input
+                  id="check-email"
+                  type="email"
+                  inputMode="email"
+                  value={checkEmail}
+                  onChange={e => setCheckEmail(e.target.value)}
+                  autoComplete="off"
+                  className="w-full min-h-11 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
+                />
+              </div>
+              <div>
+                <label htmlFor="check-pin" className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">PIN</label>
+                <input
+                  id="check-pin"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={checkValue}
+                  onChange={e => setCheckValue(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  autoComplete="off"
+                  className="w-36 min-h-11 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={adminBusy || !checkEmail.trim() || checkValue.length !== 6}
+                className="min-h-11 px-4 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                Check
+              </button>
+            </form>
             <div aria-live="polite">
+              {checkResult && <p className="mb-4 text-sm font-semibold text-slate-800 dark:text-slate-200">{checkResult}</p>}
+              {notice && <p className="mb-4 text-sm text-emerald-700 dark:text-emerald-400">{notice}</p>}
               {issued && (
                 <p className="mb-4 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2 text-sm text-emerald-900 dark:text-emerald-200">
                   {issued.pin
-                    ? <>PIN for {issued.email}: <span className="font-mono font-bold tracking-widest">{issued.pin}</span>. It is shown only now. Give it to them in private.</>
+                    ? <>PIN for {issued.email}: <span className="font-mono font-bold tracking-widest">{issued.pin}</span>. It is shown only now. Give it to them in private.{' '}
+                      <button
+                        type="button"
+                        onClick={() => { void navigator.clipboard?.writeText(issued.pin || '').then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }); }}
+                        className="min-h-11 px-2 font-semibold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 rounded"
+                      >
+                        {copied ? 'Copied' : 'Copy'}
+                      </button></>
                     : <>PIN saved for {issued.email}.</>}
                 </p>
               )}
@@ -297,6 +417,7 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
                       <th className="px-3 py-2 font-semibold">Status</th>
                       <th className="px-3 py-2 font-semibold">Wrong tries</th>
                       <th className="px-3 py-2 font-semibold">Set</th>
+                      <th className="px-3 py-2 font-semibold">Set by</th>
                       <th className="px-3 py-2 font-semibold"><span className="sr-only">Action</span></th>
                     </tr>
                   </thead>
@@ -307,7 +428,8 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
                         <td className="px-3 py-2">{ACTIVATION_LABEL[p.status]}</td>
                         <td className="px-3 py-2 tabular-nums">{p.status === 'activated' ? '' : p.failedAttempts}</td>
                         <td className="px-3 py-2 whitespace-nowrap">{new Date(p.createdAt).toLocaleDateString()}</td>
-                        <td className="px-3 py-1 text-right">
+                        <td className="px-3 py-2 break-all">{p.setBy}</td>
+                        <td className="px-3 py-1 text-right whitespace-nowrap">
                           {p.status !== 'activated' && (
                             <button
                               type="button"
@@ -318,6 +440,16 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
                               {p.status === 'locked' ? 'Unlock with new PIN' : 'New PIN'}
                             </button>
                           )}
+                          {p.status !== 'activated' && p.status !== 'none' && (
+                            <button
+                              type="button"
+                              disabled={adminBusy}
+                              onClick={() => revokePin(p.email)}
+                              className="min-h-11 px-2 text-rose-700 dark:text-rose-400 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 rounded disabled:opacity-60"
+                            >
+                              Revoke
+                            </button>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -325,7 +457,75 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
                 </table>
               </div>
             )}
-            <p className="mt-3 text-xs text-slate-500">A PIN works once. Five wrong tries lock it until you set a new one. Only a scrambled copy is stored, so a PIN cannot be looked up later.</p>
+            <p className="mt-3 text-xs text-slate-500">A PIN works once. Five wrong tries lock it until you set a new one. Only a scrambled copy is stored, so a PIN cannot be looked up later; use Check to test one you wrote down.</p>
+          </section>
+        )}
+
+        {tab === 'admins' && (
+          <section>
+            <form
+              onSubmit={e => { e.preventDefault(); addNewAdmin(); }}
+              className="flex flex-wrap items-end gap-3 mb-4"
+              noValidate
+            >
+              <div className="flex-1 min-w-[16rem]">
+                <label htmlFor="admin-add" className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Email of the new admin</label>
+                <input
+                  id="admin-add"
+                  type="email"
+                  inputMode="email"
+                  value={newAdminEmail}
+                  onChange={e => setNewAdminEmail(e.target.value)}
+                  autoComplete="off"
+                  className="w-full min-h-11 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={adminBusy || !newAdminEmail.trim()}
+                className="min-h-11 px-4 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-teal-700 disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {adminBusy ? 'Saving' : 'Make admin'}
+              </button>
+            </form>
+            <div aria-live="polite">{notice && <p className="mb-3 text-sm text-emerald-700 dark:text-emerald-400">{notice}</p>}</div>
+            {!admins && !error && <p className="text-sm text-slate-500">Loading</p>}
+            {admins && (
+              <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                      <th className="px-3 py-2 font-semibold">Email</th>
+                      <th className="px-3 py-2 font-semibold">Added</th>
+                      <th className="px-3 py-2 font-semibold">Added by</th>
+                      <th className="px-3 py-2 font-semibold"><span className="sr-only">Action</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {admins.map(a => (
+                      <tr key={a.email} className="border-b last:border-0 border-slate-100 dark:border-slate-800">
+                        <td className="px-3 py-2 break-all">{a.email}{a.isYou ? ' (you)' : ''}</td>
+                        <td className="px-3 py-2 whitespace-nowrap">{new Date(a.addedAt).toLocaleDateString()}</td>
+                        <td className="px-3 py-2 break-all">{a.addedBy}</td>
+                        <td className="px-3 py-1 text-right">
+                          {!a.isYou && (
+                            <button
+                              type="button"
+                              disabled={adminBusy}
+                              onClick={() => removeOneAdmin(a.email)}
+                              className="min-h-11 px-2 text-rose-700 dark:text-rose-400 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 rounded disabled:opacity-60"
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <p className="mt-3 text-xs text-slate-500">Admins see every clinic's people and can find patients by name or phone. The person must have signed in once with a confirmed email. You cannot remove yourself. Every change is written to the admin log.</p>
           </section>
         )}
 

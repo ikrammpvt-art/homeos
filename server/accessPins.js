@@ -102,9 +102,13 @@ const statusOf = r => (r.activated_user_id ? 'activated' : r.locked_at ? 'locked
 
 /** Every email with a PIN row and where it stands. Never returns hashes. */
 export async function listPins() {
-  const r = await sbRequest('/rest/v1/access_pins?select=email,pin_hash,failed_attempts,locked_at,activated_user_id,activated_at,created_at,set_by_clinic&order=created_at.desc&limit=500');
+  const r = await sbRequest('/rest/v1/access_pins?select=email,pin_hash,failed_attempts,locked_at,activated_user_id,activated_at,created_at,set_by,set_by_clinic&order=created_at.desc&limit=500');
   if (!r.ok) return null;
+  // Who set each PIN: platform admins by email; a clinic owner shows as "clinic owner".
+  const adm = await sbRequest('/rest/v1/platform_admins?select=user_id,email&limit=200');
+  const adminById = new Map((adm.ok ? adm.json : []).map(a => [a.user_id, a.email]));
   return r.json.map(x => ({
+    setBy: x.set_by_clinic ? 'clinic owner' : (adminById.get(x.set_by) || (x.set_by ? 'an admin' : 'script')),
     email: x.email,
     status: statusOf(x),
     failedAttempts: x.failed_attempts,
@@ -131,4 +135,39 @@ export async function statusByUserAndEmail(userIds, emails) {
     out.set(id, row ? statusOf(row) : 'none');
   });
   return out;
+}
+
+/**
+ * Lets an admin test a PIN they wrote down WITHOUT revealing anything: the answer is only
+ * match / no match. It does not count as a try for the person and never returns the hash.
+ */
+export async function checkPin({ email, pin }) {
+  const clean = String(email || '').trim().toLowerCase();
+  if (!clean || !isValidPin(pin)) return { ok: false, error: 'BAD_INPUT' };
+  const r = await sbRequest(`/rest/v1/access_pins?email=eq.${encodeURIComponent(clean)}&select=pin_hash,salt,locked_at,activated_user_id&limit=1`);
+  if (!r.ok) return { ok: false, error: 'LOOKUP_FAILED' };
+  const row = r.json[0];
+  if (!row) return { ok: true, status: 'none', match: false };
+  const status = statusOf(row);
+  if (!row.pin_hash || !row.salt) return { ok: true, status, match: false }; // already used, nothing left to compare
+  const given = Buffer.from(await hashPin(pin, row.salt), 'hex');
+  const stored = Buffer.from(row.pin_hash, 'hex');
+  return { ok: true, status, match: given.length === stored.length && crypto.timingSafeEqual(given, stored) };
+}
+
+/**
+ * Deletes the PIN row for an email. By default only a PIN nobody has used yet ("revoke").
+ * With includeActivated it also removes the activation, which cuts the person off from clinic data at
+ * once (the database refuses people who are not activated); they need a new PIN to come back.
+ * Returns { ok, removed }.
+ */
+export async function deletePin(email, { includeActivated = false } = {}) {
+  const clean = String(email || '').trim().toLowerCase();
+  if (!clean) return { ok: false, removed: 0 };
+  const guard = includeActivated ? '' : '&activated_user_id=is.null';
+  const r = await sbRequest(`/rest/v1/access_pins?email=eq.${encodeURIComponent(clean)}${guard}`, {
+    method: 'DELETE',
+    headers: { Prefer: 'return=representation' },
+  });
+  return { ok: r.ok, removed: r.ok && Array.isArray(r.json) ? r.json.length : 0 };
 }

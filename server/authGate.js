@@ -92,6 +92,9 @@ export async function authenticateRequest(req, { allowUnactivated = false } = {}
       if (!user?.id) {
         return { ok: false, status: 401, error: 'INVALID_TOKEN' };
       }
+      if (user.banned_until && new Date(user.banned_until) > new Date()) {
+        return { ok: false, status: 403, error: 'ACCOUNT_SUSPENDED' };
+      }
 
       const memRes = await fetch(
         `${cfg.url}/rest/v1/clinic_members?user_id=eq.${encodeURIComponent(user.id)}&select=role,clinic_id,clinics(code,name)`,
@@ -237,7 +240,8 @@ export function rateLimit(key, limit, windowMs = 60 * 1000) {
 export function limitFor(pathname, method) {
   if (pathname === '/api/ai-voice-analyze') return { name: 'ai', limit: 20 };
   if (pathname === '/api/access/activate') return { name: 'activate', limit: 10 };
-  if (pathname === '/api/admin/pins' && method !== 'GET') return { name: 'admin-pins', limit: 20 };
+  if (pathname.startsWith('/api/admin/pins') && method !== 'GET') return { name: 'admin-pins', limit: 20 };
+  if ((pathname === '/api/admin/admins' || pathname === '/api/admin/admins/remove' || pathname === '/api/admin/people/suspend') && method !== 'GET') return { name: 'admin-people', limit: 10 };
   if (pathname === '/api/admin/patients') return { name: 'admin-find', limit: 60 };
   if (pathname.startsWith('/api/staff') && method !== 'GET') return { name: 'staff-write', limit: 20 };
   if (pathname === '/api/whatsapp/send') return { name: 'wa-send', limit: 30 };

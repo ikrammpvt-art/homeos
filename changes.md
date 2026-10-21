@@ -381,6 +381,44 @@ You signed in on the Cloudflare test site (`workers.dev`) and saw the admin pane
 ### Step 29: Google Cloud billing fixed; deploy script works with the secrets you have
 Google Cloud billing was off because the project was linked to a closed billing account while a second one was open (India's free trial also needs a small prepayment). The project `project-7638c7c7-82ff-41ea-ace` (account `ikrammpvt@gmail.com`) is now linked to the open account and `billingEnabled` is true. `deploy/cloudrun/deploy.sh` now needs only three secrets (`SUPABASE_A_SECRET_KEY`, `SUPABASE_A_PUBLISHABLE_KEY`, `CRON_SECRET`) and attaches the Google key, Groq and Gemini secrets only if they exist, so the first deploy can happen before those exist (Sheets and AI then say "not configured"). A new `iam` step gives the server permission to read secrets and Cloud Build permission to build. Not tested yet: the script has still never run.
 
+### Step 30: Security review before the first deploy (fixes made, nothing deployed)
+You asked for a proper security review and for decisions to follow security, because a data breach would end the company. I read the deploy path (`deploy.sh`, `Dockerfile`, the server's login gate, headers, logs, file serving) and ran the checks. Full list and reasons: `securityaudit.md` S-25 to S-27 and O-25 to O-28.
+1. **Separate identity for the live server (S-26).** Before, the server would have run as Google's default account with project-wide rights to build and push images. Now `deploy.sh iam` creates `homeos-run`, which has no project rights, and `deploy` lets it read only the secrets it needs. If someone ever broke into the server, they would get an identity that can do almost nothing.
+2. **Rate limits could not be dodged by lying about the caller's address (S-25).** The code believed headers the caller types themselves. It now uses the address Google's front end adds. A new test covers it.
+3. **No caching and no patient text in logs (S-27).** API answers say "do not store". The WhatsApp webhook no longer writes message contents to the logs.
+4. **Checked and fine:** no secrets in git (scan clean), `.env` is excluded from the image, 0 known vulnerable dependencies, the server serves only files under `dist/`, the cron route uses a constant-time check and refuses everyone if the secret is missing.
+5. **Tested:** `auth-gate-check` 141/141, build clean, secret scan clean, `npm audit` 0. `deploy.sh` only syntax-checked. **Not tested:** the real Cloud Run (nothing is deployed), the `deploy.sh` changes against Google, the other three database suites (nothing they cover changed).
+
+**What it means for you:** the next Cloud Shell step changes slightly. After the three secrets, run `bash deploy/cloudrun/deploy.sh iam` (it now makes the `homeos-run` account), then `deploy`. You must pull the new code in Cloud Shell first (`git pull`) once you have committed and pushed from VS Code.
+
+### Step 31: First real deploy to Google Cloud Run (Mumbai) worked
+You ran `deploy.sh deploy` in Cloud Shell. The Dockerfile built on Google's machines on the first try and the server `homeos-api` went live at `https://homeos-api-248454507300.asia-south1.run.app`. Tests: `/api/health` answers `{"ok":true}`; `/api/stats` without a login answers 401; the cron route refuses a missing and a wrong password; the new `no-store` and HSTS headers are present. Logs show no errors.
+1. **What the deploy did:** gave the new `homeos-run` account read access to exactly the three secrets, built the image from the Dockerfile, started the service with a 2-copy ceiling.
+2. **A problem the logs showed:** unpacking the repertory database at start took 3 minutes (04:36:09 to 04:39:13), and it finished only when the first web request arrived. Cloud Run gives a server almost no CPU while nobody is calling it, so start-up work crawls. With scale-to-zero that would hit the first doctor after every quiet period. (This is the explanation that fits the timestamps; not proven.)
+3. **Fix (not deployed yet):** `Dockerfile` now unpacks the database while building the image, so the live server just opens it. This also saves about 143 MB of memory per copy. After you push and redeploy, the logs should no longer show "Decompressing" at start.
+4. **Noticed, left alone:** a WhatsApp follow-up job runs at every server start ("Dispatched 0 check-ins"). Harmless while WhatsApp is not configured; with WhatsApp on, every cold start would re-run it. Keep WhatsApp unconfigured on Cloud Run until that is reworked (`securityaudit.md` O-27).
+5. **Not tested:** a real signed-in user against this server; the forged-address protection (O-26); the Sheets timer (not created); the image scan (O-07).
+
+**What it means for you:** the server is live but nothing uses it yet. Next: push the Dockerfile fix, redeploy, then connect the Cloudflare site to this address.
+
+### Step 32: Browser permission for the live server address
+The website's security rules (CSP) now name the live server, `https://homeos-api-248454507300.asia-south1.run.app`, in `server/securityHeaders.js` and `public/_headers` (a test checks they match: `auth-gate-check` 141/141). You added `VITE_API_BASE_URL` to the Cloudflare build variables. `npm run preflight -- --api <address>` against the live server: health answers, a request with no login is refused (401), the real domain is allowed by CORS and other sites are not, the sheet-copy route refuses callers without the secret. Preflight still reports FAILs that are about your local `.env` and your to-do list (admins not seeded, Sheets key, old keys in git history), not about the server.
+**Not tested:** the website actually calling the server in a browser, a real sign-in against it. `deploy/cloudflare-worker/wrangler.toml` and the preflight help text still say `api.homeos.in`; fixed when the timer is set up.
+
+**What it means for you:** after you push and Cloudflare rebuilds, the site can reach the server. Next: add the Cloudflare address to Supabase Redirect URLs, then test a real sign-in.
+
+### Step 33: Admin panel can manage admins, PINs and suspensions
+You asked for admin controls: add and remove admin emails, give admin access, set PINs and be able to re-check them. You chose: PINs stay scrambled (show once + a Check box), any admin may manage admins with safeguards, antislop after it works.
+1. **Admins tab (new).** Lists every admin with when they were added and by whom, marks you, adds an admin by email (the person must have signed in once with a confirmed email) and removes one. You cannot remove yourself or the last admin.
+2. **Access PINs.** A new PIN is still shown once, now with a Copy button. New "Check a PIN you wrote down": type the email and the PIN, it says Match or No match and never shows the saved PIN (and does not count as a wrong try). New "Revoke" for a PIN nobody has used. A "Set by" column.
+3. **People: Suspend / Turn back on.** Suspend deletes the person's activation, so the database refuses their clinic data at once, and bans them from signing in. Turning back on lets them sign in but they need a new PIN. Admins cannot be suspended (remove admin first) and you cannot suspend yourself.
+4. **Safety:** every one of these changes is written to the admin log first; if the log cannot be written nothing changes. Only admins can call them; they are rate-limited; removed admins and suspended people lose access immediately.
+5. **Left out on purpose:** PIN expiry (needs a database change); showing a PIN again (it is only stored scrambled).
+6. **Tested:** `auth-gate-check` 167/167 (26 new checks), build and type-check clean, and in a real browser: admin panel opens first, Admins tab, set PIN, Check (match and no match), Revoke. **Not tested:** the Suspend and Remove buttons in a browser (the API tests cover them), and nothing is deployed yet.
+7. **Noticed:** `hackerjyoti817@gmail.com` already has an Active PIN row (set by `penguin123ai@gmail.com` on 10/19), so that account has already been let in.
+
+**What it means for you:** after you commit and push the code and redeploy the server in Cloud Shell, the live admin panel has these controls. Do not add more admins until 2-step verification is on for the admin Gmail accounts (securityaudit O-29).
+
 ## Glossary
 - **Branch**: a separate copy of the code history. `main` is live; `jkexp` is our workshop.
 - **Secret / API key**: a password that lets software use a service.

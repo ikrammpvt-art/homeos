@@ -44,6 +44,7 @@ export interface AdminPinRow {
   createdAt: string;
   activatedAt: string | null;
   issuedByOwner: boolean;
+  setBy: string;
 }
 export interface AdminPersonRow {
   clinicCode: string;
@@ -54,6 +55,7 @@ export interface AdminPersonRow {
   activation: 'activated' | 'pending' | 'locked' | 'none';
   joinedAt: string;
   lastSignInAt: string | null;
+  suspended: boolean;
 }
 
 export const fetchAdminPins = async () => (await get<{ pins: AdminPinRow[] }>('/api/admin/pins')).pins;
@@ -71,4 +73,27 @@ export async function issueAdminPin(email: string, pin?: string): Promise<string
   try { data = await res.json(); } catch { /* not json */ }
   if (!res.ok || !data?.success) throw new Error(data?.message || 'Could not set the PIN.');
   return data.pin as string | undefined;
+}
+
+export interface AdminAdminRow { email: string; addedAt: string; addedBy: string; isYou: boolean }
+
+export const fetchAdminAdmins = async () => (await get<{ admins: AdminAdminRow[] }>('/api/admin/admins')).admins;
+
+async function post(path: string, body: object, fallback: string): Promise<any> {
+  const res = await apiFetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  let data: any = null;
+  try { data = await res.json(); } catch { /* not json */ }
+  if (!res.ok || !data?.success) throw new Error(data?.message || fallback);
+  return data;
+}
+
+export const addAdmin = (email: string) => post('/api/admin/admins', { email }, 'Could not add this admin.');
+export const removeAdmin = (email: string) => post('/api/admin/admins/remove', { email }, 'Could not remove this admin.');
+export const revokeAdminPin = (email: string) => post('/api/admin/pins/revoke', { email }, 'Could not revoke this PIN.');
+export const setPersonSuspended = (email: string, suspend: boolean) =>
+  post('/api/admin/people/suspend', { email, suspend }, suspend ? 'Could not suspend this person.' : 'Could not turn this person back on.');
+/** Tests a PIN against the saved one. Says only match or no match; the saved PIN is never shown. */
+export async function checkAdminPin(email: string, pin: string): Promise<{ match: boolean; status: string }> {
+  const d = await post('/api/admin/pins/check', { email, pin }, 'Could not check the PIN.');
+  return { match: Boolean(d.match), status: String(d.status || '') };
 }

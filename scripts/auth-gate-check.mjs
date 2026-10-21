@@ -440,6 +440,93 @@ async function main() {
   check('a platform admin passes without a PIN', adm2.status === 200, `got ${adm2.status}`);
   const adm3 = await admin2.client.rpc('is_activated');
   check('the database also treats an admin as let in', adm3.data === true, JSON.stringify(adm3.error || adm3.data));
+
+  // ---- Admin management, PIN check / revoke, suspend ----
+  {
+  console.log('\nAdmin management, PIN check and revoke, suspend');
+  const adminEmail = `admin-${tag}@auth-gate.invalid`;
+  resetLimits();
+  const probes = [['GET', '/api/admin/admins'], ['POST', '/api/admin/admins'], ['POST', '/api/admin/admins/remove'], ['POST', '/api/admin/pins/check'], ['POST', '/api/admin/pins/revoke'], ['POST', '/api/admin/people/suspend']];
+  const denied = [];
+  for (const u of [docA, recA]) for (const [m, path] of probes) denied.push((await call(m, path, m === 'POST' ? { token: u.token, body: { email: 'x@y.invalid', pin: '123456' } } : { token: u.token })).status);
+  check('clinic owners and front desk cannot use any admin-management route', denied.every(c => c === 403), denied.join(','));
+  const noTok = await call('POST', '/api/admin/admins', { body: { email: 'x@y.invalid' } });
+  check('admin-management routes need a login', noTok.status === 401, `got ${noTok.status}`);
+
+  const newAdm = await makeUser('newadm', { activate: false });
+  const newAdmEmail = `newadm-${tag}@auth-gate.invalid`;
+  const unconf = await admin.auth.admin.createUser({ email: `unconf-${tag}@auth-gate.invalid`, password, email_confirm: false });
+  if (unconf.data?.user) { created.users.push(unconf.data.user.id); created.emails.push(`unconf-${tag}@auth-gate.invalid`); }
+
+  const ad0 = await call('POST', '/api/admin/admins', { token: platformAdmin.token, body: { email: 'not-an-email' } });
+  const ad1b = await call('POST', '/api/admin/admins', { token: platformAdmin.token, body: { email: `nobody-${tag}@auth-gate.invalid` } });
+  check('adding an admin: bad email is 400, an email with no account is 404', ad0.status === 400 && ad1b.status === 404 && ad1b.json?.error === 'NO_ACCOUNT', `got ${ad0.status}/${ad1b.status}`);
+  const ad2b = await call('POST', '/api/admin/admins', { token: platformAdmin.token, body: { email: `unconf-${tag}@auth-gate.invalid` } });
+  check('an account whose email is not confirmed cannot be made an admin', ad2b.status === 400 && ad2b.json?.error === 'EMAIL_NOT_CONFIRMED', `got ${ad2b.status}`);
+  const before = await call('GET', '/api/admin/me', { token: newAdm.token });
+  check('the person is not an admin before being added', before.status === 403, `got ${before.status}`);
+  const ad3b = await call('POST', '/api/admin/admins', { token: platformAdmin.token, body: { email: newAdmEmail.toUpperCase() } });
+  check('an admin adds another admin (email matched in lowercase)', ad3b.status === 200, `got ${ad3b.status} ${JSON.stringify(ad3b.json)}`);
+  const after = await call('GET', '/api/admin/me', { token: newAdm.token });
+  check('the new admin works at once', after.status === 200, `got ${after.status}`);
+  resetLimits();
+  const list1 = await call('GET', '/api/admin/admins', { token: platformAdmin.token });
+  const rowNew = list1.json?.admins?.find(a => a.email === newAdmEmail);
+  const rowMe = list1.json?.admins?.find(a => a.email === adminEmail);
+  check('the admin list shows who added them and marks you', list1.status === 200 && rowNew?.addedBy === adminEmail && rowMe?.isYou === true && rowNew?.isYou === false, JSON.stringify(rowNew));
+  const selfRm = await call('POST', '/api/admin/admins/remove', { token: platformAdmin.token, body: { email: adminEmail } });
+  check('an admin cannot remove themselves', selfRm.status === 400 && selfRm.json?.error === 'CANNOT_REMOVE_SELF', `got ${selfRm.status}`);
+  const notAdm = await call('POST', '/api/admin/admins/remove', { token: platformAdmin.token, body: { email: `unconf-${tag}@auth-gate.invalid` } });
+  check('removing someone who is not an admin is 404', notAdm.status === 404, `got ${notAdm.status}`);
+  const rm = await call('POST', '/api/admin/admins/remove', { token: platformAdmin.token, body: { email: newAdmEmail } });
+  check('an admin removes another admin', rm.status === 200, `got ${rm.status}`);
+  const gone = await call('GET', '/api/admin/me', { token: newAdm.token });
+  check('the removed admin loses admin access at once', gone.status === 403, `got ${gone.status}`);
+  const { data: admLog } = await admin.from('admin_access_log').select('action, detail').eq('admin_id', platformAdmin.id).in('action', ['admin_add', 'admin_remove']);
+  check('adding and removing an admin were both logged', (admLog || []).filter(l => l.action === 'admin_add').length >= 1 && (admLog || []).filter(l => l.action === 'admin_remove').length >= 1, JSON.stringify(admLog));
+
+  // PIN check and revoke
+  resetLimits();
+  const chkEmail = `chk-${tag}@auth-gate.invalid`;
+  await call('POST', '/api/admin/pins', { token: platformAdmin.token, body: { email: chkEmail, pin: '112233' } });
+  const c1 = await call('POST', '/api/admin/pins/check', { token: platformAdmin.token, body: { email: chkEmail, pin: '112233' } });
+  const c2 = await call('POST', '/api/admin/pins/check', { token: platformAdmin.token, body: { email: chkEmail, pin: '000000' } });
+  check('PIN check says match for the right PIN and no match for a wrong one', c1.json?.match === true && c2.json?.match === false, `${JSON.stringify(c1.json)} ${JSON.stringify(c2.json)}`);
+  check('PIN check answers reveal no hash, salt or PIN', !/pin_hash|salt|112233/.test(JSON.stringify([c1.json, c2.json])));
+  const { data: chkRow } = await admin.from('access_pins').select('failed_attempts, locked_at').eq('email', chkEmail).single();
+  check('checking a PIN does not count as a try or lock it', chkRow?.failed_attempts === 0 && chkRow?.locked_at === null, JSON.stringify(chkRow));
+  const c3 = await call('POST', '/api/admin/pins/check', { token: platformAdmin.token, body: { email: `no-row-${tag}@auth-gate.invalid`, pin: '112233' } });
+  const c4 = await call('POST', '/api/admin/pins/check', { token: platformAdmin.token, body: { email: chkEmail, pin: '12' } });
+  check('PIN check with no PIN on file is no match; a short PIN is 400', c3.json?.match === false && c3.json?.status === 'none' && c4.status === 400, `${c3.status}/${c4.status}`);
+  const rv1 = await call('POST', '/api/admin/pins/revoke', { token: platformAdmin.token, body: { email: chkEmail } });
+  const rv2 = await call('POST', '/api/admin/pins/revoke', { token: platformAdmin.token, body: { email: chkEmail } });
+  check('an unused PIN can be revoked once; revoking again is 404', rv1.status === 200 && rv2.status === 404, `${rv1.status}/${rv2.status}`);
+  const rv3 = await call('POST', '/api/admin/pins/revoke', { token: platformAdmin.token, body: { email: `doca-${tag}@auth-gate.invalid` } });
+  const { data: stillThere } = await admin.from('access_pins').select('email').eq('email', `doca-${tag}@auth-gate.invalid`);
+  check('a PIN that was already used cannot be revoked', rv3.status === 404 && (stillThere || []).length === 1, `got ${rv3.status}, rows ${(stillThere || []).length}`);
+
+  // Suspend
+  resetLimits();
+  const susp = await makeUser('susp');
+  const suspEmail = `susp-${tag}@auth-gate.invalid`;
+  const okBefore = await susp.client.rpc('is_activated');
+  const sSelf = await call('POST', '/api/admin/people/suspend', { token: platformAdmin.token, body: { email: adminEmail } });
+  const sAdm = await call('POST', '/api/admin/people/suspend', { token: platformAdmin.token, body: { email: `admin2-${tag}@auth-gate.invalid` } });
+  check('you cannot suspend yourself or another admin', sSelf.status === 400 && sAdm.status === 400 && sAdm.json?.error === 'IS_ADMIN', `${sSelf.status}/${sAdm.status}`);
+  const s1 = await call('POST', '/api/admin/people/suspend', { token: platformAdmin.token, body: { email: suspEmail, suspend: true } });
+  check('an admin suspends a person', okBefore.data === true && s1.status === 200 && s1.json?.suspended === true, `${okBefore.data} ${s1.status}`);
+  const okAfter = await susp.client.rpc('is_activated');
+  check('the database stops treating them as activated right away', okAfter.data === false, JSON.stringify(okAfter.data));
+  const sCall = await call('GET', '/api/stats', { token: susp.token });
+  check('their existing login no longer reaches the server', sCall.status === 403 || sCall.status === 401, `got ${sCall.status}`);
+  const relog = await createClient(URL_, PUB, opts).auth.signInWithPassword({ email: suspEmail, password });
+  check('a suspended person cannot sign in again', Boolean(relog.error) && !relog.data?.session, JSON.stringify(relog.error?.message));
+  const s2 = await call('POST', '/api/admin/people/suspend', { token: platformAdmin.token, body: { email: suspEmail, suspend: false } });
+  const relog2 = await createClient(URL_, PUB, opts).auth.signInWithPassword({ email: suspEmail, password });
+  check('unsuspending lets them sign in, but they still need a new PIN', s2.status === 200 && !relog2.error && relog2.data?.session && (await createClient(URL_, PUB, { ...opts, global: { headers: { Authorization: `Bearer ${relog2.data.session.access_token}` } } }).rpc('is_activated')).data === false, `${s2.status} ${relog2.error?.message}`);
+  const { data: sLog } = await admin.from('admin_access_log').select('action').eq('admin_id', platformAdmin.id).in('action', ['person_suspend', 'person_unsuspend']);
+  check('suspending and unsuspending were logged', (sLog || []).length >= 2, JSON.stringify(sLog));
+  }
 }
 
 try {
