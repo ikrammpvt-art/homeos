@@ -14,6 +14,9 @@ ARG VITE_SUPABASE_URL
 ARG VITE_SUPABASE_PUBLISHABLE_KEY
 ENV VITE_SUPABASE_URL=$VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY=$VITE_SUPABASE_PUBLISHABLE_KEY
 RUN npm run build
+# The repertory is stored compressed in git. Unpack it HERE, once, so the live server only has to open it.
+# (Unpacking at start-up took about 3 minutes on Cloud Run, which gives a server almost no CPU while it is idle.)
+RUN gunzip -c data/homeopathy_master.db.gz > /app/homeopathy_master.db
 
 # ---- stage 2: run the server ----
 FROM node:22-bookworm-slim
@@ -23,9 +26,9 @@ COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --chown=node:node server ./server
 COPY --chown=node:node --from=build /app/dist ./dist
-# The repertory is stored compressed; the server unpacks it into data/ when it starts, so that folder must be writable.
-COPY --chown=node:node data/homeopathy_master.db.gz ./data/homeopathy_master.db.gz
-RUN chown -R node:node /app/data
+# The ready-to-open repertory from the build stage. The server only unpacks a .gz if this file is missing.
+RUN mkdir -p /app/data && chown node:node /app/data
+COPY --chown=node:node --from=build /app/homeopathy_master.db ./data/homeopathy_master.db
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s \
