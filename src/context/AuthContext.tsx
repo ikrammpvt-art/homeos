@@ -128,6 +128,7 @@ async function loadProfile(session: Session): Promise<Profile> {
 function friendlyAuthError(message: string): string {
   const m = (message || '').toLowerCase();
   if (m.includes('invalid login credentials')) return 'Email or password is not correct.';
+  if (m.includes('banned')) return 'This account is suspended. Ask your administrator.';
   if (m.includes('email not confirmed')) return 'Confirm your email first. Check your inbox for the link.';
   if (m.includes('already registered') || m.includes('already been registered')) return 'This email already has an account. Sign in instead.';
   if (m.includes('password') && m.includes('characters')) return 'Password must be at least 8 characters.';

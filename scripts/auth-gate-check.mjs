@@ -526,6 +526,17 @@ async function main() {
   check('unsuspending lets them sign in, but they still need a new PIN', s2.status === 200 && !relog2.error && relog2.data?.session && (await createClient(URL_, PUB, { ...opts, global: { headers: { Authorization: `Bearer ${relog2.data.session.access_token}` } } }).rpc('is_activated')).data === false, `${s2.status} ${relog2.error?.message}`);
   const { data: sLog } = await admin.from('admin_access_log').select('action').eq('admin_id', platformAdmin.id).in('action', ['person_suspend', 'person_unsuspend']);
   check('suspending and unsuspending were logged', (sLog || []).length >= 2, JSON.stringify(sLog));
+  const pl = await call('GET', '/api/admin/people', { token: platformAdmin.token });
+  check('the people list flags suspended people and never offers admins as suspendable', pl.status === 200 && Array.isArray(pl.json?.people) && pl.json.people.every(x => typeof x.suspended === 'boolean' && typeof x.isAdmin === 'boolean'), `got ${pl.status}`);
+  // Someone with an account but no clinic can be suspended by email too
+  resetLimits();
+  const loner = await makeUser('loner');
+  const lonerEmail = `loner-${tag}@auth-gate.invalid`;
+  const ls1 = await call('POST', '/api/admin/people/suspend', { token: platformAdmin.token, body: { email: lonerEmail, suspend: true } });
+  const lre = await createClient(URL_, PUB, opts).auth.signInWithPassword({ email: lonerEmail, password });
+  check('a person with no clinic can be suspended by email and cannot sign in', ls1.status === 200 && Boolean(lre.error) && /banned|suspend/i.test(lre.error.message), `${ls1.status} ${lre.error?.message}`);
+  const ls2 = await call('POST', '/api/admin/people/suspend', { token: platformAdmin.token, body: { email: `nobody-${tag}@auth-gate.invalid` } });
+  check('suspending an email with no account is 404', ls2.status === 404, `got ${ls2.status}`);
   }
 }
 

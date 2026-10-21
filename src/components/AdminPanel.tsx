@@ -48,6 +48,7 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [adminBusy, setAdminBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [suspendEmail, setSuspendEmail] = useState('');
 
   // Search a moment after typing stops. Clinics are needed for the clinic picker.
   useEffect(() => {
@@ -131,6 +132,16 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
       : `Turn ${p.email} back on? They can sign in again but need a new PIN.`;
     if (!window.confirm(ask)) return;
     void act(async () => { await setPersonSuspended(p.email, suspend); return suspend ? `${p.email} is suspended.` : `${p.email} is turned back on. Set a new PIN in Access PINs.`; }, async () => { await reloadPeople(); if (pins) await reloadPins(); });
+  };
+  // For people the list above does not show (an account with no clinic yet).
+  const suspendByEmail = (suspend: boolean) => {
+    const email = suspendEmail.trim();
+    if (!email) return;
+    const ask = suspend
+      ? `Suspend ${email}? They lose access at once and cannot sign in.`
+      : `Turn ${email} back on? They can sign in again but need a new PIN.`;
+    if (!window.confirm(ask)) return;
+    void act(async () => { await setPersonSuspended(email, suspend); setSuspendEmail(''); return suspend ? `${email.toLowerCase()} is suspended.` : `${email.toLowerCase()} is turned back on. Set a new PIN in Access PINs.`; }, async () => { await reloadPeople(); if (pins) await reloadPins(); });
   };
   const runCheck = (e: React.FormEvent) => {
     e.preventDefault();
@@ -292,17 +303,17 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
                         <td className="px-3 py-2 break-all">{p.email}</td>
                         <td className="px-3 py-2"><span className="font-mono">{p.clinicCode}</span> <span className="text-slate-500">{p.clinicName}</span></td>
                         <td className="px-3 py-2">{ROLE_LABEL[p.role] || p.role}</td>
-                        <td className="px-3 py-2">{p.suspended ? 'Suspended' : ACTIVATION_LABEL[p.activation]}</td>
+                        <td className="px-3 py-2">{p.suspended ? 'Suspended' : p.isAdmin ? 'Admin (no PIN needed)' : ACTIVATION_LABEL[p.activation]}</td>
                         <td className="px-3 py-2 whitespace-nowrap">{p.lastSignInAt ? new Date(p.lastSignInAt).toLocaleDateString() : 'Never'}</td>
                         <td className="px-3 py-1 text-right">
-                          <button
+                          {!p.isAdmin && <button
                             type="button"
                             disabled={adminBusy}
                             onClick={() => toggleSuspend(p)}
                             className="min-h-11 px-2 text-rose-700 dark:text-rose-400 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 rounded disabled:opacity-60"
                           >
                             {p.suspended ? 'Turn back on' : 'Suspend'}
-                          </button>
+                          </button>}
                         </td>
                       </tr>
                     ))}
@@ -311,6 +322,22 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
               </div>
             )}
             <div aria-live="polite">{notice && <p className="mt-3 text-sm text-emerald-700 dark:text-emerald-400">{notice}</p>}</div>
+            <div className="mt-5 flex flex-wrap items-end gap-3">
+              <div className="flex-1 min-w-[16rem]">
+                <label htmlFor="suspend-email" className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Suspend or turn on by email (for someone the list does not show)</label>
+                <input
+                  id="suspend-email"
+                  type="email"
+                  inputMode="email"
+                  value={suspendEmail}
+                  onChange={e => setSuspendEmail(e.target.value)}
+                  autoComplete="off"
+                  className="w-full min-h-11 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
+                />
+              </div>
+              <button type="button" disabled={adminBusy || !suspendEmail.trim()} onClick={() => suspendByEmail(true)} className="min-h-11 px-4 rounded-lg border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-400 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 disabled:opacity-60 disabled:cursor-not-allowed">Suspend</button>
+              <button type="button" disabled={adminBusy || !suspendEmail.trim()} onClick={() => suspendByEmail(false)} className="min-h-11 px-4 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 disabled:opacity-60 disabled:cursor-not-allowed">Turn back on</button>
+            </div>
             <p className="mt-3 text-xs text-slate-500">Names, roles and access only. Patient records stay inside the clinic.</p>
           </section>
         )}

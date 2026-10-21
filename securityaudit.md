@@ -149,7 +149,7 @@ Severity is a judgement of harm if exploited. "Launch blocker" means: do not put
 ```bash
 set -a; . ./.env; set +a
 npx -p node@22 npm run rls-check          # database wall: 42 checks
-npx -p node@22 npm run auth-gate-check    # server wall, rate limits, headers, PIN gate, admin management, sheet rules: 167 checks
+npx -p node@22 npm run auth-gate-check    # server wall, rate limits, headers, PIN gate, admin management, sheet rules: 170 checks
 npx -p node@22 npm run sheets-sync-check  # Google Sheets mirror against a pretend sheet: 35 checks
 npx -p node@22 npm run backup-restore-check  # backup, delete, restore: 20 checks
 npm run secret-scan                       # passwords or keys in git (add -- --history for past commits)
@@ -173,3 +173,4 @@ Both test scripts create fake users and clinics (`@rls-check.invalid`, `@auth-ga
 - 2026-10-21: pre-deploy review of the Cloud Run path (`deploy.sh`, Dockerfile, `authGate.js`, `repertoryApi.js`, `prodServer.js`). Fixed S-25 to S-27; added O-25 to O-28. `auth-gate-check` 141/141, build clean, `secret-scan` clean, `npm audit --omit=dev` 0 vulnerabilities. Not run this time: the other three database suites (no change touched them). Not verified: anything on the real Cloud Run (nothing deployed yet), the `deploy.sh` changes (syntax-checked only with `bash -n`).
 - 2026-10-21 (later): first real deploy to Cloud Run. Live checks: `/api/health` 200; `/api/stats` and `/api/cron/sheets-sync` (no/wrong password) 401; `no-store` and HSTS headers present. Updated O-07. Not run: signed-in test against the live server, O-26 forged-address test.
 - 2026-10-21 (later): admin management in the panel (S-28, O-29, O-30). `auth-gate-check` 167/167, build and type-check clean, browser-tested locally with a throwaway admin (Admins tab, PIN set/check/revoke); the temporary admin rights were removed. Not run: the other suites (nothing they cover changed), the suspend button in a browser (covered by API tests), anything on the live server (not redeployed yet).
+- 2026-10-21 (later): suspend recheck and sweep. Fixed: email lookup that gave up after 3,000 accounts (now an error, up to 10,000), a race where two admins could remove each other (removed admin restored), admins shown as suspendable. Suspended person's OLD session verified cut off (database not activated, insert refused, server 401, refresh fails). All five suites pass (60/170/35/20/7), build, `npm audit` 0, secret scan clean. Not verified: live server (not redeployed).

@@ -98,12 +98,14 @@ async function logAdmin(req, action, detail) {
  */
 async function listPeople(rawQuery) {
   const q = cleanSearch(rawQuery).toLowerCase();
-  const [cl, mem, pins] = await Promise.all([
+  const [cl, mem, pins, adm] = await Promise.all([
     sbRequest('/rest/v1/clinics?select=id,code,name&limit=1000'),
     sbRequest('/rest/v1/clinic_members?select=clinic_id,user_id,role,created_at&limit=3000'),
     sbRequest('/rest/v1/access_pins?select=email,pin_hash,locked_at,activated_user_id&limit=5000'),
+    sbRequest('/rest/v1/platform_admins?select=user_id&limit=200'),
   ]);
-  if (!cl.ok || !mem.ok || !pins.ok) return null;
+  if (!cl.ok || !mem.ok || !pins.ok || !adm.ok) return null;
+  const adminIds = new Set(adm.json.map(a => a.user_id));
   const clinics = new Map(cl.json.map(c => [c.id, c]));
   const users = new Map();
   for (let page = 1; page <= 15; page++) {
@@ -131,6 +133,7 @@ async function listPeople(rawQuery) {
       joinedAt: m.created_at,
       lastSignInAt: u.last_sign_in_at || null,
       suspended: Boolean(u.banned_until && new Date(u.banned_until) > new Date()),
+      isAdmin: adminIds.has(m.user_id),
     };
   });
   const hit = p => !q || [p.email, p.name, p.clinicCode, p.clinicName, p.role].some(v => String(v || '').toLowerCase().includes(q));
@@ -140,15 +143,16 @@ async function listPeople(rawQuery) {
 
 /** Finds one sign-in account by email (lowercase). Returns { user } (null if none) or { error: true }. */
 async function findUserByEmail(email) {
-  for (let page = 1; page <= 15; page++) {
+  for (let page = 1; page <= 50; page++) {
     const u = await sbRequest(`/auth/v1/admin/users?page=${page}&per_page=200`);
     if (!u.ok) return { error: true };
     const list = Array.isArray(u.json) ? u.json : (u.json?.users || []);
     const hit = list.find(x => String(x.email || '').toLowerCase() === email);
     if (hit) return { user: hit };
-    if (list.length < 200) break;
+    if (list.length < 200) return { user: null };
   }
-  return { user: null };
+  // 10,000 accounts all checked without a hit or a short page: do not claim "no account" when we only gave up.
+  return { error: true };
 }
 
 /** Platform admins with when and by whom they were added (the "by whom" comes from the admin log). */
@@ -253,6 +257,13 @@ export async function handleAdminApi(req, res, pathname, sendJson, query, readJs
       if (!(await logAdmin(req, 'admin_remove', { email }))) { unavailable(); return true; }
       const del = await sbRequest(`/rest/v1/platform_admins?user_id=eq.${encodeURIComponent(row.json[0].user_id)}`, { method: 'DELETE' });
       if (!del.ok) { sendJson(502, { success: false, error: 'SAVE_FAILED' }); return true; }
+      // Two admins removing each other at the same moment could both pass the check above. If that left
+      // nobody, put this person back.
+      if ((await countRows('platform_admins', '')) < 1) {
+        await sbRequest('/rest/v1/platform_admins?on_conflict=user_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: { user_id: row.json[0].user_id, email } });
+        sendJson(409, { success: false, error: 'LAST_ADMIN', message: 'Another admin was removed at the same time, so this one was kept. Try again.' });
+        return true;
+      }
       forgetUser(row.json[0].user_id);
       sendJson(200, { success: true });
       return true;

@@ -21,11 +21,16 @@ export interface AdminPatientRow {
   registeredAt: string;
 }
 
+/** A 404 or 405 from the server usually means the server has not been updated to match the website yet. */
+function staleHint(status: number): string {
+  return status === 404 || status === 405 ? ' The server may not be updated yet (it answered ' + status + ').' : '';
+}
+
 async function get<T>(path: string): Promise<T> {
   const res = await apiFetch(path);
   let data: any = null;
   try { data = await res.json(); } catch { /* not json */ }
-  if (!res.ok || !data?.success) throw new Error(res.status === 403 ? 'Not allowed.' : 'Could not load this section.');
+  if (!res.ok || !data?.success) throw new Error(res.status === 403 ? 'Not allowed.' : `Could not load this section.${staleHint(res.status)}`);
   return data as T;
 }
 
@@ -56,6 +61,7 @@ export interface AdminPersonRow {
   joinedAt: string;
   lastSignInAt: string | null;
   suspended: boolean;
+  isAdmin: boolean;
 }
 
 export const fetchAdminPins = async () => (await get<{ pins: AdminPinRow[] }>('/api/admin/pins')).pins;
@@ -83,7 +89,7 @@ async function post(path: string, body: object, fallback: string): Promise<any> 
   const res = await apiFetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   let data: any = null;
   try { data = await res.json(); } catch { /* not json */ }
-  if (!res.ok || !data?.success) throw new Error(data?.message || fallback);
+  if (!res.ok || !data?.success) throw new Error(data?.message || `${fallback}${staleHint(res.status)}`);
   return data;
 }
 
