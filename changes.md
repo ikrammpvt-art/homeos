@@ -381,6 +381,16 @@ You signed in on the Cloudflare test site (`workers.dev`) and saw the admin pane
 ### Step 29: Google Cloud billing fixed; deploy script works with the secrets you have
 Google Cloud billing was off because the project was linked to a closed billing account while a second one was open (India's free trial also needs a small prepayment). The project `project-7638c7c7-82ff-41ea-ace` (account `ikrammpvt@gmail.com`) is now linked to the open account and `billingEnabled` is true. `deploy/cloudrun/deploy.sh` now needs only three secrets (`SUPABASE_A_SECRET_KEY`, `SUPABASE_A_PUBLISHABLE_KEY`, `CRON_SECRET`) and attaches the Google key, Groq and Gemini secrets only if they exist, so the first deploy can happen before those exist (Sheets and AI then say "not configured"). A new `iam` step gives the server permission to read secrets and Cloud Build permission to build. Not tested yet: the script has still never run.
 
+### Step 30: Security review before the first deploy (fixes made, nothing deployed)
+You asked for a proper security review and for decisions to follow security, because a data breach would end the company. I read the deploy path (`deploy.sh`, `Dockerfile`, the server's login gate, headers, logs, file serving) and ran the checks. Full list and reasons: `securityaudit.md` S-25 to S-27 and O-25 to O-28.
+1. **Separate identity for the live server (S-26).** Before, the server would have run as Google's default account with project-wide rights to build and push images. Now `deploy.sh iam` creates `homeos-run`, which has no project rights, and `deploy` lets it read only the secrets it needs. If someone ever broke into the server, they would get an identity that can do almost nothing.
+2. **Rate limits could not be dodged by lying about the caller's address (S-25).** The code believed headers the caller types themselves. It now uses the address Google's front end adds. A new test covers it.
+3. **No caching and no patient text in logs (S-27).** API answers say "do not store". The WhatsApp webhook no longer writes message contents to the logs.
+4. **Checked and fine:** no secrets in git (scan clean), `.env` is excluded from the image, 0 known vulnerable dependencies, the server serves only files under `dist/`, the cron route uses a constant-time check and refuses everyone if the secret is missing.
+5. **Tested:** `auth-gate-check` 141/141, build clean, secret scan clean, `npm audit` 0. `deploy.sh` only syntax-checked. **Not tested:** the real Cloud Run (nothing is deployed), the `deploy.sh` changes against Google, the other three database suites (nothing they cover changed).
+
+**What it means for you:** the next Cloud Shell step changes slightly. After the three secrets, run `bash deploy/cloudrun/deploy.sh iam` (it now makes the `homeos-run` account), then `deploy`. You must pull the new code in Cloud Shell first (`git pull`) once you have committed and pushed from VS Code.
+
 ## Glossary
 - **Branch**: a separate copy of the code history. `main` is live; `jkexp` is our workshop.
 - **Secret / API key**: a password that lets software use a service.
