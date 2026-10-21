@@ -7,7 +7,7 @@
  */
 // Where the browser may send requests besides this site: Supabase, and our own server on Cloud Run.
 // If the server moves to another address, change it here AND in public/_headers (a test compares them).
-export const API_ORIGIN = 'https://api.homeos.in';
+export const API_ORIGIN = 'https://homeos-api-248454507300.asia-south1.run.app';
 
 export const CSP = [
   "default-src 'self'",
