@@ -66,7 +66,7 @@ export function isAllowed(auth, pathname) {
  * If the user belongs to several clinics, X-Clinic-Code may pick one of them;
  * a code the user is not a member of is ignored.
  */
-export async function authenticateRequest(req, { allowUnactivated = false } = {}) {
+export async function authenticateRequest(req, { allowUnactivated = false, fresh = false } = {}) {
   const cfg = supabaseConfig();
   if (!cfg) {
     return { ok: false, status: 503, error: 'AUTH_NOT_CONFIGURED' };
@@ -78,7 +78,9 @@ export async function authenticateRequest(req, { allowUnactivated = false } = {}
     return { ok: false, status: 401, error: 'AUTH_REQUIRED' };
   }
 
-  let entry = cache.get(token);
+  // fresh = skip the 30-second memory of who this is. Used for admin and staff routes, so a removed admin
+  // or a suspended person is refused at once even on a server copy that remembered them.
+  let entry = fresh ? undefined : cache.get(token);
   if (!entry || entry.expires < Date.now()) {
     try {
       const userRes = await fetch(`${cfg.url}/auth/v1/user`, {

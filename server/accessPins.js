@@ -17,7 +17,16 @@ const PIN_RE = /^\d{6}$/;
 const MAX_TRIES = 5;
 
 export const isValidPin = pin => typeof pin === 'string' && PIN_RE.test(pin);
-export const generatePin = () => String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+// PINs anyone would try first. Refused when an admin or owner TYPES one; a made-up PIN never lands on these.
+const WEAK_PINS = new Set(['123456', '654321', '012345', '234567', '345678', '456789', '567890', '987654', '123123', '121212', '112233', '000123', '696969']);
+export const isWeakPin = pin => /^(\d)\1{5}$/.test(pin) || WEAK_PINS.has(pin);
+export const WEAK_PIN_MESSAGE = 'That PIN is too easy to guess (like 000000 or 123456). Pick another, or leave it empty to have one made.';
+export const generatePin = () => {
+  for (;;) {
+    const pin = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+    if (!isWeakPin(pin)) return pin;
+  }
+};
 
 const hashPin = async (pin, saltHex) => (await scrypt(pin, Buffer.from(saltHex, 'hex'), 32)).toString('hex');
 

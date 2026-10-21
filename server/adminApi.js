@@ -1,5 +1,5 @@
 import { sbRequest, countRows } from './supabaseAdmin.js';
-import { listPins, setPin, generatePin, isValidPin, checkPin, deletePin } from './accessPins.js';
+import { listPins, setPin, generatePin, isValidPin, isWeakPin, WEAK_PIN_MESSAGE, checkPin, deletePin } from './accessPins.js';
 import { forgetUser } from './authGate.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -165,7 +165,7 @@ async function listAdmins(selfEmail) {
   const addedBy = new Map();
   for (const l of (log.ok ? log.json : [])) {
     const who = String(l.detail?.email || '').toLowerCase();
-    if (who && !addedBy.has(who)) addedBy.set(who, l.admin_email || '');
+    if (who) addedBy.set(who, l.admin_email || ''); // newest first, so the last write is the first time they were added
   }
   return rows.json.map(a => ({
     email: a.email,
@@ -193,6 +193,7 @@ export async function handleAdminApi(req, res, pathname, sendJson, query, readJs
       return true;
     }
     const generated = given === undefined || given === null || given === '';
+    if (!generated && isWeakPin(given)) { sendJson(400, { success: false, error: 'PIN_TOO_WEAK', message: WEAK_PIN_MESSAGE }); return true; }
     const pin = generated ? generatePin() : given;
     if (!(await logAdmin(req, 'pin_set', { email }))) { sendJson(503, { success: false, error: 'AUDIT_UNAVAILABLE' }); return true; }
     const saved = await setPin({ email, pin, setBy: req.auth.userId, clinicId: null });
@@ -210,6 +211,12 @@ export async function handleAdminApi(req, res, pathname, sendJson, query, readJs
     const email = String(body?.email || '').trim().toLowerCase();
     if (!EMAIL_RE.test(email)) { sendJson(400, { success: false, error: 'EMAIL_INVALID', message: 'Enter a valid email address.' }); return true; }
     const self = String(req.auth.email || '').toLowerCase();
+    // A refused attempt (4xx) is also written to the log, best effort, so probing leaves a trace.
+    const realSend = sendJson;
+    sendJson = (status, payload) => {
+      if (status >= 400 && status < 500) void logAdmin(req, 'admin_manage_denied', { route: pathname, email, reason: payload?.error });
+      realSend(status, payload);
+    };
     const unavailable = () => sendJson(503, { success: false, error: 'AUDIT_UNAVAILABLE', message: 'Could not write the admin log, so nothing was changed.' });
 
     if (pathname === '/api/admin/pins/check') {
@@ -248,10 +255,11 @@ export async function handleAdminApi(req, res, pathname, sendJson, query, readJs
     }
 
     if (pathname === '/api/admin/admins/remove') {
-      if (email === self) { sendJson(400, { success: false, error: 'CANNOT_REMOVE_SELF', message: 'You cannot remove yourself. Ask another admin to do it.' }); return true; }
       const row = await sbRequest(`/rest/v1/platform_admins?email=eq.${encodeURIComponent(email)}&select=user_id&limit=1`);
       if (!row.ok) { sendJson(502, { success: false, error: 'LOOKUP_FAILED' }); return true; }
       if (!row.json.length) { sendJson(404, { success: false, error: 'NOT_AN_ADMIN', message: 'That email is not an admin.' }); return true; }
+      // Compared by account id, not by the email text stored when they were added.
+      if (email === self || row.json[0].user_id === req.auth.userId) { sendJson(400, { success: false, error: 'CANNOT_REMOVE_SELF', message: 'You cannot remove yourself. Ask another admin to do it.' }); return true; }
       // You cannot remove yourself, so someone is always left; this is a second guard against ever having none.
       if ((await countRows('platform_admins', '')) <= 1) { sendJson(400, { success: false, error: 'LAST_ADMIN', message: 'This is the last admin and cannot be removed.' }); return true; }
       if (!(await logAdmin(req, 'admin_remove', { email }))) { unavailable(); return true; }
@@ -271,10 +279,10 @@ export async function handleAdminApi(req, res, pathname, sendJson, query, readJs
 
     // /api/admin/people/suspend
     const suspend = body?.suspend !== false;
-    if (email === self) { sendJson(400, { success: false, error: 'CANNOT_SUSPEND_SELF', message: 'You cannot suspend yourself.' }); return true; }
     const found = await findUserByEmail(email);
     if (found.error) { sendJson(502, { success: false, error: 'LOOKUP_FAILED' }); return true; }
     if (!found.user) { sendJson(404, { success: false, error: 'NO_ACCOUNT', message: 'No account with that email.' }); return true; }
+    if (email === self || found.user.id === req.auth.userId) { sendJson(400, { success: false, error: 'CANNOT_SUSPEND_SELF', message: 'You cannot suspend yourself.' }); return true; }
     const isAdmin = await sbRequest(`/rest/v1/platform_admins?user_id=eq.${encodeURIComponent(found.user.id)}&select=user_id&limit=1`);
     if (!isAdmin.ok) { sendJson(502, { success: false, error: 'LOOKUP_FAILED' }); return true; }
     if (isAdmin.json.length) { sendJson(400, { success: false, error: 'IS_ADMIN', message: 'Remove their admin access first, then suspend them.' }); return true; }

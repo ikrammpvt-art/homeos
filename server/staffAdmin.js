@@ -1,5 +1,5 @@
 import { sbRequest } from './supabaseAdmin.js';
-import { setPin, generatePin, isValidPin, statusByUserAndEmail } from './accessPins.js';
+import { setPin, generatePin, isValidPin, isWeakPin, WEAK_PIN_MESSAGE, statusByUserAndEmail } from './accessPins.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const STAFF_ROLES = ['doctor', 'receptionist'];
@@ -38,6 +38,7 @@ export async function createStaff(clinicId, { email, password, name, role, pin }
     return { status: 400, error: 'The PIN must be exactly 6 digits.' };
   }
   const generated = pin === undefined || pin === null || pin === '';
+  if (!generated && isWeakPin(pin)) return { status: 400, error: WEAK_PIN_MESSAGE };
   const staffPin = generated ? generatePin() : pin;
 
   const created = await sbRequest('/auth/v1/admin/users', {
@@ -81,7 +82,10 @@ export async function resetStaffPin(clinicId, userId, pin, ownerUserId = null) {
   if (pin !== undefined && pin !== null && pin !== '' && !isValidPin(pin)) return { status: 400, error: 'The PIN must be exactly 6 digits.' };
   const u = await sbRequest(`/auth/v1/admin/users/${id}`);
   if (!u.ok || !u.json?.email) return { status: 502, error: 'Could not find this account.' };
+  // A platform admin suspended this person; an owner must not be able to quietly give them a way back in.
+  if (u.json.banned_until && new Date(u.json.banned_until) > new Date()) return { status: 409, error: 'This person is suspended. Ask a platform administrator.' };
   const generated = pin === undefined || pin === null || pin === '';
+  if (!generated && isWeakPin(pin)) return { status: 400, error: WEAK_PIN_MESSAGE };
   const next = generated ? generatePin() : pin;
   const saved = await setPin({ email: u.json.email, pin: next, setBy: ownerUserId, clinicId });
   if (!saved.ok) return { status: 502, error: 'Could not set the PIN.' };

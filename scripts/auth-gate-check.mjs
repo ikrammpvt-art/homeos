@@ -488,14 +488,14 @@ async function main() {
   // PIN check and revoke
   resetLimits();
   const chkEmail = `chk-${tag}@auth-gate.invalid`;
-  await call('POST', '/api/admin/pins', { token: platformAdmin.token, body: { email: chkEmail, pin: '112233' } });
-  const c1 = await call('POST', '/api/admin/pins/check', { token: platformAdmin.token, body: { email: chkEmail, pin: '112233' } });
+  await call('POST', '/api/admin/pins', { token: platformAdmin.token, body: { email: chkEmail, pin: '580214' } });
+  const c1 = await call('POST', '/api/admin/pins/check', { token: platformAdmin.token, body: { email: chkEmail, pin: '580214' } });
   const c2 = await call('POST', '/api/admin/pins/check', { token: platformAdmin.token, body: { email: chkEmail, pin: '000000' } });
   check('PIN check says match for the right PIN and no match for a wrong one', c1.json?.match === true && c2.json?.match === false, `${JSON.stringify(c1.json)} ${JSON.stringify(c2.json)}`);
   check('PIN check answers reveal no hash, salt or PIN', !/pin_hash|salt|112233/.test(JSON.stringify([c1.json, c2.json])));
   const { data: chkRow } = await admin.from('access_pins').select('failed_attempts, locked_at').eq('email', chkEmail).single();
   check('checking a PIN does not count as a try or lock it', chkRow?.failed_attempts === 0 && chkRow?.locked_at === null, JSON.stringify(chkRow));
-  const c3 = await call('POST', '/api/admin/pins/check', { token: platformAdmin.token, body: { email: `no-row-${tag}@auth-gate.invalid`, pin: '112233' } });
+  const c3 = await call('POST', '/api/admin/pins/check', { token: platformAdmin.token, body: { email: `no-row-${tag}@auth-gate.invalid`, pin: '580214' } });
   const c4 = await call('POST', '/api/admin/pins/check', { token: platformAdmin.token, body: { email: chkEmail, pin: '12' } });
   check('PIN check with no PIN on file is no match; a short PIN is 400', c3.json?.match === false && c3.json?.status === 'none' && c4.status === 400, `${c3.status}/${c4.status}`);
   const rv1 = await call('POST', '/api/admin/pins/revoke', { token: platformAdmin.token, body: { email: chkEmail } });
@@ -537,6 +537,40 @@ async function main() {
   check('a person with no clinic can be suspended by email and cannot sign in', ls1.status === 200 && Boolean(lre.error) && /banned|suspend/i.test(lre.error.message), `${ls1.status} ${lre.error?.message}`);
   const ls2 = await call('POST', '/api/admin/people/suspend', { token: platformAdmin.token, body: { email: `nobody-${tag}@auth-gate.invalid` } });
   check('suspending an email with no account is 404', ls2.status === 404, `got ${ls2.status}`);
+
+  // ---- Findings from the independent review ----
+  console.log('\nReview fixes: weak PINs, stale admin cache, suspended staff, denied attempts logged');
+  resetLimits();
+  const weak = [];
+  for (const wp of ['000000', '123456', '999999', '654321']) weak.push((await call('POST', '/api/admin/pins', { token: platformAdmin.token, body: { email: `weak-${tag}@auth-gate.invalid`, pin: wp } })).status);
+  check('an admin cannot type an easy-to-guess PIN (000000, 123456, 999999, 654321)', weak.every(c => c === 400), weak.join(','));
+  const { generatePin: gen, isWeakPin: isWeak } = await import('../server/accessPins.js');
+  let weakMade = 0;
+  for (let i = 0; i < 3000; i++) if (isWeak(gen())) weakMade++;
+  check('a made-up PIN is never an easy one (3000 tries)', weakMade === 0, `${weakMade} weak`);
+  const stWeak = await call('POST', '/api/staff', { token: docA.token, body: { email: `sw-${tag}@auth-gate.invalid`, password, name: 'Weak', role: 'receptionist', pin: '111111' } });
+  check('a clinic owner cannot type an easy PIN for staff either', stWeak.status === 400, `got ${stWeak.status}`);
+
+  // A removed admin must lose the admin routes at once, even if this server copy remembered them
+  const stale = await makeUser('stale', { activate: false });
+  await admin.from('platform_admins').insert({ user_id: stale.id, email: `stale-${tag}@auth-gate.invalid` });
+  const st1 = await call('GET', '/api/admin/me', { token: stale.token });
+  await admin.from('platform_admins').delete().eq('user_id', stale.id); // directly in the database: the server is not told
+  const st2 = await call('GET', '/api/admin/me', { token: stale.token });
+  check('a removed admin is refused at once even without the server being told (no 30-second memory on admin routes)', st1.status === 200 && st2.status === 403, `${st1.status}/${st2.status}`);
+
+  // An owner must not be able to hand a suspended person a way back in
+  resetLimits();
+  const susp2 = await makeUser('susp2');
+  await admin.from('clinic_members').insert({ clinic_id: clinicA, user_id: susp2.id, role: 'doctor' });
+  await call('POST', '/api/admin/people/suspend', { token: platformAdmin.token, body: { email: `susp2-${tag}@auth-gate.invalid`, suspend: true } });
+  const ownerPin = await call('POST', '/api/staff/pin', { token: docA.token, body: { userId: susp2.id } });
+  check('a clinic owner cannot issue a PIN to a suspended staff member', ownerPin.status === 409, `got ${ownerPin.status}`);
+  const { data: noRowNow } = await admin.from('access_pins').select('email').eq('email', `susp2-${tag}@auth-gate.invalid`);
+  check('and no PIN row was created for them', (noRowNow || []).length === 0, JSON.stringify(noRowNow));
+
+  const { data: deniedLog } = await admin.from('admin_access_log').select('action, detail').eq('admin_id', platformAdmin.id).eq('action', 'admin_manage_denied');
+  check('refused admin-management attempts are written to the log with the reason', (deniedLog || []).length >= 3 && (deniedLog || []).some(l => l.detail?.reason === 'CANNOT_REMOVE_SELF'), `rows ${(deniedLog || []).length}`);
   }
 }
 
