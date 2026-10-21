@@ -391,6 +391,16 @@ You asked for a proper security review and for decisions to follow security, bec
 
 **What it means for you:** the next Cloud Shell step changes slightly. After the three secrets, run `bash deploy/cloudrun/deploy.sh iam` (it now makes the `homeos-run` account), then `deploy`. You must pull the new code in Cloud Shell first (`git pull`) once you have committed and pushed from VS Code.
 
+### Step 31: First real deploy to Google Cloud Run (Mumbai) worked
+You ran `deploy.sh deploy` in Cloud Shell. The Dockerfile built on Google's machines on the first try and the server `homeos-api` went live at `https://homeos-api-248454507300.asia-south1.run.app`. Tests: `/api/health` answers `{"ok":true}`; `/api/stats` without a login answers 401; the cron route refuses a missing and a wrong password; the new `no-store` and HSTS headers are present. Logs show no errors.
+1. **What the deploy did:** gave the new `homeos-run` account read access to exactly the three secrets, built the image from the Dockerfile, started the service with a 2-copy ceiling.
+2. **A problem the logs showed:** unpacking the repertory database at start took 3 minutes (04:36:09 to 04:39:13), and it finished only when the first web request arrived. Cloud Run gives a server almost no CPU while nobody is calling it, so start-up work crawls. With scale-to-zero that would hit the first doctor after every quiet period. (This is the explanation that fits the timestamps; not proven.)
+3. **Fix (not deployed yet):** `Dockerfile` now unpacks the database while building the image, so the live server just opens it. This also saves about 143 MB of memory per copy. After you push and redeploy, the logs should no longer show "Decompressing" at start.
+4. **Noticed, left alone:** a WhatsApp follow-up job runs at every server start ("Dispatched 0 check-ins"). Harmless while WhatsApp is not configured; with WhatsApp on, every cold start would re-run it. Keep WhatsApp unconfigured on Cloud Run until that is reworked (`securityaudit.md` O-27).
+5. **Not tested:** a real signed-in user against this server; the forged-address protection (O-26); the Sheets timer (not created); the image scan (O-07).
+
+**What it means for you:** the server is live but nothing uses it yet. Next: push the Dockerfile fix, redeploy, then connect the Cloudflare site to this address.
+
 ## Glossary
 - **Branch**: a separate copy of the code history. `main` is live; `jkexp` is our workshop.
 - **Secret / API key**: a password that lets software use a service.
