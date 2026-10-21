@@ -110,6 +110,8 @@ Project `project-7638c7c7-82ff-41ea-ace`, owner account ikrammpvt@gmail.com, bil
 
 Live server (2026-10-21): Cloud Run service `homeos-api`, revision 00001, `https://homeos-api-248454507300.asia-south1.run.app`, runs as `homeos-run`; deployed from the owner's Cloud Shell clone (read-only deploy key, `core.sshCommand`); Cloud Shell needs `export PROJECT_ID=... SUPABASE_URL=... SITE_ORIGINS=...` each session and has `CLOUDSDK_CORE_PROJECT` in `~/.bashrc`. Cold-start note: unpacking the repertory at start took 3 min (CPU starved when idle); Dockerfile now unpacks it at build time (not yet redeployed). Site connection: `API_ORIGIN` and `public/_headers` now name the run.app address (2026-10-21); owner added `VITE_API_BASE_URL` build variable in Cloudflare; waiting for push + rebuild + real sign-in test. `deploy/cloudflare-worker/wrangler.toml` still says api.homeos.in (fix at timer setup).
 
+Admin panel (2026-10-21): tabs Clinics, People (Suspend), Access PINs (show once + Copy, Check, Revoke, Set by), Admins (add/remove), Find patient, Recent changes. Routes in `server/adminApi.js`: GET `/api/admin/admins`; POST `/api/admin/admins`, `/admins/remove`, `/pins/check`, `/pins/revoke`, `/people/suspend`; all log first (fail closed). Suspend = `deletePin(includeActivated)` + Supabase ban. Rules: no self-remove/suspend, no suspending admins, new admin needs confirmed email. auth-gate-check 167/167. Not yet deployed.
+
 ## 11. Gotchas
 - Build under Node 18 fails (`styleText`); use Node 22.
 - `vite.config.ts` imports server code at build time with NODE_ENV=production, so module top-level code must not throw on missing env (that is why `tokenService` checks lazily).

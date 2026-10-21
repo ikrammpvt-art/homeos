@@ -407,6 +407,18 @@ The website's security rules (CSP) now name the live server, `https://homeos-api
 
 **What it means for you:** after you push and Cloudflare rebuilds, the site can reach the server. Next: add the Cloudflare address to Supabase Redirect URLs, then test a real sign-in.
 
+### Step 33: Admin panel can manage admins, PINs and suspensions
+You asked for admin controls: add and remove admin emails, give admin access, set PINs and be able to re-check them. You chose: PINs stay scrambled (show once + a Check box), any admin may manage admins with safeguards, antislop after it works.
+1. **Admins tab (new).** Lists every admin with when they were added and by whom, marks you, adds an admin by email (the person must have signed in once with a confirmed email) and removes one. You cannot remove yourself or the last admin.
+2. **Access PINs.** A new PIN is still shown once, now with a Copy button. New "Check a PIN you wrote down": type the email and the PIN, it says Match or No match and never shows the saved PIN (and does not count as a wrong try). New "Revoke" for a PIN nobody has used. A "Set by" column.
+3. **People: Suspend / Turn back on.** Suspend deletes the person's activation, so the database refuses their clinic data at once, and bans them from signing in. Turning back on lets them sign in but they need a new PIN. Admins cannot be suspended (remove admin first) and you cannot suspend yourself.
+4. **Safety:** every one of these changes is written to the admin log first; if the log cannot be written nothing changes. Only admins can call them; they are rate-limited; removed admins and suspended people lose access immediately.
+5. **Left out on purpose:** PIN expiry (needs a database change); showing a PIN again (it is only stored scrambled).
+6. **Tested:** `auth-gate-check` 167/167 (26 new checks), build and type-check clean, and in a real browser: admin panel opens first, Admins tab, set PIN, Check (match and no match), Revoke. **Not tested:** the Suspend and Remove buttons in a browser (the API tests cover them), and nothing is deployed yet.
+7. **Noticed:** `hackerjyoti817@gmail.com` already has an Active PIN row (set by `penguin123ai@gmail.com` on 10/19), so that account has already been let in.
+
+**What it means for you:** after you commit and push the code and redeploy the server in Cloud Shell, the live admin panel has these controls. Do not add more admins until 2-step verification is on for the admin Gmail accounts (securityaudit O-29).
+
 ## Glossary
 - **Branch**: a separate copy of the code history. `main` is live; `jkexp` is our workshop.
 - **Secret / API key**: a password that lets software use a service.

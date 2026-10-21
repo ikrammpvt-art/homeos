@@ -93,6 +93,7 @@ This is a living file: update it after every security-relevant change (see `AGEN
 | S-26 | Medium | The server would have run as Google's default account with project-wide roles (secret reader, Cloud Build builder, image writer). A break-in to the running server could then have built and pushed its own code in the project | `deploy.sh iam` makes a separate run account `homeos-run` with no project roles; `deploy` lets it read only the named secrets and runs the service as it. The default account keeps only build roles and cannot read secrets | 10-sec |
 | S-27 | Low | API answers had no `Cache-Control` and no HSTS; the WhatsApp webhook wrote the first 300 characters of each incoming event (patient phone numbers, message text) to the logs | API answers now send `Cache-Control: no-store` and HSTS; the webhook logs only "received a signed event" | 10-sec |
 
+| S-28 | Medium | Admin tasks that were done by script or SQL only (add/remove admin, revoke a PIN, cut off a person) had no controls and no trace | Admin panel: Admins tab (add needs an existing account with a confirmed email; cannot remove yourself or the last admin), Access PINs (Check without revealing, Revoke an unused PIN), People (Suspend = delete activation + ban sign-in). Every change is written to `admin_access_log` FIRST; if the log fails nothing changes. Admin-only, rate-limited, removed admins and suspended people lose access at once (cache cleared) | 11 |
 ("8-sec" = the security pass done on 2026-10-16 alongside chunk 8 preparation. "10-sec" = the pre-deploy review on 2026-10-21.)
 
 ## 4. Open items
@@ -130,6 +131,9 @@ Severity is a judgement of harm if exploited. "Launch blocker" means: do not put
 | O-27 | Medium | Other WhatsApp lines still log phone numbers and message text (`whatsappCloudService.js`, e.g. the "No WHATSAPP_ACCESS_TOKEN" line). Only the webhook-body log was removed (S-27). Cloud Logging would keep them | Clean the rest when WhatsApp resumes (see O-05). Until then leave WhatsApp unconfigured on Cloud Run | AI | When WhatsApp resumes |
 | O-28 | Info | No Cloud Armor / edge firewall in front of the API; the only brake on a flood is `--max-instances` (2) plus the in-memory limits | Accepted for launch size. The budget alert is the second brake. Revisit at real traffic | Owner | Later |
 
+| O-29 | Medium | A hacked admin account can now add more admins from the panel (the log records it, it does not prevent it). Admin accounts still have no second factor (O-02) | 2-step verification on every admin Gmail BEFORE adding more admins; read the admin log (`select created_at, admin_email, action, detail from admin_access_log order by id desc limit 50;`). Later: enforce MFA for admins in the server, optional second-admin approval | Owner / AI | Before launch |
+| O-30 | Low | Suspend relies on deleting the person's activation (immediate, database level) plus a Supabase ban (no new sign-ins). A suspended person who is a clinic owner stays an owner on paper; unsuspending needs a new PIN. The server also refuses a token whose user shows `banned_until`; that field was not confirmed on the live Supabase answer | Test suspend once on a real second account; check the People tab shows "Suspended" | AI + owner | At first real use |
+
 ## 5. Owner checklist (nothing here needs code)
 
 1. Supabase, Authentication: turn on Email and Google; "Confirm email" on; SMTP; minimum password length 10; Site URL `https://homeos.in`; extra redirect `http://localhost:3000` only while testing.
@@ -145,7 +149,7 @@ Severity is a judgement of harm if exploited. "Launch blocker" means: do not put
 ```bash
 set -a; . ./.env; set +a
 npx -p node@22 npm run rls-check          # database wall: 42 checks
-npx -p node@22 npm run auth-gate-check    # server wall, rate limits, headers, PIN gate, sheet rules: 141 checks
+npx -p node@22 npm run auth-gate-check    # server wall, rate limits, headers, PIN gate, admin management, sheet rules: 167 checks
 npx -p node@22 npm run sheets-sync-check  # Google Sheets mirror against a pretend sheet: 35 checks
 npx -p node@22 npm run backup-restore-check  # backup, delete, restore: 20 checks
 npm run secret-scan                       # passwords or keys in git (add -- --history for past commits)
@@ -168,3 +172,4 @@ Both test scripts create fake users and clinics (`@rls-check.invalid`, `@auth-ga
 - 2026-10-19: S-24 (admin screens shown on a static host without a server). Admin flag in the app now requires the server's JSON answer.
 - 2026-10-21: pre-deploy review of the Cloud Run path (`deploy.sh`, Dockerfile, `authGate.js`, `repertoryApi.js`, `prodServer.js`). Fixed S-25 to S-27; added O-25 to O-28. `auth-gate-check` 141/141, build clean, `secret-scan` clean, `npm audit --omit=dev` 0 vulnerabilities. Not run this time: the other three database suites (no change touched them). Not verified: anything on the real Cloud Run (nothing deployed yet), the `deploy.sh` changes (syntax-checked only with `bash -n`).
 - 2026-10-21 (later): first real deploy to Cloud Run. Live checks: `/api/health` 200; `/api/stats` and `/api/cron/sheets-sync` (no/wrong password) 401; `no-store` and HSTS headers present. Updated O-07. Not run: signed-in test against the live server, O-26 forged-address test.
+- 2026-10-21 (later): admin management in the panel (S-28, O-29, O-30). `auth-gate-check` 167/167, build and type-check clean, browser-tested locally with a throwaway admin (Admins tab, PIN set/check/revoke); the temporary admin rights were removed. Not run: the other suites (nothing they cover changed), the suspend button in a browser (covered by API tests), anything on the live server (not redeployed yet).
