@@ -442,6 +442,18 @@ You asked for a proper security review and to test all of it. A fresh reviewer r
 
 **What it means for you:** the code is in good shape for a first launch, but turn on 2-step verification on every admin account and redeploy the server before you rely on the new admin controls.
 
+### Step 36: Suspend keeps everything, Remove, Wipe, and a "you are suspended" screen
+You asked: Suspend should leave all data as it was and just block access, with a clear message when they try to sign in; Remove should wipe the person so signing in again gives a fresh start. You chose two buttons for owners.
+1. **Suspend (changed).** Nothing is deleted. The database refuses the person's data at once, their login is blocked, and the sign-in screen says "Your account is suspended. Please contact your administrator." If they were already signed in, the app shows a "Your account is suspended" screen. Turn back on restores everything immediately, with no new PIN. This needed migration `0011` (a new `suspended_users` table), which I applied to your project; `rls-check` still passed straight after.
+2. **Remove (new).** Deletes the person's login, PIN and clinic links, after you type their email. If they sign up again with that email it is a brand-new account (no clinic, needs a new PIN). Their clinic and patients stay, and the panel tells you which clinic now has no owner.
+3. **Wipe clinic data (new, owners only).** Permanently deletes a clinic and everything in it (patients, visits, certificates, messages, photos). You must type the clinic code; the PEACE clinic can never be wiped from the panel; it is logged with counts only.
+4. **Also closed:** the tiny race between revoking a PIN and activating (O-32).
+5. **Tested:** `auth-gate-check` 192/192 (15 new checks, including: suspend changes no data, back at once after unsuspend, remove then re-sign-up is a new account, wipe deletes only that clinic and its photos, wipe is logged without names), `rls-check` 60, `sheets-sync-check` 35, `backup-restore-check` 20, `worker-check` 7, build and type-check clean, preflight OK. Backups now include the suspension list.
+6. **Not tested:** the new screens in a real browser (the browser tool stopped working), and nothing is deployed yet.
+7. **Important:** Wipe is permanent and backups are not running yet (O-04, O-36). Use Wipe only on test clinics for now.
+
+**What it means for you:** push the code, redeploy the server, then click through Suspend, the sign-in message, Turn back on, Remove and Wipe on test accounts only.
+
 ## Glossary
 - **Branch**: a separate copy of the code history. `main` is live; `jkexp` is our workshop.
 - **Secret / API key**: a password that lets software use a service.
