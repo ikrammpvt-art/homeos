@@ -246,14 +246,15 @@ export function limitFor(pathname, method) {
 
 /**
  * The caller's address. Forwarding headers can be forged by anyone who reaches the server
- * directly, so they are only read when TRUST_PROXY=1 (set it on Cloud Run behind Cloudflare).
+ * directly, so they are only read when TRUST_PROXY=1 (set on Cloud Run).
+ * Cloud Run's front end adds the real caller's address at the END of X-Forwarded-For; anything
+ * before it was typed by the caller and can be made up. So we take the last entry, and we do not
+ * read CF-Connecting-IP at all (our Cloud Run address is reachable without going through Cloudflare).
  */
 export function clientIp(req) {
   if (optionalEnv('TRUST_PROXY') === '1') {
-    const cf = String(req.headers['cf-connecting-ip'] || '').trim();
-    if (cf) return cf;
-    const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-    if (fwd) return fwd;
+    const parts = String(req.headers['x-forwarded-for'] || '').split(',').map(s => s.trim()).filter(Boolean);
+    if (parts.length) return parts[parts.length - 1];
   }
   return req.socket?.remoteAddress || 'unknown';
 }

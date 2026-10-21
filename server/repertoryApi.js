@@ -96,6 +96,9 @@ export async function handleRepertoryApi(req, res, next) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  // Patient data must never be kept by a browser cache or a proxy.
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   const corsOrigin = allowedOrigin(req.headers.origin);
   if (corsOrigin) {
     res.setHeader('Access-Control-Allow-Origin', corsOrigin);
@@ -360,7 +363,8 @@ export async function handleRepertoryApi(req, res, next) {
             return;
           }
           const body = rawBody.length ? JSON.parse(rawBody.toString('utf8')) : {};
-          console.log('[WhatsApp Webhook] Received webhook event from Meta:', JSON.stringify(body).slice(0, 300));
+          // Do not log the body: it holds patients' phone numbers and message text.
+          console.log('[WhatsApp Webhook] Received a signed event from Meta.');
           // Always return 200 OK fast to acknowledge Meta
           res.statusCode = 200;
           res.setHeader('Content-Type', 'application/json');

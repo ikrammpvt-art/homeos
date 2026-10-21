@@ -274,10 +274,11 @@ async function main() {
   for (let i = 0; i < 35; i++) flood.push(await call('GET', '/api/stats', { token: 'garbage-' + i, headers: { 'X-Forwarded-For': `203.0.113.${tag.length}` } }));
   delete process.env.TRUST_PROXY;
   const { clientIp } = await import('../server/authGate.js');
-  const fakeReq = { headers: { 'x-forwarded-for': '198.51.100.7', 'cf-connecting-ip': '198.51.100.8' }, socket: { remoteAddress: '10.0.0.1' } };
+  const fakeReq = { headers: { 'x-forwarded-for': '9.9.9.9, 198.51.100.7', 'cf-connecting-ip': '198.51.100.8' }, socket: { remoteAddress: '10.0.0.1' } };
   check('forged forwarding headers are ignored unless TRUST_PROXY=1', clientIp(fakeReq) === '10.0.0.1');
   process.env.TRUST_PROXY = '1';
-  check('with TRUST_PROXY=1 the Cloudflare address is used', clientIp(fakeReq) === '198.51.100.8');
+  check('with TRUST_PROXY=1 the last (proxy-added) address is used, not a made-up first one', clientIp(fakeReq) === '198.51.100.7');
+  check('a forged CF-Connecting-IP header is never used', clientIp({ headers: { 'cf-connecting-ip': '1.2.3.4' }, socket: { remoteAddress: '10.0.0.1' } }) === '10.0.0.1');
   delete process.env.TRUST_PROXY;
   check('many bad tokens from one address end in 429', flood.slice(0, 30).every(r => r.status === 401) && flood.slice(30).every(r => r.status === 429), flood.map(r => r.status).join(','));
   const { CSP, securityHeaders } = await import('../server/securityHeaders.js');

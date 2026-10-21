@@ -16,6 +16,8 @@ SITE_ORIGINS="${SITE_ORIGINS:-https://homeos.in,https://www.homeos.in}"   # add 
 MIN_INSTANCES="${MIN_INSTANCES:-0}"         # 0 = cheapest, first request after idle is slow; 1 = always ready, costs more
 MAX_INSTANCES="${MAX_INSTANCES:-2}"         # hard ceiling on copies, so a traffic spike or a bug cannot run up a bill
 MEMORY="1Gi"                                # the repertory unpacks to about 150 MB
+RUN_SA_NAME="homeos-run"                    # the identity the live server runs as (made by the iam step)
+RUN_SA="${RUN_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 
 # Secrets (names only; values live in Secret Manager, never in files).
 # REQUIRED ones must exist. OPTIONAL ones are attached only if they exist, so a first deploy works before
@@ -43,16 +45,31 @@ case "${1:-}" in
       secretmanager.googleapis.com cloudscheduler.googleapis.com
     ;;
   iam)
-    # Run once. Lets the server read its secrets and lets Cloud Build build from source in a new project.
+    # Run once. Two separate identities, on purpose:
+    #  - the BUILD account (Google's default one) may build and store images. It cannot read any secret.
+    #  - the RUN account (homeos-run, made here) is what the live server runs as. It has no project-wide
+    #    roles at all; the deploy step lets it read only the named secrets. If the server were ever
+    #    broken into, the attacker would get an identity that can do almost nothing.
     NUM="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
-    SA="${NUM}-compute@developer.gserviceaccount.com"
-    for ROLE in roles/secretmanager.secretAccessor roles/cloudbuild.builds.builder roles/artifactregistry.writer roles/logging.logWriter; do
-      gcloud projects add-iam-policy-binding "$PROJECT_ID" --member "serviceAccount:$SA" --role "$ROLE" --condition=None >/dev/null
-      echo "granted $ROLE to $SA"
+    BUILD_SA="${NUM}-compute@developer.gserviceaccount.com"
+    for ROLE in roles/cloudbuild.builds.builder roles/artifactregistry.writer roles/logging.logWriter; do
+      gcloud projects add-iam-policy-binding "$PROJECT_ID" --member "serviceAccount:$BUILD_SA" --role "$ROLE" --condition=None >/dev/null
+      echo "granted $ROLE to the build account"
     done
+    if ! gcloud iam service-accounts describe "$RUN_SA" >/dev/null 2>&1; then
+      gcloud iam service-accounts create "$RUN_SA_NAME" --display-name "HomeoOS server (runs the live API)"
+    fi
+    echo "run account ready: $RUN_SA"
     ;;
   deploy)
+    gcloud iam service-accounts describe "$RUN_SA" >/dev/null 2>&1 || { echo "Run the iam step first: bash deploy/cloudrun/deploy.sh iam" >&2; exit 1; }
     SECRETS="$(build_secrets_flag)"
+    # The run account may read exactly the secrets being attached, and nothing else.
+    for PAIR in ${SECRETS//,/ }; do
+      NAME="${PAIR%%=*}"
+      gcloud secrets add-iam-policy-binding "$NAME" --member "serviceAccount:$RUN_SA" --role roles/secretmanager.secretAccessor >/dev/null
+      echo "run account may read secret $NAME"
+    done
     # Builds the Dockerfile in the cloud and deploys it. --allow-unauthenticated only means "anyone can
     # reach the address"; every API route still demands a signed-in user (or the cron secret).
     gcloud run deploy "$SERVICE" \
@@ -60,6 +77,7 @@ case "${1:-}" in
       --region "$REGION" \
       --allow-unauthenticated \
       --port 3000 \
+      --service-account "$RUN_SA" \
       --memory "$MEMORY" --cpu 1 \
       --min-instances "$MIN_INSTANCES" --max-instances "$MAX_INSTANCES" \
       --set-env-vars "^@^SUPABASE_A_URL=$SUPABASE_URL@TRUST_PROXY=1@NODE_ENV=production@ALLOWED_ORIGINS=$SITE_ORIGINS" \
