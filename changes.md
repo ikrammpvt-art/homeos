@@ -401,6 +401,12 @@ You ran `deploy.sh deploy` in Cloud Shell. The Dockerfile built on Google's mach
 
 **What it means for you:** the server is live but nothing uses it yet. Next: push the Dockerfile fix, redeploy, then connect the Cloudflare site to this address.
 
+### Step 32: Browser permission for the live server address
+The website's security rules (CSP) now name the live server, `https://homeos-api-248454507300.asia-south1.run.app`, in `server/securityHeaders.js` and `public/_headers` (a test checks they match: `auth-gate-check` 141/141). You added `VITE_API_BASE_URL` to the Cloudflare build variables. `npm run preflight -- --api <address>` against the live server: health answers, a request with no login is refused (401), the real domain is allowed by CORS and other sites are not, the sheet-copy route refuses callers without the secret. Preflight still reports FAILs that are about your local `.env` and your to-do list (admins not seeded, Sheets key, old keys in git history), not about the server.
+**Not tested:** the website actually calling the server in a browser, a real sign-in against it. `deploy/cloudflare-worker/wrangler.toml` and the preflight help text still say `api.homeos.in`; fixed when the timer is set up.
+
+**What it means for you:** after you push and Cloudflare rebuilds, the site can reach the server. Next: add the Cloudflare address to Supabase Redirect URLs, then test a real sign-in.
+
 ## Glossary
 - **Branch**: a separate copy of the code history. `main` is live; `jkexp` is our workshop.
 - **Secret / API key**: a password that lets software use a service.
