@@ -101,8 +101,10 @@ export async function activateWithPin({ userId, email, pin, isPlatformAdmin }) {
   const match = given.length === stored.length && crypto.timingSafeEqual(given, stored);
   if (!match) return wrong(MAX_TRIES - a.attempts);
 
-  const ok = await sbRequest('/rest/v1/rpc/access_pin_success', { method: 'POST', body: { p_email: email, p_user: userId } });
+  // Only activates if the PIN row is still exactly the one just compared (migration 0011).
+  const ok = await sbRequest('/rest/v1/rpc/access_pin_success', { method: 'POST', body: { p_email: email, p_user: userId, p_hash: a.pin_hash } });
   if (!ok.ok) return { status: 503, body: { success: false, error: 'LOOKUP_FAILED' } };
+  if (ok.json !== true) return { status: 409, body: { success: false, error: 'PIN_CHANGED', message: 'This PIN was just changed. Ask your administrator.' } };
   noRowTries.delete(userId);
   return { status: 200, body: { success: true } };
 }

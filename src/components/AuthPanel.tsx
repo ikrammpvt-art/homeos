@@ -28,7 +28,7 @@ const Field: React.FC<{
 
 /** Sign in, create a clinic account, or reset a password. Used on the login screen and in the login modal. */
 export const AuthPanel: React.FC<{ onDone?: () => void }> = ({ onDone }) => {
-  const { signInWithPassword, signUpDoctor, signInWithGoogle, sendPasswordReset } = useAuth();
+  const { signInWithPassword, signUpDoctor, signInWithGoogle, sendPasswordReset, authNotice } = useAuth();
 
   const [mode, setMode] = useState<Mode>('signin');
   const [email, setEmail] = useState('');
@@ -138,6 +138,9 @@ export const AuthPanel: React.FC<{ onDone?: () => void }> = ({ onDone }) => {
           </Field>
         )}
 
+        {authNotice && !error && (
+          <p role="alert" className="text-sm text-rose-700 dark:text-rose-400">{authNotice}</p>
+        )}
         {error && (
           <p role="alert" className="text-sm text-rose-700 dark:text-rose-400">{error}</p>
         )}

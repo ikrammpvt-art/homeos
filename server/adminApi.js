@@ -98,14 +98,16 @@ async function logAdmin(req, action, detail) {
  */
 async function listPeople(rawQuery) {
   const q = cleanSearch(rawQuery).toLowerCase();
-  const [cl, mem, pins, adm] = await Promise.all([
+  const [cl, mem, pins, adm, sus] = await Promise.all([
     sbRequest('/rest/v1/clinics?select=id,code,name&limit=1000'),
     sbRequest('/rest/v1/clinic_members?select=clinic_id,user_id,role,created_at&limit=3000'),
     sbRequest('/rest/v1/access_pins?select=email,pin_hash,locked_at,activated_user_id&limit=5000'),
     sbRequest('/rest/v1/platform_admins?select=user_id&limit=200'),
+    sbRequest('/rest/v1/suspended_users?select=user_id&limit=5000'),
   ]);
-  if (!cl.ok || !mem.ok || !pins.ok || !adm.ok) return null;
+  if (!cl.ok || !mem.ok || !pins.ok || !adm.ok || !sus.ok) return null;
   const adminIds = new Set(adm.json.map(a => a.user_id));
+  const suspendedIds = new Set(sus.json.map(a => a.user_id));
   const clinics = new Map(cl.json.map(c => [c.id, c]));
   const users = new Map();
   for (let page = 1; page <= 15; page++) {
@@ -132,7 +134,7 @@ async function listPeople(rawQuery) {
       activation,
       joinedAt: m.created_at,
       lastSignInAt: u.last_sign_in_at || null,
-      suspended: Boolean(u.banned_until && new Date(u.banned_until) > new Date()),
+      suspended: suspendedIds.has(m.user_id) || Boolean(u.banned_until && new Date(u.banned_until) > new Date()),
       isAdmin: adminIds.has(m.user_id),
     };
   });
@@ -175,6 +177,26 @@ async function listAdmins(selfEmail) {
   }));
 }
 
+
+/** Deletes every photo of one clinic from the private bucket (they live under "<clinicId>/"). */
+async function deleteClinicPhotos(clinicId) {
+  let removed = 0;
+  for (let round = 0; round < 200; round++) {
+    const l = await sbRequest('/storage/v1/object/list/patient-photos', { method: 'POST', body: { prefix: `${clinicId}/`, limit: 1000, offset: 0 } });
+    if (!l.ok) return { ok: false, removed };
+    const names = (Array.isArray(l.json) ? l.json : []).filter(o => o?.name).map(o => `${clinicId}/${o.name}`);
+    if (!names.length) return { ok: true, removed };
+    const d = await sbRequest('/storage/v1/object/patient-photos', { method: 'DELETE', body: { prefixes: names } });
+    if (!d.ok) return { ok: false, removed };
+    removed += names.length;
+  }
+  return { ok: false, removed };
+}
+
+// Tables that hold a clinic's data, in the order they can be emptied (children before parents; the audit
+// trail goes last because deleting patients and visits writes new audit rows).
+const CLINIC_DATA_TABLES = ['whatsapp_messages', 'certificates', 'visits', 'patients', 'clinic_sheets', 'clinic_counters', 'audit_logs', 'hosted_clinics', 'clinic_members'];
+
 /**
  * Platform admin API (reads, plus setting activation PINs). The caller (repertoryApi.js) has already checked
  * that the signed-in user is in platform_admins. Returns true if the route was handled.
@@ -203,9 +225,43 @@ export async function handleAdminApi(req, res, pathname, sendJson, query, readJs
   }
 
 
+  // ---- Permanently delete one clinic and everything in it. Typed confirmation of the clinic code is checked
+  // here, not only on the screen. The owner's master clinic (PEACE) can never be wiped from the panel.
+  if (pathname === '/api/admin/clinics/wipe' && req.method === 'POST') {
+    let body;
+    try { body = await readJsonBody(req, 4 * 1024); } catch { sendJson(400, { success: false, error: 'BAD_REQUEST' }); return true; }
+    const code = String(body?.code || '').trim().toUpperCase();
+    const confirm = String(body?.confirm || '').trim().toUpperCase();
+    const refuse = (status, payload) => {
+      void logAdmin(req, 'admin_manage_denied', { route: pathname, code, reason: payload.error });
+      sendJson(status, payload);
+      return true;
+    };
+    if (!/^[A-Z0-9_-]{1,32}$/.test(code)) return refuse(400, { success: false, error: 'CODE_INVALID', message: 'Enter a valid clinic code.' });
+    if (code === 'PEACE') return refuse(403, { success: false, error: 'PROTECTED_CLINIC', message: 'The PEACE clinic cannot be wiped from the panel.' });
+    if (confirm !== code) return refuse(400, { success: false, error: 'CONFIRM_MISMATCH', message: 'Type the clinic code exactly to confirm.' });
+    const c = await sbRequest(`/rest/v1/clinics?code=eq.${encodeURIComponent(code)}&select=id&limit=1`);
+    if (!c.ok) { sendJson(502, { success: false, error: 'LOOKUP_FAILED' }); return true; }
+    if (!c.json.length) return refuse(404, { success: false, error: 'CLINIC_NOT_FOUND', message: 'No clinic with that code.' });
+    const id = c.json[0].id;
+    const [members, patients, visits] = await Promise.all([countRows('clinic_members', `clinic_id=eq.${id}`), countRows('patients', `clinic_id=eq.${id}`), countRows('visits', `clinic_id=eq.${id}`)]);
+    // Counts only; never names or any patient detail.
+    if (!(await logAdmin(req, 'clinic_wipe', { code, members, patients, visits }))) { sendJson(503, { success: false, error: 'AUDIT_UNAVAILABLE', message: 'Could not write the admin log, so nothing was deleted.' }); return true; }
+    for (const table of CLINIC_DATA_TABLES) {
+      const d = await sbRequest(`/rest/v1/${table}?clinic_id=eq.${id}`, { method: 'DELETE' });
+      if (!d.ok) { sendJson(502, { success: false, error: 'WIPE_INCOMPLETE', message: `Stopped while deleting ${table}. Some data may already be gone; run it again to finish.` }); return true; }
+    }
+    const photos = await deleteClinicPhotos(id);
+    if (!photos.ok) { sendJson(502, { success: false, error: 'WIPE_INCOMPLETE', message: 'Stopped while deleting photos. You can run it again.' }); return true; }
+    const gone = await sbRequest(`/rest/v1/clinics?id=eq.${id}`, { method: 'DELETE' });
+    if (!gone.ok) { sendJson(502, { success: false, error: 'WIPE_INCOMPLETE', message: 'Deleted the data but not the clinic itself. You can run it again.' }); return true; }
+    sendJson(200, { success: true, deleted: { members, patients, visits, photos: photos.removed } });
+    return true;
+  }
+
   // ---- admin management, PIN check/revoke, suspend. Every change is logged FIRST; if the log cannot be
   // written, nothing is changed. Emails come from the request body and are matched exactly (lowercase).
-  if (req.method === 'POST' && ['/api/admin/admins', '/api/admin/admins/remove', '/api/admin/pins/check', '/api/admin/pins/revoke', '/api/admin/people/suspend'].includes(pathname)) {
+  if (req.method === 'POST' && ['/api/admin/admins', '/api/admin/admins/remove', '/api/admin/pins/check', '/api/admin/pins/revoke', '/api/admin/people/suspend', '/api/admin/people/remove'].includes(pathname)) {
     let body;
     try { body = await readJsonBody(req, 4 * 1024); } catch { sendJson(400, { success: false, error: 'BAD_REQUEST' }); return true; }
     const email = String(body?.email || '').trim().toLowerCase();
@@ -277,6 +333,36 @@ export async function handleAdminApi(req, res, pathname, sendJson, query, readJs
       return true;
     }
 
+    if (pathname === '/api/admin/people/remove') {
+      if (String(body?.confirm || '').trim().toLowerCase() !== email) { sendJson(400, { success: false, error: 'CONFIRM_MISMATCH', message: 'Type the email exactly to confirm.' }); return true; }
+      const found = await findUserByEmail(email);
+      if (found.error) { sendJson(502, { success: false, error: 'LOOKUP_FAILED' }); return true; }
+      if (!found.user) { sendJson(404, { success: false, error: 'NO_ACCOUNT', message: 'No account with that email.' }); return true; }
+      if (email === self || found.user.id === req.auth.userId) { sendJson(400, { success: false, error: 'CANNOT_REMOVE_SELF', message: 'You cannot remove yourself.' }); return true; }
+      const isAdm = await sbRequest(`/rest/v1/platform_admins?user_id=eq.${encodeURIComponent(found.user.id)}&select=user_id&limit=1`);
+      if (!isAdm.ok) { sendJson(502, { success: false, error: 'LOOKUP_FAILED' }); return true; }
+      if (isAdm.json.length) { sendJson(400, { success: false, error: 'IS_ADMIN', message: 'Remove their admin access first, then remove the account.' }); return true; }
+      const uid = encodeURIComponent(found.user.id);
+      // Clinics this person owned that nobody else owns: reported back, never deleted here.
+      const mine = await sbRequest(`/rest/v1/clinic_members?user_id=eq.${uid}&select=clinic_id,role,clinics(code)`);
+      if (!mine.ok) { sendJson(502, { success: false, error: 'LOOKUP_FAILED' }); return true; }
+      const orphaned = [];
+      for (const m of mine.json.filter(x => x.role === 'owner')) {
+        if ((await countRows('clinic_members', `clinic_id=eq.${m.clinic_id}&role=eq.owner&user_id=neq.${uid}`)) === 0 && m.clinics?.code) orphaned.push(m.clinics.code);
+      }
+      if (!(await logAdmin(req, 'person_remove', { email, memberships: mine.json.length, orphanedClinics: orphaned }))) { unavailable(); return true; }
+      // Login, PIN and clinic links go; the clinics and their patients stay. Signing up again later with
+      // this email makes a brand-new account (no clinic, and it needs a new PIN).
+      const d1 = await sbRequest(`/rest/v1/clinic_members?user_id=eq.${uid}`, { method: 'DELETE' });
+      const d2 = await deletePin(email, { includeActivated: true });
+      if (!d1.ok || !d2.ok) { sendJson(502, { success: false, error: 'SAVE_FAILED' }); return true; }
+      const d3 = await sbRequest(`/auth/v1/admin/users/${uid}`, { method: 'DELETE' });
+      if (!d3.ok) { sendJson(502, { success: false, error: 'SAVE_FAILED', message: 'Their clinic links were removed but the login was not. Run it again.' }); return true; }
+      forgetUser(found.user.id);
+      sendJson(200, { success: true, orphanedClinics: orphaned });
+      return true;
+    }
+
     // /api/admin/people/suspend
     const suspend = body?.suspend !== false;
     const found = await findUserByEmail(email);
@@ -287,15 +373,25 @@ export async function handleAdminApi(req, res, pathname, sendJson, query, readJs
     if (!isAdmin.ok) { sendJson(502, { success: false, error: 'LOOKUP_FAILED' }); return true; }
     if (isAdmin.json.length) { sendJson(400, { success: false, error: 'IS_ADMIN', message: 'Remove their admin access first, then suspend them.' }); return true; }
     if (!(await logAdmin(req, suspend ? 'person_suspend' : 'person_unsuspend', { email }))) { unavailable(); return true; }
+    // Nothing is deleted. Suspending adds the person to suspended_users (the database then refuses all their
+    // clinic data at once) and bans the login (no new sign-ins). Turning back on undoes both exactly.
     if (suspend) {
-      // Removing the activation cuts them off from clinic data at once (the database refuses people who
-      // are not activated). Banning stops new sign-ins and token refreshes.
-      const cut = await deletePin(email, { includeActivated: true });
-      if (!cut.ok) { sendJson(502, { success: false, error: 'SAVE_FAILED' }); return true; }
+      const sus = await sbRequest('/rest/v1/suspended_users?on_conflict=user_id', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: { user_id: found.user.id, email, suspended_by: req.auth.userId },
+      });
+      if (!sus.ok) { sendJson(502, { success: false, error: 'SAVE_FAILED' }); return true; }
+      forgetUser(found.user.id);
+      const ban = await sbRequest(`/auth/v1/admin/users/${encodeURIComponent(found.user.id)}`, { method: 'PUT', body: { ban_duration: '876000h' } });
+      if (!ban.ok) { sendJson(502, { success: false, error: 'SAVE_FAILED', message: 'They are blocked from their data, but the sign-in block did not save. Try again.' }); return true; }
+    } else {
+      const ban = await sbRequest(`/auth/v1/admin/users/${encodeURIComponent(found.user.id)}`, { method: 'PUT', body: { ban_duration: 'none' } });
+      if (!ban.ok) { sendJson(502, { success: false, error: 'SAVE_FAILED' }); return true; }
+      const del = await sbRequest(`/rest/v1/suspended_users?user_id=eq.${encodeURIComponent(found.user.id)}`, { method: 'DELETE' });
+      if (!del.ok) { sendJson(502, { success: false, error: 'SAVE_FAILED', message: 'The sign-in block is off but the data block did not clear. Try again.' }); return true; }
+      forgetUser(found.user.id);
     }
-    const ban = await sbRequest(`/auth/v1/admin/users/${encodeURIComponent(found.user.id)}`, { method: 'PUT', body: { ban_duration: suspend ? '876000h' : 'none' } });
-    if (!ban.ok) { sendJson(502, { success: false, error: 'SAVE_FAILED' }); return true; }
-    forgetUser(found.user.id);
     sendJson(200, { success: true, suspended: suspend });
     return true;
   }

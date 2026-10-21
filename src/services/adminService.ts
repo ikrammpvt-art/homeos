@@ -96,6 +96,16 @@ async function post(path: string, body: object, fallback: string): Promise<any> 
 export const addAdmin = (email: string) => post('/api/admin/admins', { email }, 'Could not add this admin.');
 export const removeAdmin = (email: string) => post('/api/admin/admins/remove', { email }, 'Could not remove this admin.');
 export const revokeAdminPin = (email: string) => post('/api/admin/pins/revoke', { email }, 'Could not revoke this PIN.');
+/** Deletes the person's login, PIN and clinic links. Their clinics and patients stay. The email must be typed again. */
+export const removePerson = async (email: string, confirm: string): Promise<{ orphanedClinics: string[] }> => {
+  const d = await post('/api/admin/people/remove', { email, confirm }, 'Could not remove this person.');
+  return { orphanedClinics: Array.isArray(d.orphanedClinics) ? d.orphanedClinics : [] };
+};
+/** Permanently deletes a clinic and everything in it. The clinic code must be typed again. */
+export const wipeClinic = async (code: string, confirm: string): Promise<{ members: number; patients: number; visits: number; photos: number }> => {
+  const d = await post('/api/admin/clinics/wipe', { code, confirm }, 'Could not wipe this clinic.');
+  return d.deleted;
+};
 export const setPersonSuspended = (email: string, suspend: boolean) =>
   post('/api/admin/people/suspend', { email, suspend }, suspend ? 'Could not suspend this person.' : 'Could not turn this person back on.');
 /** Tests a PIN against the saved one. Says only match or no match; the saved PIN is never shown. */

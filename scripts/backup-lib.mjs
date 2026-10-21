@@ -31,6 +31,8 @@ export const TABLES = [
   // Who has entered their activation PIN. Without this a restore would lock everyone out. Pending PINs
   // are stored only as hashes, and the whole backup file is encrypted.
   { name: 'access_pins', clinicCol: null, order: ['email'], conflict: 'email' },
+  // Who an administrator suspended (migration 0011). Without this a restore would quietly let suspended people back in.
+  { name: 'suspended_users', clinicCol: null, order: ['user_id'], conflict: 'user_id' },
   // These two have a counter-style id that the database hands out itself, so rows are added without it.
   { name: 'audit_logs', clinicCol: 'clinic_id', order: ['id'], generatedId: true },
   { name: 'admin_access_log', clinicCol: null, order: ['id'], generatedId: true },

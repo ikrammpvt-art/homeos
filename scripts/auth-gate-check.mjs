@@ -523,7 +523,7 @@ async function main() {
   check('a suspended person cannot sign in again', Boolean(relog.error) && !relog.data?.session, JSON.stringify(relog.error?.message));
   const s2 = await call('POST', '/api/admin/people/suspend', { token: platformAdmin.token, body: { email: suspEmail, suspend: false } });
   const relog2 = await createClient(URL_, PUB, opts).auth.signInWithPassword({ email: suspEmail, password });
-  check('unsuspending lets them sign in, but they still need a new PIN', s2.status === 200 && !relog2.error && relog2.data?.session && (await createClient(URL_, PUB, { ...opts, global: { headers: { Authorization: `Bearer ${relog2.data.session.access_token}` } } }).rpc('is_activated')).data === false, `${s2.status} ${relog2.error?.message}`);
+  check('unsuspending lets them sign in again', s2.status === 200 && !relog2.error && Boolean(relog2.data?.session), `${s2.status} ${relog2.error?.message}`);
   const { data: sLog } = await admin.from('admin_access_log').select('action').eq('admin_id', platformAdmin.id).in('action', ['person_suspend', 'person_unsuspend']);
   check('suspending and unsuspending were logged', (sLog || []).length >= 2, JSON.stringify(sLog));
   const pl = await call('GET', '/api/admin/people', { token: platformAdmin.token });
@@ -566,11 +566,103 @@ async function main() {
   await call('POST', '/api/admin/people/suspend', { token: platformAdmin.token, body: { email: `susp2-${tag}@auth-gate.invalid`, suspend: true } });
   const ownerPin = await call('POST', '/api/staff/pin', { token: docA.token, body: { userId: susp2.id } });
   check('a clinic owner cannot issue a PIN to a suspended staff member', ownerPin.status === 409, `got ${ownerPin.status}`);
-  const { data: noRowNow } = await admin.from('access_pins').select('email').eq('email', `susp2-${tag}@auth-gate.invalid`);
-  check('and no PIN row was created for them', (noRowNow || []).length === 0, JSON.stringify(noRowNow));
+  const { data: noPinNow } = await admin.from('access_pins').select('pin_hash').eq('email', `susp2-${tag}@auth-gate.invalid`);
+  check('and no new PIN was stored for them', (noPinNow || []).every(r => r.pin_hash === null), JSON.stringify(noPinNow));
 
   const { data: deniedLog } = await admin.from('admin_access_log').select('action, detail').eq('admin_id', platformAdmin.id).eq('action', 'admin_manage_denied');
   check('refused admin-management attempts are written to the log with the reason', (deniedLog || []).length >= 3 && (deniedLog || []).some(l => l.detail?.reason === 'CANNOT_REMOVE_SELF'), `rows ${(deniedLog || []).length}`);
+
+  // ---- Suspend keeps everything; Remove and Wipe ----
+  {
+  console.log('\nSuspend keeps all data, Remove deletes the login, Wipe deletes a clinic');
+  resetLimits();
+  const own = await makeUser('own');
+  const ownEmail = `own-${tag}@auth-gate.invalid`;
+  const ownCode = `GATEO${tag}`.toUpperCase();
+  const { data: ownClinic, error: eOwn } = await own.client.rpc('create_clinic', { p_code: ownCode, p_name: 'Gate Owner Clinic' });
+  if (eOwn) throw new Error(`create_clinic own: ${eOwn.message}`);
+  created.clinics.push(ownClinic);
+  await admin.from('patients').insert({ clinic_id: ownClinic, prn: '0001', data: { firstName: 'Keep', surname: 'Me', phone: '9000011111' } });
+  await admin.storage.from('patient-photos').upload(`${ownClinic}/keep.jpg`, Buffer.from([0xff, 0xd8, 0xff, 0xd9]), { contentType: 'image/jpeg', upsert: true });
+  const countOwn = async () => ({
+    patients: (await admin.from('patients').select('id', { count: 'exact', head: true }).eq('clinic_id', ownClinic)).count,
+    members: (await admin.from('clinic_members').select('user_id', { count: 'exact', head: true }).eq('clinic_id', ownClinic)).count,
+  });
+  const before = await countOwn();
+  const visibleBefore = (await own.client.from('patients').select('id')).data?.length;
+
+  const kSus = await call('POST', '/api/admin/people/suspend', { token: platformAdmin.token, body: { email: ownEmail, suspend: true } });
+  const afterSus = await countOwn();
+  const { data: pinRowSus } = await admin.from('access_pins').select('activated_user_id').eq('email', ownEmail).single();
+  check('suspending changes nothing in the data: same patients, same members, activation record kept', kSus.status === 200 && afterSus.patients === before.patients && afterSus.members === before.members && pinRowSus?.activated_user_id === own.id, `${kSus.status} ${JSON.stringify(afterSus)}`);
+  const visibleSus = (await own.client.from('patients').select('id')).data?.length ?? 0;
+  const isSus = await own.client.rpc('is_suspended');
+  check('while suspended the database shows them nothing, and says they are suspended', visibleBefore === 1 && visibleSus === 0 && isSus.data === true, `${visibleBefore}/${visibleSus}/${isSus.data}`);
+  const srvSus = await call('GET', '/api/stats', { token: own.token });
+  check('while suspended the server answers ACCOUNT_SUSPENDED (or refuses the token)', (srvSus.status === 403 && srvSus.json?.error === 'ACCOUNT_SUSPENDED') || srvSus.status === 401, `${srvSus.status} ${JSON.stringify(srvSus.json)}`);
+  const kBack = await call('POST', '/api/admin/people/suspend', { token: platformAdmin.token, body: { email: ownEmail, suspend: false } });
+  const reOwn = await createClient(URL_, PUB, opts).auth.signInWithPassword({ email: ownEmail, password });
+  const ownClient2 = createClient(URL_, PUB, { ...opts, global: { headers: { Authorization: `Bearer ${reOwn.data?.session?.access_token}` } } });
+  const visibleBack = (await ownClient2.from('patients').select('id')).data?.length ?? 0;
+  const srvBack = await call('GET', '/api/stats', { token: reOwn.data?.session?.access_token });
+  check('turning back on restores everything at once, with no new PIN', kBack.status === 200 && !reOwn.error && visibleBack === 1 && (await ownClient2.rpc('is_activated')).data === true && srvBack.status === 200, `${kBack.status} ${visibleBack} ${srvBack.status}`);
+
+  // Remove
+  resetLimits();
+  const rmBad = await call('POST', '/api/admin/people/remove', { token: platformAdmin.token, body: { email: ownEmail, confirm: 'someone-else@x.invalid' } });
+  const rmAdm = await call('POST', '/api/admin/people/remove', { token: platformAdmin.token, body: { email: `admin2-${tag}@auth-gate.invalid`, confirm: `admin2-${tag}@auth-gate.invalid` } });
+  const rmSelf = await call('POST', '/api/admin/people/remove', { token: platformAdmin.token, body: { email: adminEmail, confirm: adminEmail } });
+  const rmDoc = await call('POST', '/api/admin/people/remove', { token: docA.token, body: { email: ownEmail, confirm: ownEmail } });
+  check('remove needs the typed email, and refuses admins, yourself and non-admins', rmBad.status === 400 && rmAdm.status === 400 && rmSelf.status === 400 && rmDoc.status === 403, `${rmBad.status}/${rmAdm.status}/${rmSelf.status}/${rmDoc.status}`);
+  const rm1 = await call('POST', '/api/admin/people/remove', { token: platformAdmin.token, body: { email: ownEmail, confirm: ownEmail.toUpperCase() } });
+  const gotUser = await admin.auth.admin.getUserById(own.id);
+  const afterRm = await countOwn();
+  const { data: pinGone } = await admin.from('access_pins').select('email').eq('email', ownEmail);
+  const { data: clinicStill } = await admin.from('clinics').select('id').eq('id', ownClinic);
+  check('remove deletes the login, the PIN record and the clinic link', rm1.status === 200 && !gotUser.data?.user && (pinGone || []).length === 0 && afterRm.members === 0, `${rm1.status} ${JSON.stringify(afterRm)}`);
+  check('remove keeps the clinic and its patients, and says the clinic has no owner now', (clinicStill || []).length === 1 && afterRm.patients === 1 && (rm1.json?.orphanedClinics || []).includes(ownCode), JSON.stringify(rm1.json));
+  const fresh2 = await admin.auth.admin.createUser({ email: ownEmail, password, email_confirm: true });
+  if (fresh2.data?.user) created.users.push(fresh2.data.user.id);
+  const freshSession = await createClient(URL_, PUB, opts).auth.signInWithPassword({ email: ownEmail, password });
+  const freshClient = createClient(URL_, PUB, { ...opts, global: { headers: { Authorization: `Bearer ${freshSession.data?.session?.access_token}` } } });
+  const freshMembers = (await freshClient.from('clinic_members').select('clinic_id')).data?.length ?? 0;
+  check('signing up again with the same email is a brand-new account: new id, no clinic, not activated', fresh2.data?.user?.id && fresh2.data.user.id !== own.id && freshMembers === 0 && (await freshClient.rpc('is_activated')).data === false, `${freshMembers}`);
+
+  // Wipe
+  resetLimits();
+  const otherBefore = (await admin.from('patients').select('id', { count: 'exact', head: true }).eq('clinic_id', clinicA)).count;
+  const wp1 = await call('POST', '/api/admin/clinics/wipe', { token: docA.token, body: { code: ownCode, confirm: ownCode } });
+  const wp2 = await call('POST', '/api/admin/clinics/wipe', { token: platformAdmin.token, body: { code: ownCode, confirm: 'WRONG' } });
+  const wp3 = await call('POST', '/api/admin/clinics/wipe', { token: platformAdmin.token, body: { code: 'PEACE', confirm: 'PEACE' } });
+  const wp4 = await call('POST', '/api/admin/clinics/wipe', { token: platformAdmin.token, body: { code: `NOSUCH${tag}`.toUpperCase(), confirm: `NOSUCH${tag}`.toUpperCase() } });
+  check('wipe refuses non-admins, a wrong typed code, the PEACE clinic and a clinic that does not exist', wp1.status === 403 && wp2.status === 400 && wp3.status === 403 && wp3.json?.error === 'PROTECTED_CLINIC' && wp4.status === 404, `${wp1.status}/${wp2.status}/${wp3.status}/${wp4.status}`);
+  const stillThere = await countOwn();
+  check('after the refused attempts nothing was deleted', stillThere.patients === 1, JSON.stringify(stillThere));
+  const wp5 = await call('POST', '/api/admin/clinics/wipe', { token: platformAdmin.token, body: { code: ownCode.toLowerCase(), confirm: ownCode.toLowerCase() } });
+  const { data: gone } = await admin.from('clinics').select('id').eq('id', ownClinic);
+  const wiped = await countOwn();
+  const photosLeft = await admin.storage.from('patient-photos').list(ownClinic);
+  const otherAfter = (await admin.from('patients').select('id', { count: 'exact', head: true }).eq('clinic_id', clinicA)).count;
+  check('wipe deletes the clinic, its patients, members and photos', wp5.status === 200 && (gone || []).length === 0 && wiped.patients === 0 && wiped.members === 0 && (photosLeft.data || []).length === 0, `${wp5.status} ${JSON.stringify(wp5.json)} photos ${(photosLeft.data || []).length}`);
+  check('wipe touched no other clinic', otherAfter === otherBefore, `${otherBefore}/${otherAfter}`);
+  const { data: wipeLog } = await admin.from('admin_access_log').select('detail').eq('admin_id', platformAdmin.id).eq('action', 'clinic_wipe');
+  check('the wipe is logged with counts only (no names or patient details)', (wipeLog || []).length === 1 && wipeLog[0].detail?.patients === 1 && !JSON.stringify(wipeLog).includes('Keep') && !JSON.stringify(wipeLog).includes('9000011111'), JSON.stringify(wipeLog));
+
+  // The guarded PIN step (migration 0011): a PIN that changed after the compare must not activate
+  const { setPin: setPinDirect } = await import('../server/accessPins.js');
+  const racer = await makeUser('racer', { activate: false });
+  const racerEmail = `racer-${tag}@auth-gate.invalid`;
+  await setPinDirect({ email: racerEmail, pin: '864213', setBy: null });
+  const { data: racerRow } = await admin.from('access_pins').select('pin_hash').eq('email', racerEmail).single();
+  const bad = await admin.rpc('access_pin_success', { p_email: racerEmail, p_user: racer.id, p_hash: 'not-the-stored-hash' });
+  await setPinDirect({ email: racerEmail, pin: '975310', setBy: null }); // admin replaced the PIN after the compare
+  const stale = await admin.rpc('access_pin_success', { p_email: racerEmail, p_user: racer.id, p_hash: racerRow.pin_hash });
+  const { data: newRow } = await admin.from('access_pins').select('pin_hash').eq('email', racerEmail).single();
+  const good = await admin.rpc('access_pin_success', { p_email: racerEmail, p_user: racer.id, p_hash: newRow.pin_hash });
+  check('a PIN that was replaced after the compare does not activate; the current one does', bad.data === false && stale.data === false && good.data === true, `${bad.data}/${stale.data}/${good.data}`);
+  const noBrowser = await racer.client.rpc('access_pin_success', { p_email: racerEmail, p_user: racer.id, p_hash: newRow.pin_hash });
+  check('a browser cannot call the PIN success step', Boolean(noBrowser.error), JSON.stringify(noBrowser.data));
+  }
   }
 }
 

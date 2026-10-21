@@ -18,6 +18,8 @@ interface Profile {
   isPlatformAdmin: boolean;
   /** Has entered the one-time activation PIN (platform admins never need one). */
   activated: boolean;
+  /** An administrator suspended this account. Nothing is deleted; the database refuses their data. */
+  suspended?: boolean;
 }
 
 export interface ActivationResult {
@@ -42,6 +44,10 @@ export interface AuthContextType {
   needsClinicSetup: boolean;
   /** Signed in, but has not entered the activation PIN an administrator gave them. */
   needsActivation: boolean;
+  /** Signed in, but an administrator has suspended this account. */
+  isSuspended: boolean;
+  /** A message to show on the sign-in screen (for example after a blocked Google sign-in). */
+  authNotice: string;
   /** Name typed at sign-up, used to prefill clinic setup after email confirmation. */
   pendingClinicName: string;
   sessionEmail: string;
@@ -91,6 +97,9 @@ async function loadProfile(session: Session): Promise<Profile> {
 
   // The database is the real gate (it hides everything until the PIN is entered). This question only
   // decides which screen to show. If it cannot be asked, carry on: the server and database still refuse.
+  const sus = await supabase.rpc('is_suspended');
+  if (!sus.error && sus.data === true) return { membership: null, isPlatformAdmin: false, activated: false, suspended: true };
+
   const act = await supabase.rpc('is_activated');
   if (!act.error && act.data === false) return { membership: null, isPlatformAdmin: false, activated: false };
 
@@ -128,7 +137,7 @@ async function loadProfile(session: Session): Promise<Profile> {
 function friendlyAuthError(message: string): string {
   const m = (message || '').toLowerCase();
   if (m.includes('invalid login credentials')) return 'Email or password is not correct.';
-  if (m.includes('banned')) return 'This account is suspended. Ask your administrator.';
+  if (m.includes('banned') || m.includes('suspended')) return 'Your account is suspended. Please contact your administrator.';
   if (m.includes('email not confirmed')) return 'Confirm your email first. Check your inbox for the link.';
   if (m.includes('already registered') || m.includes('already been registered')) return 'This email already has an account. Sign in instead.';
   if (m.includes('password') && m.includes('characters')) return 'Password must be at least 8 characters.';
@@ -142,6 +151,16 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [isLoading, setIsLoading] = useState<boolean>(isSupabaseConfigured);
   const [isStaffModalOpen, setIsStaffModalOpen] = useState(false);
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState(false);
+  const [authNotice, setAuthNotice] = useState('');
+
+  // A blocked Google sign-in comes back to the site with the reason in the address. Show it plainly.
+  useEffect(() => {
+    const raw = window.location.hash.replace(/^#/, '') || window.location.search.replace(/^\?/, '');
+    const reason = new URLSearchParams(raw).get('error_description') || '';
+    if (!reason) return;
+    if (/banned|suspend/i.test(reason)) setAuthNotice('Your account is suspended. Please contact your administrator.');
+    window.history.replaceState(null, '', window.location.pathname);
+  }, []);
 
   // Follow the Supabase session (saved sign-in, refresh, sign-out in another tab).
   useEffect(() => {
@@ -210,7 +229,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setActiveUserName(user?.name || '');
   }, [user?.name]);
 
-  const needsActivation = Boolean(session && profile && !profile.activated);
+  const isSuspended = Boolean(session && profile && profile.suspended);
+  const needsActivation = Boolean(session && profile && !profile.activated && !profile.suspended);
   const needsClinicSetup = Boolean(session && profile && profile.activated && !profile.membership && !profile.isPlatformAdmin);
 
   const activateWithPin = useCallback(async (pin: string): Promise<ActivationResult> => {
@@ -366,6 +386,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         isLoading,
         needsClinicSetup,
         needsActivation,
+        isSuspended,
+        authNotice,
         sessionEmail: session?.user.email || '',
         pendingClinicName: String(session?.user.user_metadata?.clinic_name || ''),
         pendingDoctorName: String(session?.user.user_metadata?.full_name || session?.user.user_metadata?.name || ''),

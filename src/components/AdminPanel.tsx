@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import {
   fetchAdminClinics, fetchAdminMembers, fetchAdminAudit, searchAdminPatients,
   fetchAdminPins, fetchAdminPeople, issueAdminPin,
-  fetchAdminAdmins, addAdmin, removeAdmin, revokeAdminPin, setPersonSuspended, checkAdminPin,
+  fetchAdminAdmins, addAdmin, removeAdmin, revokeAdminPin, setPersonSuspended, checkAdminPin, removePerson, wipeClinic,
   AdminClinicRow, AdminMemberRow, AdminAuditRow, AdminPatientRow, AdminPinRow, AdminPersonRow, AdminAdminRow,
 } from '../services/adminService';
 import { fullPrn } from '../utils/prn';
@@ -49,6 +49,7 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
   const [adminBusy, setAdminBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [suspendEmail, setSuspendEmail] = useState('');
+  const [dialog, setDialog] = useState<null | { kind: 'remove'; email: string } | { kind: 'wipe'; code: string; name: string }>(null);
 
   // Search a moment after typing stops. Clinics are needed for the clinic picker.
   useEffect(() => {
@@ -133,6 +134,29 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
     if (!window.confirm(ask)) return;
     void act(async () => { await setPersonSuspended(p.email, suspend); return suspend ? `${p.email} is suspended.` : `${p.email} is turned back on. Set a new PIN in Access PINs.`; }, async () => { await reloadPeople(); if (pins) await reloadPins(); });
   };
+  const askRemove = (p: AdminPersonRow) => setDialog({ kind: 'remove', email: p.email });
+  const askWipe = (p: AdminPersonRow) => {
+    if (!clinics) fetchAdminClinics().then(setClinics).catch(e => setError(e.message));
+    setDialog({ kind: 'wipe', code: p.clinicCode, name: p.clinicName });
+  };
+  const confirmDialog = (typed: string) => {
+    const d = dialog;
+    if (!d) return;
+    if (d.kind === 'remove') {
+      void act(async () => {
+        const r = await removePerson(d.email, typed);
+        setDialog(null);
+        return `${d.email} was removed.${r.orphanedClinics.length ? ` Clinic ${r.orphanedClinics.join(', ')} now has no owner; its records are untouched.` : ''}`;
+      }, async () => { await reloadPeople(); setPins(null); setAdmins(null); });
+    } else {
+      void act(async () => {
+        const r = await wipeClinic(d.code, typed);
+        setDialog(null);
+        return `Clinic ${d.code} was deleted: ${r.patients} patients, ${r.visits} visits, ${r.photos} photos.`;
+      }, async () => { await reloadPeople(); setClinics(null); });
+    }
+  };
+
   // For people the list above does not show (an account with no clinic yet).
   const suspendByEmail = (suspend: boolean) => {
     const email = suspendEmail.trim();
@@ -306,14 +330,32 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
                         <td className="px-3 py-2">{p.suspended ? 'Suspended' : p.isAdmin ? 'Admin (no PIN needed)' : ACTIVATION_LABEL[p.activation]}</td>
                         <td className="px-3 py-2 whitespace-nowrap">{p.lastSignInAt ? new Date(p.lastSignInAt).toLocaleDateString() : 'Never'}</td>
                         <td className="px-3 py-1 text-right">
-                          {!p.isAdmin && <button
-                            type="button"
-                            disabled={adminBusy}
-                            onClick={() => toggleSuspend(p)}
-                            className="min-h-11 px-2 text-rose-700 dark:text-rose-400 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 rounded disabled:opacity-60"
-                          >
-                            {p.suspended ? 'Turn back on' : 'Suspend'}
-                          </button>}
+                          <div className="flex flex-wrap justify-end gap-x-1">
+                            {!p.isAdmin && <button
+                              type="button"
+                              disabled={adminBusy}
+                              onClick={() => toggleSuspend(p)}
+                              className="min-h-11 px-2 text-rose-700 dark:text-rose-400 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 rounded disabled:opacity-60"
+                            >
+                              {p.suspended ? 'Turn back on' : 'Suspend'}
+                            </button>}
+                            {!p.isAdmin && <button
+                              type="button"
+                              disabled={adminBusy}
+                              onClick={() => askRemove(p)}
+                              className="min-h-11 px-2 text-rose-700 dark:text-rose-400 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 rounded disabled:opacity-60"
+                            >
+                              Remove
+                            </button>}
+                            {p.role === 'owner' && p.clinicCode !== 'PEACE' && <button
+                              type="button"
+                              disabled={adminBusy}
+                              onClick={() => askWipe(p)}
+                              className="min-h-11 px-2 font-semibold text-rose-800 dark:text-rose-300 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 rounded disabled:opacity-60"
+                            >
+                              Wipe clinic data
+                            </button>}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -338,7 +380,8 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
               <button type="button" disabled={adminBusy || !suspendEmail.trim()} onClick={() => suspendByEmail(true)} className="min-h-11 px-4 rounded-lg border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-400 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 disabled:opacity-60 disabled:cursor-not-allowed">Suspend</button>
               <button type="button" disabled={adminBusy || !suspendEmail.trim()} onClick={() => suspendByEmail(false)} className="min-h-11 px-4 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 disabled:opacity-60 disabled:cursor-not-allowed">Turn back on</button>
             </div>
-            <p className="mt-3 text-xs text-slate-500">Names, roles and access only. Patient records stay inside the clinic.</p>
+            <p className="mt-3 text-xs text-slate-500">Suspend turns access off and keeps every record; Turn back on restores it. Remove deletes the login only. Wipe clinic data deletes a clinic for good.</p>
+            <p className="mt-1 text-xs text-slate-500">Names, roles and access only. Patient records stay inside the clinic.</p>
           </section>
         )}
 
@@ -556,6 +599,25 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
           </section>
         )}
 
+        {dialog && dialog.kind === 'remove' && (
+          <TypedConfirmDialog title="Remove this person?" expected={dialog.email} confirmLabel="Remove" busy={adminBusy} onCancel={() => setDialog(null)} onConfirm={confirmDialog}>
+            <p><span className="font-semibold">{dialog.email}</span> loses their login, their PIN and their links to every clinic.</p>
+            <p>If they sign up again with this email it is a brand-new account, with no clinic, and it needs a new PIN.</p>
+            <p>Clinics they owned, and all patient records, stay as they are. Use "Wipe clinic data" to delete a clinic.</p>
+            <p className="font-semibold">This cannot be undone.</p>
+          </TypedConfirmDialog>
+        )}
+        {dialog && dialog.kind === 'wipe' && (() => {
+          const c = clinics?.find(x => x.code === dialog.code);
+          return (
+            <TypedConfirmDialog title="Delete this clinic for good?" expected={dialog.code} confirmLabel="Delete everything" busy={adminBusy} onCancel={() => setDialog(null)} onConfirm={confirmDialog}>
+              <p>Clinic <span className="font-mono font-semibold">{dialog.code}</span> {dialog.name ? `(${dialog.name})` : ''} will be deleted: {c ? `${c.patients} patients, ${c.visits} visits, ${c.members} people linked` : 'all its patients and visits'}, plus every photo, certificate and message.</p>
+              <p>The Google Sheet copy is not touched. People's logins stay; they just lose this clinic.</p>
+              <p className="font-semibold text-rose-700 dark:text-rose-400">This cannot be undone. Make sure a recent backup exists.</p>
+            </TypedConfirmDialog>
+          );
+        })()}
+
         {tab === 'patients' && (
           <section>
             <div className="flex flex-wrap gap-3 mb-3">
@@ -651,6 +713,56 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
           </>
         )}
       </main>
+    </div>
+  );
+};
+
+/** A confirmation that only enables its button once the exact text has been typed. */
+const TypedConfirmDialog: React.FC<{
+  title: string;
+  children: React.ReactNode;
+  expected: string;
+  confirmLabel: string;
+  busy: boolean;
+  onCancel: () => void;
+  onConfirm: (typed: string) => void;
+}> = ({ title, children, expected, confirmLabel, busy, onCancel, onConfirm }) => {
+  const [typed, setTyped] = useState('');
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onCancel(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onCancel]);
+  const matches = typed.trim().toLowerCase() === expected.toLowerCase();
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60" role="dialog" aria-modal="true" aria-labelledby="typed-confirm-title">
+      <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">
+        <h2 id="typed-confirm-title" className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">{title}</h2>
+        <div className="mt-2 space-y-2 text-sm text-slate-700 dark:text-slate-300">{children}</div>
+        <form onSubmit={e => { e.preventDefault(); if (matches && !busy) onConfirm(typed.trim()); }} className="mt-4" noValidate>
+          <label htmlFor="typed-confirm-input" className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+            Type <span className="font-mono">{expected}</span> to confirm
+          </label>
+          <input
+            id="typed-confirm-input"
+            value={typed}
+            onChange={e => setTyped(e.target.value)}
+            autoComplete="off"
+            autoFocus
+            className="w-full min-h-11 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600"
+          />
+          <div className="mt-4 flex justify-end gap-2">
+            <button type="button" onClick={onCancel} className="min-h-11 px-4 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700">Cancel</button>
+            <button
+              type="submit"
+              disabled={!matches || busy}
+              className="min-h-11 px-4 rounded-lg bg-rose-700 hover:bg-rose-800 text-white text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-rose-700 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {busy ? 'Working' : confirmLabel}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 };

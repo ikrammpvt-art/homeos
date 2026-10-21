@@ -147,8 +147,22 @@ export async function authenticateRequest(req, { allowUnactivated = false, fresh
         activated = Array.isArray(actRows) && actRows.length > 0;
       }
 
+      // Suspended by an admin (table suspended_users, migration 0011): refused on every route.
+      const susRes = await fetch(
+        `${cfg.url}/rest/v1/suspended_users?user_id=eq.${encodeURIComponent(user.id)}&select=user_id&limit=1`,
+        {
+          headers: { apikey: cfg.secretKey, Authorization: `Bearer ${cfg.secretKey}` },
+          signal: AbortSignal.timeout(8000),
+        }
+      );
+      if (!susRes.ok) {
+        return { ok: false, status: 503, error: 'AUTH_LOOKUP_FAILED' };
+      }
+      const susRows = await susRes.json();
+
       entry = {
         isPlatformAdmin: isAdmin,
+        suspended: Array.isArray(susRows) && susRows.length > 0,
         activated,
         expires: Date.now() + CACHE_MS,
         user: {
@@ -166,6 +180,10 @@ export async function authenticateRequest(req, { allowUnactivated = false, fresh
     } catch {
       return { ok: false, status: 503, error: 'AUTH_LOOKUP_FAILED' };
     }
+  }
+
+  if (entry.suspended) {
+    return { ok: false, status: 403, error: 'ACCOUNT_SUSPENDED' };
   }
 
   // Not let in yet (no activation PIN entered): nothing works except the activation route itself.
@@ -243,6 +261,7 @@ export function limitFor(pathname, method) {
   if (pathname === '/api/ai-voice-analyze') return { name: 'ai', limit: 20 };
   if (pathname === '/api/access/activate') return { name: 'activate', limit: 10 };
   if (pathname.startsWith('/api/admin/pins') && method !== 'GET') return { name: 'admin-pins', limit: 20 };
+  if ((pathname === '/api/admin/people/remove' || pathname === '/api/admin/clinics/wipe') && method !== 'GET') return { name: 'admin-destroy', limit: 5 };
   if ((pathname === '/api/admin/admins' || pathname === '/api/admin/admins/remove' || pathname === '/api/admin/people/suspend') && method !== 'GET') return { name: 'admin-people', limit: 10 };
   if (pathname === '/api/admin/patients') return { name: 'admin-find', limit: 60 };
   if (pathname.startsWith('/api/staff') && method !== 'GET') return { name: 'staff-write', limit: 20 };

@@ -61,19 +61,23 @@ if (URL_ && PUB && SECRET) {
     warn('Login (O-03)', `Could not read the login settings (${e.message})`);
   }
 
-  const mustExist = ['clinics', 'clinic_members', 'patients', 'visits', 'certificates', 'platform_admins', 'admin_access_log', 'clinic_sheets', 'access_pins'];
+  const mustExist = ['clinics', 'clinic_members', 'patients', 'visits', 'certificates', 'platform_admins', 'admin_access_log', 'clinic_sheets', 'access_pins', 'suspended_users'];
   const missing = [];
   for (const t of mustExist) {
     const { error } = await db.from(t).select('*', { head: true, count: 'exact' }).limit(1);
     if (error) missing.push(t);
   }
   missing.length === 0
-    ? ok('Database', 'All tables from migrations 0001 to 0010 exist')
+    ? ok('Database', 'All tables from migrations 0001 to 0011 exist')
     : fail('Database', `Missing tables: ${missing.join(', ')}. Apply the migrations in supabase/migrations`);
   const gate = await db.rpc('is_activated');
   gate.error
     ? fail('Database', 'is_activated() is missing (migration 0010, the activation PIN gate)')
     : ok('Database', 'Activation PIN gate is installed (non-admins need a PIN)');
+  const susp = await db.rpc('is_suspended');
+  susp.error
+    ? fail('Database', 'is_suspended() is missing (migration 0011, suspension that keeps all data)')
+    : ok('Database', 'Suspension is installed (suspended people are refused, nothing is deleted)');
   const hb = await fetch(`${URL_}/rest/v1/rpc/heartbeat`, { method: 'POST', headers: { apikey: PUB, 'Content-Type': 'application/json' }, body: '{}' }).catch(() => null);
   hb?.ok ? ok('Database', 'Keep-alive function answers') : fail('Database', 'heartbeat() does not answer (migration 0009)');
 

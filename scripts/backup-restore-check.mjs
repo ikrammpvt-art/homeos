@@ -75,7 +75,7 @@ async function main() {
   console.log('\nBackup and encryption');
   const { backup, counts } = await exportAll({ url, secret, clinicId });
   check('the backup holds the clinic, 2 patients, 2 visits, 1 certificate, 1 photo, 1 user', counts.clinics === 1 && counts.patients === 2 && counts.visits === 2 && counts.certificates === 1 && counts.photos === 1 && counts.authUsers === 1, JSON.stringify(counts));
-  check('a one-clinic backup leaves out admin-wide tables', !('platform_admins' in backup.tables) && !('admin_access_log' in backup.tables) && !('access_pins' in backup.tables));
+  check('a one-clinic backup leaves out admin-wide tables', !('platform_admins' in backup.tables) && !('admin_access_log' in backup.tables) && !('access_pins' in backup.tables) && !('suspended_users' in backup.tables));
   const keys = generateKeyPair();
   const other = generateKeyPair();
   const file = encryptBackup(Buffer.from(JSON.stringify(backup)), keys.publicKey);

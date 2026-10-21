@@ -9,6 +9,7 @@ import { Sidebar } from './components/Sidebar';
 import { LoginScreen } from './components/LoginScreen';
 import { ClinicSetupScreen } from './components/ClinicSetupScreen';
 import { ActivationScreen } from './components/ActivationScreen';
+import { SuspendedScreen } from './components/SuspendedScreen';
 import { MobileNav } from './components/MobileNav';
 
 // Code-split heavy clinical workspaces to guarantee sub-second initial load speed
@@ -41,7 +42,7 @@ const MainLayout: React.FC = () => {
     setIsWhatsAppOpen,
     whatsAppTargetPatient
   } = useClinic();
-  const { user, isLoading, needsActivation, needsClinicSetup, isReceptionist, isStaffModalOpen, setIsStaffModalOpen, isAdminPanelOpen } = useAuth();
+  const { user, isLoading, isSuspended, needsActivation, needsClinicSetup, isReceptionist, isStaffModalOpen, setIsStaffModalOpen, isAdminPanelOpen } = useAuth();
 
   // Auto-steer receptionist to OPD Triage & Queue upon session activation
   React.useEffect(() => {
@@ -59,6 +60,9 @@ const MainLayout: React.FC = () => {
   }
 
   // Signed in but not let in yet: the one-time PIN. Then clinic setup. Not signed in: the sign-in screen.
+  if (isSuspended) {
+    return <SuspendedScreen />;
+  }
   if (needsActivation) {
     return <ActivationScreen />;
   }
