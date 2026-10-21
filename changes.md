@@ -432,6 +432,16 @@ You said suspend was not working and asked me to recheck all the bugs. I could n
 
 **What it means for you:** push the code and redeploy the server; then Suspend should work on the live site. If it still fails, send me the exact red message.
 
+### Step 35: Full security review and test of everything
+You asked for a proper security review and to test all of it. A fresh reviewer read the new admin code without seeing my conclusions; I ran every test and probed the live server.
+1. **Tests:** `rls-check` 60, `auth-gate-check` 177, `sheets-sync-check` 35, `backup-restore-check` 20, `worker-check` 7 all pass. Build, type-check, `npm audit` (0) and secret scan clean. One run failed once while I ran live probes at the same time; I could not make it fail again in six runs (securityaudit O-35).
+2. **Live server probes:** every admin, staff and activation route refuses a caller with no login (401); the sheet-copy route refuses a wrong password; the WhatsApp webhook refuses unsigned calls; only your site is allowed by CORS; path tricks (`../`, `%2e%2e`, `/.env`, the database file) reach nothing (you get the home page). The forged-address test I owed you (O-26) passed on the real Cloud Run: forged headers do not get around the 30-per-minute limit.
+3. **Fixed from the review:** a removed admin could keep working up to 30 seconds on a server copy that had remembered them (now admin and staff routes always look the person up fresh); easy PINs like 000000 and 123456 are refused when typed; an owner can no longer give a suspended person a new PIN; self-removal is checked by account id; refused admin actions are written to the log; "added by" shows the first add. Seven new tests, one of them proven to fail when the fix is switched off.
+4. **Left open on purpose (written down):** a tiny race between revoking a PIN and activating (needs a database change, O-32); the address used for limits must be revisited if the API is ever put behind Cloudflare (O-31); lists may cap at 1,000 rows at large scale (O-33); a hacked admin can add and remove admins, the real protection is 2-step verification (O-34).
+5. **Not tested:** the live server does not yet have the admin-management routes (not redeployed), so none of the new admin features were tested live; a real second account in a browser.
+
+**What it means for you:** the code is in good shape for a first launch, but turn on 2-step verification on every admin account and redeploy the server before you rely on the new admin controls.
+
 ## Glossary
 - **Branch**: a separate copy of the code history. `main` is live; `jkexp` is our workshop.
 - **Secret / API key**: a password that lets software use a service.
