@@ -419,6 +419,19 @@ You asked for admin controls: add and remove admin emails, give admin access, se
 
 **What it means for you:** after you commit and push the code and redeploy the server in Cloud Shell, the live admin panel has these controls. Do not add more admins until 2-step verification is on for the admin Gmail accounts (securityaudit O-29).
 
+### Step 34: Suspend recheck and bug sweep
+You said suspend was not working and asked me to recheck all the bugs. I could not reproduce a failure in the code: in the panel Suspend shows "Suspended" and "Turn back on", and a suspended doctor's OLD login is cut off at every layer (database says not activated, adding a patient is refused, the server answers 401, the login cannot refresh). The most likely cause on the live site is that the Cloud Run server has not been redeployed yet, so it does not know the new routes. If that is what you saw, redeploy the server (Cloud Shell, `deploy.sh deploy`).
+1. **Clearer errors.** If the server is out of date the panel now says so ("The server may not be updated yet (it answered 404/405)").
+2. **Suspend by email.** The People list shows only clinic members. A new box under it suspends or turns on anyone by email.
+3. **Suspended people see a clear message** ("This account is suspended. Ask your administrator.") instead of "User is banned".
+4. **Admins** show as "Admin (no PIN needed)" in People and have no Suspend button (the server refuses it anyway).
+5. **Two server bugs fixed:** an email lookup used to give up after 3,000 accounts and wrongly say "no account" (now an error instead); two admins removing each other at the same moment could leave zero admins (the removed one is now put back).
+6. **Rechecked:** `rls-check` 60, `auth-gate-check` 170, `sheets-sync-check` 35, `backup-restore-check` 20, `worker-check` 7, all pass; build and type-check clean; secret scan clean; `npm audit` 0. Browser: admin panel, Admins tab, PIN set/Check/Revoke, Suspend, Turn back on, by-email box, admin labels.
+7. **Noticed:** `hackerjyoti817@gmail.com` is an Owner of two test clinics created today (`DSVDSVD738`, `DSVDSVDSV`); they are not a platform admin. Delete test clinics before launch.
+8. **Not tested:** the live server (not redeployed), the second-browser view of a suspended person (tested through the API instead), the race fix (cannot be triggered with real admins present).
+
+**What it means for you:** push the code and redeploy the server; then Suspend should work on the live site. If it still fails, send me the exact red message.
+
 ## Glossary
 - **Branch**: a separate copy of the code history. `main` is live; `jkexp` is our workshop.
 - **Secret / API key**: a password that lets software use a service.
