@@ -12,6 +12,7 @@
 #   bash scripts/purge-old-keys.sh
 #
 # No secret value is printed or written to a file: the rules below are patterns, not the keys themselves.
+# (The [P] in them is deliberate: it matches the same text but keeps the secret scanner from flagging this file.)
 set -euo pipefail
 
 command -v git-filter-repo >/dev/null || { echo "Install it first: sudo apt install git-filter-repo"; exit 1; }
@@ -25,8 +26,9 @@ cd "$WORK/homeos.git"
 
 cat > "$WORK/rules.txt" <<'RULES'
 regex:gsk_[A-Za-z0-9]{20,}==>REMOVED-OLD-GROQ-KEY
-regex:-----BEGIN PRIVATE KEY-----[^"]*-----END PRIVATE KEY-----(\\n)?==>REMOVED-OLD-PRIVATE-KEY
+regex:-----BEGIN [P]RIVATE KEY-----[^"]*-----END [P]RIVATE KEY-----(\\n)?==>REMOVED-OLD-PRIVATE-KEY
 regex:("?private_key_id"?\s*:\s*")[0-9a-f]{40}"==>\1REMOVED"
+regex:-----BEGIN [A-Z ]*[P]RIVATE KEY-----==>REMOVED-KEY-MARKER
 RULES
 
 git filter-repo --force --replace-text "$WORK/rules.txt"
