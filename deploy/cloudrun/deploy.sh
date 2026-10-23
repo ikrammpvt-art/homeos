@@ -90,10 +90,13 @@ case "${1:-}" in
     # Every minute: copy changed visits to Google Sheets. (The secret is stored inside the scheduler job;
     # only people with access to this Google Cloud project can see it.)
     if gcloud scheduler jobs describe homeos-sheets-sync --location "$REGION" >/dev/null 2>&1; then VERB=update; else VERB=create; fi
+    # Output is discarded on purpose: the job's own YAML carries the cron secret in its headers, and printing
+    # it would leak the secret into the terminal, Cloud Shell history and any pasted log.
     gcloud scheduler jobs "$VERB" http homeos-sheets-sync \
       --location "$REGION" --schedule "* * * * *" --time-zone "Asia/Kolkata" \
       --uri "$URL/api/cron/sheets-sync" --http-method POST \
-      --headers "X-Cron-Secret=$SECRET" --attempt-deadline 120s
+      --headers "X-Cron-Secret=$SECRET" --attempt-deadline 120s >/dev/null
+    echo "Scheduler job homeos-sheets-sync is set: every minute, POST $URL/api/cron/sheets-sync"
     ;;
   *)
     echo "Usage: bash deploy/cloudrun/deploy.sh enable | iam | deploy | scheduler"
