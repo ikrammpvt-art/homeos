@@ -11,6 +11,8 @@ import {
   TrendingUp,
   Activity
 } from 'lucide-react';
+import { formatAgeShort } from '../utils/age';
+import { formatFullName } from '../utils/names';
 
 export const DailyOpdSheet: React.FC = () => {
   const { 
@@ -39,8 +41,8 @@ export const DailyOpdSheet: React.FC = () => {
       patientId: visit.patientId,
       token: visit.opdNo || `OPD-${index + 1}`,
       prn: visit.prn || patient?.prn || 'N/A',
-      name: patient ? `${patient.title} ${patient.firstName} ${patient.surname}`.trim() : 'Walk-in Patient',
-      ageGender: patient ? `${patient.age}y / ${patient.gender.charAt(0)}` : 'N/A',
+      name: patient ? formatFullName({ title: patient.title, firstName: patient.firstName, surname: patient.surname }) : 'Walk-in Patient',
+      ageGender: patient ? `${formatAgeShort(patient) || '—'} / ${patient.gender.charAt(0)}` : 'N/A',
       phone: patient?.phone || 'N/A',
       date: visit.date,
       time: visit.time,

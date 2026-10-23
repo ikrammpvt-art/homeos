@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import { ExportDataModal } from './ExportDataModal';
 import { PatientAvatar } from './PatientAvatar';
+import { formatAgeShort } from '../utils/age';
+import { formatFullName } from '../utils/names';
 
 export const OpdDesk: React.FC = () => {
   const { 
@@ -98,7 +100,7 @@ export const OpdDesk: React.FC = () => {
           updateCurrentVisit({ status: 'Waiting' });
         }
         const patName = activePatient 
-          ? [activePatient.title, activePatient.firstName, activePatient.surname].filter(Boolean).map(s => String(s).trim()).join(' ')
+          ? formatFullName({ title: activePatient.title, firstName: activePatient.firstName, surname: activePatient.surname })
           : 'Patient';
         setDispatchToast(`Token #${activeVisit?.opdNo || '1'} (${patName}) sent to Doctor queue.`);
         setTimeout(() => setDispatchToast(null), 4000);
@@ -236,13 +238,13 @@ export const OpdDesk: React.FC = () => {
             <div className="flex items-center gap-3">
               <PatientAvatar
                 photoUrl={activePatient?.photoUrl}
-                name={activePatient ? `${activePatient.title} ${activePatient.firstName} ${activePatient.surname}` : ''}
+                name={activePatient ? formatFullName({ title: activePatient.title, firstName: activePatient.firstName, surname: activePatient.surname }) : ''}
                 size="lg"
               />
               <div>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Patient Full Name</div>
                 <div className="font-semibold text-slate-900 dark:text-slate-100 text-sm mt-0.5">
-                  {activePatient ? `${activePatient.title} ${activePatient.firstName} ${activePatient.middleName || ''} ${activePatient.surname}`.trim() : 'Patient Record'}
+                  {activePatient ? formatFullName(activePatient) : 'Patient Record'}
                 </div>
               </div>
             </div>
@@ -256,7 +258,7 @@ export const OpdDesk: React.FC = () => {
               <div>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Age & Gender</div>
                 <div className="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">
-                  {activePatient?.age ? `${activePatient.age}y / ${activePatient.gender?.charAt(0) || 'M'}` : '—'}
+                  {activePatient && formatAgeShort(activePatient) ? `${formatAgeShort(activePatient)} / ${activePatient.gender?.charAt(0) || 'M'}` : '—'}
                 </div>
               </div>
 
@@ -507,7 +509,7 @@ export const OpdDesk: React.FC = () => {
                     <td className="py-2.5 px-3 font-mono font-bold text-teal-800 dark:text-teal-400">{v.opdNo}</td>
                     <td className="py-2.5 px-3 font-mono text-slate-600 dark:text-slate-400 text-[11px]">{v.prn}</td>
                     <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-slate-100">
-                      {pat ? `${pat.title} ${pat.firstName} ${pat.surname}` : 'Patient'}
+                      {pat ? formatFullName({ title: pat.title, firstName: pat.firstName, surname: pat.surname }) : 'Patient'}
                     </td>
                     <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400 font-mono text-[11px]">{v.time}</td>
                     <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400 font-mono text-[11px]">

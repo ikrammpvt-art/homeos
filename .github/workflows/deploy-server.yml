@@ -39,8 +39,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          # Always the newest 22.x patch (not an older copy cached on the runner).
+          check-latest: true
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: Build (zero errors required)
         run: npm run build
       - name: Known vulnerabilities in the packages we ship

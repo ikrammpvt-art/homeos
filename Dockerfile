@@ -3,11 +3,17 @@
 #
 # NOT yet built or run by the assistant (no Docker on the dev machine); first build happens in chunk 10.
 
+# Exact Node version + digest, so every build gets the same patched runtime. 22.23.4 fixes the
+# October 2026 Node security release (Brotli RCE CVE-2026-111497, TLS/DNS hostname bypasses).
+# Dependabot (docker) proposes the next one. Change both FROM lines together.
+ARG NODE_IMAGE=node:22.23.4-bookworm-slim@sha256:de170b39439eb0e5a3444ad7d60b015614a381e10fecae2e30ec9e735122f38d
+
 # ---- stage 1: build the website ----
-FROM node:22-bookworm-slim AS build
+FROM ${NODE_IMAGE} AS build
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci
+# --ignore-scripts: no package we use needs an install script, and worm-infected npm releases spread through them.
+RUN npm ci --ignore-scripts
 COPY . .
 # Public values the browser needs are passed at build time (they are not secrets).
 ARG VITE_SUPABASE_URL
@@ -19,11 +25,11 @@ RUN npm run build
 RUN gunzip -c data/homeopathy_master.db.gz > /app/homeopathy_master.db
 
 # ---- stage 2: run the server ----
-FROM node:22-bookworm-slim
+FROM ${NODE_IMAGE}
 ENV NODE_ENV=production PORT=3000
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY --chown=node:node server ./server
 COPY --chown=node:node --from=build /app/dist ./dist
 # The ready-to-open repertory from the build stage. The server only unpacks a .gz if this file is missing.

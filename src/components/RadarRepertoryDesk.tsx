@@ -35,12 +35,14 @@ import {
   CheckSquare,
   Square
 } from 'lucide-react';
-
-interface ClipboardRubricMeta {
-  clipboardId: number; // 1 = Mentals, 2 = Generals, 3 = Particulars, 4 = Causation
-  weight: number; // 1, 2, 3
-  isEliminative: boolean; // Underline: must be covered
-}
+import { formatFullName } from '../utils/names';
+import {
+  ClipboardMeta,
+  RUBRIC_CLIPBOARD_EVENT,
+  readRubricClipboard,
+  rubricClipboardKey,
+  writeRubricClipboard,
+} from '../utils/rubricClipboard';
 
 interface ScoredRemedy {
   abbrev: string;
@@ -79,46 +81,32 @@ export const RadarRepertoryDesk: React.FC = () => {
   // Active Clipboard Tab in Grid: 0 = All Combined Totality, 1 = Mentals, 2 = Generals, 3 = Particulars, 4 = Causation
   const [activeClipboardTab, setActiveClipboardTab] = useState<number>(0);
 
-  // Selected Rubrics and their metadata (Clipboard ID, Weight, Eliminative)
-  const [selectedRubricMeta, setSelectedRubricMeta] = useState<Record<string | number, ClipboardRubricMeta>>(() => {
-    try {
-      const saved = localStorage.getItem('homoeo_selected_rubrics');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Object.keys(parsed).length > 0) return parsed;
-      }
-    } catch (e) {}
-    return {
-      46109: { clipboardId: 1, weight: 2, isEliminative: false }, // Mind, anxiety
-      47908: { clipboardId: 1, weight: 1, isEliminative: false }, // Mind, fear
-      200: { clipboardId: 3, weight: 2, isEliminative: true }, // Abdomen, distension, evening (Eliminative)
-      61: { clipboardId: 2, weight: 1, isEliminative: false }, // Abdomen, coldness
-    };
-  });
+  // Selected rubrics and their metadata (Clipboard ID, Weight, Eliminative). They belong to the open
+  // patient only: another patient starts with an empty clipboard, and sign-out wipes them all.
+  const clipboardKey = rubricClipboardKey(selectedPatient?.clinicId, selectedPatient?.id);
+  const [clip, setClip] = useState<{ key: string | null; meta: ClipboardMeta }>(() => ({
+    key: clipboardKey,
+    meta: readRubricClipboard(clipboardKey),
+  }));
+  if (clip.key !== clipboardKey) {
+    setClip({ key: clipboardKey, meta: readRubricClipboard(clipboardKey) });
+  }
+  const selectedRubricMeta = clip.key === clipboardKey ? clip.meta : readRubricClipboard(clipboardKey);
+  const setSelectedRubricMeta = (update: ClipboardMeta | ((prev: ClipboardMeta) => ClipboardMeta)) => {
+    setClip(c => ({ key: c.key, meta: typeof update === 'function' ? update(c.meta) : update }));
+  };
 
-  // Sync to localStorage and listen for updates from AI Voice Intake
+  // Remember the clipboard for this patient, and pick up rubrics added by the AI voice case taking.
   useEffect(() => {
-    try {
-      localStorage.setItem('homoeo_selected_rubrics', JSON.stringify(selectedRubricMeta));
-    } catch (e) {}
-  }, [selectedRubricMeta]);
+    writeRubricClipboard(clip.key, clip.meta);
+  }, [clip]);
 
   useEffect(() => {
-    const handleStorageUpdate = () => {
-      try {
-        const saved = localStorage.getItem('homoeo_selected_rubrics');
-        if (saved) {
-          setSelectedRubricMeta(JSON.parse(saved));
-        }
-      } catch (e) {}
+    const handleClipboardUpdate = () => {
+      setClip(c => ({ key: c.key, meta: readRubricClipboard(c.key) }));
     };
-
-    window.addEventListener('homoeo_rubrics_updated', handleStorageUpdate);
-    window.addEventListener('storage', handleStorageUpdate);
-    return () => {
-      window.removeEventListener('homoeo_rubrics_updated', handleStorageUpdate);
-      window.removeEventListener('storage', handleStorageUpdate);
-    };
+    window.addEventListener(RUBRIC_CLIPBOARD_EVENT, handleClipboardUpdate);
+    return () => window.removeEventListener(RUBRIC_CLIPBOARD_EVENT, handleClipboardUpdate);
   }, []);
 
   // Full detailed rubrics data with remedies
@@ -372,7 +360,7 @@ export const RadarRepertoryDesk: React.FC = () => {
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Comparative Analysis for:{' '}
               <strong className="text-slate-800 dark:text-slate-200 font-semibold">
-                {selectedPatient ? `${selectedPatient.title} ${selectedPatient.firstName} ${selectedPatient.surname}` : 'Patient'}
+                {selectedPatient ? formatFullName({ title: selectedPatient.title, firstName: selectedPatient.firstName, surname: selectedPatient.surname }) : 'Patient'}
               </strong>{' '}
               <span className="text-slate-400 dark:text-slate-500 font-mono text-[11px]">(PRN: {currentVisit?.prn || selectedPatient?.prn || '---'})</span>
             </p>

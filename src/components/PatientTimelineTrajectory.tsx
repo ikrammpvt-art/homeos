@@ -22,6 +22,7 @@ import {
   GitCommit,
   List
 } from 'lucide-react';
+import { ageInYears } from '../utils/age';
 
 interface LifePhaseConfig {
   id: LifePhaseStage;
@@ -184,7 +185,7 @@ export const PatientTimelineTrajectory: React.FC = () => {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
 
   // Form States
-  const patientAge = selectedPatient?.age ? Number(selectedPatient.age) : 28;
+  const patientAge = (selectedPatient ? ageInYears(selectedPatient) : null) ?? 28;
   const currentYear = new Date().getFullYear();
 
   const [formPhase, setFormPhase] = useState<LifePhaseStage>('Childhood');

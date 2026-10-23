@@ -18,6 +18,8 @@ import {
   CornerDownLeft,
   X
 } from 'lucide-react';
+import { formatAgeShort } from '../utils/age';
+import { formatFullName } from '../utils/names';
 
 interface CommandPaletteModalProps {
   isOpen: boolean;
@@ -171,8 +173,8 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({ isOpen
         .slice(0, 5)
         .map(p => ({
           id: `patient_${p.id}`,
-          title: `${p.title} ${p.firstName} ${p.surname}`,
-          subtitle: `PRN: ${p.prn} • ${p.age}y • ${p.phone}`,
+          title: formatFullName({ title: p.title, firstName: p.firstName, surname: p.surname }),
+          subtitle: [`PRN: ${p.prn}`, formatAgeShort(p), p.phone].filter(Boolean).join(' • '),
           category: 'Patients',
           icon: Users,
           action: () => {

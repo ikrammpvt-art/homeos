@@ -7,6 +7,8 @@ import {
   AdminClinicRow, AdminMemberRow, AdminAuditRow, AdminPatientRow, AdminPinRow, AdminPersonRow, AdminAdminRow,
 } from '../services/adminService';
 import { fullPrn } from '../utils/prn';
+import { TypedConfirmDialog } from './AdminConfirmDialog';
+import { AdminPersonPanel } from './AdminPersonPanel';
 
 const ACTIVATION_LABEL: Record<string, string> = {
   activated: 'Active',
@@ -23,7 +25,8 @@ const ROLE_LABEL: Record<string, string> = { owner: 'Owner', doctor: 'Doctor', r
  */
 export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
   const { setIsAdminPanelOpen, logout, sessionEmail } = useAuth();
-  const [tab, setTab] = useState<'clinics' | 'people' | 'pins' | 'admins' | 'patients' | 'audit'>('clinics');
+  const [tab, setTab] = useState<'clinics' | 'people' | 'person' | 'pins' | 'admins' | 'patients' | 'audit'>('clinics');
+  const [personQuery, setPersonQuery] = useState('');
   const [clinics, setClinics] = useState<AdminClinicRow[] | null>(null);
   const [audit, setAudit] = useState<AdminAuditRow[] | null>(null);
   const [selected, setSelected] = useState<string>('');
@@ -129,10 +132,10 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
   const toggleSuspend = (p: AdminPersonRow) => {
     const suspend = !p.suspended;
     const ask = suspend
-      ? `Suspend ${p.email}? They are signed out of clinic data at once and cannot sign in. To bring them back you turn them on and set a new PIN.`
-      : `Turn ${p.email} back on? They can sign in again but need a new PIN.`;
+      ? `Suspend ${p.email}? They are signed out of clinic data at once and cannot sign in. Nothing is deleted. Turn them back on later and everything returns, with no new PIN.`
+      : `Turn ${p.email} back on? They can sign in again and all their records are back. No new PIN is needed.`;
     if (!window.confirm(ask)) return;
-    void act(async () => { await setPersonSuspended(p.email, suspend); return suspend ? `${p.email} is suspended.` : `${p.email} is turned back on. Set a new PIN in Access PINs.`; }, async () => { await reloadPeople(); if (pins) await reloadPins(); });
+    void act(async () => { await setPersonSuspended(p.email, suspend); return suspend ? `${p.email} is suspended.` : `${p.email} is turned back on.`; }, async () => { await reloadPeople(); if (pins) await reloadPins(); });
   };
   const askRemove = (p: AdminPersonRow) => setDialog({ kind: 'remove', email: p.email });
   const askWipe = (p: AdminPersonRow) => {
@@ -163,9 +166,9 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
     if (!email) return;
     const ask = suspend
       ? `Suspend ${email}? They lose access at once and cannot sign in.`
-      : `Turn ${email} back on? They can sign in again but need a new PIN.`;
+      : `Turn ${email} back on? They can sign in again. No new PIN is needed.`;
     if (!window.confirm(ask)) return;
-    void act(async () => { await setPersonSuspended(email, suspend); setSuspendEmail(''); return suspend ? `${email.toLowerCase()} is suspended.` : `${email.toLowerCase()} is turned back on. Set a new PIN in Access PINs.`; }, async () => { await reloadPeople(); if (pins) await reloadPins(); });
+    void act(async () => { await setPersonSuspended(email, suspend); setSuspendEmail(''); return suspend ? `${email.toLowerCase()} is suspended.` : `${email.toLowerCase()} is turned back on.`; }, async () => { await reloadPeople(); if (pins) await reloadPins(); });
   };
   const runCheck = (e: React.FormEvent) => {
     e.preventDefault();
@@ -193,6 +196,11 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
       setPinBusy(false);
     }
   };
+
+  // Open the Person tab on one person (from a row in People, Access PINs or a clinic's people).
+  const openPerson = (q: string) => { setPersonQuery(q); setTab('person'); };
+  // Something changed on the Person tab: the lists here must reload next time they are opened.
+  const personChanged = () => { setPeople(null); setPins(null); setAdmins(null); setClinics(null); setMembers(null); setSelected(''); };
 
   const openClinic = (code: string) => {
     setSelected(code);
@@ -228,6 +236,7 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
         <div role="tablist" className="flex flex-wrap border-b border-slate-200 dark:border-slate-800 mb-4">
           <button role="tab" aria-selected={tab === 'clinics'} className={tabClass(tab === 'clinics')} onClick={() => setTab('clinics')}>Clinics</button>
           <button role="tab" aria-selected={tab === 'people'} className={tabClass(tab === 'people')} onClick={() => setTab('people')}>People</button>
+          <button role="tab" aria-selected={tab === 'person'} className={tabClass(tab === 'person')} onClick={() => setTab('person')}>Person</button>
           <button role="tab" aria-selected={tab === 'pins'} className={tabClass(tab === 'pins')} onClick={() => setTab('pins')}>Access PINs</button>
           <button role="tab" aria-selected={tab === 'admins'} className={tabClass(tab === 'admins')} onClick={() => setTab('admins')}>Admins</button>
           <button role="tab" aria-selected={tab === 'patients'} className={tabClass(tab === 'patients')} onClick={() => setTab('patients')}>Find patient</button>
@@ -280,9 +289,12 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
                 {members && (
                   <ul className="text-sm divide-y divide-slate-100 dark:divide-slate-800">
                     {members.map((m, i) => (
-                      <li key={i} className="flex justify-between gap-3 py-2">
+                      <li key={i} className="flex items-center justify-between gap-3 py-1">
                         <span className="truncate">{m.email || 'Unknown'}</span>
-                        <span className="text-slate-500">{m.role}</span>
+                        <span className="flex items-center gap-3 shrink-0">
+                          <span className="text-slate-500">{ROLE_LABEL[m.role] || m.role}</span>
+                          {m.email && <button type="button" onClick={() => openPerson(m.email)} className="min-h-11 px-2 text-teal-700 dark:text-teal-400 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 rounded">Open</button>}
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -331,6 +343,13 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
                         <td className="px-3 py-2 whitespace-nowrap">{p.lastSignInAt ? new Date(p.lastSignInAt).toLocaleDateString() : 'Never'}</td>
                         <td className="px-3 py-1 text-right">
                           <div className="flex flex-wrap justify-end gap-x-1">
+                            <button
+                              type="button"
+                              onClick={() => openPerson(p.userId || p.email)}
+                              className="min-h-11 px-2 text-teal-700 dark:text-teal-400 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 rounded"
+                            >
+                              Open
+                            </button>
                             {!p.isAdmin && <button
                               type="button"
                               disabled={adminBusy}
@@ -384,6 +403,8 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
             <p className="mt-1 text-xs text-slate-500">Names, roles and access only. Patient records stay inside the clinic.</p>
           </section>
         )}
+
+        {tab === 'person' && <AdminPersonPanel query={personQuery} onChanged={personChanged} />}
 
         {tab === 'pins' && (
           <section>
@@ -500,6 +521,13 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
                         <td className="px-3 py-2 whitespace-nowrap">{new Date(p.createdAt).toLocaleDateString()}</td>
                         <td className="px-3 py-2 break-all">{p.setBy}</td>
                         <td className="px-3 py-1 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => openPerson(p.email)}
+                            className="min-h-11 px-2 text-teal-700 dark:text-teal-400 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 rounded"
+                          >
+                            Open
+                          </button>
                           {p.status !== 'activated' && (
                             <button
                               type="button"
@@ -713,56 +741,6 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
           </>
         )}
       </main>
-    </div>
-  );
-};
-
-/** A confirmation that only enables its button once the exact text has been typed. */
-const TypedConfirmDialog: React.FC<{
-  title: string;
-  children: React.ReactNode;
-  expected: string;
-  confirmLabel: string;
-  busy: boolean;
-  onCancel: () => void;
-  onConfirm: (typed: string) => void;
-}> = ({ title, children, expected, confirmLabel, busy, onCancel, onConfirm }) => {
-  const [typed, setTyped] = useState('');
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onCancel(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onCancel]);
-  const matches = typed.trim().toLowerCase() === expected.toLowerCase();
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60" role="dialog" aria-modal="true" aria-labelledby="typed-confirm-title">
-      <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">
-        <h2 id="typed-confirm-title" className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">{title}</h2>
-        <div className="mt-2 space-y-2 text-sm text-slate-700 dark:text-slate-300">{children}</div>
-        <form onSubmit={e => { e.preventDefault(); if (matches && !busy) onConfirm(typed.trim()); }} className="mt-4" noValidate>
-          <label htmlFor="typed-confirm-input" className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
-            Type <span className="font-mono">{expected}</span> to confirm
-          </label>
-          <input
-            id="typed-confirm-input"
-            value={typed}
-            onChange={e => setTyped(e.target.value)}
-            autoComplete="off"
-            autoFocus
-            className="w-full min-h-11 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600"
-          />
-          <div className="mt-4 flex justify-end gap-2">
-            <button type="button" onClick={onCancel} className="min-h-11 px-4 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700">Cancel</button>
-            <button
-              type="submit"
-              disabled={!matches || busy}
-              className="min-h-11 px-4 rounded-lg bg-rose-700 hover:bg-rose-800 text-white text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-rose-700 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {busy ? 'Working' : confirmLabel}
-            </button>
-          </div>
-        </form>
-      </div>
     </div>
   );
 };

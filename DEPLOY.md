@@ -151,7 +151,26 @@ The clinic must exist (its owner signed up first). Compare the counts with the l
 
 ## Part 8. A real backup and a restore drill
 
-Run **Nightly backup** by hand, download the file, then restore it into a separate test Supabase project with `scripts/restore-backup.mjs` (`--dry-run` first). Until a restore has worked, you do not have backups.
+Until a restore has worked, you do not have backups. Do this before anyone uses Wipe on a real clinic. Everything below runs on your own computer with Node 22.23.4 or newer 22.x (`npx -p node@22.23.4 ...`).
+
+**Step 1. Make the key pair, once.**
+`node scripts/backup-keygen.mjs ~/homeos-backup-keys`
+This writes two files. `backup-public.pem` can only lock backups. `backup-private.pem` unlocks them: copy it to your password manager AND a USB stick, never into this project, GitHub or chat. If you lose it, the backups cannot be read.
+
+**Step 2. Make one backup by hand (works today, no GitHub needed).**
+```
+set -a; . ./.env; set +a
+BACKUP_PUBLIC_KEY="$(cat ~/homeos-backup-keys/backup-public.pem)" npx -p node@22.23.4 node scripts/backup-db.mjs --out ~/homeos-backups
+```
+It prints counts and a file name only. Copy the `.hosbk` file to a second place (Google Drive, USB). It is encrypted, so the place is not a privacy risk.
+
+**Step 3. Teach GitHub to do it every night.** Repository, Settings, Secrets and variables, Actions: add `SUPABASE_A_URL`, `SUPABASE_A_SECRET_KEY` and `BACKUP_PUBLIC_KEY` (the contents of `backup-public.pem`). Then check the Actions tab. GitHub normally lists a "Run workflow" button only for workflows that exist on the default branch, which is `main` (the live app, untouched), so the nightly job probably will not appear or run until cutover (O-19). Until then repeat Step 2 yourself each week, or use the Cloud Scheduler route if you add one.
+
+**Step 4. The restore drill, into a TEST project (never the live one).** Make a second free Supabase project, apply `supabase/migrations/0001` to `0011` to it, and put its URL and secret key into a separate env file. Then:
+```
+npx -p node@22.23.4 node scripts/restore-backup.mjs ~/homeos-backups/<file>.hosbk --private-key ~/homeos-backup-keys/backup-private.pem --dry-run
+```
+Read the counts it prints, then run the same line without `--dry-run`. Check in the test project that patients, visits, PIN rows and the suspension list came back, and that someone can sign in with "forgot password" (passwords are not in backups). When that works, tell me and I will mark O-04 and O-24e done.
 
 ## Part 9. Cutover (only when Parts 0 to 8 are done)
 

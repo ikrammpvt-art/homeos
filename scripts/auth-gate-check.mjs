@@ -538,6 +538,33 @@ async function main() {
   const ls2 = await call('POST', '/api/admin/people/suspend', { token: platformAdmin.token, body: { email: `nobody-${tag}@auth-gate.invalid` } });
   check('suspending an email with no account is 404', ls2.status === 404, `got ${ls2.status}`);
 
+  // One-person lookup (the Person tab)
+  resetLimits();
+  const pnDoc = await call('GET', `/api/admin/person?q=${encodeURIComponent(lonerEmail)}`, { token: docA.token });
+  const pnNone = await call('GET', `/api/admin/person?q=${encodeURIComponent(lonerEmail)}`, {});
+  check('the person lookup refuses clinic users and anonymous callers', pnDoc.status === 403 && pnNone.status === 401, `${pnDoc.status}/${pnNone.status}`);
+  const pnMail = await call('GET', `/api/admin/person?q=${encodeURIComponent(lonerEmail.toUpperCase())}`, { token: platformAdmin.token });
+  const pnId = await call('GET', `/api/admin/person?q=${encodeURIComponent(loner.id)}`, { token: platformAdmin.token });
+  check('a person is found by email (any letter case) or by account id, with the same answer', pnMail.status === 200 && pnId.status === 200 && pnMail.json?.person?.userId === loner.id && pnId.json?.person?.email === lonerEmail && pnMail.json.person.hasAccount === true && pnMail.json.person.suspended === true && pnMail.json.person.isAdmin === false && Array.isArray(pnMail.json.person.clinics) && pnMail.json.person.clinics.length === 0, `${pnMail.status} ${pnId.status} ${JSON.stringify(pnMail.json?.person)}`);
+  const pnSelf = await call('GET', `/api/admin/person?q=${encodeURIComponent(adminEmail)}`, { token: platformAdmin.token });
+  check('looking yourself up says so, and shows you as an admin', pnSelf.status === 200 && pnSelf.json?.person?.isYou === true && pnSelf.json.person.isAdmin === true, `${pnSelf.status} ${JSON.stringify(pnSelf.json?.person)}`);
+  const pnOwner = await call('GET', `/api/admin/person?q=${encodeURIComponent(docA.id)}`, { token: platformAdmin.token });
+  check('a clinic member comes back with the clinic and role, and no medical data', pnOwner.status === 200 && pnOwner.json.person.clinics.length >= 1 && Object.keys(pnOwner.json.person).every(k => ['userId', 'email', 'name', 'hasAccount', 'emailConfirmed', 'createdAt', 'lastSignInAt', 'suspended', 'isAdmin', 'isYou', 'pin', 'clinics'].includes(k)), `${pnOwner.status} ${JSON.stringify(pnOwner.json?.person)}`);
+  const pnBad = await call('GET', '/api/admin/person?q=not-an-email', { token: platformAdmin.token });
+  const pnMissing = await call('GET', `/api/admin/person?q=${encodeURIComponent(`ghost-${tag}@auth-gate.invalid`)}`, { token: platformAdmin.token });
+  const pnMissingId = await call('GET', '/api/admin/person?q=00000000-0000-4000-8000-000000000000', { token: platformAdmin.token });
+  check('a bad query is 400 and an unknown email or id is 404', pnBad.status === 400 && pnMissing.status === 404 && pnMissingId.status === 404, `${pnBad.status}/${pnMissing.status}/${pnMissingId.status}`);
+  const pinOnlyEmail = `pinonly-${tag}@auth-gate.invalid`;
+  created.emails.push(pinOnlyEmail);
+  await call('POST', '/api/admin/pins', { token: platformAdmin.token, body: { email: pinOnlyEmail, pin: '480213' } });
+  const pnPin = await call('GET', `/api/admin/person?q=${encodeURIComponent(pinOnlyEmail)}`, { token: platformAdmin.token });
+  check('an email with a saved PIN but no account is still found, so the PIN can be revoked', pnPin.status === 200 && pnPin.json.person.hasAccount === false && pnPin.json.person.pin.status === 'pending' && pnPin.json.person.userId === '', `${pnPin.status} ${JSON.stringify(pnPin.json?.person)}`);
+  const pnPinJson = JSON.stringify(pnPin.json);
+  check('the lookup never returns a PIN or its hash', !/480213|pin_hash|salt/.test(pnPinJson), pnPinJson);
+  await call('POST', '/api/admin/pins/revoke', { token: platformAdmin.token, body: { email: pinOnlyEmail } });
+  const plIds = await call('GET', '/api/admin/people', { token: platformAdmin.token });
+  check('the people list now carries each account id', plIds.status === 200 && plIds.json.people.length > 0 && plIds.json.people.every(x => /^[0-9a-f-]{36}$/.test(x.userId)), `${plIds.status}`);
+
   // ---- Findings from the independent review ----
   console.log('\nReview fixes: weak PINs, stale admin cache, suspended staff, denied attempts logged');
   resetLimits();

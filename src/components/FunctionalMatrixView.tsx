@@ -15,6 +15,7 @@ import {
   CheckCircle,
   FileSpreadsheet
 } from 'lucide-react';
+import { formatFullName } from '../utils/names';
 
 export const FunctionalMatrixView: React.FC = () => {
   const { currentVisit, updateCurrentVisitMatrix, selectedPatient } = useClinic();
@@ -69,7 +70,7 @@ export const FunctionalMatrixView: React.FC = () => {
                 FMCN Functional Medicine Matrix & Lifeline
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Organizing Clinical Imbalances & Root Causes for: <span className="font-bold text-slate-800 dark:text-slate-200">{selectedPatient ? `${selectedPatient.title} ${selectedPatient.firstName} ${selectedPatient.surname}` : 'Patient'}</span> (PRN: {currentVisit.prn})
+                Organizing Clinical Imbalances & Root Causes for: <span className="font-bold text-slate-800 dark:text-slate-200">{selectedPatient ? formatFullName({ title: selectedPatient.title, firstName: selectedPatient.firstName, surname: selectedPatient.surname }) : 'Patient'}</span> (PRN: {currentVisit.prn})
               </p>
             </div>
           </div>

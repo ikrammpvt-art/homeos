@@ -28,6 +28,8 @@ import {
 } from 'lucide-react';
 import { ExportDataModal } from './ExportDataModal';
 import { PatientAvatar } from './PatientAvatar';
+import { formatAge } from '../utils/age';
+import { formatFullName } from '../utils/names';
 
 export const ClientMasterData: React.FC = () => {
   const { patients, visits, setSelectedPatientId, setCurrentVisitId, setActiveTab, doctorSheetUrl } = useClinic();
@@ -100,7 +102,7 @@ export const ClientMasterData: React.FC = () => {
   const filteredClients = useMemo(() => {
     return patients.filter(patient => {
       const agg = patientAggregates.get(patient.id);
-      const fullName = `${patient.title || ''} ${patient.firstName} ${patient.middleName || ''} ${patient.surname}`.toLowerCase();
+      const fullName = formatFullName(patient).toLowerCase();
       const prn = (patient.prn || '').toLowerCase();
       const phone = (patient.phone || '').toLowerCase();
       const city = (patient.city || '').toLowerCase();
@@ -183,7 +185,7 @@ export const ClientMasterData: React.FC = () => {
 
     const rows = filteredClients.map(p => {
       const agg = patientAggregates.get(p.id);
-      const fullName = `"${p.title || ''} ${p.firstName} ${p.middleName || ''} ${p.surname}"`.trim();
+      const fullName = `"${formatFullName(p).replace(/"/g, '""')}"`;
       const complaints = `"${(agg?.allComplaints.join(' | ') || '').replace(/"/g, '""')}"`;
       const remedies = `"${(agg?.allPrescriptions.map(r => `${r.medicineName} ${r.potency}`).join(', ') || '').replace(/"/g, '""')}"`;
       const clientAddress = p.address || [p.houseNo, p.streetBuilding, p.villageArea].filter(Boolean).join(', ') || p.city || '';
@@ -193,7 +195,7 @@ export const ClientMasterData: React.FC = () => {
         p.prn,
         fullName,
         p.gender,
-        p.age,
+        formatAge(p),
         p.phone || '',
         p.city || '',
         address,
@@ -421,7 +423,7 @@ export const ClientMasterData: React.FC = () => {
                         <div className="flex items-center gap-3">
                           <PatientAvatar
                             photoUrl={client.photoUrl}
-                            name={`${client.title || ''} ${client.firstName} ${client.surname}`}
+                            name={formatFullName({ title: client.title, firstName: client.firstName, surname: client.surname })}
                             size="sm"
                           />
                           <div>
@@ -429,7 +431,7 @@ export const ClientMasterData: React.FC = () => {
                               {client.title || ''} {client.firstName} {client.middleName || ''} {client.surname}
                             </div>
                             <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5 font-medium">
-                              <span>{client.age} {client.ageUnit}</span>
+                              <span>{formatAge(client) || '—'}</span>
                               <span>•</span>
                               <span>{client.gender}</span>
                               {client.refByDoctor && client.refByDoctor !== 'SELF' && (
@@ -576,7 +578,7 @@ export const ClientMasterData: React.FC = () => {
               <div className="flex items-center gap-3">
                 <PatientAvatar
                   photoUrl={selectedClient.photoUrl}
-                  name={`${selectedClient.title || ''} ${selectedClient.firstName} ${selectedClient.surname}`}
+                  name={formatFullName({ title: selectedClient.title, firstName: selectedClient.firstName, surname: selectedClient.surname })}
                   size="lg"
                 />
                 <div>
@@ -589,7 +591,7 @@ export const ClientMasterData: React.FC = () => {
                     </span>
                   </div>
                   <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-0.5">
-                    <span>{selectedClient.age} {selectedClient.ageUnit}</span>
+                    <span>{formatAge(selectedClient) || '—'}</span>
                     <span>•</span>
                     <span>{selectedClient.gender}</span>
                     <span>•</span>

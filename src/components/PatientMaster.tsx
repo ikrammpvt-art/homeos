@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { prnMatches } from '../utils/prn';
+import { ageFromDob, formatAge, formatAgeShort } from '../utils/age';
+import { formatFullName, titleForGender } from '../utils/names';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
 import { Patient, Gender, AgeUnit, Vitals } from '../types';
@@ -73,9 +75,9 @@ export const PatientMaster: React.FC = () => {
   const [guardianName, setGuardianName] = useState('');
   const [mothersName, setMothersName] = useState('');
   const [gender, setGender] = useState<Gender>('Male');
-  const [age, setAge] = useState<number | ''>(25);
+  const [age, setAge] = useState<number | ''>('');
   const [ageUnit, setAgeUnit] = useState<AgeUnit>('Years');
-  const [dob, setDob] = useState('2001-12-30');
+  const [dob, setDob] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
 
@@ -226,23 +228,38 @@ export const PatientMaster: React.FC = () => {
     return () => clearInterval(interval);
   }, []);
 
-  // Auto calculate age from DOB
+  // The date of birth is the source of truth: when it is set, the age is worked out from it.
   const handleDobChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newDob = e.target.value;
     setDob(newDob);
-    if (newDob) {
-      const birth = new Date(newDob);
-      const today = new Date();
-      let calculatedAge = today.getFullYear() - birth.getFullYear();
-      const m = today.getMonth() - birth.getMonth();
-      if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) {
-        calculatedAge--;
-      }
-      if (calculatedAge >= 0) {
-        setAge(calculatedAge);
-        setAgeUnit('Years');
-      }
+    const fromDob = ageFromDob(newDob);
+    if (fromDob) {
+      setAge(fromDob.age);
+      setAgeUnit(fromDob.unit);
     }
+  };
+
+  // Typing an age means the exact birth date is unknown, so any old date of birth is dropped.
+  const handleAgeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const digits = e.target.value.replace(/\D/g, '').slice(0, 3);
+    setAge(digits ? Number(digits) : '');
+    setDob('');
+  };
+
+  const handleGenderChange = (g: Gender) => {
+    setGender(g);
+    setTitle(t => titleForGender(g, t));
+  };
+
+  const hasDob = ageFromDob(dob) !== null;
+  const todayIso = new Date().toISOString().split('T')[0];
+
+  // What gets saved: the age worked out from the date of birth, else the age that was typed.
+  const ageToSave = () => {
+    const fromDob = ageFromDob(dob);
+    return fromDob
+      ? { age: fromDob.age, ageUnit: fromDob.unit, dob }
+      : { age: Number(age) || 0, ageUnit, dob: '' };
   };
 
   // Check if entered PRN is already assigned to another patient
@@ -296,7 +313,7 @@ export const PatientMaster: React.FC = () => {
     }
 
     if (isDuplicatePrn && conflictingPatient) {
-      alert(`PRN NO "${prn}" is already assigned to ${conflictingPatient.title || ''} ${conflictingPatient.firstName} ${conflictingPatient.surname}. Each patient must have a unique PRN.`);
+      alert(`PRN NO "${prn}" is already assigned to ${formatFullName(conflictingPatient)}. Each patient must have a unique PRN.`);
       return;
     }
 
@@ -333,9 +350,7 @@ export const PatientMaster: React.FC = () => {
         guardianName,
         mothersName,
         gender,
-        age: Number(age) || 0,
-        ageUnit,
-        dob: dob || '2000-01-01',
+        ...ageToSave(),
         email,
         phone,
         streetBuilding: address,
@@ -345,7 +360,7 @@ export const PatientMaster: React.FC = () => {
         photoUrl: finalPhotoUrl || '',
       });
 
-      setSaveNotification(`Patient ${title} ${firstName} ${surname} (PRN: ${prn}) updated successfully!`);
+      setSaveNotification(`Patient ${formatFullName({ title, firstName, surname })} (PRN: ${prn}) updated successfully!`);
       setTimeout(() => setSaveNotification(null), 3500);
 
       if (andGoToOpd) {
@@ -366,9 +381,7 @@ export const PatientMaster: React.FC = () => {
         guardianName,
         mothersName,
         gender,
-        age: Number(age) || 0,
-        ageUnit,
-        dob: dob || '2000-01-01',
+        ...ageToSave(),
         email,
         phone,
         houseNo: '',
@@ -384,7 +397,7 @@ export const PatientMaster: React.FC = () => {
         registeredTime: timeStr,
       });
 
-      setSaveNotification(`New patient ${title} ${firstName} ${surname} (PRN: ${newPatient.prn}) registered successfully!`);
+      setSaveNotification(`New patient ${formatFullName({ title, firstName, surname })} (PRN: ${newPatient.prn}) registered successfully!`);
       setTimeout(() => setSaveNotification(null), 3500);
 
       if (andGoToOpd) {
@@ -407,9 +420,10 @@ export const PatientMaster: React.FC = () => {
     setGuardianName(p.guardianName || '');
     setMothersName(p.mothersName || '');
     setGender(p.gender || 'Male');
-    setAge(p.age ?? '');
-    setAgeUnit(p.ageUnit || 'Years');
-    setDob(p.dob || '');
+    const savedAge = ageFromDob(p.dob);
+    setAge(savedAge ? savedAge.age : p.age ? p.age : '');
+    setAgeUnit(savedAge ? savedAge.unit : p.ageUnit || 'Years');
+    setDob(savedAge ? p.dob : '');
     setEmail(p.email || '');
     setPhone(p.phone || '');
     
@@ -472,7 +486,7 @@ export const PatientMaster: React.FC = () => {
       setActiveTab('casepaper');
     } else {
       updateVisit(newVisit.id, { status: 'Waiting' });
-      const patName = `${selectedFollowUpPatient.title} ${selectedFollowUpPatient.firstName} ${selectedFollowUpPatient.surname}`;
+      const patName = formatFullName({ title: selectedFollowUpPatient.title, firstName: selectedFollowUpPatient.firstName, surname: selectedFollowUpPatient.surname });
       setFollowUpDispatchToast(
         `Token #${newVisit.opdNo} (${patName}) sent to Doctor queue with Weight: ${followUpWeight || '--'} kg, Pulse: ${followUpPulse || '--'} bpm.`
       );
@@ -611,10 +625,10 @@ export const PatientMaster: React.FC = () => {
                           >
                             <div>
                               <div className="font-semibold text-xs text-slate-900 dark:text-slate-100">
-                                {p.title} {p.firstName} {p.middleName || ''} {p.surname}
+                                {formatFullName(p)}
                               </div>
                               <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                                {p.age}y / {p.gender} • {p.phone} • {p.city}
+                                {formatAgeShort(p) || '—'} / {p.gender} • {p.phone} • {p.city}
                               </div>
                             </div>
                             <span className="font-mono font-bold text-teal-800 dark:text-teal-400 text-xs bg-teal-50 dark:bg-teal-950/60 px-2 py-1 rounded border border-teal-200 dark:border-teal-800/60">
@@ -640,7 +654,7 @@ export const PatientMaster: React.FC = () => {
                             onClick={() => handleSelectFollowUpPatient(p)}
                             className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-teal-50 dark:hover:bg-teal-950/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-300 hover:text-teal-900 dark:hover:text-teal-300 font-medium cursor-pointer transition-colors flex items-center gap-1.5"
                           >
-                            <span>{p.title} {p.firstName} {p.surname}</span>
+                            <span>{formatFullName({ title: p.title, firstName: p.firstName, surname: p.surname })}</span>
                             <span className="font-mono text-[10px] text-slate-400 dark:text-slate-500">({p.prn})</span>
                           </button>
                         ))}
@@ -658,14 +672,14 @@ export const PatientMaster: React.FC = () => {
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-sm text-slate-900 dark:text-slate-100">
-                          {selectedFollowUpPatient.title} {selectedFollowUpPatient.firstName} {selectedFollowUpPatient.middleName || ''} {selectedFollowUpPatient.surname}
+                          {formatFullName(selectedFollowUpPatient)}
                         </span>
                         <span className="font-mono font-bold text-xs text-teal-800 dark:text-teal-400 bg-white dark:bg-slate-900 px-2 py-0.5 rounded border border-teal-200 dark:border-teal-800/80">
                           {selectedFollowUpPatient.prn}
                         </span>
                       </div>
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-400 mt-1">
-                        <span>{selectedFollowUpPatient.age}y • {selectedFollowUpPatient.gender}</span>
+                        <span>{formatAgeShort(selectedFollowUpPatient) || '—'} • {selectedFollowUpPatient.gender}</span>
                         <span>•</span>
                         <span>{selectedFollowUpPatient.phone || 'No phone'}</span>
                         <span>•</span>
@@ -895,7 +909,7 @@ export const PatientMaster: React.FC = () => {
                 {/* Duplicate PRN warning banner */}
                 {isDuplicatePrn && conflictingPatient && (
                   <div className="text-xs text-rose-700 dark:text-rose-400 font-medium bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 px-2.5 py-1 rounded-md">
-                    ⚠️ PRN <strong>{prn}</strong> is already assigned to <strong>{conflictingPatient.title || ''} {conflictingPatient.firstName} {conflictingPatient.surname}</strong>. PRN must be unique!
+                    ⚠️ PRN <strong>{prn}</strong> is already assigned to <strong>{formatFullName(conflictingPatient)}</strong>. PRN must be unique!
                   </div>
                 )}
               </div>
@@ -1077,7 +1091,7 @@ export const PatientMaster: React.FC = () => {
                         type="radio"
                         name="gender"
                         checked={gender === 'Male'}
-                        onChange={() => setGender('Male')}
+                        onChange={() => handleGenderChange('Male')}
                         className="text-teal-600"
                       />
                       <span>Male</span>
@@ -1087,7 +1101,7 @@ export const PatientMaster: React.FC = () => {
                         type="radio"
                         name="gender"
                         checked={gender === 'Female'}
-                        onChange={() => setGender('Female')}
+                        onChange={() => handleGenderChange('Female')}
                         className="text-teal-600"
                       />
                       <span>Female</span>
@@ -1100,13 +1114,17 @@ export const PatientMaster: React.FC = () => {
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Age</label>
                   <div className="flex gap-1">
                     <input
-                      type="number"
+                      type="text"
+                      inputMode="numeric"
                       value={age}
-                      onChange={e => setAge(e.target.value ? Number(e.target.value) : '')}
-                      className="w-20 p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
+                      onChange={handleAgeChange}
+                      disabled={hasDob}
+                      title={hasDob ? 'Worked out from the date of birth. Clear the date of birth to type an age instead.' : undefined}
+                      className="w-20 p-2 disabled:opacity-70 disabled:cursor-not-allowed bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
                     />
                     <select
                       value={ageUnit}
+                      disabled={hasDob}
                       onChange={e => setAgeUnit(e.target.value as AgeUnit)}
                       className="p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
                     >
@@ -1123,6 +1141,7 @@ export const PatientMaster: React.FC = () => {
                   <input
                     type="date"
                     value={dob}
+                    max={todayIso}
                     onChange={handleDobChange}
                     className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
                   />
@@ -1278,10 +1297,10 @@ export const PatientMaster: React.FC = () => {
                 <tr key={p.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
                   <td className="p-2.5 font-mono font-bold text-teal-800 dark:text-teal-400">{p.prn}</td>
                   <td className="p-2.5 font-medium text-slate-900 dark:text-slate-100">
-                    {p.title} {p.firstName} {p.middleName} {p.surname}
+                    {formatFullName(p)}
                   </td>
                   <td className="p-2.5 text-slate-600 dark:text-slate-400">
-                    {p.age} {p.ageUnit} • {p.gender}
+                    {formatAge(p) || '—'} • {p.gender}
                   </td>
                   <td className="p-2.5 font-mono text-slate-600 dark:text-slate-400">{p.phone}</td>
                   <td className="p-2.5 text-slate-600 dark:text-slate-400">{p.city}</td>

@@ -28,6 +28,7 @@ import {
   Zap
 } from 'lucide-react';
 import { apiFetch } from '../services/apiClient';
+import { addRubricsToClipboard, rubricClipboardKey } from '../utils/rubricClipboard';
 
 interface Props {
   isOpen: boolean;
@@ -379,33 +380,9 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     if (!result) return;
     const rubrics = result.extractedRubrics || [];
 
-    // 1. Sync into Radar Repertory Desk Clipboards (localStorage + Event)
+    // 1. Sync into the open patient's Repertory Desk clipboard
     if (rubrics.length > 0) {
-      let currentMeta: Record<string | number, any> = {};
-      try {
-        const saved = localStorage.getItem('homoeo_selected_rubrics');
-        if (saved) currentMeta = JSON.parse(saved);
-      } catch (e) {}
-
-      rubrics.forEach(rubric => {
-        const ch = (rubric.chapter || '').toLowerCase();
-        let clipboardId = 2; // Generals default
-        if (ch.includes('mind')) clipboardId = 1; // Mentals
-        else if (ch.includes('general')) clipboardId = 2; // Generals
-        else if (ch.includes('cause') || ch.includes('ailment')) clipboardId = 4; // Causation
-        else clipboardId = 3; // Particulars
-
-        currentMeta[rubric.id] = {
-          clipboardId,
-          weight: 1,
-          isEliminative: false,
-        };
-      });
-
-      try {
-        localStorage.setItem('homoeo_selected_rubrics', JSON.stringify(currentMeta));
-        window.dispatchEvent(new Event('homoeo_rubrics_updated'));
-      } catch (e) {}
+      addRubricsToClipboard(rubricClipboardKey(selectedPatient?.clinicId, selectedPatient?.id), rubrics);
 
       // Add top rubrics as symptoms in Case Paper
       rubrics.slice(0, 8).forEach(rubric => {
@@ -476,31 +453,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     const rubrics = analysisResult.extractedRubrics || [];
     if (rubrics.length === 0) return;
 
-    let currentMeta: Record<string | number, any> = {};
-    try {
-      const saved = localStorage.getItem('homoeo_selected_rubrics');
-      if (saved) currentMeta = JSON.parse(saved);
-    } catch (e) {}
-
-    rubrics.forEach(rubric => {
-      const ch = (rubric.chapter || '').toLowerCase();
-      let clipboardId = 2;
-      if (ch.includes('mind')) clipboardId = 1;
-      else if (ch.includes('general')) clipboardId = 2;
-      else if (ch.includes('cause') || ch.includes('ailment')) clipboardId = 4;
-      else clipboardId = 3;
-
-      currentMeta[rubric.id] = {
-        clipboardId,
-        weight: 1,
-        isEliminative: false,
-      };
-    });
-
-    try {
-      localStorage.setItem('homoeo_selected_rubrics', JSON.stringify(currentMeta));
-      window.dispatchEvent(new Event('homoeo_rubrics_updated'));
-    } catch (e) {}
+    addRubricsToClipboard(rubricClipboardKey(selectedPatient?.clinicId, selectedPatient?.id), rubrics);
 
     rubrics.slice(0, 8).forEach(rubric => {
       addSymptom({

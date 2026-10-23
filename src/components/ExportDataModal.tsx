@@ -11,6 +11,8 @@ import {
   Check, 
   Filter
 } from 'lucide-react';
+import { formatAge } from '../utils/age';
+import { formatFullName } from '../utils/names';
 
 interface ExportDataModalProps {
   isOpen: boolean;
@@ -140,9 +142,9 @@ export const ExportDataModal: React.FC<ExportDataModalProps> = ({
         return [
           sanitize(p.prn),
           sanitize(p.registeredDate || '-'),
-          sanitize(`${p.title || ''} ${p.firstName} ${p.middleName || ''} ${p.surname}`.trim()),
+          sanitize(formatFullName(p)),
           sanitize(p.gender),
-          sanitize(`${p.age} ${p.ageUnit || 'Years'}`),
+          sanitize(formatAge(p) || '-'),
           sanitize(p.phone || '-'),
           sanitize(p.city || '-'),
           sanitize(fullAddr),
@@ -180,7 +182,7 @@ export const ExportDataModal: React.FC<ExportDataModalProps> = ({
 
       const opdRows = matchingVisits.map(v => {
         const p = patients.find(pat => pat.id === v.patientId);
-        const fullName = p ? `${p.title || ''} ${p.firstName} ${p.surname}`.trim() : 'Patient';
+        const fullName = p ? formatFullName({ title: p.title, firstName: p.firstName, surname: p.surname }) : 'Patient';
         const bp = v.vitals?.bpSys && v.vitals?.bpDia ? `${v.vitals.bpSys}/${v.vitals.bpDia}` : '-';
         const rxName = v.prescriptions && v.prescriptions.length > 0
           ? v.prescriptions.map(rx => `${rx.medicineName} ${rx.potency}`).join(', ')
@@ -195,7 +197,7 @@ export const ExportDataModal: React.FC<ExportDataModalProps> = ({
           sanitize(v.opdNo),
           sanitize(v.prn || p?.prn || '-'),
           sanitize(fullName),
-          sanitize(`${p?.age || '-'} / ${p?.gender || '-'}`),
+          sanitize(`${(p && formatAge(p)) || '-'} / ${p?.gender || '-'}`),
           sanitize(p?.phone || '-'),
           sanitize(v.status),
           sanitize(v.vitals?.weightKg || '-'),

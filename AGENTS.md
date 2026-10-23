@@ -21,9 +21,9 @@ To update antislop later: download `antislop.md` again, or run `npx antislop-ai 
 
 ## HomeoOS Architecture & System Guardrails (MANDATORY)
 Before making ANY code or database modifications in this project:
-1. **Read `ARCHITECTURE.md`:** Understand the 4 data layers (Frontend, Backend, Database, Google Sheets) and the 5 Inviolable Laws.
-2. **Strict Multi-Tenant Isolation:** Every patient, OPD visit, prescription, and note belongs strictly to its `clinic_code`. Non-owner doctors can NEVER access, view, or modify the `PEACE` clinic or the owner's master spreadsheet.
-3. **Google Sheets Single-Row 35-Column Totality:** Every visit is exactly 1 row. Never append a second row for the same visit. Always use smart in-place upsert (`mergeVal`), normalizers (`normalizePrn`, `normalizeName`, `normalizePhone`), and auto-deduplication.
-4. **Name Formatting Safety:** Never use naive string interpolation that creates double spaces (e.g. `Mr. ekram  qres`). Always use `[title, firstName, middleName, surname].filter(Boolean).map(s => String(s).trim()).join(' ')`.
-5. **No Regressions:** Always verify `npm run build` passes with zero errors before concluding any task. Explain what files will be touched before making structural changes.
+1. **Read `ARCHITECTURE.md`:** Understand the 4 layers (browser app, Supabase, API server, Google Sheets mirror) and the 5 Inviolable Laws. It describes the new stack on `jkexp`; the old Railway app on `main` is a separate live track.
+2. **Strict Multi-Tenant Isolation:** Every patient, OPD visit, prescription, and note belongs strictly to one clinic (`clinic_id`; `clinic_code` is only its label). The database (row-level security) enforces it, not the browser. Non-owner doctors can NEVER access, view, or modify the `PEACE` clinic or the owner's master spreadsheet.
+3. **Google Sheets Single-Row 35-Column Totality:** Every visit is exactly 1 row. Never append a second row for the same visit and never delete rows. The worker (`server/sheetsMirror.js`, `sheetsWorker.js`) updates in place by normalized PRN + visit number (`normalizePrn`, `rowKey`, `buildRow`).
+4. **Name Formatting Safety:** Never use naive string interpolation that creates double spaces (e.g. `Mr. ekram  qres`). Always use `formatFullName` (`src/utils/names.ts`), which is `[title, firstName, middleName, surname].filter(Boolean).map(s => String(s).trim()).filter(Boolean).join(' ')`.
+5. **No Regressions:** Always verify `npx -p node@22.23.4 npm run build` passes with zero errors and `npm test` passes before concluding any task. Explain what files will be touched before making structural changes.
 

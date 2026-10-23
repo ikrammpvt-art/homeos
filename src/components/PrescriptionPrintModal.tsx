@@ -2,6 +2,7 @@ import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
 import { BarcodeView } from './BarcodeView';
 import { X, Printer, Download, Globe, Shield } from 'lucide-react';
+import { formatAge } from '../utils/age';
 
 interface Props {
   isOpen: boolean;
@@ -98,7 +99,7 @@ export const PrescriptionPrintModal: React.FC<Props> = ({ isOpen, onClose, mode 
               </div>
               <div>
                 <span className="text-slate-400 block text-[10px]">AGE / GENDER:</span>
-                <span className="font-bold text-slate-900">{selectedPatient.age} {selectedPatient.ageUnit} • {selectedPatient.gender}</span>
+                <span className="font-bold text-slate-900">{formatAge(selectedPatient) || '—'} • {selectedPatient.gender}</span>
               </div>
               <div>
                 <span className="text-slate-400 block text-[10px]">VISIT DATE & TIME:</span>

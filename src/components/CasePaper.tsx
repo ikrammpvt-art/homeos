@@ -30,6 +30,8 @@ import {
   MessageSquare
 } from 'lucide-react';
 import { analyzeCaseForTimeline } from '../services/caseTimelineSynthesizer';
+import { ageInYears, formatAge } from '../utils/age';
+import { formatFullName } from '../utils/names';
 
 export const CasePaper: React.FC = () => {
   const { 
@@ -96,7 +98,7 @@ export const CasePaper: React.FC = () => {
 
   const handleAnalyzeAndSyncTimeline = () => {
     if (!selectedPatient || !currentVisit) return;
-    const patientAge = Number(selectedPatient.age) || 28;
+    const patientAge = ageInYears(selectedPatient) ?? 28;
     const result = analyzeCaseForTimeline({
       patientAge,
       chiefComplaints: caseHistory.chiefComplaints,
@@ -287,7 +289,7 @@ export const CasePaper: React.FC = () => {
           <div className="flex items-center gap-3 flex-wrap">
             <PatientAvatar
               photoUrl={selectedPatient.photoUrl}
-              name={`${selectedPatient.title} ${selectedPatient.firstName} ${selectedPatient.surname}`}
+              name={formatFullName({ title: selectedPatient.title, firstName: selectedPatient.firstName, surname: selectedPatient.surname })}
               size="sm"
             />
             <span className="text-slate-500 dark:text-slate-400">Patient:</span>
@@ -297,7 +299,7 @@ export const CasePaper: React.FC = () => {
 
             <span className="text-slate-400 dark:text-slate-600">•</span>
             <span className="text-slate-500 dark:text-slate-400">Age:</span>
-            <span className="font-semibold text-slate-800 dark:text-slate-200">{selectedPatient.age} {selectedPatient.ageUnit}</span>
+            <span className="font-semibold text-slate-800 dark:text-slate-200">{formatAge(selectedPatient) || '—'}</span>
 
             <span className="text-slate-400 dark:text-slate-600">•</span>
             <span className="text-slate-500 dark:text-slate-400">Gender:</span>

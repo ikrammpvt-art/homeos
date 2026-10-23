@@ -27,8 +27,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          # Always the newest 22.x patch (not an older copy cached on the runner).
+          check-latest: true
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: Make the encrypted backup
         run: node scripts/backup-db.mjs --out backups
       - name: Keep it for 90 days

@@ -52,6 +52,7 @@ export interface AdminPinRow {
   setBy: string;
 }
 export interface AdminPersonRow {
+  userId: string;
   clinicCode: string;
   clinicName: string;
   role: string;
@@ -112,4 +113,28 @@ export const setPersonSuspended = (email: string, suspend: boolean) =>
 export async function checkAdminPin(email: string, pin: string): Promise<{ match: boolean; status: string }> {
   const d = await post('/api/admin/pins/check', { email, pin }, 'Could not check the PIN.');
   return { match: Boolean(d.match), status: String(d.status || '') };
+}
+
+export interface AdminPersonDetail {
+  userId: string;
+  email: string;
+  name: string;
+  hasAccount: boolean;
+  emailConfirmed: boolean;
+  createdAt: string | null;
+  lastSignInAt: string | null;
+  suspended: boolean;
+  isAdmin: boolean;
+  isYou: boolean;
+  pin: { status: 'activated' | 'pending' | 'locked' | 'none'; failedAttempts: number; setAt: string | null };
+  clinics: { code: string; name: string; role: string; joinedAt: string }[];
+}
+
+/** One person by email or account ID: account, PIN state, suspension, admin flag and every clinic they belong to. */
+export async function fetchAdminPerson(q: string): Promise<AdminPersonDetail> {
+  const res = await apiFetch(`/api/admin/person?q=${encodeURIComponent(q)}`);
+  let data: any = null;
+  try { data = await res.json(); } catch { /* not json */ }
+  if (!res.ok || !data?.success) throw new Error(data?.message || `Could not look this person up.${staleHint(res.status)}`);
+  return data.person as AdminPersonDetail;
 }

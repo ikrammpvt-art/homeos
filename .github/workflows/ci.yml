@@ -26,10 +26,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          # Always the newest 22.x patch (not an older copy cached on the runner).
+          check-latest: true
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: Build (zero errors required)
         run: npm run build
+      - name: Browser-side logic tests (ages, names, row mapping, rubric clipboard)
+        run: npm test
       - name: Known vulnerabilities in the packages we ship
         run: npm audit --omit=dev --audit-level=high
       - name: Passwords or keys in git
@@ -65,9 +69,11 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         with:
           node-version: 22
+          # Always the newest 22.x patch (not an older copy cached on the runner).
+          check-latest: true
           cache: npm
       - if: steps.gate.outputs.run == 'true'
-        run: npm ci
+        run: npm ci --ignore-scripts
       - if: steps.gate.outputs.run == 'true'
         name: Clinic isolation (database rules)
         run: npm run rls-check

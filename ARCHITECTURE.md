@@ -1,125 +1,111 @@
-# HomeoOS Architecture & System Design Guide
+# HomeoOS Architecture & System Guardrails
 
-> **CRITICAL DIRECTIVE FOR ALL AI AGENTS & DEVELOPERS:**
-> Read this document completely before modifying any file in this codebase.
-> HomeoOS is a live clinical homeopathy SaaS serving real clinics and doctors. 
-> Strict multi-tenant isolation, clinical data totality, and error-free operation are paramount.
+> **FOR ALL AI AGENTS & DEVELOPERS:** read this before changing code or the database.
+> HomeoOS holds real patients' clinical records. Clinic isolation, one-row-per-visit and no data loss come before speed.
+>
+> Rewritten 2026-10-23 for the **new stack on branch `jkexp`**. The old Railway app (branch `main`, JSON files in `data/tenants`,
+> home-made login) is a separate, live track: **never touch it and never merge `jkexp` into `main`.**
+> Day-to-day status, code map, env vars and gotchas: `memory.md`. Full target design: `ARCHITECTURE_TARGET.md`. Security register: `securityaudit.md`.
 
 ---
 
-## 1. System Overview & The 4 Data Layers
-
-HomeoOS connects four distinct data layers. Understanding how they communicate prevents data pollution, duplicate rows, and cross-clinic leaks.
+## 1. The four layers
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│ 1. Frontend Client (React 18 + Vite + Tailwind CSS)         │
-│    • In-memory State & React Context (ClinicContext)        │
-│    • Temporary Offline Resilience (Browser LocalStorage)    │
-└──────────────────────────────┬──────────────────────────────┘
-                               │ HTTP / JSON API
+┌───────────────────────────────────────────────────────────────┐
+│ 1. Browser app (React + Vite + TypeScript + Tailwind, src/)    │
+│    Hosted on Cloudflare. Signs in with Supabase Auth and       │
+│    reads/writes clinic rows DIRECTLY in Supabase with the       │
+│    user's own session. Keeps no patient data in localStorage   │
+│    (only the per-patient repertory clipboard, wiped on sign-out)│
+└───────────────┬───────────────────────────┬────────────────────┘
+                │ Supabase JS (RLS decides)  │ HTTPS + Bearer token
+                ▼                            ▼
+┌──────────────────────────────┐ ┌────────────────────────────────┐
+│ 2. Supabase (Mumbai)          │ │ 3. API server (Node 22, server/)│
+│    Postgres + Auth + Storage  │ │    Google Cloud Run (Mumbai).   │
+│    The source of truth.       │ │    Only what needs secrets or   │
+│    Row-level security is the  │ │    heavy work: repertory search,│
+│    wall between clinics.      │ │    AI voice, Sheets worker,     │
+│    supabase/migrations/       │ │    staff + admin routes, cron.  │
+└───────────────┬──────────────┘ └───────────────┬────────────────┘
+                │ secret key (server only)        │
+                └──────────────┬──────────────────┘
                                ▼
-┌─────────────────────────────────────────────────────────────┐
-│ 2. Backend Server (Node.js ESM + Railway Cloud)             │
-│    • REST Endpoints & Authentication (server/repertoryApi.js)│
-│    • Multi-Tenant Router (server/clinicDataService.js)      │
-└──────────────┬──────────────────────────────┬───────────────┘
-               │                              │
-               ▼                              ▼
-┌──────────────────────────────┐┌──────────────────────────────┐
-│ 3. Database Layer            ││ 4. CRM & Mirror Layer        │
-│    • Master Repertory SQLite ││    • Google Sheets (Service  │
-│      (178k Rubrics DB)       ││      Account OAuth2 JWT)     │
-│    • Tenant PostgreSQL       ││    • Doctor's Private Sheet  │
-│      (Supabase Cloud RLS)    ││    • Owner Master Backup     │
-└──────────────────────────────┘└──────────────────────────────┘
+              ┌──────────────────────────────────┐
+              │ 4. Google Sheets (one-way mirror) │
+              │    Server copies visits out. Never│
+              │    read back, never the truth.    │
+              └──────────────────────────────────┘
 ```
+
+Also: SQLite repertory (`data/homeopathy_master.db.gz`, 178,815 rubrics, unpacked at image build), encrypted backups (`scripts/backup-*.mjs`), GitHub Actions (checks, backup, keep-alive).
 
 ---
 
-## 2. The 5 Inviolable System Laws
+## 2. The 5 inviolable laws
 
-### Law 1: Absolute Multi-Tenant Isolation
-- **Rule:** Every patient, OPD visit, prescription, and certificate MUST have a `clinic_code` (e.g. `PEACE`, `SANJEEVANI`, `CLN519`).
-- **Owner vs. Doctor:**
-  - Owner emails (`ikrammpvt@gmail.com`, `ekramqureshi@gmail.com`) own the master clinic `PEACE` and default master Google Sheet.
-  - External doctors (non-owners) are strictly locked into their own clinic workspace.
-  - Non-owners start with **0 patients**, receive `directUrl: null` until they connect their own Google Sheet, and can **never** see, read, or write to `PEACE` or the owner's master sheet.
-- **Enforcement:**
-  - Frontend: `ClinicContext.tsx` strictly isolates `homoeo_tenant_${clinicCode}_patients`.
-  - Backend: `clinicDataService.js` routes all reads and writes to `data/tenants/${clinicCode.toLowerCase()}.json`.
+### Law 1: Absolute multi-tenant isolation
+- Every patient, visit, prescription, certificate, message and photo belongs to exactly one clinic: `clinic_id` (uuid) on the row. The human-readable `clinic_code` (for example `PEACE`) is a label, never the security boundary.
+- **The database enforces it** with row-level security (`is_member()`, `is_clinical()`, `member_role()` in `supabase/migrations/`). The browser app and the server are not trusted to enforce it. Never write a policy with `USING (true)`.
+- Non-owner doctors can never see, change or sync the `PEACE` clinic or the owner's master spreadsheet. Platform admins live in the `platform_admins` table (never an email list in code). Admins see people and clinics, never medical records.
+- The server decides the clinic from the verified token and the `clinic_members` table (`server/authGate.js`), never from a value the client sends.
+- A person who is not a platform admin cannot use any clinic data until they enter their one-time activation PIN (`is_activated()` is inside every clinic rule). Suspended people are refused at the database (`suspended_users`).
+- No delete policies exist for browsers. Deleting data (admin Remove / Wipe) is a logged server action with typed confirmation.
 
-### Law 2: Google Sheets Single-Row 35-Column Totality
-- **Rule:** Every patient visit is represented by **EXACTLY ONE ROW** in the doctor's tab. Never split registration and consultation into two rows.
-- **The Canonical 35 Columns (A to AI):**
-  `[0: Date & Time, 1: Visit Type, 2: PRN, 3: Client Full Name, 4: Age, 5: Gender, 6: Phone, 7: City, 8: Address, 9: Blood Group, 10: Occupation, 11: Marital Status, 12: Ref By, 13: Visit #, 14: OPD Token, 15: Chief Complaints, 16: Associated Complaints, 17: Family History, 18: Disease History & Pattern, 19: Ongoing Medicine, 20: Sexual & Surgical History, 21: Turning & Triggering Points, 22: Physical Generals, 23: Mind Dispositions, 24: Prescribed Medicines & Potency, 25: Dosage & Instructions, 26: Vitals, 27: Investigation & Diet Advised, 28: Doctor Notes & Review, 29: Summary & Rubrics, 30: Fees Charged, 31: Audio Transcript, 32: Before Case Taking, 33: After Case Taking, 34: Instructions to Follow]`
-- **Smart In-Place Upsert:**
-  - Registration (Form 22) creates/updates Row for Visit #1 (Initial).
-  - Case Paper consultation merges into that **same existing row** in place via `updateRow`.
-  - Field merging (`mergeVal`) combines registration demographics + consultation clinical data so all 35 columns are populated.
-- **Normalizers:**
-  - Always use `normalizePrn(prn)` (strips leading zeros: `"0001"` -> `"1"`).
-  - Always use `normalizeName(name)` (strips `Mr.`, `Dr.`, collapses spaces: `"Mr. ekram  qres"` -> `"ekram qres"`).
-  - Always use `normalizePhone(phone)` (matches 10 digits).
-- **Auto-Deduplication:**
-  - If duplicate rows exist for the same patient and visit, merge the data into the primary row and delete redundant duplicate rows via `deleteMultipleRows`.
+### Law 2: Google Sheets, one visit = exactly one row, 35 columns (A to AI)
+- Columns, in order (`TAB_HEADERS` in `server/sheetsMirror.js`): Date & Time, Visit Type, PRN, Client Full Name, Age, Gender, Phone, City, Address, Blood Group, Occupation, Marital Status, Referred By, Visit #, OPD Token, Chief Complaints, Associated Complaints, Family History, Past Disease History & Pattern, Ongoing Medicine, Sexual & Surgical History, Turning & Triggering Points, Physical Generals, Mind & Emotional Dispositions, Prescribed Medicines & Potency, Dosage & Instructions, Vitals, Investigation & Diet Advised, Doctor Notes & Case Review, Summary of Case & Rubrics, Fees Charged, Voice Audio Transcript & Totality, Before Case Taking, After Case Taking, Instructions to Follow.
+- Row key = normalized PRN + visit number (`rowKey`, `normalizePrn`). The worker (`sheetsWorker.js`) updates a row in place (`buildRow` merges the existing row) or appends one only when the key is new. **It never deletes a row** and never matches by name.
+- Writes use RAW mode so patient text can never run as a formula.
+- Never create a second row for the same visit. Never split registration and consultation into two rows.
 
-### Law 3: Clean Single Source of Truth
-- **Database (Supabase / Tenant Storage)** is the primary operational source of truth.
-- **Google Sheets** is an automated CRM export/mirror and backup. It receives data from the server.
-- **Browser LocalStorage** is temporary offline cache. When the server responds, server data takes precedence.
+### Law 3: One source of truth
+- **Supabase Postgres is the truth.** Google Sheets is a one-way copy made by the server worker. The browser keeps nothing that is not also in the database (the rubric clipboard is working state, keyed per clinic + patient, wiped on sign-out: `src/utils/rubricClipboard.ts`).
+- Numbers are assigned by the database, not the browser: PRN (4-digit padded, unique per clinic), visit number, OPD number (per clinic per day). Rows get client-made UUIDs. New rows INSERT, existing rows UPDATE (never upsert: the numbering triggers fire on insert).
+- Never edit an applied migration; add the next numbered file. Generated columns must be immutable.
 
-### Law 4: Name & Identifier Safety
-- Never construct full names using simple string interpolation like `${title} ${firstName} ${middleName || ''} ${surname}` because an empty middle name causes a double space (`"Mr. ekram  qres"`).
-- **Always use the safe formatter:**
-  ```javascript
-  const cleanName = [title, firstName, middleName, surname]
-    .filter(Boolean)
-    .map(s => String(s).trim())
-    .filter(Boolean)
-    .join(' ');
-  ```
+### Law 4: Name and identifier safety
+- Build a full name only with the shared helper `formatFullName` (`src/utils/names.ts`), which is
+  `[title, firstName, middleName, surname].filter(Boolean).map(s => String(s).trim()).filter(Boolean).join(' ')`. Never string-interpolate (`${title} ${first} ${middle} ${last}` leaves a double space when the middle name is empty). The server builds names the same way (`join` in `sheetsMirror.js`).
+- Compare PRNs with `normalizePrn` / `prnMatches` (`src/utils/prn.ts`, `server/sheetsMirror.js`), phones by their 10 digits.
+- Age is worked out from the date of birth (`src/utils/age.ts`); the saved age is only a fallback. Never invent a date of birth or age.
 
-### Law 5: Modular Separation of Concerns
-- **UI Components (`src/components/`)**: Only render interfaces and capture doctor inputs. Do not write raw HTTP fetch requests or direct database mutations inside UI components.
-- **Services (`src/services/`)**: Centralize all communication (Google Sheets sync, AI Voice synthesizer, export services).
-- **Context (`src/context/`)**: Maintain reactive client-side state with synchronous ref lookups (`patientsMapRef`) to eliminate race conditions.
-- **Server (`server/`)**: Maintain security, authentication, tenant isolation, and Google Sheets OAuth2 Service Account JWT handling.
+### Law 5: Separation of concerns
+- `src/components/` only render and capture input. They do not call `fetch` or the database. Calls go through `src/services/` (`apiClient.apiFetch` for every `/api` call, `clinicDataService`, `photoStorageService`, ...), and clinic state lives in `src/context/` (`ClinicContext` + `useClinicSync`).
+- Pure logic goes in `src/utils/` and `src/services/clinicMapping.ts`, with tests (`npm test`).
+- `server/` holds everything secret: the auth gate, admin and staff routes, Sheets, AI keys. No secret has a default value in code (`server/env.js`).
 
 ---
 
-## 3. Directory Structure Guide
-
-```
-homopathy saas/
-├── server/                       # Node.js ESM backend
-│   ├── prodServer.js             # Static production file server
-│   ├── repertoryApi.js           # REST API routing & Repertory search
-│   ├── clinicDataService.js      # Multi-tenant clinic data storage & Supabase sync
-│   ├── googleSheetsService.js    # Google Sheets OAuth2 JWT, 32-col upsert & deduplication
-│   ├── aiVoiceSynthesizer.js     # AI Voice consultation case taking & Kent rubric synthesis
-│   └── supabaseClient.js         # Cloud PostgreSQL client
-├── src/                          # React TypeScript frontend
-│   ├── components/               # UI Screens (CasePaper, OpdDesk, PatientMaster, DailyOpdSheet)
-│   ├── context/                  # React Contexts (AuthContext, ClinicContext)
-│   ├── services/                 # API & Sync Services (googleSheetsSyncService, repertoryService)
-│   ├── types/                    # TypeScript interfaces (Patient, OpdVisit, Vitals, etc.)
-│   └── data/                     # Mock fallback datasets
-├── data/                         # Local server persistent data
-│   ├── tenants/                  # Multi-tenant clinic data files (e.g. peace.json, cln519.json)
-│   ├── clinics.json              # Clinic master registry and staff credentials
-│   └── repertory.db.gz           # Compressed SQLite master repertory database (178,000 rubrics)
-├── ARCHITECTURE.md               # THIS FILE: System design and architectural rules
-└── AGENTS.md                     # Direct instructions for AI coding assistants
-```
+## 3. Security rules that are never relaxed
+1. Every `/api/*` route needs a verified Supabase token, except `/api/health` and the signed WhatsApp webhook. Default-deny by role.
+2. No secrets in git. `scripts/secret-scan.mjs` must stay clean. Old keys in history are an open item (O-01).
+3. Admin actions are logged **first**; if the log fails, nothing changes.
+4. After any change to auth, database rules, headers, secrets, logging or dependencies: update `securityaudit.md` and run the suites in section 5.
+5. Installs use `npm ci --ignore-scripts`. The Docker base image is pinned to an exact Node 22 patch + digest.
 
 ---
 
-## 4. Checklist for Future Modifications
+## 4. Directory guide
 
-Before saving any code changes, every AI assistant and developer must verify:
-- [ ] **Multi-Tenant Check:** Does this change preserve `clinic_code` isolation? Can a non-owner doctor ever see or overwrite another clinic's data? (Must be strictly NO).
-- [ ] **Duplicate Check:** Does this change cause new rows in Google Sheets instead of updating in place? (Must be NO).
-- [ ] **Totality Check:** Are all 35 clinical columns preserved and merged?
-- [ ] **Build Check:** Does `npm run build` pass without any TypeScript or Vite bundle errors?
-- [ ] **Whitespace Check:** Are all names cleaned with `.filter(Boolean).join(' ')` to prevent double spaces?
+```
+src/components/   screens (OPD desk, case paper, patient master, repertory, admin panel, ...)
+src/context/      AuthContext, ClinicContext (+ useClinicSync), SecurityContext, ThemeContext
+src/services/     apiClient, supabaseClient, clinicDataService, clinicMapping, photo, repertory, ...
+src/utils/        age, names, prn, rubricClipboard (pure, unit tested)
+server/           authGate, repertoryApi (routes), adminApi, staffAdmin, accessPins, sheets*, env, securityHeaders
+supabase/migrations/   0001..0011 (never edit an applied one)
+scripts/          rls-check, auth-gate-check, sheets-sync-check, backup-*, secret-scan, preflight, seed-admins, set-pin
+deploy/ + DEPLOY.md    Cloud Run script, Cloudflare worker, owner deploy guide
+.github/workflows/     checks, backup, keep-alive, sheets-sync, deploy-server (off until enabled)
+```
+`server/clinicDataService.js`, `auditService.js` and `supabaseClient.js` are the old JSON-file layer. Only the parked WhatsApp service still uses them; do not build on them (securityaudit O-15).
+
+---
+
+## 5. Checklist before finishing any change
+- [ ] **Isolation:** can a user of clinic A, a receptionist, a suspended or un-activated person reach clinic B's data? Must be no. Run `npm run rls-check` and `npm run auth-gate-check` after any database or server-gate change.
+- [ ] **One row per visit:** does the Sheets path still update in place and never delete? (`npm run sheets-sync-check`)
+- [ ] **Names / PRN / age:** shared helpers used, no string interpolation, no invented defaults.
+- [ ] **Tests and build:** `npm test`, then `npx -p node@22.23.4 npm run build` with zero errors. Node 22.23.4 or newer 22.x only.
+- [ ] **Notes:** update `memory.md`, `changes.md` (and `securityaudit.md` for security changes). Stay on `jkexp`.

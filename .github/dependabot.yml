@@ -9,3 +9,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  # Proposes new Node base images for the Dockerfile (it is pinned to an exact version and digest).
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly

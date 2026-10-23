@@ -126,6 +126,7 @@ async function listPeople(rawQuery) {
     const pend = pendingByEmail.get(email);
     const activation = activated.has(m.user_id) ? 'activated' : pend ? (pend.locked_at ? 'locked' : 'pending') : 'none';
     return {
+      userId: m.user_id,
       clinicCode: c.code || '',
       clinicName: c.name || '',
       role: m.role,
@@ -155,6 +156,68 @@ async function findUserByEmail(email) {
   }
   // 10,000 accounts all checked without a hit or a short page: do not claim "no account" when we only gave up.
   return { error: true };
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Everything the panel needs to act on ONE person, looked up by email or by account id: the account,
+ * PIN state, suspension, admin flag and every clinic they belong to. Names, emails and roles only.
+ * An email with a saved PIN but no account yet still comes back (account: null) so its PIN can be revoked.
+ */
+async function lookupPerson(rawQuery, selfId) {
+  const q = String(rawQuery || '').trim().toLowerCase().slice(0, 120);
+  const byId = UUID_RE.test(q);
+  if (!byId && !EMAIL_RE.test(q)) return { status: 400, body: { success: false, error: 'QUERY_INVALID', message: 'Enter an email address or an account ID.' } };
+
+  let user = null;
+  if (byId) {
+    const u = await sbRequest(`/auth/v1/admin/users/${encodeURIComponent(q)}`);
+    if (u.ok) user = u.json;
+    else if (u.status !== 404) return { status: 502, body: { success: false, error: 'LOOKUP_FAILED' } };
+  } else {
+    const found = await findUserByEmail(q);
+    if (found.error) return { status: 502, body: { success: false, error: 'LOOKUP_FAILED' } };
+    user = found.user;
+  }
+  const email = String(user?.email || (byId ? '' : q)).toLowerCase();
+
+  const [pinRes, memRes, admRes, susRes] = await Promise.all([
+    sbRequest(`/rest/v1/access_pins?email=eq.${encodeURIComponent(email)}&select=email,pin_hash,failed_attempts,locked_at,activated_user_id,created_at&limit=1`),
+    user ? sbRequest(`/rest/v1/clinic_members?user_id=eq.${encodeURIComponent(user.id)}&select=role,created_at,clinics(code,name)`) : { ok: true, json: [] },
+    user ? sbRequest(`/rest/v1/platform_admins?user_id=eq.${encodeURIComponent(user.id)}&select=user_id&limit=1`) : { ok: true, json: [] },
+    user ? sbRequest(`/rest/v1/suspended_users?user_id=eq.${encodeURIComponent(user.id)}&select=user_id&limit=1`) : { ok: true, json: [] },
+  ]);
+  if (!pinRes.ok || !memRes.ok || !admRes.ok || !susRes.ok) return { status: 502, body: { success: false, error: 'LOOKUP_FAILED' } };
+
+  let pin = pinRes.json[0];
+  if (user && !pin?.activated_user_id) {
+    const act = await sbRequest(`/rest/v1/access_pins?activated_user_id=eq.${encodeURIComponent(user.id)}&select=email,pin_hash,failed_attempts,locked_at,activated_user_id,created_at&limit=1`);
+    if (!act.ok) return { status: 502, body: { success: false, error: 'LOOKUP_FAILED' } };
+    if (act.json.length) pin = act.json[0];
+  }
+  if (!user && !pin) return { status: 404, body: { success: false, error: 'NOT_FOUND', message: 'No account and no saved PIN for that.' } };
+  const pinStatus = !pin ? 'none' : pin.activated_user_id ? 'activated' : pin.locked_at ? 'locked' : pin.pin_hash ? 'pending' : 'none';
+  return {
+    status: 200,
+    body: {
+      success: true,
+      person: {
+        userId: user?.id || '',
+        email,
+        name: user?.user_metadata?.full_name || user?.user_metadata?.name || '',
+        hasAccount: Boolean(user),
+        emailConfirmed: Boolean(user?.email_confirmed_at || user?.confirmed_at),
+        createdAt: user?.created_at || null,
+        lastSignInAt: user?.last_sign_in_at || null,
+        suspended: Boolean(user && (susRes.json.length || (user.banned_until && new Date(user.banned_until) > new Date()))),
+        isAdmin: admRes.json.length > 0,
+        isYou: Boolean(user && user.id === selfId),
+        pin: { status: pinStatus, failedAttempts: pin?.failed_attempts || 0, setAt: pin?.created_at || null },
+        clinics: memRes.json.map(m => ({ code: m.clinics?.code || '', name: m.clinics?.name || '', role: m.role, joinedAt: m.created_at })),
+      },
+    },
+  };
 }
 
 /** Platform admins with when and by whom they were added (the "by whom" comes from the admin log). */
@@ -456,6 +519,12 @@ export async function handleAdminApi(req, res, pathname, sendJson, query, readJs
     const people = await listPeople(query?.get('q'));
     if (!people) { sendJson(502, { success: false, error: 'LOOKUP_FAILED' }); return true; }
     sendJson(200, { success: true, people });
+    return true;
+  }
+
+  if (pathname === '/api/admin/person') {
+    const out = await lookupPerson(query?.get('q'), req.auth.userId);
+    sendJson(out.status, out.body);
     return true;
   }
 

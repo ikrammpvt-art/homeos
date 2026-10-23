@@ -15,6 +15,8 @@ import {
   Eye,
   FileCheck2
 } from 'lucide-react';
+import { ageInYears, formatAge } from '../utils/age';
+import { formatFullName } from '../utils/names';
 
 type CertificateType =
   | 'Fitness Certificate'
@@ -46,18 +48,20 @@ export const CertificatesDesk: React.FC = () => {
   const activePatient = patients.find(p => p.id === selectedPatientId) || patients[0];
 
   const getDefaultContent = (type: CertificateType) => {
-    const pName = activePatient ? `${activePatient.title} ${activePatient.firstName} ${activePatient.surname}` : 'Patient';
+    const pName = activePatient ? formatFullName({ title: activePatient.title, firstName: activePatient.firstName, surname: activePatient.surname }) : 'Patient';
+    const ageText = activePatient ? formatAge(activePatient) : '';
+    const ageClause = ageText ? `, aged ${ageText}` : '';
     switch (type) {
       case 'Medical Certificate':
-        return `This is to certify that ${pName}, aged ${activePatient.age} years, is under my clinical treatment for ${diagnosis}. He/She is advised medical leave and physical rest for ${daysOfRest} days from ${fromDate} to ${toDate} for recovery.`;
+        return `This is to certify that ${pName}${ageClause}, is under my clinical treatment for ${diagnosis}. He/She is advised medical leave and physical rest for ${daysOfRest} days from ${fromDate} to ${toDate} for recovery.`;
       case 'Fitness Certificate':
-        return `This is to certify that I have carefully examined ${pName}, aged ${activePatient.age} years. He/She was suffering from ${diagnosis} and has now completely recovered. In my clinical assessment, he/she is physically fit to resume normal duties with effect from ${toDate}.`;
+        return `This is to certify that I have carefully examined ${pName}${ageClause}. He/She was suffering from ${diagnosis} and has now completely recovered. In my clinical assessment, he/she is physically fit to resume normal duties with effect from ${toDate}.`;
       case 'Thanking Letter':
         return `Dear ${referringDoctorName},\n\nThank you very much for kindly referring ${pName} (PRN: ${activePatient.prn}) to our clinic for homeopathic constitutional management of ${diagnosis}.\n\nThe patient has been evaluated thoroughly and initiated on constitutional homeopathic therapy along with lifestyle regulation. We will keep you updated on progress.`;
       case 'Reffering Letter':
-        return `To,\n${referToCenter}\n\nRespected Colleague,\n\nKindly evaluate ${pName}, aged ${activePatient.age} years, presenting with ${diagnosis}. Requesting your expert consultation / investigative workup (USG Abdomen & Pelvis / Complete Blood Count). Thank you.`;
+        return `To,\n${referToCenter}\n\nRespected Colleague,\n\nKindly evaluate ${pName}${ageClause}, presenting with ${diagnosis}. Requesting your expert consultation / investigative workup (USG Abdomen & Pelvis / Complete Blood Count). Thank you.`;
       case 'Medical Fitness Certificate - Detailed':
-        return `DETAILED CLINICAL FITNESS CERTIFICATE\n\nCandidate Name: ${pName}\nAge: ${activePatient.age} Years | Gender: ${activePatient.gender}\nPhysical Standards:\n- Height: ${height} | Weight: ${weight}\n- Blood Pressure: ${bp}\n- Vision & Auditory: Normal\n- Systemic Examination: Cardiovascular, Respiratory, and Abdominal systems within normal physiological parameters.\n\nCertified fit for academic / employment duty.`;
+        return `DETAILED CLINICAL FITNESS CERTIFICATE\n\nCandidate Name: ${pName}\nAge: ${ageText || 'Not recorded'} | Gender: ${activePatient.gender}\nPhysical Standards:\n- Height: ${height} | Weight: ${weight}\n- Blood Pressure: ${bp}\n- Vision & Auditory: Normal\n- Systemic Examination: Cardiovascular, Respiratory, and Abdominal systems within normal physiological parameters.\n\nCertified fit for academic / employment duty.`;
       case 'Diabetic Chart':
         return `PATIENT DIABETIC & GLYCEMIC MONITORING PROTOCOL\n\nTarget Glycemic Range: Fasting < 110 mg/dL | Post-Prandial < 140 mg/dL.\nRemedies prescribed: Syzygium Jambolanum Q and Gymnema Sylvestre Q.\nAdvised weekly glycemic logs and dietary carbohydrate reduction.`;
       default:
@@ -71,8 +75,8 @@ export const CertificatesDesk: React.FC = () => {
       type: certType,
       patientId: activePatient.id,
       prn: activePatient.prn,
-      patientName: `${activePatient.title} ${activePatient.firstName} ${activePatient.middleName} ${activePatient.surname}`,
-      age: activePatient.age,
+      patientName: formatFullName(activePatient),
+      age: ageInYears(activePatient) ?? 0,
       gender: activePatient.gender,
       doctorName: treatDoctor,
       date: new Date().toISOString().split('T')[0],
@@ -133,14 +137,14 @@ export const CertificatesDesk: React.FC = () => {
             <div className="md:col-span-3">
               <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">Name</label>
               <div className="p-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-semibold text-xs rounded-lg truncate text-slate-900 dark:text-slate-100">
-                {activePatient ? `${activePatient.title} ${activePatient.firstName} ${activePatient.surname}` : ''}
+                {activePatient ? formatFullName({ title: activePatient.title, firstName: activePatient.firstName, surname: activePatient.surname }) : ''}
               </div>
             </div>
 
             <div className="md:col-span-1">
               <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">Age</label>
               <div className="p-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs rounded-lg text-slate-900 dark:text-slate-100">
-                {activePatient?.age} Y
+                {(activePatient && formatAge(activePatient)) || '—'}
               </div>
             </div>
 
