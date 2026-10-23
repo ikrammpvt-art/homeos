@@ -34,8 +34,8 @@ export class GoogleAccessRemoved extends Error {
 
 /** The three settings this needs. null if any is missing, so the screen can hide the button. */
 export function googleDriveConfig() {
-  const clientId = optionalEnv('GOOGLE_OAUTH_CLIENT_ID');
-  const clientSecret = optionalEnv('GOOGLE_OAUTH_CLIENT_SECRET');
+  const clientId = optionalEnv('GOOGLE_OAUTH_CLIENT_ID').trim();
+  const clientSecret = optionalEnv('GOOGLE_OAUTH_CLIENT_SECRET').trim();
   const rawKey = optionalEnv('SHEETS_TOKEN_KEY');
   if (!clientId || !clientSecret || !rawKey) return null;
   const key = Buffer.from(rawKey.trim(), 'base64');

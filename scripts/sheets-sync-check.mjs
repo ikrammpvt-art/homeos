@@ -435,11 +435,12 @@ async function googleDriveMode({ clinicId, doc, fake, ownerId, visitId }) {
   console.log('\nGoogle Drive mode: pieces');
   const gd = await import('../server/googleDrive.js');
   const { handleSheetsApi, handleGoogleCallback } = await import('../server/sheetsApi.js');
-  process.env.GOOGLE_OAUTH_CLIENT_ID = 'test-client-id';
-  process.env.GOOGLE_OAUTH_CLIENT_SECRET = 'test-client-secret';
+  process.env.GOOGLE_OAUTH_CLIENT_ID = 'test-client-id\n'; // a copied secret can end with a newline
+  process.env.GOOGLE_OAUTH_CLIENT_SECRET = 'test-client-secret\n';
   process.env.SHEETS_TOKEN_KEY = crypto.randomBytes(32).toString('base64');
   const cfg = gd.googleDriveConfig();
   check('Drive mode turns on only with all three settings and a 32-byte key', Boolean(cfg) && cfg.key.length === 32);
+  check('a stray newline in the Google client settings is ignored', cfg.clientId === 'test-client-id' && cfg.clientSecret === 'test-client-secret');
   const blob = gd.encryptToken('rt-plain-secret', cfg.key);
   const otherKey = crypto.randomBytes(32);
   let wrongKeyFails = false; try { gd.decryptToken(blob, otherKey); } catch { wrongKeyFails = true; }
