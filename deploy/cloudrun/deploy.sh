@@ -12,7 +12,7 @@ PROJECT_ID="${PROJECT_ID:?set PROJECT_ID, your Google Cloud project id}"
 REGION="asia-south1"                        # Mumbai
 SERVICE="homeos-api"
 SUPABASE_URL="${SUPABASE_URL:?set SUPABASE_URL, for example https://xxxx.supabase.co}"
-SITE_ORIGINS="${SITE_ORIGINS:-https://homeos.in,https://www.homeos.in}"   # add your pages.dev address while testing
+SITE_ORIGINS="${SITE_ORIGINS:-https://homeos.tanush-medical.workers.dev,https://homeos.in,https://www.homeos.in}"   # every address the website is served from
 MIN_INSTANCES="${MIN_INSTANCES:-0}"         # 0 = cheapest, first request after idle is slow; 1 = always ready, costs more
 MAX_INSTANCES="${MAX_INSTANCES:-2}"         # hard ceiling on copies, so a traffic spike or a bug cannot run up a bill
 MEMORY="1Gi"                                # the repertory unpacks to about 150 MB

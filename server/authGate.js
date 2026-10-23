@@ -223,7 +223,8 @@ export function allowedOrigin(origin) {
   if (!origin) return '';
   const configured = optionalEnv('ALLOWED_ORIGINS')
     .split(',')
-    .map(s => s.trim())
+    // A browser's Origin never ends in "/" and has no quotes; tolerate both in the setting.
+    .map(s => s.trim().replace(/^["']|["']$/g, '').replace(/\/+$/, ''))
     .filter(Boolean);
   const list = configured.length ? configured : ['https://homeos.in', 'https://www.homeos.in'];
   if (process.env.NODE_ENV !== 'production') {
