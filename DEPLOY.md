@@ -147,7 +147,7 @@ openssl rand -base64 32 | tr -d '\n' | gcloud secrets create SHEETS_TOKEN_KEY --
 
 **Step 5. Redeploy** (Part 3) and, once, `bash deploy/cloudrun/deploy.sh scheduler` (Part 4) so visits are copied every minute.
 
-**Step 6. Test**: on the site, Connect Sheet shows **Create my sheet in Google Drive**. Press it, pick your Google account, Allow. You come back to HomeoOS with "Your sheet is ready". Open sheet. Add one test visit; a row appears within about a minute.
+**Step 6. Test**: on the site, Connect Sheet shows **Create my sheet in Google Drive**. Press it, pick your Google account, Allow. You come back to HomeoOS with "Your sheet is ready". Open the sheet: the doctor tab has 43 headers A–AQ (AR is hidden), plus **Patients**, **Certificates** and **Read me** tabs. Add one test visit; a row appears within about a minute. Press **Check sheet** and **Copy now** once and tell me what you see. Real Google behavior is still unverified (O-17/O-41).
 
 ## Part 5. The site on Cloudflare (test address first)
 

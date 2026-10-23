@@ -14,11 +14,25 @@ export interface SheetStatus {
   needsReconnect?: boolean;    // the owner removed HomeoOS from their Google account
   sheetUrl?: string;
   tab?: string;
+  tabs?: { visits: string; patients: string; certificates: string };
   isMaster?: boolean;
+  layoutVersion?: number;
   lastSyncAt?: string | null;
   lastError?: string | null;
   waitingUntil?: string | null;
   pendingVisits?: number;
+  pendingPatients?: number;
+  pendingCertificates?: number;
+}
+
+export interface SheetCheck {
+  ok: boolean;
+  needsReconnect?: boolean;
+  layoutVersion?: number;
+  tabs?: string[];
+  visits?: { rows: number; duplicates: number; missingPrn: number; layoutOk: boolean };
+  patients?: { rows: number; duplicates: number; missingPrn: number; layoutOk: boolean };
+  certificates?: { rows: number; duplicates: number; layoutOk: boolean };
 }
 
 /** Accepts a full Google Sheets link or a bare id and returns the id. */
@@ -113,4 +127,53 @@ export function takeSheetReturn(): { type: 'success' | 'error'; text: string } |
   const v = sheetReturn;
   sheetReturn = null;
   return v ? RETURN_TEXT[v] || RETURN_TEXT.failed : null;
+}
+
+/** Copy this clinic now, without waiting for the once-a-minute worker. */
+export async function syncSheetNow(): Promise<{ ok: boolean; waiting?: string; message?: string }> {
+  try {
+    const { ok, data } = await post('/api/sheets/sync-now');
+    const waiting = data?.reason === 'reconnect' ? 'reconnect' : data?.waiting ? 'busy' : undefined;
+    return { ok, waiting, message: data?.message };
+  } catch {
+    return { ok: false, message: 'Could not reach the server.' };
+  }
+}
+
+/** Rebuild the sheet layout and copy the clinic again (owner only). */
+export async function repairSheet(): Promise<{ ok: boolean; message?: string }> {
+  try {
+    const { ok, data } = await post('/api/sheets/repair');
+    return { ok, message: data?.message };
+  } catch {
+    return { ok: false, message: 'Could not reach the server.' };
+  }
+}
+
+/** Read-only health check of the sheet (owner only). */
+export async function checkSheet(): Promise<{ ok: boolean; check?: SheetCheck; message?: string }> {
+  try {
+    const { ok, data } = await post('/api/sheets/check');
+    return { ok, check: data?.check, message: data?.message };
+  } catch {
+    return { ok: false, message: 'Could not reach the server.' };
+  }
+}
+
+// After a save, ask the server to copy this clinic shortly. Saves within a few seconds are coalesced,
+// and repeated saves cannot hammer the server: at most one nudge every 4 seconds.
+let nudgeTimer: ReturnType<typeof setTimeout> | null = null;
+let lastNudgeAt = 0;
+export function nudgeSheetSync(): void {
+  try {
+    if (Date.now() - lastNudgeAt < 4000) return;
+    if (nudgeTimer) clearTimeout(nudgeTimer);
+    nudgeTimer = setTimeout(() => {
+      nudgeTimer = null;
+      lastNudgeAt = Date.now();
+      post('/api/sheets/sync-now').catch(() => {});
+    }, 2500);
+  } catch {
+    // No timers (for example during a test): the worker still copies within a minute.
+  }
 }

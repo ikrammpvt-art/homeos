@@ -1,10 +1,16 @@
 import { sbRequest, countRows } from './supabaseAdmin.js';
 import { optionalEnv } from './env.js';
 import { isPlatformAdmin, allowedOrigin } from './authGate.js';
-import { createSheetsClient, parseSpreadsheetId, formatTabName, serviceAccountEmail } from './sheetsMirror.js';
+import {
+  createSheetsClient, parseSpreadsheetId, formatTabName, serviceAccountEmail,
+  ensureLayout, ensureReadMe, visitLayout, patientLayout, certificateLayout,
+  normalizePrn, parseVisitNo, rowKey, DATA_START_ROW, LAYOUT_VERSION,
+  PATIENT_TAB, CERTIFICATE_TAB,
+} from './sheetsMirror.js';
+import { syncClinicNow, clientForSheet } from './sheetsWorker.js';
 import {
   googleDriveConfig, newState, newPkce, buildAuthUrl, sha256hex, exchangeCode, encryptToken,
-  revokeRefreshToken, forgetAccessToken, DRIVE_FILE_SCOPE,
+  revokeRefreshToken, forgetAccessToken, DRIVE_FILE_SCOPE, GoogleAccessRemoved,
 } from './googleDrive.js';
 
 const START_TTL_MS = 10 * 60 * 1000;
@@ -28,8 +34,9 @@ async function dropGoogleToken(row) {
  * The clinic always comes from the signed-in user's membership (req.auth), never from the request.
  * The sheet link is stored in clinic_sheets, a table browsers cannot touch.
  */
-export async function handleSheetsApi(req, res, pathname, sendJson, readJsonBody, client = createSheetsClient()) {
+export async function handleSheetsApi(req, res, pathname, sendJson, readJsonBody, client = null) {
   const clinicId = req.auth.clinicId;
+  const sheetClientFor = row => client || clientForSheet(row);
 
   async function status() {
     const r = await sbRequest(`/rest/v1/clinic_sheets?clinic_id=eq.${clinicId}&select=*`);
@@ -37,29 +44,48 @@ export async function handleSheetsApi(req, res, pathname, sendJson, readJsonBody
     const row = r.json[0];
     const body = { success: true, connected: Boolean(row), serviceAccountEmail: serviceAccountEmail(), googleAvailable: Boolean(googleDriveConfig()) };
     if (row) {
-      const pending = await countRows('visits', `clinic_id=eq.${clinicId}&sheet_synced_at=is.null`);
+      const since = row.last_sync_at;
+      const changedFilter = since
+        ? `clinic_id=eq.${clinicId}&updated_at=gt.${encodeURIComponent(since)}`
+        : `clinic_id=eq.${clinicId}`;
+      const [pendingVisits, pendingPatients, pendingCertificates] = await Promise.all([
+        countRows('visits', `clinic_id=eq.${clinicId}&sheet_synced_at=is.null`),
+        countRows('patients', changedFilter),
+        countRows('certificates', changedFilter),
+      ]);
       Object.assign(body, {
         mode: row.mode || 'robot',
         googleEmail: row.mode === 'google' ? row.google_email || '' : undefined,
         needsReconnect: Boolean(row.needs_reconnect),
         sheetUrl: `https://docs.google.com/spreadsheets/d/${row.spreadsheet_id}/edit`,
         tab: row.tab_name,
+        tabs: { visits: row.tab_name, patients: PATIENT_TAB, certificates: CERTIFICATE_TAB },
         isMaster: row.is_master,
+        layoutVersion: LAYOUT_VERSION,
         lastSyncAt: row.last_sync_at,
         lastError: row.last_error,
         waitingUntil: row.next_try_at,
-        pendingVisits: pending,
+        pendingVisits,
+        pendingPatients,
+        pendingCertificates,
       });
     }
     return { status: 200, body };
   }
 
-  const markAllForResync = () =>
-    sbRequest(`/rest/v1/visits?clinic_id=eq.${clinicId}`, {
+  const markAllForResync = async () => {
+    await sbRequest(`/rest/v1/visits?clinic_id=eq.${clinicId}`, {
       method: 'PATCH',
       body: { sheet_synced_at: null },
       headers: { Prefer: 'return=minimal' },
     });
+    // Force the Patients and Certificates tabs to be compared in full on the next run.
+    await sbRequest(`/rest/v1/clinic_sheets?clinic_id=eq.${clinicId}`, {
+      method: 'PATCH',
+      body: { last_sync_at: null },
+      headers: { Prefer: 'return=minimal' },
+    });
+  };
 
   if (pathname === '/api/sheets/status' && req.method === 'GET') {
     const out = await status();
@@ -86,7 +112,11 @@ export async function handleSheetsApi(req, res, pathname, sendJson, readJsonBody
       return true;
     }
     try {
-      await client.ensureTab(id, tab);
+      const sheets = client || createSheetsClient();
+      await ensureLayout(sheets, id, visitLayout(tab));
+      await ensureLayout(sheets, id, patientLayout);
+      await ensureLayout(sheets, id, certificateLayout);
+      await ensureReadMe(sheets, id);
     } catch (err) {
       if (/Missing required environment variable|GOOGLE_SERVICE_ACCOUNT_JSON/.test(err.message || '')) {
         sendJson(503, { success: false, error: 'SHEETS_NOT_CONFIGURED', message: 'Google Sheets is not set up on the server yet. Ask the platform owner.' });
@@ -107,6 +137,7 @@ export async function handleSheetsApi(req, res, pathname, sendJson, readJsonBody
       method: 'POST',
       body: {
         clinic_id: clinicId, spreadsheet_id: id, tab_name: tab, is_master: isMaster, last_error: null, next_try_at: null,
+        last_sync_at: null,
         mode: 'robot', google_email: null, refresh_token_enc: null, needs_reconnect: false,
       },
       headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
@@ -168,6 +199,148 @@ export async function handleSheetsApi(req, res, pathname, sendJson, readJsonBody
   if (pathname === '/api/sheets/resync' && req.method === 'POST') {
     await markAllForResync();
     sendJson(200, { success: true });
+    return true;
+  }
+
+  // A small nudge sent by the browser a few seconds after a save. It copies only this clinic,
+  // and the once-a-minute worker remains the safety net.
+  if (pathname === '/api/sheets/sync-now' && req.method === 'POST') {
+    try {
+      const out = await syncClinicNow(clinicId, client ? { client } : {});
+      sendJson(out.success ? 200 : 502, out);
+    } catch {
+      sendJson(502, { success: false, error: 'SYNC_FAILED', message: 'Could not copy to the sheet right now. It will try again shortly.' });
+    }
+    return true;
+  }
+
+  if (pathname === '/api/sheets/repair' && req.method === 'POST') {
+    const r = await sbRequest(`/rest/v1/clinic_sheets?clinic_id=eq.${clinicId}&select=*`);
+    if (!r.ok) { sendJson(502, { success: false, error: 'LOOKUP_FAILED' }); return true; }
+    const row = r.json?.[0];
+    if (!row) {
+      sendJson(400, { success: false, error: 'NO_SHEET', message: 'No sheet is connected yet.' });
+      return true;
+    }
+    if (row.needs_reconnect) {
+      sendJson(409, { success: false, error: 'RECONNECT_REQUIRED', message: 'Reconnect the Google account first.' });
+      return true;
+    }
+    try {
+      const sheets = sheetClientFor(row);
+      const visitSpec = visitLayout(row.tab_name);
+      await ensureLayout(sheets, row.spreadsheet_id, visitSpec);
+      await ensureLayout(sheets, row.spreadsheet_id, patientLayout);
+      await ensureLayout(sheets, row.spreadsheet_id, certificateLayout);
+      await ensureReadMe(sheets, row.spreadsheet_id);
+      await sbRequest(`/rest/v1/clinic_sheets?clinic_id=eq.${clinicId}`, {
+        method: 'PATCH',
+        body: { next_try_at: null, last_error: null, last_sync_at: null },
+        headers: { Prefer: 'return=minimal' },
+      });
+      await sbRequest(`/rest/v1/visits?clinic_id=eq.${clinicId}`, {
+        method: 'PATCH',
+        body: { sheet_synced_at: null },
+        headers: { Prefer: 'return=minimal' },
+      });
+      const out = await syncClinicNow(clinicId, { client: sheets, limit: 100 });
+      sendJson(out.success ? 200 : 502, { ...out, repaired: true });
+    } catch (err) {
+      if (err instanceof GoogleAccessRemoved) {
+        await sbRequest(`/rest/v1/clinic_sheets?clinic_id=eq.${clinicId}`, {
+          method: 'PATCH',
+          body: { needs_reconnect: true, last_error: err.message },
+          headers: { Prefer: 'return=minimal' },
+        });
+        sendJson(409, { success: false, error: 'RECONNECT_REQUIRED', message: 'Reconnect the Google account first.' });
+        return true;
+      }
+      sendJson(502, { success: false, error: 'REPAIR_FAILED', message: 'Google did not accept the repair. Try again in a minute.' });
+    }
+    return true;
+  }
+
+  // A read-only health report. Counts only: no patient names or notes leave the sheet.
+  if (pathname === '/api/sheets/check' && req.method === 'POST') {
+    const r = await sbRequest(`/rest/v1/clinic_sheets?clinic_id=eq.${clinicId}&select=*`);
+    if (!r.ok) { sendJson(502, { success: false, error: 'LOOKUP_FAILED' }); return true; }
+    const row = r.json?.[0];
+    if (!row) {
+      sendJson(400, { success: false, error: 'NO_SHEET', message: 'No sheet is connected yet.' });
+      return true;
+    }
+    if (row.needs_reconnect) {
+      sendJson(200, { success: true, check: { needsReconnect: true } });
+      return true;
+    }
+    try {
+      const sheets = sheetClientFor(row);
+      const meta = await sheets.info(row.spreadsheet_id);
+      const tabs = meta.tabs || [];
+      const visitSpec = visitLayout(row.tab_name);
+      const read = async (tab, spec) => tabs.includes(tab)
+        ? sheets.readRows(row.spreadsheet_id, tab, { startRow: DATA_START_ROW, lastColumn: spec.lastColumn })
+        : [];
+      const [visitRows, patientRows, certRows] = await Promise.all([
+        read(row.tab_name, visitSpec),
+        read(PATIENT_TAB, patientLayout),
+        read(CERTIFICATE_TAB, certificateLayout),
+      ]);
+      const nonEmpty = rows => rows.filter(cells => Array.isArray(cells) && cells.some(v => String(v).trim()));
+      const duplicateCount = (rows, keyFn) => {
+        const counts = new Map();
+        for (const cells of rows) {
+          const key = keyFn(cells);
+          if (!key) continue;
+          counts.set(key, (counts.get(key) || 0) + 1);
+        }
+        return [...counts.values()].filter(n => n > 1).length;
+      };
+      const missingPrn = (rows, col) => rows.filter(cells => String(cells?.[col] ?? '').trim() === '').length;
+      const vRows = nonEmpty(visitRows);
+      const pRows = nonEmpty(patientRows);
+      const cRows = nonEmpty(certRows);
+      const layoutOk = (tab, spec) => {
+        const s = (meta.sheets || []).find(x => x.title === tab);
+        return Boolean(s) && Number(s.frozenRowCount || 0) === spec.freezeRows && Number(s.frozenColumnCount || 0) === spec.freezeColumns;
+      };
+      const check = {
+        layoutVersion: LAYOUT_VERSION,
+        visits: {
+          rows: vRows.length,
+          duplicates: duplicateCount(vRows, c => (String(c?.[2] ?? '').trim() ? rowKey(c[2], parseVisitNo(c[13])) : '')),
+          missingPrn: missingPrn(vRows, 2),
+          layoutOk: layoutOk(row.tab_name, visitSpec),
+        },
+        patients: {
+          rows: pRows.length,
+          duplicates: duplicateCount(pRows, c => normalizePrn(c?.[0])),
+          missingPrn: missingPrn(pRows, 0),
+          layoutOk: layoutOk(PATIENT_TAB, patientLayout),
+        },
+        certificates: {
+          rows: cRows.length,
+          duplicates: duplicateCount(cRows, c => String(c?.[13] ?? '').trim()),
+          layoutOk: layoutOk(CERTIFICATE_TAB, certificateLayout),
+        },
+        tabs,
+      };
+      check.ok = check.visits.layoutOk && check.patients.layoutOk && check.certificates.layoutOk
+        && !check.visits.duplicates && !check.patients.duplicates && !check.certificates.duplicates
+        && !check.visits.missingPrn && !check.patients.missingPrn;
+      sendJson(200, { success: true, check });
+    } catch (err) {
+      if (err instanceof GoogleAccessRemoved) {
+        await sbRequest(`/rest/v1/clinic_sheets?clinic_id=eq.${clinicId}`, {
+          method: 'PATCH',
+          body: { needs_reconnect: true, last_error: err.message },
+          headers: { Prefer: 'return=minimal' },
+        });
+        sendJson(200, { success: true, check: { needsReconnect: true } });
+        return true;
+      }
+      sendJson(502, { success: false, error: 'CHECK_FAILED', message: 'Google did not answer. Try again in a minute.' });
+    }
     return true;
   }
 
@@ -257,17 +430,26 @@ export async function handleGoogleCallback(req, res, query, client = null) {
   const tab = formatTabName(start.doctor_name || clinic?.name || clinic?.code || 'Doctor') || 'Dr_Doctor';
   forgetAccessToken(clinicId);
   const sheets = client || createSheetsClient({ getToken: async () => tokens.accessToken });
+  const prepareTabs = async (id, visitTab) => {
+    await ensureLayout(sheets, id, visitLayout(visitTab));
+    await ensureLayout(sheets, id, patientLayout);
+    await ensureLayout(sheets, id, certificateLayout);
+    await ensureReadMe(sheets, id);
+  };
 
   let spreadsheetId = '';
   // Reconnecting with the same Google account: keep writing into the sheet HomeoOS made before.
   if (prev?.mode === 'google' && prev.google_email && prev.google_email === tokens.email) {
-    try { await sheets.ensureTab(prev.spreadsheet_id, prev.tab_name); spreadsheetId = prev.spreadsheet_id; } catch { /* make a new one */ }
+    try {
+      await prepareTabs(prev.spreadsheet_id, prev.tab_name);
+      spreadsheetId = prev.spreadsheet_id;
+    } catch { /* make a new one */ }
   }
   const tabName = spreadsheetId ? prev.tab_name : tab;
   if (!spreadsheetId) {
     try {
       spreadsheetId = await sheets.createSpreadsheet(`HomeoOS visits - ${clinic?.name || clinic?.code || 'clinic'}`, tabName);
-      await sheets.ensureTab(spreadsheetId, tabName); // writes the 35 column headers
+      await prepareTabs(spreadsheetId, tabName);
     } catch {
       await revokeRefreshToken(refreshEnc, cfg);
       return back('failed');
@@ -279,7 +461,7 @@ export async function handleGoogleCallback(req, res, query, client = null) {
     body: {
       clinic_id: clinicId, spreadsheet_id: spreadsheetId, tab_name: tabName, is_master: false,
       mode: 'google', google_email: tokens.email || null, refresh_token_enc: refreshEnc, needs_reconnect: false,
-      last_error: null, next_try_at: null,
+      last_error: null, next_try_at: null, last_sync_at: null,
     },
     headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
   });

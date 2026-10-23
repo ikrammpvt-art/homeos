@@ -13,6 +13,7 @@ import {
   updateCertificateRow,
   formatOpdNo,
 } from '../services/clinicDataService';
+import { nudgeSheetSync } from '../services/googleSheetsSyncService';
 
 export type SyncStatus = 'idle' | 'loading' | 'saved' | 'saving' | 'error';
 
@@ -70,6 +71,7 @@ export function useClinicSync(a: Args) {
     }
     flushing.current = true;
     const myClinic = clinicId;
+    let wrote = false;
     try {
       do {
         again.current = false;
@@ -96,6 +98,7 @@ export function useClinicSync(a: Args) {
             await updatePatientRow(row);
             saved.current.set(p.id, key);
           }
+          wrote = true;
         }
 
         for (const v of latest.current.visits) {
@@ -116,6 +119,7 @@ export function useClinicSync(a: Args) {
             await updateVisitRow(row);
           }
           saved.current.set(v.id, key);
+          wrote = true;
         }
 
         for (const c of latest.current.certificates) {
@@ -125,8 +129,10 @@ export function useClinicSync(a: Args) {
           if (!saved.current.has(c.id)) await insertCertificate(row);
           else await updateCertificateRow(row);
           saved.current.set(c.id, key);
+          wrote = true;
         }
       } while (again.current);
+      if (wrote) nudgeSheetSync();
       setStatus('saved');
       setError('');
     } catch (err) {

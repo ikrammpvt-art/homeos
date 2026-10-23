@@ -61,7 +61,16 @@ const isUniqueClash = (err: { code?: string } | null) => err?.code === '23505';
 export async function insertPatient(row: PatientRow): Promise<{ prn: string }> {
   let res = await db().from('patients').insert(row).select('prn').single();
   if (isUniqueClash(res.error)) {
+    // The previous attempt may have reached the database before the reply was lost. If this row
+    // is already there, keep it and take the PRN the database gave it instead of inserting again.
+    const existing = await db().from('patients').select('prn').eq('id', row.id).maybeSingle();
+    if (existing.data) return { prn: String(existing.data.prn) };
+    // Otherwise another device took the PRN: let the database pick the next one.
     res = await db().from('patients').insert({ ...row, prn: null }).select('prn').single();
+    if (isUniqueClash(res.error)) {
+      const again = await db().from('patients').select('prn').eq('id', row.id).maybeSingle();
+      if (again.data) return { prn: String(again.data.prn) };
+    }
   }
   if (res.error) throw new Error(`patients: ${res.error.message}`);
   return { prn: res.data.prn as string };
@@ -77,7 +86,15 @@ export async function insertVisit(row: VisitRow): Promise<{ visit_no: number; op
   const base = { ...row, opd_no: null };
   let res = await db().from('visits').insert(base).select('visit_no, opd_no').single();
   if (isUniqueClash(res.error)) {
+    // Same as patients: if this visit id is already stored, adopt its database numbers.
+    const existing = await db().from('visits').select('visit_no, opd_no').eq('id', row.id).maybeSingle();
+    if (existing.data) return existing.data as { visit_no: number; opd_no: number };
+    // The visit number was taken by another device; the database will pick the next one.
     res = await db().from('visits').insert({ ...base, visit_no: null }).select('visit_no, opd_no').single();
+    if (isUniqueClash(res.error)) {
+      const again = await db().from('visits').select('visit_no, opd_no').eq('id', row.id).maybeSingle();
+      if (again.data) return again.data as { visit_no: number; opd_no: number };
+    }
   }
   if (res.error) throw new Error(`visits: ${res.error.message}`);
   return res.data as { visit_no: number; opd_no: number };
@@ -100,7 +117,13 @@ export async function updateVisitRow(row: VisitRow): Promise<void> {
 
 export async function insertCertificate(row: CertificateRow): Promise<void> {
   const { error } = await db().from('certificates').insert(row);
-  if (error) throw new Error(`certificates: ${error.message}`);
+  if (!error) return;
+  if (isUniqueClash(error)) {
+    // The reply may have been lost after the insert reached the database.
+    const existing = await db().from('certificates').select('id').eq('id', row.id).maybeSingle();
+    if (existing.data) return;
+  }
+  throw new Error(`certificates: ${error.message}`);
 }
 
 export async function updateCertificateRow(row: CertificateRow): Promise<void> {

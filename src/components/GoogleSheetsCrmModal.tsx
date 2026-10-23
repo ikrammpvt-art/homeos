@@ -6,10 +6,13 @@ import {
   SheetStatus,
   fetchSheetStatus,
   connectSheet,
-  resyncSheet,
   disconnectSheet,
+  syncSheetNow,
+  repairSheet,
+  checkSheet,
   startGoogleSheet,
   takeSheetReturn,
+  type SheetCheck,
 } from '../services/googleSheetsSyncService';
 import { FileSpreadsheet, Check, Copy, RefreshCw, ExternalLink, AlertCircle, X } from 'lucide-react';
 
@@ -27,7 +30,8 @@ export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOp
   const [status, setStatus] = useState<SheetStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [sheetInput, setSheetInput] = useState('');
-  const [busy, setBusy] = useState<'' | 'connect' | 'resync' | 'disconnect' | 'google'>('');
+  const [busy, setBusy] = useState<'' | 'connect' | 'sync' | 'repair' | 'check' | 'disconnect' | 'google'>('');
+  const [check, setCheck] = useState<SheetCheck | null>(null);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -90,15 +94,45 @@ export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOp
     setMessage({ type: 'error', text: result.error || 'Could not start the connection to Google.' });
   };
 
-  const handleResync = async () => {
-    setBusy('resync');
+  const handleSyncNow = async () => {
+    setBusy('sync');
     setMessage(null);
-    const ok = await resyncSheet();
+    const result = await syncSheetNow();
     setBusy('');
-    setMessage(ok
-      ? { type: 'success', text: 'All visits are queued to be copied again.' }
-      : { type: 'error', text: 'Could not queue the visits. Try again.' });
+    if (result.waiting === 'reconnect') {
+      setMessage({ type: 'error', text: 'Reconnect the Google account first.' });
+    } else if (result.waiting) {
+      setMessage({ type: 'success', text: 'A copy is already running. It will finish in a moment.' });
+    } else if (result.ok) {
+      setMessage({ type: 'success', text: 'The latest changes were copied to the sheet.' });
+    } else {
+      setMessage({ type: 'error', text: result.message || 'Could not copy right now. It will try again shortly.' });
+    }
     await load();
+  };
+
+  const handleRepair = async () => {
+    if (!window.confirm('Rebuild the sheet layout and copy this clinic again? Nothing in HomeoOS is deleted.')) return;
+    setBusy('repair');
+    setMessage(null);
+    setCheck(null);
+    const result = await repairSheet();
+    setBusy('');
+    if (result.ok) {
+      setMessage({ type: 'success', text: 'The sheet was repaired and the latest data was copied. More rows may follow within a minute.' });
+    } else {
+      setMessage({ type: 'error', text: result.message || 'Could not repair the sheet. Try again in a minute.' });
+    }
+    await load();
+  };
+
+  const handleCheck = async () => {
+    setBusy('check');
+    setMessage(null);
+    const result = await checkSheet();
+    setBusy('');
+    if (result.check) setCheck(result.check);
+    else setMessage({ type: 'error', text: result.message || 'Could not check the sheet.' });
   };
 
   const handleDisconnect = async () => {
@@ -167,8 +201,14 @@ export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOp
                 )}
                 <dt className="text-slate-500">Last copied</dt>
                 <dd>{when(status.lastSyncAt)}</dd>
+                <dt className="text-slate-500">Tabs</dt>
+                <dd className="break-all">{status.tabs?.visits || status.tab} · Patients · Certificates</dd>
                 <dt className="text-slate-500">Waiting to copy</dt>
-                <dd>{status.pendingVisits ?? 0} {status.pendingVisits === 1 ? 'visit' : 'visits'}</dd>
+                <dd>
+                  {status.pendingVisits ?? 0} {(status.pendingVisits ?? 0) === 1 ? 'visit' : 'visits'} ·{' '}
+                  {status.pendingPatients ?? 0} {(status.pendingPatients ?? 0) === 1 ? 'patient' : 'patients'} ·{' '}
+                  {status.pendingCertificates ?? 0} {(status.pendingCertificates ?? 0) === 1 ? 'certificate' : 'certificates'}
+                </dd>
               </dl>
               {status.needsReconnect && (
                 <div role="alert" className="flex items-start gap-2 text-rose-800 dark:text-rose-300">
@@ -192,15 +232,40 @@ export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOp
                   </span>
                 </p>
               )}
-              {isOwner && (
-                <div className="flex flex-wrap gap-2 pt-2">
-                  <button type="button" onClick={handleResync} disabled={busy !== ''} className={`${btn} border border-emerald-700 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/60 dark:hover:bg-emerald-900/30`}>
-                    {busy === 'resync' ? <RefreshCw className="w-4 h-4 animate-spin" /> : null}
-                    Copy all visits again
-                  </button>
-                  <button type="button" onClick={handleDisconnect} disabled={busy !== ''} className={`${btn} border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800`}>
-                    Disconnect
-                  </button>
+              <div className="flex flex-wrap gap-2 pt-2">
+                <button type="button" onClick={handleSyncNow} disabled={busy !== ''} className={`${btn} bg-emerald-700 hover:bg-emerald-800 text-white`}>
+                  {busy === 'sync' ? <RefreshCw className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                  Copy now
+                </button>
+                {isOwner && (
+                  <>
+                    <button type="button" onClick={handleCheck} disabled={busy !== ''} className={`${btn} border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800`}>
+                      {busy === 'check' ? <RefreshCw className="w-4 h-4 animate-spin" /> : null}
+                      Check sheet
+                    </button>
+                    <button type="button" onClick={handleRepair} disabled={busy !== ''} className={`${btn} border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800`}>
+                      {busy === 'repair' ? <RefreshCw className="w-4 h-4 animate-spin" /> : null}
+                      Repair sheet
+                    </button>
+                    <button type="button" onClick={handleDisconnect} disabled={busy !== ''} className={`${btn} border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800`}>
+                      Disconnect
+                    </button>
+                  </>
+                )}
+              </div>
+              {check && (
+                <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 text-xs space-y-1 text-slate-700 dark:text-slate-300">
+                  {check.needsReconnect ? (
+                    <p>Reconnect the Google account, then check again.</p>
+                  ) : (
+                    <>
+                      <p className="font-medium text-slate-900 dark:text-slate-100">Sheet check</p>
+                      <p>Visits: {check.visits?.rows ?? 0} rows, {check.visits?.duplicates ?? 0} duplicates, {check.visits?.missingPrn ?? 0} without a PRN.</p>
+                      <p>Patients: {check.patients?.rows ?? 0} rows, {check.patients?.duplicates ?? 0} duplicates, {check.patients?.missingPrn ?? 0} without a PRN.</p>
+                      <p>Certificates: {check.certificates?.rows ?? 0} rows, {check.certificates?.duplicates ?? 0} duplicates.</p>
+                      <p>{check.ok ? 'No problems found.' : 'Some rows need attention. Repair the sheet to rebuild the layout and copy the clinic again.'}</p>
+                    </>
+                  )}
                 </div>
               )}
             </div>

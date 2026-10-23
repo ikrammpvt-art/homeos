@@ -76,7 +76,7 @@ async function makeUser(label, { activate = true } = {}) {
 async function cleanup() {
   console.log('\nCleaning up fake data...');
   for (const cid of created.clinics) {
-    for (const t of ['visits', 'patients', 'clinic_sheets', 'clinic_counters', 'audit_logs']) await admin.from(t).delete().eq('clinic_id', cid);
+    for (const t of ['visits', 'certificates', 'patients', 'clinic_sheets', 'clinic_counters', 'audit_logs', 'sheet_google_starts']) await admin.from(t).delete().eq('clinic_id', cid);
     await admin.from('clinic_members').delete().eq('clinic_id', cid);
     await admin.from('hosted_clinics').delete().eq('clinic_id', cid);
     await admin.from('clinics').delete().eq('id', cid);
@@ -97,6 +97,7 @@ async function main() {
     ['POST', '/api/audit-logs'], ['GET', '/api/whatsapp/config'], ['GET', '/api/whatsapp/messages'],
     ['POST', '/api/whatsapp/send'], ['GET', '/api/sheets/status'], ['POST', '/api/sheets/connect'],
     ['POST', '/api/sheets/resync'], ['POST', '/api/sheets/disconnect'],
+    ['POST', '/api/sheets/sync-now'], ['POST', '/api/sheets/repair'], ['POST', '/api/sheets/check'],
     ['POST', '/api/rubrics/add'], ['POST', '/api/ai-voice-analyze'],
     // the old sheet routes are gone
     ['GET', '/api/sheet-config'], ['POST', '/api/sync-to-google-sheet'], ['POST', '/api/sheets/verify'], ['POST', '/api/sheets/sync-event'],
@@ -109,6 +110,7 @@ async function main() {
     const r = await call(m, p, m === 'POST' ? { body: {} } : {});
     check(`${m} ${p} without token is 401`, r.status === 401, `got ${r.status}`);
   }
+  resetLimits(); // the no-token checks above used up this address's bad-token budget
   const bad = await call('GET', '/api/stats', { token: 'not-a-real-token' });
   check('garbage token is 401', bad.status === 401, `got ${bad.status}`);
   const health = await call('GET', '/api/health');
@@ -182,6 +184,16 @@ async function main() {
   check('nothing was saved for the failed connects', (linked || []).length === 0);
   const m6 = await call('POST', '/api/sheets/resync', { token: recA.token });
   check('front desk cannot trigger a resync', m6.status === 403, `got ${m6.status}`);
+  const sn1 = await call('POST', '/api/sheets/sync-now', { token: recA.token });
+  check('front desk may ask for a sheet copy; no sheet is harmless', sn1.status === 200 && sn1.json?.connected === false, `got ${sn1.status}`);
+  const rp1 = await call('POST', '/api/sheets/repair', { token: recA.token });
+  check('front desk cannot repair a sheet', rp1.status === 403, `got ${rp1.status}`);
+  const ck1 = await call('POST', '/api/sheets/check', { token: recA.token });
+  check('front desk cannot check a sheet', ck1.status === 403, `got ${ck1.status}`);
+  const rp2 = await call('POST', '/api/sheets/repair', { token: docA.token });
+  check('owner with no sheet gets a clear NO_SHEET', rp2.status === 400 && rp2.json?.error === 'NO_SHEET', `got ${rp2.status}`);
+  const ck2 = await call('POST', '/api/sheets/check', { token: docA.token });
+  check('owner with no sheet gets a clear NO_SHEET on check', ck2.status === 400 && ck2.json?.error === 'NO_SHEET', `got ${ck2.status}`);
   const rlsLeak = await docA.client.from('clinic_sheets').select('*');
   check('browsers cannot read the sheet links table', !!rlsLeak.error || (rlsLeak.data || []).length === 0);
   const rlsWrite = await docA.client.from('clinic_sheets').insert({ clinic_id: clinicA, spreadsheet_id: 'y'.repeat(30), tab_name: 'Dr_X' });
@@ -268,6 +280,8 @@ async function main() {
   const burst = Array.from({ length: 25 }, () => rateLimit(`test:${tag}`, 20));
   check('rate limiter lets 20 through and blocks the 21st', burst.slice(0, 20).every(r => r.ok) && !burst[20].ok && burst[20].retryAfter >= 1);
   check('AI route has a lower limit than normal routes', limitFor('/api/ai-voice-analyze', 'POST').limit < limitFor('/api/stats', 'GET').limit);
+  check('sheet nudge has a lower limit than normal routes', limitFor('/api/sheets/sync-now', 'POST').limit < limitFor('/api/stats', 'GET').limit);
+  check('sheet repair is stricter than sheet check', limitFor('/api/sheets/repair', 'POST').limit < limitFor('/api/sheets/check', 'POST').limit);
   // A made-up address (only honoured when TRUST_PROXY=1) so earlier bad-token checks do not count.
   process.env.TRUST_PROXY = '1';
   const flood = [];

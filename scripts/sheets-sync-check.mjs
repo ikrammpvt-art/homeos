@@ -13,14 +13,20 @@ if (!URL_ || !PUB || !SECRET) {
   process.exit(1);
 }
 
+const {
+  TAB_HEADERS, COLUMN_COUNT, TOTAL_COLUMN_COUNT, PATIENT_HEADERS, CERTIFICATE_HEADERS,
+  PATIENT_TAB, CERTIFICATE_TAB, DATA_START_ROW,
+  SheetsError, buildRow, buildPatientRow, buildCertificateRow,
+  parseSpreadsheetId, formatTabName, formatDateOnly,
+} = await import('../server/sheetsMirror.js');
 const { runSheetsSyncOnce } = await import('../server/sheetsWorker.js');
-const { TAB_HEADERS, COLUMN_COUNT, SheetsError, buildRow, parseSpreadsheetId, formatTabName } = await import('../server/sheetsMirror.js');
 const { sbRequest } = await import('../server/supabaseAdmin.js');
 
 const opts = { auth: { persistSession: false, autoRefreshToken: false } };
 const admin = createClient(URL_, SECRET, opts);
 const tag = crypto.randomBytes(3).toString('hex');
 const password = crypto.randomBytes(16).toString('hex') + 'Aa1!';
+const OLD_FIRST_HEADER = 'Date & Time (IST)';
 
 let passed = 0;
 let failed = 0;
@@ -31,45 +37,157 @@ function check(name, ok, detail = '') {
 
 // ---------- a pretend Google Sheet ----------
 function fakeSheets() {
-  const sheets = new Map(); // spreadsheetId -> Map(tab -> rows[][])  (rows[0] is the header)
-  const log = { updates: 0, appends: 0, valueInputOptions: new Set() };
+  const sheets = new Map(); // spreadsheetId -> Map(tab -> rows[][])
+  const props = new Map(); // spreadsheetId -> Map(tab -> { sheetId, frozenRowCount, frozenColumnCount })
+  const log = { updates: 0, appends: 0, valueInputOptions: new Set(), writes: 0, batch: 0 };
   const state = { failWith: null, onUpdate: null };
-  const tabOf = (id, tab) => {
-    if (!sheets.has(id)) sheets.set(id, new Map());
+  let nextSheetId = 1;
+
+  const book = id => {
+    if (!sheets.has(id)) { sheets.set(id, new Map()); props.set(id, new Map()); }
     return sheets.get(id);
   };
+  const propOf = (id, tab) => props.get(id)?.get(tab);
+  const tabOfSheetId = (id, sheetId) => {
+    for (const [tab, p] of props.get(id) || []) if (p.sheetId === sheetId) return tab;
+    return null;
+  };
+  const colIndex = letters => {
+    let n = 0;
+    for (const ch of letters) n = n * 26 + (ch.charCodeAt(0) - 64);
+    return n - 1;
+  };
+  const parseRange = range => {
+    const [rawTab, cells] = String(range).split('!');
+    const tab = rawTab.replace(/^'|'$/g, '');
+    const m = String(cells || 'A1').match(/^([A-Z]+)(\d*)(?::([A-Z]+)(\d*))?$/);
+    if (!m) throw new SheetsError(`Bad range ${range}`, 400);
+    const startCol = colIndex(m[1]);
+    const endCol = m[3] ? colIndex(m[3]) : startCol;
+    const startRow = m[2] ? Number(m[2]) : 1;
+    const endRow = m[4] ? Number(m[4]) : (m[3] ? Infinity : startRow);
+    return { tab, startRow, endRow, startCol, endCol };
+  };
+
   return {
-    sheets, log, state,
-    created: [],
+    sheets, props, log, state, created: [],
+
     async createSpreadsheet(title, tab) {
       const id = `GoogleMade_${this.created.length + 1}_${crypto.randomBytes(4).toString('hex')}`;
       this.created.push({ id, title });
-      sheets.set(id, new Map([[tab, []]]));
+      book(id);
+      sheets.get(id).set(tab, []);
+      props.get(id).set(tab, { sheetId: nextSheetId++, frozenRowCount: 0, frozenColumnCount: 0 });
       return id;
     },
+
     async info(id) {
       if (!sheets.has(id)) throw new SheetsError('Requested entity was not found', 404);
-      return { title: 'Test', tabs: [...(sheets.get(id)?.keys() || [])] };
+      const out = [...sheets.get(id).keys()].map(title => {
+        const p = propOf(id, title);
+        return { title, sheetId: p.sheetId, frozenRowCount: p.frozenRowCount, frozenColumnCount: p.frozenColumnCount };
+      });
+      return { title: 'Test', tabs: out.map(s => s.title), sheets: out };
     },
-    async ensureTab(id, tab) {
+
+    async readValues(id, range) {
       if (state.failWith) throw state.failWith;
-      if (state.beforeEnsure) await state.beforeEnsure(id);
-      const tabs = tabOf(id, tab);
-      if (!tabs.has(tab) || !tabs.get(tab).length) tabs.set(tab, [TAB_HEADERS.slice()]);
+      const r = parseRange(range);
+      if (!sheets.get(id)?.has(r.tab)) throw new SheetsError(`Unable to parse range: ${range}`, 400);
+      const rows = sheets.get(id).get(r.tab);
+      const out = [];
+      for (let i = r.startRow - 1; i < Math.min(rows.length, r.endRow); i++) {
+        const row = [];
+        for (let c = r.startCol; c <= r.endCol; c++) row.push(rows[i]?.[c] ?? '');
+        out.push(row);
+      }
+      while (out.length && out[out.length - 1].every(v => v === '')) out.pop();
+      return out;
     },
-    async readRows(id, tab) { return (sheets.get(id)?.get(tab) || [[]]).slice(1).map(r => r.slice()); },
+
+    async writeValues(id, range, values) {
+      if (state.failWith) throw state.failWith;
+      const r = parseRange(range);
+      const rows = sheets.get(id)?.get(r.tab);
+      if (!rows) throw new SheetsError(`Unable to parse range: ${range}`, 400);
+      for (let i = 0; i < values.length; i++) {
+        const target = r.startRow - 1 + i;
+        while (rows.length <= target) rows.push([]);
+        const current = rows[target].length ? rows[target].slice() : [];
+        values[i].forEach((v, j) => { current[r.startCol + j] = v; });
+        rows[target] = current;
+      }
+      log.writes++;
+      return {};
+    },
+
+    async batchUpdate(id, requests) {
+      if (state.failWith) throw state.failWith;
+      if (!sheets.has(id)) throw new SheetsError('Requested entity was not found', 404);
+      log.batch++;
+      const replies = [];
+      for (const req of requests || []) {
+        if (req.addSheet) {
+          const title = req.addSheet.properties?.title;
+          if (!title) { replies.push({}); continue; }
+          const tabs = sheets.get(id);
+          if (!tabs.has(title)) {
+            tabs.set(title, []);
+            props.get(id).set(title, { sheetId: nextSheetId++, frozenRowCount: 0, frozenColumnCount: 0 });
+          }
+          const p = props.get(id).get(title);
+          replies.push({ addSheet: { properties: { sheetId: p.sheetId, title } } });
+        } else if (req.insertDimension) {
+          const tab = tabOfSheetId(id, req.insertDimension.range?.sheetId);
+          const rows = tab && sheets.get(id).get(tab);
+          if (rows) {
+            const start = req.insertDimension.range.startIndex ?? 0;
+            const end = req.insertDimension.range.endIndex ?? start + 1;
+            rows.splice(start, 0, ...Array.from({ length: Math.max(0, end - start) }, () => []));
+          }
+          replies.push({});
+        } else if (req.updateSheetProperties) {
+          const prop = req.updateSheetProperties.properties || {};
+          const tab = tabOfSheetId(id, prop.sheetId);
+          const p = tab && props.get(id).get(tab);
+          if (p && prop.gridProperties) {
+            if (prop.gridProperties.frozenRowCount !== undefined) p.frozenRowCount = prop.gridProperties.frozenRowCount;
+            if (prop.gridProperties.frozenColumnCount !== undefined) p.frozenColumnCount = prop.gridProperties.frozenColumnCount;
+          }
+          replies.push({});
+        } else if (req.deleteSheet) {
+          const tab = tabOfSheetId(id, req.deleteSheet.sheetId);
+          if (tab) { sheets.get(id).delete(tab); props.get(id).delete(tab); }
+          replies.push({});
+        } else {
+          replies.push({});
+        }
+      }
+      return { replies };
+    },
+
+    async readRows(id, tab, { startRow = DATA_START_ROW, lastColumn = 'AR' } = {}) {
+      return this.readValues(id, `${tab}!A${startRow}:${lastColumn}`);
+    },
+
     async updateRows(id, tab, updates) {
       if (state.failWith) throw state.failWith;
       log.valueInputOptions.add('RAW');
-      const rows = sheets.get(id).get(tab);
-      for (const u of updates) { rows[u.rowIndex - 1] = u.values.slice(); log.updates++; }
+      const rows = sheets.get(id)?.get(tab);
+      if (!rows) throw new SheetsError(`Unable to parse range: ${tab}`, 400);
+      for (const u of updates) {
+        rows[u.rowIndex - 1] = u.values.slice();
+        log.updates++;
+      }
       if (state.onUpdate) await state.onUpdate();
     },
+
     async appendRows(id, tab, newRows) {
       if (state.failWith) throw state.failWith;
       log.valueInputOptions.add('RAW');
-      const rows = sheets.get(id).get(tab);
-      for (const r of newRows) { rows.push(r.slice()); log.appends++; }
+      const rows = sheets.get(id)?.get(tab);
+      if (!rows) throw new SheetsError(`Unable to parse range: ${tab}`, 400);
+      for (const row of newRows) { rows.push(row.slice()); log.appends++; }
     },
   };
 }
@@ -79,42 +197,82 @@ async function cleanup() {
   console.log('\nCleaning up fake data...');
   if (created.clinic) {
     const cid = created.clinic;
-    for (const t of ['visits', 'patients', 'clinic_sheets', 'clinic_counters', 'audit_logs']) await admin.from(t).delete().eq('clinic_id', cid);
+    for (const t of ['visits', 'certificates', 'patients', 'clinic_sheets', 'clinic_counters', 'audit_logs', 'sheet_google_starts']) {
+      await admin.from(t).delete().eq('clinic_id', cid);
+    }
     await admin.from('clinic_members').delete().eq('clinic_id', cid);
     await admin.from('hosted_clinics').delete().eq('clinic_id', cid);
     await admin.from('clinics').delete().eq('id', cid);
   }
   await admin.from('access_pins').delete().like('email', '%@sheets-check.invalid');
   if (created.user) await admin.auth.admin.deleteUser(created.user);
-  const { count } = await admin.from('clinics').select('id', { count: 'exact', head: true }).eq('id', created.clinic || '00000000-0000-0000-0000-000000000000');
+  const { count } = await admin.from('clinics').select('id', { count: 'exact', head: true })
+    .eq('id', created.clinic || '00000000-0000-0000-0000-000000000000');
   console.log(`Leftover fake clinics: ${count ?? 0}`);
 }
 
 async function main() {
-  // pure functions first
+  // ---------- pure functions ----------
   console.log('Row building');
-  const patient = { prn: '0042', data: { title: 'Mrs.', firstName: 'Asha', middleName: '', surname: '  Patil ', phone: '9876543210', city: 'Pune', gender: 'Female', age: 41 } };
-  const visit = { visit_no: 1, opd_no: 7, date: '2026-10-01', created_at: '2026-10-01T04:30:00Z', vitals: { bpSys: 120, bpDia: 80 }, case_history: { caseHistory: { chiefComplaints: 'Headache' }, symptoms: [] }, prescriptions: { items: [{ medicineName: 'Arnica', potency: '30C', dosage: '4 pills' }] }, notes: { time: '10:00 AM', feesCharged: 500 } };
-  const row = buildRow({ patient, visit, clinicCode: 'TEST' });
-  check('a row has exactly 35 cells (A to AI)', row.length === COLUMN_COUNT && COLUMN_COUNT === 35);
+  const patient = {
+    id: 'patient-test-id',
+    prn: '0042',
+    data: {
+      title: 'Mrs.', firstName: 'Asha', middleName: '', surname: '  Patil ',
+      phone: '9876543210', city: 'Pune', gender: 'Female', age: 41,
+      dob: '1985-03-10', registeredDate: '01-09-2026', email: 'asha@example.test',
+    },
+  };
+  const visit = {
+    visit_no: 1, opd_no: 7, date: '2026-10-01', created_at: '2026-10-01T04:30:00Z', status: 'Completed',
+    vitals: { bpSys: 120, bpDia: 80 },
+    case_history: { caseHistory: { chiefComplaints: 'Headache' }, symptoms: [] },
+    prescriptions: { items: [{ medicineName: 'Arnica', potency: '30C', dosage: '4 pills' }] },
+    notes: { time: '10:00 AM', feesCharged: 700, followUpDate: '2026-10-30', referredTo: 'Dr Rao' },
+  };
+  const row = buildRow({ patient, visit, clinicCode: 'TEST', doctorName: 'Dr Test', enteredBy: 'Reception' });
+  check('a visit row has exactly 44 cells (A to AR)', row.length === TOTAL_COLUMN_COUNT && TOTAL_COLUMN_COUNT === 44 && COLUMN_COUNT === 43);
   check('name is joined without double spaces', row[3] === 'Mrs. Asha Patil', `got "${row[3]}"`);
   check('PRN keeps its leading zeros', row[2] === '0042');
   check('first visit is labelled New Client / 1 (Initial)', row[1] === 'New Client' && row[13] === '1 (Initial)');
   check('OPD token, vitals and medicine are filled in', row[14] === 'TEST-OPD-007' && row[26].includes('BP: 120/80') && row[24] === 'Arnica 30C');
+  check('age prefers date of birth and fees show the rupee sign', row[4] === '41 Y' && row[30] === '₹700', `${row[4]} / ${row[30]}`);
+  check('day-first Indian dates are not flipped', formatDateOnly('01-09-2026') === '01 Sep 2026' && formatDateOnly('2026-09-01') === '01 Sep 2026');
+  check('the new admin columns are filled in', row[35] === 'Dr Test' && row[36] === 'Completed' && row[37] === '10 Mar 1985'
+    && row[38] === '01 Sep 2026' && row[39] === 'asha@example.test' && row[40] === '30 Oct 2026' && row[41] === 'Dr Rao' && row[42] === 'Reception');
+  check('the hidden row key is last and uses the normalized PRN', row[43] === '42|1', `got "${row[43]}"`);
   const row2 = buildRow({ patient, visit: { ...visit, visit_no: 3 }, clinicCode: 'TEST' });
   check('later visit shows its real number', row2[13] === '3' && row2[1] === 'Follow-up (Visit #3)');
-  const kept = buildRow({ patient, visit: { ...visit, case_history: {} }, clinicCode: 'TEST', existing: Object.assign(Array(35).fill(''), { 15: 'typed by hand' }) });
+  const kept = buildRow({
+    patient, visit: { ...visit, case_history: {} }, clinicCode: 'TEST',
+    existing: Object.assign(Array(44).fill(''), { 15: 'typed by hand' }),
+  });
   check('what the doctor typed in the sheet survives when the app has nothing for that cell', kept[15] === 'typed by hand');
+  const prow = buildPatientRow({ patient, doctorName: 'Dr Test' });
+  check('a patient row has 21 cells and hides the id in the key', prow.length === 21 && prow[0] === '0042' && prow[16] === '01 Sep 2026' && prow[18] === 'Dr Test' && prow[19] === patient.id && prow[20] === '42');
+  const cert = {
+    id: crypto.randomUUID(),
+    data: {
+      prn: '0042', patientName: 'Mrs. Asha Patil', type: 'Medical Certificate', date: '2026-10-02',
+      diagnosis: 'Viral fever', daysOfRest: 2, fromDate: '2026-10-02', toDate: '2026-10-04',
+      doctorName: 'Dr Test', issuedBy: 'Dr Test', content: 'Rest for two days.', extraNotes: 'Drink water.',
+    },
+  };
+  const crow = buildCertificateRow({ certificate: cert, doctorName: 'Dr Test' });
+  check('a certificate row has 14 cells: 12 readable + id + hidden key', crow.length === 14 && crow[0].includes('0042') && crow[11].includes('Rest for two days') && crow[13] === cert.id);
+  check('headers cover A to AQ plus the hidden AR key', TAB_HEADERS.length === 43 && PATIENT_HEADERS.length === 20 && CERTIFICATE_HEADERS.length === 13);
   check('a Google Sheets link is turned into its id', parseSpreadsheetId('https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit#gid=0') === '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789' && parseSpreadsheetId('nope') === null);
   check('tab names drop characters Sheets forbids', formatTabName('Asha: Patil/1') === 'Dr_Asha_Patil1');
 
-  // a real clinic with a pretend sheet
+  // ---------- a real clinic with a pretend sheet ----------
   const email = `sheets-${tag}@sheets-check.invalid`;
   const { data: u, error: ue } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
   if (ue) throw new Error(ue.message);
   created.user = u.user.id;
-  // Let the fake person in, like a real one after entering their PIN (migration 0010).
-  await admin.from('access_pins').upsert({ email: email.toLowerCase(), activated_user_id: u.user.id, activated_at: new Date().toISOString() }, { onConflict: 'email' });
+  await admin.from('access_pins').upsert(
+    { email: email.toLowerCase(), activated_user_id: u.user.id, activated_at: new Date().toISOString() },
+    { onConflict: 'email' },
+  );
   const doc = createClient(URL_, PUB, opts);
   await doc.auth.signInWithPassword({ email, password });
   const { data: clinicId, error: ce } = await doc.rpc('create_clinic', { p_code: `SHT${tag}`.toUpperCase(), p_name: 'Sheets Test' });
@@ -124,35 +282,44 @@ async function main() {
   const TAB = 'Dr_Test';
   await admin.from('clinic_sheets').insert({ clinic_id: clinicId, spreadsheet_id: SHEET_ID, tab_name: TAB });
 
-  const mkP = (first, surname, phone, prn) => doc.from('patients').insert({ clinic_id: clinicId, prn, data: { firstName: first, surname, phone, gender: 'Male', age: 30 } }).select().single();
+  const mkP = (first, surname, phone, prn) => doc.from('patients').insert({
+    clinic_id: clinicId, prn, data: { firstName: first, surname, phone, gender: 'Male', age: 30 },
+  }).select().single();
   const { data: pA } = await mkP('Ravi', 'Kumar', '9000000001', '0042');
-  const { data: pB } = await mkP('Ravi', 'Kumar', '9000000002', '0043'); // same name, different person
+  const { data: pB } = await mkP('Ravi', 'Kumar', '9000000002', '0043');
   const mkV = (pid, extra = {}) => doc.from('visits').insert({ clinic_id: clinicId, patient_id: pid, ...extra }).select().single();
   const { data: vA1 } = await mkV(pA.id, { notes: { doctorNotes: 'first note', feesCharged: 500 }, status: 'Completed' });
   const { data: vA2 } = await mkV(pA.id);
   const { data: vB1 } = await mkV(pB.id);
 
   const fake = fakeSheets();
-  // the sheet already holds rows that must not be touched: one with the same name but another PRN, and junk
+  // The sheet is the old 35-column layout; the two hand-typed rows must survive the header upgrade.
   fake.sheets.set(SHEET_ID, new Map([[TAB, [
-    TAB_HEADERS.slice(),
+    Object.assign(Array(35).fill(''), { 0: OLD_FIRST_HEADER }),
     Object.assign(Array(35).fill('-'), { 2: '0099', 3: 'Ravi Kumar', 13: '1 (Initial)' }),
     Object.assign(Array(35).fill('-'), { 2: '0500', 3: 'Someone Else', 13: '1 (Initial)' }),
   ]]]));
+  fake.props.set(SHEET_ID, new Map([[TAB, { sheetId: 1, frozenRowCount: 1, frozenColumnCount: 0 }]]));
 
-  console.log('\nFirst run');
+  console.log('\nFirst run (upgrades the old layout, writes visits and patients)');
   const r1 = await runSheetsSyncOnce({ client: fake });
   const rows1 = fake.sheets.get(SHEET_ID).get(TAB);
   check('all 3 visits were written as new rows', r1.claimed === 3 && r1.appended === 3 && r1.updated === 0, JSON.stringify(r1));
-  check('sheet now has header + 2 old rows + 3 new rows', rows1.length === 6, `rows ${rows1.length}`);
-  check('the row with the same name but a different PRN was left alone', rows1[1][2] === '0099' && rows1[1][3] === 'Ravi Kumar');
+  check('both patients were added to the Patients tab', r1.patientsAppended === 2 && r1.patientsUpdated === 0, JSON.stringify(r1));
+  check('the section bar and 43 headers are on rows 1 and 2', rows1[0][0] === 'PATIENT' && rows1[0][13] === 'VISIT' && rows1[1].length === 44 && rows1[1][0] === OLD_FIRST_HEADER && rows1[1][35] === 'Treating Doctor');
+  check('the old data rows were pushed down, not overwritten', rows1.length === 7 && rows1[2][2] === '0099' && rows1[3][2] === '0500', `rows ${rows1.length}`);
+  check('the row with the same name but a different PRN was left alone', rows1[2][3] === 'Ravi Kumar');
+  const pTab1 = fake.sheets.get(SHEET_ID).get(PATIENT_TAB);
+  check('the Patients tab has its own header and both patients', pTab1[0][0] === 'PATIENTS' && pTab1[1][0] === 'PRN' && pTab1[1][1] === 'Full Name' && pTab1[2][0] === '0042' && pTab1[3][0] === '0043');
+  check('the Certificates tab was made even with no certificates', fake.sheets.get(SHEET_ID).has(CERTIFICATE_TAB));
   check('writes use RAW mode (no formulas, 0042 stays text)', [...fake.log.valueInputOptions].join() === 'RAW');
   const { data: after1 } = await admin.from('visits').select('id, updated_at, sheet_synced_at, sheet_claimed_until').eq('clinic_id', clinicId);
-  check('every visit is marked written, with the updated_at it had when read', after1.every(v => v.sheet_synced_at && new Date(v.sheet_synced_at).getTime() === new Date(v.updated_at).getTime() && v.sheet_claimed_until === null));
+  check('every visit is marked written, with the updated_at it had when read', after1.every(v => v.sheet_synced_at
+    && new Date(v.sheet_synced_at).getTime() === new Date(v.updated_at).getTime() && v.sheet_claimed_until === null));
 
   console.log('\nNothing changed, nothing written');
   const r2 = await runSheetsSyncOnce({ client: fake });
-  check('second run finds nothing to do', r2.claimed === 0);
+  check('second run finds nothing to do', r2.claimed === 0 && r2.updated === 0 && r2.appended === 0 && r2.patientsUpdated === 0, JSON.stringify(r2));
   const { data: audit } = await admin.from('audit_logs').select('changed').eq('clinic_id', clinicId).eq('action', 'UPDATE');
   check('sheet bookkeeping does not flood the audit log', (audit || []).length === 0, `${(audit || []).length} update rows`);
 
@@ -161,9 +328,9 @@ async function main() {
   const r3 = await runSheetsSyncOnce({ client: fake });
   const rows3 = fake.sheets.get(SHEET_ID).get(TAB);
   check('one row updated, none added', r3.claimed === 1 && r3.updated === 1 && r3.appended === 0, JSON.stringify(r3));
-  check('the sheet row count is unchanged', rows3.length === 6);
+  check('the sheet row count is unchanged', rows3.length === 7);
   const rowA1 = rows3.find(r => r[2] === '0042' && r[13] === '1 (Initial)');
-  check('the row shows the new note and fee', rowA1 && rowA1[28] === 'changed note' && rowA1[30] === '700');
+  check('the row shows the new note and fee', rowA1 && rowA1[28] === 'changed note' && rowA1[30] === '₹700');
 
   console.log('\nA hand-typed cell survives');
   rowA1[27] = 'typed by the doctor';
@@ -175,49 +342,71 @@ async function main() {
   await doc.from('patients').update({ data: { firstName: 'Ravi', surname: 'Kumar', phone: '9111111111', gender: 'Male', age: 31 } }).eq('id', pA.id);
   const r4 = await runSheetsSyncOnce({ client: fake });
   const rows4 = fake.sheets.get(SHEET_ID).get(TAB);
+  const pTab4 = fake.sheets.get(SHEET_ID).get(PATIENT_TAB);
   check('both visits of that patient were rewritten with the new phone', r4.updated === 2 && rows4.filter(r => r[2] === '0042').every(r => r[6] === '9111111111'), JSON.stringify(r4));
+  check('the Patients tab was updated in place, not duplicated', r4.patientsUpdated === 1 && r4.patientsAppended === 0 && pTab4.filter(r => r[0] === '0042').length === 1 && pTab4.find(r => r[0] === '0042')[6] === '9111111111');
+
+  console.log('\nA new patient and a new certificate');
+  const { data: pC } = await mkP('Meena', 'Joshi', '9222222222', '0044');
+  await mkV(pC.id, { notes: { doctorNotes: 'new patient visit' } });
+  const certId = crypto.randomUUID();
+  await doc.from('certificates').insert({
+    id: certId, clinic_id: clinicId, patient_id: pC.id,
+    data: { prn: '0044', patientName: 'Meena Joshi', type: 'Medical Certificate', date: '2026-10-05', content: 'Rest for one day.' },
+  });
+  const r5 = await runSheetsSyncOnce({ client: fake });
+  const pTab5 = fake.sheets.get(SHEET_ID).get(PATIENT_TAB);
+  const cTab5 = fake.sheets.get(SHEET_ID).get(CERTIFICATE_TAB);
+  check('the new patient, visit and certificate were appended once each', r5.appended === 1 && r5.patientsAppended === 1 && r5.certificatesAppended === 1, JSON.stringify(r5));
+  check('the new patient row is present', pTab5.filter(r => r[0] === '0044').length === 1);
+  check('the certificate row holds the readable text and the hidden id', cTab5.some(r => r[13] === certId && String(r[11]).includes('Rest for one day')));
+  await doc.from('certificates').update({ data: { prn: '0044', patientName: 'Meena Joshi', type: 'Medical Certificate', date: '2026-10-05', content: 'Rest for two days now.' } }).eq('id', certId);
+  const r6 = await runSheetsSyncOnce({ client: fake });
+  const cTab6 = fake.sheets.get(SHEET_ID).get(CERTIFICATE_TAB);
+  check('a certificate edit updates the same row', r6.certificatesUpdated === 1 && r6.certificatesAppended === 0 && cTab6.filter(r => r[13] === certId).length === 1 && String(cTab6.find(r => r[13] === certId)[11]).includes('two days'));
 
   console.log('\nOld PRN formats and duplicates');
-  rows4.push(Object.assign(Array(35).fill('-'), { 2: '43', 3: 'Ravi Kumar', 13: '1' })); // "43" is the same PRN as "0043"
-  rows4.push(Object.assign(Array(35).fill('-'), { 2: '0043', 3: 'Ravi Kumar dup', 13: '1 (Initial)' })); // a second row for the same visit
-  await admin.from('visits').update({ sheet_synced_at: null }).eq('clinic_id', clinicId); // full resync
-  const before = rows4.length;
-  const r5 = await runSheetsSyncOnce({ client: fake });
+  const rowsDup = fake.sheets.get(SHEET_ID).get(TAB);
+  rowsDup.push(Object.assign(Array(44).fill('-'), { 2: '43', 3: 'Ravi Kumar', 13: '1' }));
+  rowsDup.push(Object.assign(Array(44).fill('-'), { 2: '0043', 3: 'Ravi Kumar dup', 13: '1 (Initial)' }));
+  await admin.from('visits').update({ sheet_synced_at: null }).eq('clinic_id', clinicId);
+  const before = rowsDup.length;
+  const r7 = await runSheetsSyncOnce({ client: fake });
   const rows5 = fake.sheets.get(SHEET_ID).get(TAB);
-  check('full resync updates in place and adds nothing', r5.claimed === 3 && r5.appended === 0 && r5.updated === 3, JSON.stringify(r5));
+  check('full resync updates in place and adds nothing', r7.claimed === 4 && r7.appended === 0 && r7.updated === 4, JSON.stringify(r7));
   check('extra rows with the same visit ("43" and "0043") were left untouched, the first match was updated', rows5[before - 2][2] === '43' && rows5[before - 2][6] === '-' && rows5.filter(r => r[2] === '0043').length === 2);
   check('no row was ever deleted (duplicates are left for a human)', rows5.length === before && rows5[before - 1][3] === 'Ravi Kumar dup');
 
   console.log('\nGoogle says "too many requests"');
   await doc.from('visits').update({ status: 'Completed', notes: { doctorNotes: 'again', feesCharged: 1 } }).eq('id', vA2.id);
   fake.state.failWith = new SheetsError('Quota exceeded', 429);
-  const r6 = await runSheetsSyncOnce({ client: fake });
-  check('the failure is reported and nothing is lost', r6.failedClinics === 1 && r6.claimed === 1, JSON.stringify(r6));
+  const r8 = await runSheetsSyncOnce({ client: fake });
+  check('the failure is reported and nothing is lost', r8.failedClinics === 1 && r8.claimed === 1, JSON.stringify(r8));
   const { data: cs } = await admin.from('clinic_sheets').select('last_error, next_try_at').eq('clinic_id', clinicId).single();
   check('the clinic waits before the next try and keeps the error text', cs.last_error?.includes('Quota') && new Date(cs.next_try_at) > new Date());
   const { data: still } = await admin.from('visits').select('sheet_synced_at, updated_at, sheet_claimed_until').eq('id', vA2.id).single();
   check('the visit is still waiting (not marked written, claim released)', new Date(still.sheet_synced_at) < new Date(still.updated_at) && still.sheet_claimed_until === null);
-  const r7 = await runSheetsSyncOnce({ client: fake });
-  check('during the wait the clinic is skipped', r7.claimed === 0);
+  const r9 = await runSheetsSyncOnce({ client: fake });
+  check('during the wait the clinic is skipped', r9.claimed === 0);
   fake.state.failWith = null;
   await admin.from('clinic_sheets').update({ next_try_at: null }).eq('clinic_id', clinicId);
-  const r8 = await runSheetsSyncOnce({ client: fake });
-  check('after the wait the visit is written', r8.claimed === 1 && r8.updated === 1 && r8.failedClinics === 0, JSON.stringify(r8));
+  const r10 = await runSheetsSyncOnce({ client: fake });
+  check('after the wait the visit is written', r10.claimed === 1 && r10.updated === 1 && r10.failedClinics === 0, JSON.stringify(r10));
   const { data: cs2 } = await admin.from('clinic_sheets').select('last_error, last_sync_at').eq('clinic_id', clinicId).single();
   check('the error is cleared after a good run', cs2.last_error === null && cs2.last_sync_at !== null);
 
   console.log('\nAn edit made while the sheet is being written');
   await doc.from('visits').update({ status: 'Completed', notes: { doctorNotes: 'v1', feesCharged: 1 } }).eq('id', vB1.id);
-  fake.state.onUpdate = async () => { // the doctor saves again right in the middle of the write
+  fake.state.onUpdate = async () => {
     fake.state.onUpdate = null;
     await doc.from('visits').update({ notes: { doctorNotes: 'v2 typed during sync', feesCharged: 1 } }).eq('id', vB1.id);
   };
   await runSheetsSyncOnce({ client: fake });
   const { data: mid } = await admin.from('visits').select('sheet_synced_at, updated_at').eq('id', vB1.id).single();
   check('that visit is still marked as waiting', new Date(mid.updated_at) > new Date(mid.sheet_synced_at));
-  const r9 = await runSheetsSyncOnce({ client: fake });
+  const r11 = await runSheetsSyncOnce({ client: fake });
   const rowB = fake.sheets.get(SHEET_ID).get(TAB).find(r => r[2] === '0043' && r[28] === 'v2 typed during sync');
-  check('the next run writes the newer version', r9.claimed === 1 && Boolean(rowB));
+  check('the next run writes the newer version', r11.claimed === 1 && Boolean(rowB));
 
   console.log('\nTwo workers at once');
   await admin.from('visits').update({ sheet_synced_at: null }).eq('clinic_id', clinicId);
@@ -227,22 +416,22 @@ async function main() {
   ]);
   const ids1 = (c1.json || []).map(v => v.id);
   const ids2 = (c2.json || []).map(v => v.id);
-  check('two claims never share a visit', ids1.every(id => !ids2.includes(id)) && ids1.length + ids2.length === 3, `${ids1.length} + ${ids2.length}`);
-  const r10 = await runSheetsSyncOnce({ client: fake });
-  check('claimed visits are not handed out again within 5 minutes', r10.claimed === 0);
+  check('two claims never share a visit', ids1.every(id => !ids2.includes(id)) && ids1.length + ids2.length === 4, `${ids1.length} + ${ids2.length}`);
+  const r12 = await runSheetsSyncOnce({ client: fake });
+  check('claimed visits are not handed out again within 5 minutes', r12.claimed === 0);
   await admin.from('visits').update({ sheet_claimed_until: null }).eq('clinic_id', clinicId);
 
   console.log('\nNo sheet linked');
   await admin.from('clinic_sheets').delete().eq('clinic_id', clinicId);
   await admin.from('visits').update({ sheet_synced_at: null }).eq('clinic_id', clinicId);
-  const r11 = await runSheetsSyncOnce({ client: fake });
-  check('a clinic without a linked sheet is never written anywhere', r11.claimed === 0);
+  const r13 = await runSheetsSyncOnce({ client: fake });
+  check('a clinic without a linked sheet is never written anywhere', r13.claimed === 0);
 
-  await googleDriveMode({ clinicId, doc, fake, ownerId: created.user });
+  await googleDriveMode({ clinicId, doc, fake, ownerId: created.user, visitId: vA2.id });
 }
 
 // ---------- "Create my sheet": Google Drive mode, against a pretend Google ----------
-async function googleDriveMode({ clinicId, doc, fake, ownerId }) {
+async function googleDriveMode({ clinicId, doc, fake, ownerId, visitId }) {
   console.log('\nGoogle Drive mode: pieces');
   const gd = await import('../server/googleDrive.js');
   const { handleSheetsApi, handleGoogleCallback } = await import('../server/sheetsApi.js');
@@ -254,10 +443,13 @@ async function googleDriveMode({ clinicId, doc, fake, ownerId }) {
   const blob = gd.encryptToken('rt-plain-secret', cfg.key);
   const otherKey = crypto.randomBytes(32);
   let wrongKeyFails = false; try { gd.decryptToken(blob, otherKey); } catch { wrongKeyFails = true; }
-  let tamperFails = false; try { const parts = blob.split('.'); parts[3] = parts[3].slice(0, -2) + (parts[3].endsWith('A') ? 'B' : 'A') + parts[3].slice(-1); gd.decryptToken(parts.join('.'), cfg.key); } catch { tamperFails = true; }
+  let tamperFails = false; try {
+    const parts = blob.split('.');
+    parts[3] = parts[3].slice(0, -2) + (parts[3].endsWith('A') ? 'B' : 'A') + parts[3].slice(-1);
+    gd.decryptToken(parts.join('.'), cfg.key);
+  } catch { tamperFails = true; }
   check('a stored token is encrypted, opens only with the right key, and cannot be altered', !blob.includes('rt-plain-secret') && gd.decryptToken(blob, cfg.key) === 'rt-plain-secret' && wrongKeyFails && tamperFails);
 
-  // pretend Google: the token and revoke addresses
   const g = { n: 0, refreshes: 0, revoked: [], refreshMode: 'ok', scope: `openid email ${gd.DRIVE_FILE_SCOPE}`, email: 'doctor@gmail.test', lastVerifier: '', lastRedirect: '' };
   const idTok = email => ['x', Buffer.from(JSON.stringify({ email, email_verified: true })).toString('base64url'), 'y'].join('.');
   gd.setGoogleFetchForTests(async (url, init) => {
@@ -275,7 +467,6 @@ async function googleDriveMode({ clinicId, doc, fake, ownerId }) {
     return reply(404, {});
   });
 
-  // a pretend request from the signed-in owner, and a pretend response
   const owner = { userId: ownerId, clinicId, role: 'owner', name: 'Test Doctor', clinicCode: 'X' };
   const call = async (pathname, { origin = 'https://homeos.in', body = {}, auth = owner, method = 'POST' } = {}) => {
     const out = {};
@@ -283,7 +474,7 @@ async function googleDriveMode({ clinicId, doc, fake, ownerId }) {
     await handleSheetsApi(req, {}, pathname, (status, json) => { out.status = status; out.json = json; }, async () => body, fake);
     return out;
   };
-  const back = async (params) => {
+  const back = async params => {
     const res = { writeHead(status, headers) { this.status = status; this.headers = headers; }, end(b) { this.body = b || ''; } };
     const req = { method: 'GET', headers: { host: 'api.test', 'x-forwarded-proto': 'https' }, socket: {} };
     await handleGoogleCallback(req, res, new URLSearchParams(params), fake);
@@ -320,20 +511,49 @@ async function googleDriveMode({ clinicId, doc, fake, ownerId }) {
   check('the PKCE secret sent to Google matches the challenge from step 1', challenge === u.searchParams.get('code_challenge') && g.lastRedirect === 'https://api.test/api/sheets/google/callback');
   const { data: row1 } = await admin.from('clinic_sheets').select('*').eq('clinic_id', clinicId).single();
   check('a new sheet was made in the owner\'s Drive and linked in Google mode', row1?.mode === 'google' && fake.created.length === 1 && row1.spreadsheet_id === fake.created[0].id && row1.google_email === 'doctor@gmail.test' && !row1.needs_reconnect);
-  check('the new sheet has the 35 column headers', fake.sheets.get(row1.spreadsheet_id).get(row1.tab_name)[0]?.length === 35);
+  const book1 = fake.sheets.get(row1.spreadsheet_id);
+  const vTab1 = book1.get(row1.tab_name);
+  check('the new sheet has the section bar and all 43 headers', vTab1[0][0] === 'PATIENT' && vTab1[1].length === 44 && vTab1[1][35] === 'Treating Doctor' && vTab1[1][42] === 'Entered By (who typed)');
+  check('the Patients, Certificates and Read me tabs were made', book1.has(PATIENT_TAB) && book1.has(CERTIFICATE_TAB) && book1.has('Read me'));
   check('the refresh token is saved encrypted, never in plain text', row1.refresh_token_enc && !row1.refresh_token_enc.includes('rt-secret') && gd.decryptToken(row1.refresh_token_enc, gd.googleDriveConfig().key) === 'rt-secret-1');
   const { count: waiting } = await admin.from('visits').select('id', { count: 'exact', head: true }).eq('clinic_id', clinicId).is('sheet_synced_at', null);
-  check('all the clinic\'s visits are queued to be copied into the new sheet', waiting === 3, `${waiting}`);
+  check('all the clinic\'s visits are queued to be copied into the new sheet', waiting === 4, `${waiting}`);
   const again = await back({ state, code: 'good-code' });
   check('the same answer cannot be used twice', again.status === 400 && !again.headers?.Location);
+  const chk = await call('/api/sheets/check');
+  check('check reports a healthy, empty sheet with the new layout', chk.status === 200 && chk.json?.check?.ok === true && chk.json.check.layoutVersion === 2, JSON.stringify(chk.json));
   const stat = await call('/api/sheets/status', { method: 'GET' });
   const statText = JSON.stringify(stat.json);
-  check('status shows Google mode and the Google account, and never the token', stat.json?.mode === 'google' && stat.json.googleEmail === 'doctor@gmail.test' && !/rt-secret|refresh_token|v1\./.test(statText), statText);
+  check('status shows Google mode, the Google account and no token', stat.json?.mode === 'google' && stat.json.googleEmail === 'doctor@gmail.test' && !/rt-secret|refresh_token|v1\./.test(statText), statText);
 
   console.log('\nGoogle Drive mode: the copy itself');
-  const tokenClient = sheet => ({ ...fake, async ensureTab(id, tab) { await gd.accessTokenForClinic(sheet.clinic_id, sheet.refresh_token_enc); return fake.ensureTab(id, tab); } });
+  const tokenClient = sheet => {
+    let ready = false;
+    const token = async () => {
+      if (ready) return;
+      await gd.accessTokenForClinic(sheet.clinic_id, sheet.refresh_token_enc);
+      ready = true;
+    };
+    return {
+      ...fake,
+      async info(id) { await token(); return fake.info(id); },
+      async readValues(id, range) { await token(); return fake.readValues(id, range); },
+      async writeValues(id, range, values) { await token(); return fake.writeValues(id, range, values); },
+      async batchUpdate(id, reqs) { await token(); return fake.batchUpdate(id, reqs); },
+      async readRows(...a) { await token(); return fake.readRows(...a); },
+      async updateRows(...a) { await token(); return fake.updateRows(...a); },
+      async appendRows(...a) { await token(); return fake.appendRows(...a); },
+    };
+  };
   const w1 = await runSheetsSyncOnce({ clientFor: tokenClient });
-  check('the worker uses the owner\'s Google access and writes the visits', w1.claimed === 3 && w1.appended === 3 && g.refreshes === 1, JSON.stringify(w1));
+  check('the worker uses the owner\'s Google access and writes the visits', w1.claimed === 4 && w1.appended === 4 && g.refreshes === 1, JSON.stringify(w1));
+
+  console.log('\nGoogle Drive mode: nudge and repair');
+  await doc.from('visits').update({ notes: { doctorNotes: 'nudged note', feesCharged: 2 } }).eq('id', visitId);
+  const nudge = await call('/api/sheets/sync-now');
+  check('sync-now copies the recent edit without waiting for the minute timer', nudge.status === 200 && nudge.json?.success === true && nudge.json.updated >= 1, JSON.stringify(nudge.json));
+  const repair = await call('/api/sheets/repair');
+  check('repair rebuilds the layout and copies the clinic again', repair.status === 200 && repair.json?.success === true && repair.json.repaired === true, JSON.stringify(repair.json));
 
   console.log('\nGoogle Drive mode: the owner removes HomeoOS from their Google account');
   g.refreshMode = 'dead';
@@ -346,6 +566,8 @@ async function googleDriveMode({ clinicId, doc, fake, ownerId }) {
   check('until reconnected, the worker leaves that clinic alone (no retries every minute)', w3.claimed === 0);
   const stat2 = await call('/api/sheets/status', { method: 'GET' });
   check('status tells the owner to reconnect', stat2.json?.needsReconnect === true);
+  const chk2 = await call('/api/sheets/check');
+  check('check also tells the owner to reconnect', chk2.status === 200 && chk2.json?.check?.needsReconnect === true);
 
   console.log('\nGoogle Drive mode: reconnecting');
   g.refreshMode = 'ok';
@@ -355,7 +577,7 @@ async function googleDriveMode({ clinicId, doc, fake, ownerId }) {
   check('same Google account: the same sheet is kept, the flag is cleared', ok2.headers.Location.endsWith('=connected') && row3.spreadsheet_id === row1.spreadsheet_id && fake.created.length === 1 && !row3.needs_reconnect);
   check('same Google account: the old token is NOT cancelled (that would cancel the new one too)', g.revoked.length === 0, g.revoked.join());
   const w4 = await runSheetsSyncOnce({ clientFor: tokenClient });
-  check('after reconnecting, the waiting visits are written', w4.claimed === 3 && w4.failedClinics === 0, JSON.stringify(w4));
+  check('after reconnecting, the waiting visits are written', w4.claimed === 4 && w4.failedClinics === 0, JSON.stringify(w4));
   g.email = 'other@gmail.test';
   const r2 = await startOnce();
   await back({ state: r2.state, code: 'code-3' });
