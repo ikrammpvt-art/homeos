@@ -219,6 +219,8 @@ export function verifyMetaSignature(rawBody, signatureHeader) {
 }
 
 /** Origins allowed to call the API from a browser. Same-origin requests need no CORS header. */
+const SITE_ORIGINS = ['https://homeos.tanush-medical.workers.dev', 'https://homeos.in', 'https://www.homeos.in'];
+
 export function allowedOrigin(origin) {
   if (!origin) return '';
   const configured = optionalEnv('ALLOWED_ORIGINS')
@@ -226,7 +228,9 @@ export function allowedOrigin(origin) {
     // A browser's Origin never ends in "/" and has no quotes; tolerate both in the setting.
     .map(s => s.trim().replace(/^["']|["']$/g, '').replace(/\/+$/, ''))
     .filter(Boolean);
-  const list = configured.length ? configured : ['https://homeos.in', 'https://www.homeos.in'];
+  // Our own website addresses are always allowed; ALLOWED_ORIGINS can only add more. A missing or mistyped
+  // setting must not be able to cut the website off from its own server.
+  const list = [...SITE_ORIGINS, ...configured];
   if (process.env.NODE_ENV !== 'production') {
     list.push('http://localhost:5173', 'http://127.0.0.1:5173');
   }

@@ -121,7 +121,9 @@ export async function handleRepertoryApi(req, res, next) {
   };
 
   if (pathname === '/api/health') {
-    sendJson(200, { ok: true });
+    // The Cloud Run revision name (set by Google, e.g. homeos-api-00007-abc) shows from outside which
+    // deploy is live. It names no secret and no data.
+    sendJson(200, { ok: true, revision: process.env.K_REVISION || 'local' });
     return;
   }
 
