@@ -1,5 +1,6 @@
 import { sbRequest } from './supabaseAdmin.js';
 import { createSheetsClient, buildRow, indexRows, rowKey, isRateLimit } from './sheetsMirror.js';
+import { accessTokenForClinic, GoogleAccessRemoved } from './googleDrive.js';
 
 /**
  * Copies changed visits from the database into each clinic's Google Sheet, one row per visit.
@@ -56,10 +57,21 @@ async function syncOneClinic({ client, sheet, clinicCode, visits, patientsById }
 }
 
 /**
- * One pass. Safe to call from a scheduler every minute. Returns counts only (no patient details).
- * `client` can be replaced in tests.
+ * The Google client for one clinic's sheet: our robot account, or the owner's own Google access
+ * (Google Drive mode, see googleDrive.js).
  */
-export async function runSheetsSyncOnce({ limit = 100, client = createSheetsClient() } = {}) {
+export function clientForSheet(sheet, robot = createSheetsClient()) {
+  if (sheet.mode !== 'google') return robot;
+  return createSheetsClient({ getToken: () => accessTokenForClinic(sheet.clinic_id, sheet.refresh_token_enc) });
+}
+
+/**
+ * One pass. Safe to call from a scheduler every minute. Returns counts only (no patient details).
+ * `client` (one client for every clinic) or `clientFor` (sheet -> client) can be replaced in tests.
+ */
+export async function runSheetsSyncOnce({ limit = 100, client = null, clientFor = null } = {}) {
+  const robot = client || createSheetsClient();
+  const pick = clientFor || (client ? () => client : sheet => clientForSheet(sheet, robot));
   if (running) return { skipped: true, reason: 'already running' };
   running = true;
   const result = { claimed: 0, updated: 0, appended: 0, clinics: 0, failedClinics: 0 };
@@ -90,7 +102,7 @@ export async function runSheetsSyncOnce({ limit = 100, client = createSheetsClie
       result.clinics++;
       try {
         const done = await syncOneClinic({
-          client,
+          client: pick(sheet),
           sheet,
           clinicCode: codeByClinic.get(clinicId) || '',
           visits: mine,
@@ -115,6 +127,15 @@ export async function runSheetsSyncOnce({ limit = 100, client = createSheetsClie
       } catch (err) {
         result.failedClinics++;
         await releaseClaims(mine.map(v => v.id));
+        if (err instanceof GoogleAccessRemoved) {
+          // The owner removed HomeoOS from their Google account. Stop until they reconnect; nothing is lost.
+          await sbRequest(`/rest/v1/clinic_sheets?clinic_id=eq.${clinicId}`, {
+            method: 'PATCH',
+            body: { needs_reconnect: true, last_error: err.message },
+            headers: { Prefer: 'return=minimal' },
+          });
+          continue;
+        }
         const wait = isRateLimit(err) ? BACKOFF_RATE_LIMIT_MS : BACKOFF_OTHER_ERROR_MS;
         await sbRequest(`/rest/v1/clinic_sheets?clinic_id=eq.${clinicId}`, {
           method: 'PATCH',

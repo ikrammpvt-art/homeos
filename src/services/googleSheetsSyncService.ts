@@ -8,6 +8,10 @@ import { apiFetch } from './apiClient';
 export interface SheetStatus {
   connected: boolean;
   serviceAccountEmail: string;
+  googleAvailable?: boolean;   // the server can create a sheet in the owner's own Google Drive
+  mode?: 'robot' | 'google';   // robot = shared with our service account; google = in the owner's Drive
+  googleEmail?: string;        // which Google account owns the sheet (google mode)
+  needsReconnect?: boolean;    // the owner removed HomeoOS from their Google account
   sheetUrl?: string;
   tab?: string;
   isMaster?: boolean;
@@ -64,4 +68,49 @@ export async function resyncSheet(): Promise<boolean> {
 
 export async function disconnectSheet(): Promise<boolean> {
   try { return (await post('/api/sheets/disconnect')).ok; } catch { return false; }
+}
+
+/**
+ * "Create my sheet": asks the server for Google's address, then the browser goes there. Google shows its own
+ * screen; after Allow it sends the owner back to HomeoOS with ?sheets=connected (see takeSheetReturn).
+ */
+export async function startGoogleSheet(doctorName: string): Promise<{ url?: string; error?: string }> {
+  try {
+    const { ok, data } = await post('/api/sheets/google/start', { doctorName });
+    if (ok && typeof data?.url === 'string' && data.url.startsWith('https://accounts.google.com/')) return { url: data.url };
+    return { error: data?.message || 'Could not start the connection to Google.' };
+  } catch {
+    return { error: 'Could not reach the server. Check your connection and try again.' };
+  }
+}
+
+// What Google's round trip ended with (?sheets=...). Read once from the address bar, then removed from it.
+let sheetReturn: string | null = null;
+export function consumeSheetReturnFromUrl(): boolean {
+  try {
+    const u = new URL(window.location.href);
+    const v = u.searchParams.get('sheets');
+    if (!v) return false;
+    u.searchParams.delete('sheets');
+    window.history.replaceState(window.history.state, '', u.pathname + u.search + u.hash);
+    sheetReturn = v;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const RETURN_TEXT: Record<string, { type: 'success' | 'error'; text: string }> = {
+  connected: { type: 'success', text: 'Your sheet is ready in your Google Drive. Your visits will appear in it within a minute or two.' },
+  cancelled: { type: 'error', text: 'Google was closed before you pressed Allow. Nothing was changed.' },
+  'no-permission': { type: 'error', text: 'Google did not give HomeoOS permission to create the sheet. Try again and leave the Google Drive box ticked.' },
+  'not-owner': { type: 'error', text: 'Only the clinic owner can connect a sheet.' },
+  failed: { type: 'error', text: 'Google did not finish the connection. Try again in a minute.' },
+};
+
+/** The message for the last round trip to Google, once. */
+export function takeSheetReturn(): { type: 'success' | 'error'; text: string } | null {
+  const v = sheetReturn;
+  sheetReturn = null;
+  return v ? RETURN_TEXT[v] || RETURN_TEXT.failed : null;
 }

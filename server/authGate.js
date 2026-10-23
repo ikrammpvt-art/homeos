@@ -9,7 +9,8 @@ import { optionalEnv } from './env.js';
 
 // Routes anyone may call (Meta calls the webhook; it checks its own secret/signature).
 // /api/cron/sheets-sync is called by our own scheduler and checks a shared secret itself.
-const PUBLIC_ROUTES = new Set(['/api/whatsapp/webhook', '/api/health', '/api/cron/sheets-sync']);
+// /api/sheets/google/callback is where Google sends the owner back; it trusts only its one-time state value.
+const PUBLIC_ROUTES = new Set(['/api/whatsapp/webhook', '/api/health', '/api/cron/sheets-sync', '/api/sheets/google/callback']);
 
 // Who may call what. First matching prefix wins. Anything not listed is
 // owner + doctor only, so a receptionist is denied by default.
@@ -18,6 +19,7 @@ const ROLE_RULES = [
   ['/api/sheets/connect', ['owner']],
   ['/api/sheets/resync', ['owner']],
   ['/api/sheets/disconnect', ['owner']],
+  ['/api/sheets/google', ['owner']],
   ['/api/admin', []], // platform admins only, see isAllowed()
 ];
 const DEFAULT_ROLES = ['owner', 'doctor'];

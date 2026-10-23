@@ -122,6 +122,33 @@ Database changes (`supabase/migrations`) are never run by this workflow. Apply t
    Edit `API_BASE_URL` in `wrangler.toml` to the real server address first.
    It copies sheets every 5 minutes and touches the database every 12 hours. Running next to Cloud Scheduler is safe: the server hands each visit to one worker at a time. `node scripts/worker-check.mjs` tests its logic.
 
+## Part 4b. "Create my sheet": the sheet in each doctor's own Google Drive
+
+The clinic owner presses **Create my sheet in Google Drive**, Google asks them once to allow HomeoOS, and the server creates a private sheet in their Drive and keeps it filled. HomeoOS asks only for Google's narrowest file permission (`drive.file`): it can open the files it created, nothing else in the Drive. Without the setup below the button does not appear and the robot method (Part 4) is used.
+
+**Step 1. Consent screen** (Google Cloud console, project `homeos-prod`): APIs and Services, **OAuth consent screen**.
+- User type **External**. App name `HomeoOS`, your support email, your logo (optional).
+- Scopes: add `.../auth/drive.file`, `openid`, `email`. Nothing else.
+- While it is in **Testing**, only the Google accounts you add under **Test users** can connect, and Google makes their connection stop after **7 days** (they press Reconnect). For real doctors press **Publish app**. `drive.file` is a non-sensitive permission, so Google does not need its long security review; it may still ask for a privacy policy link and to confirm your website domain.
+
+**Step 2. Turn on the Sheets service**: `gcloud services enable sheets.googleapis.com` (or `bash deploy/cloudrun/deploy.sh enable`).
+
+**Step 3. The OAuth client**: APIs and Services, **Credentials**, Create credentials, **OAuth client ID**, type **Web application**, name `HomeoOS sheets`.
+- Authorised redirect URI, exactly: `https://homeos-api-248454507300.asia-south1.run.app/api/sheets/google/callback` (your server address + `/api/sheets/google/callback`).
+- Copy the **Client ID** and **Client secret** that it shows.
+
+**Step 4. Three secrets** (Cloud Shell; type the values yourself, never in chat):
+```
+printf %s "PASTE-CLIENT-ID" | gcloud secrets create GOOGLE_OAUTH_CLIENT_ID --data-file=-
+printf %s "PASTE-CLIENT-SECRET" | gcloud secrets create GOOGLE_OAUTH_CLIENT_SECRET --data-file=-
+openssl rand -base64 32 | tr -d '\n' | gcloud secrets create SHEETS_TOKEN_KEY --data-file=-
+```
+`SHEETS_TOKEN_KEY` locks the stored Google tokens. Never change or delete it: without it every doctor must press Reconnect. It is not in the backups on purpose.
+
+**Step 5. Redeploy** (Part 3) and, once, `bash deploy/cloudrun/deploy.sh scheduler` (Part 4) so visits are copied every minute.
+
+**Step 6. Test**: on the site, Connect Sheet shows **Create my sheet in Google Drive**. Press it, pick your Google account, Allow. You come back to HomeoOS with "Your sheet is ready". Open sheet. Add one test visit; a row appears within about a minute.
+
 ## Part 5. The site on Cloudflare (test address first)
 
 Cloudflare now steers new projects to its Workers flow, which can also publish a static site. The repo has `wrangler.jsonc` (publishes the `dist` folder, sends unknown addresses to `index.html`). Use the "Continue to Pages" link instead if your dashboard still shows it; the steps below are the Workers version.

@@ -23,7 +23,7 @@ RUN_SA="${RUN_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 # REQUIRED ones must exist. OPTIONAL ones are attached only if they exist, so a first deploy works before
 # you have the Google service-account key or the AI keys (those features then answer "not configured").
 REQUIRED_SECRETS="SUPABASE_A_SECRET_KEY SUPABASE_A_PUBLISHABLE_KEY CRON_SECRET"
-OPTIONAL_SECRETS="GOOGLE_SERVICE_ACCOUNT_JSON GROQ_API_KEY GEMINI_API_KEY MASTER_SPREADSHEET_ID"
+OPTIONAL_SECRETS="GOOGLE_SERVICE_ACCOUNT_JSON GROQ_API_KEY GEMINI_API_KEY MASTER_SPREADSHEET_ID GOOGLE_OAUTH_CLIENT_ID GOOGLE_OAUTH_CLIENT_SECRET SHEETS_TOKEN_KEY"
 
 build_secrets_flag() {
   local list="" name
@@ -42,7 +42,7 @@ gcloud config set project "$PROJECT_ID" >/dev/null
 case "${1:-}" in
   enable)
     gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
-      secretmanager.googleapis.com cloudscheduler.googleapis.com
+      secretmanager.googleapis.com cloudscheduler.googleapis.com sheets.googleapis.com
     ;;
   iam)
     # Run once. Two separate identities, on purpose:

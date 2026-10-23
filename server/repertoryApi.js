@@ -8,7 +8,7 @@ import { activateWithPin } from './accessPins.js';
 import { handleAdminApi } from './adminApi.js';
 import { listStaff, createStaff, removeStaff, resetStaffPin } from './staffAdmin.js';
 import { getAuditLogs, appendAuditLog } from './auditService.js';
-import { handleSheetsApi } from './sheetsApi.js';
+import { handleSheetsApi, handleGoogleCallback } from './sheetsApi.js';
 import { runSheetsSyncOnce } from './sheetsWorker.js';
 import { analyzeVoiceConsultationDynamically, analyzeVoiceWithGemini } from './aiVoiceSynthesizer.js';
 import { transcribeAudioWithGroq } from './groqWhisperService.js';
@@ -124,6 +124,24 @@ export async function handleRepertoryApi(req, res, next) {
     // The Cloud Run revision name (set by Google, e.g. homeos-api-00007-abc) shows from outside which
     // deploy is live. It names no secret and no data.
     sendJson(200, { ok: true, revision: process.env.K_REVISION || 'local' });
+    return;
+  }
+
+  // Google sends the clinic owner back here after "Create my sheet" (no login header; see sheetsApi.js).
+  if (pathname === '/api/sheets/google/callback') {
+    if (req.method !== 'GET') { sendJson(405, { success: false, error: 'METHOD_NOT_ALLOWED' }); return; }
+    const used = rateLimit(`google-callback:${clientIp(req)}`, 20);
+    if (!used.ok) {
+      res.setHeader('Retry-After', String(used.retryAfter));
+      sendJson(429, { success: false, error: 'RATE_LIMITED', message: 'Too many attempts. Wait a moment.' });
+      return;
+    }
+    try {
+      await handleGoogleCallback(req, res, url.searchParams);
+    } catch (err) {
+      console.error('[Sheets Google callback]:', err.message);
+      if (!res.headersSent) sendJson(500, { success: false, error: 'Internal Server Error' });
+    }
     return;
   }
 

@@ -278,7 +278,7 @@ export function createSheetsClient({ getToken = getGoogleAccessToken, fetchImpl 
 
   async function call(method, path, body) {
     const token = await getToken();
-    const res = await fetchImpl(`${base}/${path}`, {
+    const res = await fetchImpl(path ? `${base}/${path}` : base, {
       method,
       headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
@@ -294,6 +294,12 @@ export function createSheetsClient({ getToken = getGoogleAccessToken, fetchImpl 
   const q = s => encodeURIComponent(s);
 
   return {
+    /** Creates a new spreadsheet with one tab and returns its id (Google Drive mode). */
+    async createSpreadsheet(title, tab) {
+      const j = await call('POST', '', { properties: { title }, sheets: [{ properties: { title: tab } }] });
+      if (!j.spreadsheetId) throw new SheetsError('Google did not return the new sheet id', 502);
+      return j.spreadsheetId;
+    },
     /** Title and tab names of a spreadsheet; fails if the service account cannot open it. */
     async info(id) {
       const j = await call('GET', `${id}?fields=properties.title,sheets.properties.title`);

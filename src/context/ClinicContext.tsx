@@ -3,7 +3,7 @@ import { Patient, OpdVisit, CertificateRecord, SymptomEntry, PrescriptionItem, V
 import { useAuth } from './AuthContext';
 import { sendPatientWelcome } from '../services/whatsappService';
 import { apiFetch } from '../services/apiClient';
-import { fetchSheetStatus } from '../services/googleSheetsSyncService';
+import { fetchSheetStatus, consumeSheetReturnFromUrl } from '../services/googleSheetsSyncService';
 import { newId as createId, formatOpdNo } from '../services/clinicDataService';
 import { useClinicSync, SyncStatus } from './useClinicSync';
 
@@ -112,6 +112,11 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       if (p.prn) patientsMapRef.current.set(p.prn, p);
     });
   }, [patients]);
+
+  // Back from Google after "Create my sheet": open the sheet window so the owner sees how it went.
+  useEffect(() => {
+    if (consumeSheetReturnFromUrl()) setIsSheetModalOpen(true);
+  }, []);
 
   // Global event listener so any button across the app can open the Google Sheet modal
   useEffect(() => {

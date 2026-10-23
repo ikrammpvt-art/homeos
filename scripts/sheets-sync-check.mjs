@@ -40,11 +40,22 @@ function fakeSheets() {
   };
   return {
     sheets, log, state,
-    async info(id) { return { title: 'Test', tabs: [...(sheets.get(id)?.keys() || [])] }; },
+    created: [],
+    async createSpreadsheet(title, tab) {
+      const id = `GoogleMade_${this.created.length + 1}_${crypto.randomBytes(4).toString('hex')}`;
+      this.created.push({ id, title });
+      sheets.set(id, new Map([[tab, []]]));
+      return id;
+    },
+    async info(id) {
+      if (!sheets.has(id)) throw new SheetsError('Requested entity was not found', 404);
+      return { title: 'Test', tabs: [...(sheets.get(id)?.keys() || [])] };
+    },
     async ensureTab(id, tab) {
       if (state.failWith) throw state.failWith;
+      if (state.beforeEnsure) await state.beforeEnsure(id);
       const tabs = tabOf(id, tab);
-      if (!tabs.has(tab)) tabs.set(tab, [TAB_HEADERS.slice()]);
+      if (!tabs.has(tab) || !tabs.get(tab).length) tabs.set(tab, [TAB_HEADERS.slice()]);
     },
     async readRows(id, tab) { return (sheets.get(id)?.get(tab) || [[]]).slice(1).map(r => r.slice()); },
     async updateRows(id, tab, updates) {
@@ -226,6 +237,160 @@ async function main() {
   await admin.from('visits').update({ sheet_synced_at: null }).eq('clinic_id', clinicId);
   const r11 = await runSheetsSyncOnce({ client: fake });
   check('a clinic without a linked sheet is never written anywhere', r11.claimed === 0);
+
+  await googleDriveMode({ clinicId, doc, fake, ownerId: created.user });
+}
+
+// ---------- "Create my sheet": Google Drive mode, against a pretend Google ----------
+async function googleDriveMode({ clinicId, doc, fake, ownerId }) {
+  console.log('\nGoogle Drive mode: pieces');
+  const gd = await import('../server/googleDrive.js');
+  const { handleSheetsApi, handleGoogleCallback } = await import('../server/sheetsApi.js');
+  process.env.GOOGLE_OAUTH_CLIENT_ID = 'test-client-id';
+  process.env.GOOGLE_OAUTH_CLIENT_SECRET = 'test-client-secret';
+  process.env.SHEETS_TOKEN_KEY = crypto.randomBytes(32).toString('base64');
+  const cfg = gd.googleDriveConfig();
+  check('Drive mode turns on only with all three settings and a 32-byte key', Boolean(cfg) && cfg.key.length === 32);
+  const blob = gd.encryptToken('rt-plain-secret', cfg.key);
+  const otherKey = crypto.randomBytes(32);
+  let wrongKeyFails = false; try { gd.decryptToken(blob, otherKey); } catch { wrongKeyFails = true; }
+  let tamperFails = false; try { const parts = blob.split('.'); parts[3] = parts[3].slice(0, -2) + (parts[3].endsWith('A') ? 'B' : 'A') + parts[3].slice(-1); gd.decryptToken(parts.join('.'), cfg.key); } catch { tamperFails = true; }
+  check('a stored token is encrypted, opens only with the right key, and cannot be altered', !blob.includes('rt-plain-secret') && gd.decryptToken(blob, cfg.key) === 'rt-plain-secret' && wrongKeyFails && tamperFails);
+
+  // pretend Google: the token and revoke addresses
+  const g = { n: 0, refreshes: 0, revoked: [], refreshMode: 'ok', scope: `openid email ${gd.DRIVE_FILE_SCOPE}`, email: 'doctor@gmail.test', lastVerifier: '', lastRedirect: '' };
+  const idTok = email => ['x', Buffer.from(JSON.stringify({ email, email_verified: true })).toString('base64url'), 'y'].join('.');
+  gd.setGoogleFetchForTests(async (url, init) => {
+    const p = new URLSearchParams(init.body);
+    const reply = (status, body) => ({ ok: status < 300, status, json: async () => body });
+    if (url === 'https://oauth2.googleapis.com/token' && p.get('grant_type') === 'authorization_code') {
+      g.n++; g.lastVerifier = p.get('code_verifier'); g.lastRedirect = p.get('redirect_uri');
+      return reply(200, { access_token: `at-${g.n}`, refresh_token: `rt-secret-${g.n}`, expires_in: 3600, scope: g.scope, id_token: idTok(g.email) });
+    }
+    if (url === 'https://oauth2.googleapis.com/token' && p.get('grant_type') === 'refresh_token') {
+      g.refreshes++;
+      return g.refreshMode === 'dead' ? reply(400, { error: 'invalid_grant' }) : reply(200, { access_token: 'at-refreshed', expires_in: 3600 });
+    }
+    if (url === 'https://oauth2.googleapis.com/revoke') { g.revoked.push(p.get('token')); return reply(200, {}); }
+    return reply(404, {});
+  });
+
+  // a pretend request from the signed-in owner, and a pretend response
+  const owner = { userId: ownerId, clinicId, role: 'owner', name: 'Test Doctor', clinicCode: 'X' };
+  const call = async (pathname, { origin = 'https://homeos.in', body = {}, auth = owner, method = 'POST' } = {}) => {
+    const out = {};
+    const req = { method, headers: { origin, host: 'api.test', 'x-forwarded-proto': 'https' }, auth, socket: {} };
+    await handleSheetsApi(req, {}, pathname, (status, json) => { out.status = status; out.json = json; }, async () => body, fake);
+    return out;
+  };
+  const back = async (params) => {
+    const res = { writeHead(status, headers) { this.status = status; this.headers = headers; }, end(b) { this.body = b || ''; } };
+    const req = { method: 'GET', headers: { host: 'api.test', 'x-forwarded-proto': 'https' }, socket: {} };
+    await handleGoogleCallback(req, res, new URLSearchParams(params), fake);
+    return res;
+  };
+  const startOnce = async () => {
+    const st = await call('/api/sheets/google/start');
+    const u = new URL(st.json?.url || 'https://x.invalid');
+    return { st, u, state: u.searchParams.get('state') };
+  };
+
+  console.log('\nGoogle Drive mode: step 1, sending the owner to Google');
+  const { st, u, state } = await startOnce();
+  const scopes = (u.searchParams.get('scope') || '').split(' ');
+  check('start gives a Google address with our client, PKCE (S256), offline access and a state', st.status === 200 && u.origin === 'https://accounts.google.com' && u.searchParams.get('client_id') === 'test-client-id' && u.searchParams.get('code_challenge_method') === 'S256' && u.searchParams.get('access_type') === 'offline' && (state || '').length >= 40, JSON.stringify(st.json));
+  check('it asks only for drive.file (files HomeoOS makes), not the whole Drive or all sheets', scopes.includes(gd.DRIVE_FILE_SCOPE) && !scopes.some(x => /auth\/(drive|spreadsheets)$/.test(x)), scopes.join(' '));
+  check('Google is told to come back to this server', u.searchParams.get('redirect_uri') === 'https://api.test/api/sheets/google/callback');
+  const { data: startRows } = await admin.from('sheet_google_starts').select('state_hash, return_origin').eq('clinic_id', clinicId);
+  check('only a hash of the state is saved, with our own website as the way back', startRows?.length === 1 && startRows[0].state_hash !== state && startRows[0].state_hash === gd.sha256hex(state) && startRows[0].return_origin === 'https://homeos.in');
+  const evil = await call('/api/sheets/google/start', { origin: 'https://evil.example' });
+  check('a start from a stranger\'s website is refused (no way to bounce the owner elsewhere)', evil.status === 400 && evil.json?.error === 'BAD_ORIGIN');
+  const saveKey = process.env.SHEETS_TOKEN_KEY; delete process.env.SHEETS_TOKEN_KEY;
+  const off = await call('/api/sheets/google/start');
+  process.env.SHEETS_TOKEN_KEY = saveKey;
+  check('without the settings the server says it is not set up', off.status === 503 && off.json?.error === 'GOOGLE_NOT_CONFIGURED');
+
+  console.log('\nGoogle Drive mode: step 2, coming back from Google');
+  const bad = await back({ state: 'made-up-state-value', code: 'c' });
+  check('an unknown state is refused with a plain page, no redirect', bad.status === 400 && !bad.headers?.Location);
+  await admin.from('visits').update({ sheet_synced_at: new Date().toISOString() }).eq('clinic_id', clinicId);
+  const ok1 = await back({ state, code: 'good-code' });
+  check('a good answer sends the owner back to our website with "connected"', ok1.status === 302 && ok1.headers.Location === 'https://homeos.in/?sheets=connected', `${ok1.status} ${ok1.headers?.Location}`);
+  const challenge = Buffer.from(crypto.createHash('sha256').update(g.lastVerifier).digest()).toString('base64url');
+  check('the PKCE secret sent to Google matches the challenge from step 1', challenge === u.searchParams.get('code_challenge') && g.lastRedirect === 'https://api.test/api/sheets/google/callback');
+  const { data: row1 } = await admin.from('clinic_sheets').select('*').eq('clinic_id', clinicId).single();
+  check('a new sheet was made in the owner\'s Drive and linked in Google mode', row1?.mode === 'google' && fake.created.length === 1 && row1.spreadsheet_id === fake.created[0].id && row1.google_email === 'doctor@gmail.test' && !row1.needs_reconnect);
+  check('the new sheet has the 35 column headers', fake.sheets.get(row1.spreadsheet_id).get(row1.tab_name)[0]?.length === 35);
+  check('the refresh token is saved encrypted, never in plain text', row1.refresh_token_enc && !row1.refresh_token_enc.includes('rt-secret') && gd.decryptToken(row1.refresh_token_enc, gd.googleDriveConfig().key) === 'rt-secret-1');
+  const { count: waiting } = await admin.from('visits').select('id', { count: 'exact', head: true }).eq('clinic_id', clinicId).is('sheet_synced_at', null);
+  check('all the clinic\'s visits are queued to be copied into the new sheet', waiting === 3, `${waiting}`);
+  const again = await back({ state, code: 'good-code' });
+  check('the same answer cannot be used twice', again.status === 400 && !again.headers?.Location);
+  const stat = await call('/api/sheets/status', { method: 'GET' });
+  const statText = JSON.stringify(stat.json);
+  check('status shows Google mode and the Google account, and never the token', stat.json?.mode === 'google' && stat.json.googleEmail === 'doctor@gmail.test' && !/rt-secret|refresh_token|v1\./.test(statText), statText);
+
+  console.log('\nGoogle Drive mode: the copy itself');
+  const tokenClient = sheet => ({ ...fake, async ensureTab(id, tab) { await gd.accessTokenForClinic(sheet.clinic_id, sheet.refresh_token_enc); return fake.ensureTab(id, tab); } });
+  const w1 = await runSheetsSyncOnce({ clientFor: tokenClient });
+  check('the worker uses the owner\'s Google access and writes the visits', w1.claimed === 3 && w1.appended === 3 && g.refreshes === 1, JSON.stringify(w1));
+
+  console.log('\nGoogle Drive mode: the owner removes HomeoOS from their Google account');
+  g.refreshMode = 'dead';
+  gd.forgetAccessToken(clinicId);
+  await admin.from('visits').update({ sheet_synced_at: null }).eq('clinic_id', clinicId);
+  const w2 = await runSheetsSyncOnce({ clientFor: tokenClient });
+  const { data: row2 } = await admin.from('clinic_sheets').select('needs_reconnect, last_error').eq('clinic_id', clinicId).single();
+  check('the clinic is marked "reconnect" and nothing is lost', w2.failedClinics === 1 && row2.needs_reconnect === true && /Reconnect/.test(row2.last_error || ''), JSON.stringify(w2));
+  const w3 = await runSheetsSyncOnce({ clientFor: tokenClient });
+  check('until reconnected, the worker leaves that clinic alone (no retries every minute)', w3.claimed === 0);
+  const stat2 = await call('/api/sheets/status', { method: 'GET' });
+  check('status tells the owner to reconnect', stat2.json?.needsReconnect === true);
+
+  console.log('\nGoogle Drive mode: reconnecting');
+  g.refreshMode = 'ok';
+  const r1 = await startOnce();
+  const ok2 = await back({ state: r1.state, code: 'code-2' });
+  const { data: row3 } = await admin.from('clinic_sheets').select('*').eq('clinic_id', clinicId).single();
+  check('same Google account: the same sheet is kept, the flag is cleared', ok2.headers.Location.endsWith('=connected') && row3.spreadsheet_id === row1.spreadsheet_id && fake.created.length === 1 && !row3.needs_reconnect);
+  check('same Google account: the old token is NOT cancelled (that would cancel the new one too)', g.revoked.length === 0, g.revoked.join());
+  const w4 = await runSheetsSyncOnce({ clientFor: tokenClient });
+  check('after reconnecting, the waiting visits are written', w4.claimed === 3 && w4.failedClinics === 0, JSON.stringify(w4));
+  g.email = 'other@gmail.test';
+  const r2 = await startOnce();
+  await back({ state: r2.state, code: 'code-3' });
+  const { data: row4 } = await admin.from('clinic_sheets').select('*').eq('clinic_id', clinicId).single();
+  check('a different Google account gets its own new sheet, and the old account\'s access is given back', fake.created.length === 2 && row4.spreadsheet_id === fake.created[1].id && row4.google_email === 'other@gmail.test' && g.revoked.includes('rt-secret-2'), g.revoked.join());
+
+  console.log('\nGoogle Drive mode: refusals');
+  const r3 = await startOnce();
+  const cancel = await back({ state: r3.state, error: 'access_denied' });
+  check('pressing Cancel on Google\'s screen comes back as "cancelled" and changes nothing', cancel.headers.Location.endsWith('=cancelled'));
+  g.scope = 'openid email';
+  const r4 = await startOnce();
+  const before = g.revoked.length;
+  const noPerm = await back({ state: r4.state, code: 'code-4' });
+  check('if the Drive box was unticked, nothing is saved and that token is given back', noPerm.headers.Location.endsWith('=no-permission') && g.revoked.length === before + 1);
+  g.scope = `openid email ${gd.DRIVE_FILE_SCOPE}`;
+  const st5 = gd.newState();
+  await admin.from('sheet_google_starts').insert({ state_hash: st5.hash, user_id: crypto.randomUUID(), clinic_id: clinicId, code_verifier: 'v', return_origin: 'https://homeos.in', expires_at: new Date(Date.now() + 60000).toISOString() });
+  const notOwner = await back({ state: st5.state, code: 'code-5' });
+  check('someone who is not the clinic owner cannot finish a connection', notOwner.headers.Location.endsWith('=not-owner'));
+  const st6 = gd.newState();
+  await admin.from('sheet_google_starts').insert({ state_hash: st6.hash, user_id: ownerId, clinic_id: clinicId, code_verifier: 'v', return_origin: 'https://homeos.in', expires_at: new Date(Date.now() - 1000).toISOString() });
+  const expired = await back({ state: st6.state, code: 'code-6' });
+  check('an answer after 10 minutes is refused', expired.status === 400);
+  const { data: row5 } = await admin.from('clinic_sheets').select('spreadsheet_id, google_email').eq('clinic_id', clinicId).single();
+  check('none of the refused attempts changed the linked sheet', row5.spreadsheet_id === row4.spreadsheet_id && row5.google_email === 'other@gmail.test');
+  const { data: browserSees, error: browserErr } = await doc.from('sheet_google_starts').select('*');
+  const { data: browserSheets } = await doc.from('clinic_sheets').select('refresh_token_enc');
+  check('a signed-in browser can read neither the pending starts nor the stored token', (browserErr || (browserSees || []).length === 0) && (browserSheets || []).length === 0);
+
+  console.log('\nGoogle Drive mode: disconnect');
+  const disc = await call('/api/sheets/disconnect');
+  const { data: gone } = await admin.from('clinic_sheets').select('clinic_id').eq('clinic_id', clinicId);
+  check('disconnect removes the link and gives the Google access back; the sheet stays in the Drive', disc.status === 200 && (gone || []).length === 0 && g.revoked.includes('rt-secret-3') && fake.sheets.has(row4.spreadsheet_id), g.revoked.join());
+  gd.setGoogleFetchForTests(null);
 }
 
 let crashed = false;

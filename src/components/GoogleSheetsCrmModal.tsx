@@ -8,6 +8,8 @@ import {
   connectSheet,
   resyncSheet,
   disconnectSheet,
+  startGoogleSheet,
+  takeSheetReturn,
 } from '../services/googleSheetsSyncService';
 import { FileSpreadsheet, Check, Copy, RefreshCw, ExternalLink, AlertCircle, X } from 'lucide-react';
 
@@ -25,7 +27,7 @@ export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOp
   const [status, setStatus] = useState<SheetStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [sheetInput, setSheetInput] = useState('');
-  const [busy, setBusy] = useState<'' | 'connect' | 'resync' | 'disconnect'>('');
+  const [busy, setBusy] = useState<'' | 'connect' | 'resync' | 'disconnect' | 'google'>('');
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -39,7 +41,7 @@ export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOp
 
   useEffect(() => {
     if (!isOpen) return;
-    setMessage(null);
+    setMessage(takeSheetReturn()); // the result of a round trip to Google, if we just came back from one
     void load();
   }, [isOpen, load]);
 
@@ -75,6 +77,19 @@ export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOp
     await load();
   };
 
+  // Leaves HomeoOS for Google's own screen; Google sends the owner back here afterwards.
+  const handleGoogle = async () => {
+    setBusy('google');
+    setMessage(null);
+    const result = await startGoogleSheet(user?.name || user?.doctorName || '');
+    if (result.url) {
+      window.location.assign(result.url);
+      return;
+    }
+    setBusy('');
+    setMessage({ type: 'error', text: result.error || 'Could not start the connection to Google.' });
+  };
+
   const handleResync = async () => {
     setBusy('resync');
     setMessage(null);
@@ -87,7 +102,7 @@ export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOp
   };
 
   const handleDisconnect = async () => {
-    if (!window.confirm('Disconnect this sheet? Your visits stay safe in HomeoOS. The sheet keeps what was already copied.')) return;
+    if (!window.confirm('Disconnect this sheet? Your visits stay safe in HomeoOS. The sheet keeps what was already copied, and stays in its Google Drive.')) return;
     setBusy('disconnect');
     setMessage(null);
     const ok = await disconnectSheet();
@@ -144,12 +159,31 @@ export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOp
                 )}
               </div>
               <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-slate-700 dark:text-slate-300">
+                {status.mode === 'google' && (
+                  <>
+                    <dt className="text-slate-500">Google Drive of</dt>
+                    <dd className="break-all">{status.googleEmail || 'your Google account'}</dd>
+                  </>
+                )}
                 <dt className="text-slate-500">Last copied</dt>
                 <dd>{when(status.lastSyncAt)}</dd>
                 <dt className="text-slate-500">Waiting to copy</dt>
                 <dd>{status.pendingVisits ?? 0} {status.pendingVisits === 1 ? 'visit' : 'visits'}</dd>
               </dl>
-              {status.lastError && (
+              {status.needsReconnect && (
+                <div role="alert" className="flex items-start gap-2 text-rose-800 dark:text-rose-300">
+                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                  <div className="space-y-2">
+                    <p>HomeoOS was removed from this Google account, so copying stopped. Your visits are safe in HomeoOS. Reconnect and the sheet catches up.</p>
+                    {isOwner && (
+                      <button type="button" onClick={handleGoogle} disabled={busy !== ''} className={`${btn} bg-emerald-700 hover:bg-emerald-800 text-white`}>
+                        {busy === 'google' ? <><RefreshCw className="w-4 h-4 animate-spin" /> Opening Google</> : 'Reconnect with Google'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+              {status.lastError && !status.needsReconnect && (
                 <p role="alert" className="flex items-start gap-2 text-rose-800 dark:text-rose-300">
                   <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
                   <span>
@@ -176,43 +210,66 @@ export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOp
             <p className="text-sm text-slate-600 dark:text-slate-400">No sheet is connected. Only the clinic owner can connect one.</p>
           )}
 
-          {!loading && status && isOwner && (
+          {!loading && status && isOwner && status.googleAvailable && !status.connected && (
             <div className="space-y-3">
-              <p className="text-sm font-medium">{status.connected ? 'Use a different sheet' : 'Connect a sheet'}</p>
-              <ol className="list-decimal pl-5 text-sm text-slate-700 dark:text-slate-300 space-y-1">
-                <li>
-                  In Google Sheets press Share and add this address as Editor:
-                  <div className="mt-1 flex items-center gap-2">
-                    <code className="font-mono text-xs break-all select-all">{status.serviceAccountEmail || 'not configured on the server'}</code>
-                    {status.serviceAccountEmail && (
-                      <button type="button" onClick={copyEmail} className={`inline-flex items-center gap-1 min-h-11 px-2 rounded text-xs font-medium text-emerald-800 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 cursor-pointer ${focusRing}`}>
-                        {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                        {copied ? 'Copied' : 'Copy'}
-                      </button>
-                    )}
-                  </div>
-                </li>
-                <li>Paste the sheet link below and press Connect sheet.</li>
-              </ol>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <label htmlFor="sheet-link" className="sr-only">Google Sheet link or id</label>
-                <input
-                  id="sheet-link"
-                  type="text"
-                  inputMode="url"
-                  placeholder="Google Sheet link or id"
-                  value={sheetInput}
-                  onChange={e => setSheetInput(e.target.value)}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter' && !busy && sheetInput.trim()) void handleConnect();
-                  }}
-                  className={`flex-1 min-w-0 min-h-11 px-3.5 bg-slate-50 dark:bg-slate-950 text-sm rounded-xl border border-slate-300 dark:border-slate-700 font-mono placeholder:font-sans placeholder:text-slate-500 ${focusRing}`}
-                />
-                <button type="button" onClick={handleConnect} disabled={busy !== '' || !sheetInput.trim()} className={`${btn} bg-emerald-700 hover:bg-emerald-800 text-white shrink-0`}>
-                  {busy === 'connect' ? <><RefreshCw className="w-4 h-4 animate-spin" /> Connecting</> : 'Connect sheet'}
-                </button>
-              </div>
+              <p className="text-sm font-medium">Create your sheet</p>
+              <p className="text-sm text-slate-700 dark:text-slate-300">
+                HomeoOS makes a new sheet in your own Google Drive and keeps it filled: one row per visit. Google asks you once to allow it. Only you can open the sheet, and HomeoOS can reach only the files it made, nothing else in your Drive.
+              </p>
+              <button type="button" onClick={handleGoogle} disabled={busy !== ''} className={`${btn} w-full sm:w-auto bg-emerald-700 hover:bg-emerald-800 text-white`}>
+                {busy === 'google' ? <><RefreshCw className="w-4 h-4 animate-spin" /> Opening Google</> : 'Create my sheet in Google Drive'}
+              </button>
             </div>
+          )}
+
+          {!loading && status && isOwner && (status.serviceAccountEmail || !status.googleAvailable || status.connected) && (
+            <details className="group rounded-xl border border-slate-200 dark:border-slate-800 p-4" open={!status.googleAvailable && !status.connected}>
+              <summary className={`cursor-pointer text-sm font-medium min-h-11 flex items-center rounded ${focusRing}`}>
+                {status.connected ? 'Use a different sheet' : 'Use a sheet you already have'}
+              </summary>
+              <div className="space-y-3 pt-2">
+                {status.connected && status.googleAvailable && (
+                  <button type="button" onClick={handleGoogle} disabled={busy !== ''} className={`${btn} border border-emerald-700 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/60 dark:hover:bg-emerald-900/30`}>
+                    Create a new sheet in Google Drive
+                  </button>
+                )}
+                {(status.serviceAccountEmail || !status.googleAvailable) && (<>
+                <ol className="list-decimal pl-5 text-sm text-slate-700 dark:text-slate-300 space-y-1">
+                  <li>
+                    In Google Sheets press Share and add this address as Editor:
+                    <div className="mt-1 flex items-center gap-2">
+                      <code className="font-mono text-xs break-all select-all">{status.serviceAccountEmail || 'not configured on the server'}</code>
+                      {status.serviceAccountEmail && (
+                        <button type="button" onClick={copyEmail} className={`inline-flex items-center gap-1 min-h-11 px-2 rounded text-xs font-medium text-emerald-800 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 cursor-pointer ${focusRing}`}>
+                          {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                          {copied ? 'Copied' : 'Copy'}
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                  <li>Paste the sheet link below and press Connect sheet. The sheet stays private: only you and that one address can open it.</li>
+                </ol>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <label htmlFor="sheet-link" className="sr-only">Google Sheet link or id</label>
+                  <input
+                    id="sheet-link"
+                    type="text"
+                    inputMode="url"
+                    placeholder="Google Sheet link or id"
+                    value={sheetInput}
+                    onChange={e => setSheetInput(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' && !busy && sheetInput.trim()) void handleConnect();
+                    }}
+                    className={`flex-1 min-w-0 min-h-11 px-3.5 bg-slate-50 dark:bg-slate-950 text-sm rounded-xl border border-slate-300 dark:border-slate-700 font-mono placeholder:font-sans placeholder:text-slate-500 ${focusRing}`}
+                  />
+                  <button type="button" onClick={handleConnect} disabled={busy !== '' || !sheetInput.trim()} className={`${btn} bg-emerald-700 hover:bg-emerald-800 text-white shrink-0`}>
+                    {busy === 'connect' ? <><RefreshCw className="w-4 h-4 animate-spin" /> Connecting</> : 'Connect sheet'}
+                  </button>
+                </div>
+                </>)}
+              </div>
+            </details>
           )}
 
           {message && (
