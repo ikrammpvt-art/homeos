@@ -9,6 +9,7 @@ import {
 import { fullPrn } from '../utils/prn';
 import { TypedConfirmDialog } from './AdminConfirmDialog';
 import { AdminPersonPanel } from './AdminPersonPanel';
+import { AdminLogPanel } from './AdminLogPanel';
 
 const ACTIVATION_LABEL: Record<string, string> = {
   activated: 'Active',
@@ -25,7 +26,7 @@ const ROLE_LABEL: Record<string, string> = { owner: 'Owner', doctor: 'Doctor', r
  */
 export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
   const { setIsAdminPanelOpen, logout, sessionEmail } = useAuth();
-  const [tab, setTab] = useState<'clinics' | 'people' | 'person' | 'pins' | 'admins' | 'patients' | 'audit'>('clinics');
+  const [tab, setTab] = useState<'clinics' | 'people' | 'person' | 'pins' | 'admins' | 'patients' | 'audit' | 'log'>('clinics');
   const [personQuery, setPersonQuery] = useState('');
   const [clinics, setClinics] = useState<AdminClinicRow[] | null>(null);
   const [audit, setAudit] = useState<AdminAuditRow[] | null>(null);
@@ -241,6 +242,7 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
           <button role="tab" aria-selected={tab === 'admins'} className={tabClass(tab === 'admins')} onClick={() => setTab('admins')}>Admins</button>
           <button role="tab" aria-selected={tab === 'patients'} className={tabClass(tab === 'patients')} onClick={() => setTab('patients')}>Find patient</button>
           <button role="tab" aria-selected={tab === 'audit'} className={tabClass(tab === 'audit')} onClick={() => setTab('audit')}>Recent changes</button>
+          <button role="tab" aria-selected={tab === 'log'} className={tabClass(tab === 'log')} onClick={() => setTab('log')}>Admin log</button>
         </div>
 
         {error && <p role="alert" className="mb-3 text-sm text-rose-700 dark:text-rose-400">{error}</p>}
@@ -403,6 +405,8 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
             <p className="mt-1 text-xs text-slate-500">Names, roles and access only. Patient records stay inside the clinic.</p>
           </section>
         )}
+
+        {tab === 'log' && <AdminLogPanel />}
 
         {tab === 'person' && <AdminPersonPanel query={personQuery} onChanged={personChanged} />}
 

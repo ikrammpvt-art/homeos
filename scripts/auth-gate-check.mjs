@@ -565,6 +565,28 @@ async function main() {
   const plIds = await call('GET', '/api/admin/people', { token: platformAdmin.token });
   check('the people list now carries each account id', plIds.status === 200 && plIds.json.people.length > 0 && plIds.json.people.every(x => /^[0-9a-f-]{36}$/.test(x.userId)), `${plIds.status}`);
 
+  // Admin log (read-only tab)
+  resetLimits();
+  const lgDoc = await call('GET', '/api/admin/log', { token: docA.token });
+  const lgNone = await call('GET', '/api/admin/log', {});
+  check('the admin log refuses clinic users and anonymous callers', lgDoc.status === 403 && lgNone.status === 401, `${lgDoc.status}/${lgNone.status}`);
+  const lgAll = await call('GET', '/api/admin/log', { token: platformAdmin.token });
+  check('an admin reads the log newest first, with who, what and when', lgAll.status === 200 && Array.isArray(lgAll.json?.logs) && lgAll.json.logs.length > 0 && lgAll.json.logs.every((r, k, a) => r.adminEmail !== undefined && r.action && r.createdAt && (k === 0 || a[k - 1].id > r.id)), `${lgAll.status}`);
+  const lgAct = await call('GET', '/api/admin/log?action=person_suspend', { token: platformAdmin.token });
+  check('filtering by action returns only that action', lgAct.status === 200 && lgAct.json.logs.length > 0 && lgAct.json.logs.every(r => r.action === 'person_suspend'), `${lgAct.status} ${lgAct.json?.logs?.length}`);
+  const lgQ = await call('GET', `/api/admin/log?q=${encodeURIComponent(lonerEmail)}`, { token: platformAdmin.token });
+  check('searching by a person\'s email finds what was done to them', lgQ.status === 200 && lgQ.json.logs.some(r => r.action === 'person_suspend' && r.detail?.email === lonerEmail) && lgQ.json.logs.every(r => JSON.stringify(r).toLowerCase().includes(lonerEmail)), `${lgQ.status} ${lgQ.json?.logs?.length}`);
+  const topId = lgAll.json.logs[0]?.id;
+  const lgOld = await call('GET', `/api/admin/log?before=${topId}`, { token: platformAdmin.token });
+  check('"show older" returns only rows older than the last one shown', lgOld.status === 200 && lgOld.json.logs.every(r => r.id < topId), `${lgOld.status}`);
+  const lgBad = [
+    (await call('GET', '/api/admin/log?action=drop_table', { token: platformAdmin.token })).status,
+    (await call('GET', '/api/admin/log?before=1;select', { token: platformAdmin.token })).status,
+  ];
+  const lgInj = await call('GET', `/api/admin/log?q=${encodeURIComponent('x),action.neq.zzz,admin_email.neq.(')}`, { token: platformAdmin.token });
+  check('unknown actions and bad page markers are refused; filter tricks in the text find nothing', lgBad.every(c => c === 400) && lgInj.status === 200 && lgInj.json.logs.length === 0, `${lgBad.join('/')} ${lgInj.status} ${lgInj.json?.logs?.length}`);
+  check('the log never carries a PIN or its hash', !/pin_hash|"salt"|480213/.test(JSON.stringify(lgAll.json)), 'found');
+
   // ---- Findings from the independent review ----
   console.log('\nReview fixes: weak PINs, stale admin cache, suspended staff, denied attempts logged');
   resetLimits();

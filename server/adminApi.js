@@ -220,6 +220,37 @@ async function lookupPerson(rawQuery, selfId) {
   };
 }
 
+// Everything an admin can do that is written to admin_access_log (see logAdmin calls below).
+const ADMIN_LOG_ACTIONS = ['pin_set', 'pin_check', 'pin_revoke', 'admin_add', 'admin_remove', 'person_suspend', 'person_unsuspend', 'person_remove', 'clinic_wipe', 'patient_search', 'admin_manage_denied'];
+
+/**
+ * The admin log, newest first, 100 rows a page. Optional: one action, text matched against the admin's email or
+ * the email/clinic the action was about, and `before` (a row id) for the next page. The log holds no medical data:
+ * patient searches record only the kind of search, the clinic and the result count, never the text typed.
+ */
+async function readAdminLog(rawAction, rawQuery, rawBefore) {
+  let filter = '';
+  const action = String(rawAction || '').trim();
+  if (action) {
+    if (!ADMIN_LOG_ACTIONS.includes(action)) return { status: 400, body: { success: false, error: 'ACTION_INVALID' } };
+    filter += `&action=eq.${action}`;
+  }
+  const q = cleanSearch(rawQuery);
+  if (q) {
+    const like = encodeURIComponent(`*${q}*`);
+    filter += `&or=(admin_email.ilike.${like},detail->>email.ilike.${like},detail->>code.ilike.${like},detail->>clinic.ilike.${like})`;
+  }
+  const before = String(rawBefore || '').trim();
+  if (before) {
+    if (!/^\d{1,18}$/.test(before)) return { status: 400, body: { success: false, error: 'BEFORE_INVALID' } };
+    filter += `&id=lt.${before}`;
+  }
+  const r = await sbRequest(`/rest/v1/admin_access_log?select=id,admin_email,action,detail,created_at${filter}&order=id.desc&limit=101`);
+  if (!r.ok) return { status: 502, body: { success: false, error: 'LOOKUP_FAILED' } };
+  const rows = r.json.slice(0, 100).map(l => ({ id: l.id, adminEmail: l.admin_email || '', action: l.action, detail: l.detail || {}, createdAt: l.created_at }));
+  return { status: 200, body: { success: true, logs: rows, more: r.json.length > 100 } };
+}
+
 /** Platform admins with when and by whom they were added (the "by whom" comes from the admin log). */
 async function listAdmins(selfEmail) {
   const [rows, log] = await Promise.all([
@@ -524,6 +555,12 @@ export async function handleAdminApi(req, res, pathname, sendJson, query, readJs
 
   if (pathname === '/api/admin/person') {
     const out = await lookupPerson(query?.get('q'), req.auth.userId);
+    sendJson(out.status, out.body);
+    return true;
+  }
+
+  if (pathname === '/api/admin/log') {
+    const out = await readAdminLog(query?.get('action'), query?.get('q'), query?.get('before'));
     sendJson(out.status, out.body);
     return true;
   }

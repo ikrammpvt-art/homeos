@@ -103,9 +103,10 @@ export async function handleRepertoryApi(req, res, next) {
   if (corsOrigin) {
     res.setHeader('Access-Control-Allow-Origin', corsOrigin);
     res.setHeader('Vary', 'Origin');
+    // Only an allowed site hears which methods and headers the API accepts.
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Range, X-Clinic-Code');
   }
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Range, X-Clinic-Code');
 
   if (req.method === 'OPTIONS') {
     res.statusCode = 204;

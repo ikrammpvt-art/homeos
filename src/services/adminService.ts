@@ -138,3 +138,15 @@ export async function fetchAdminPerson(q: string): Promise<AdminPersonDetail> {
   if (!res.ok || !data?.success) throw new Error(data?.message || `Could not look this person up.${staleHint(res.status)}`);
   return data.person as AdminPersonDetail;
 }
+
+export interface AdminLogRow { id: number; adminEmail: string; action: string; detail: Record<string, any>; createdAt: string }
+
+/** The admin log, newest first, 100 at a time. `before` is the last id shown, to fetch older rows. */
+export async function fetchAdminLog(opts: { action?: string; q?: string; before?: number }): Promise<{ logs: AdminLogRow[]; more: boolean }> {
+  const qs = new URLSearchParams();
+  if (opts.action) qs.set('action', opts.action);
+  if (opts.q) qs.set('q', opts.q);
+  if (opts.before) qs.set('before', String(opts.before));
+  const d = await get<{ logs: AdminLogRow[]; more: boolean }>(`/api/admin/log${qs.toString() ? `?${qs}` : ''}`);
+  return { logs: d.logs, more: Boolean(d.more) };
+}
