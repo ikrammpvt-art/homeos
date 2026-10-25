@@ -126,10 +126,22 @@ Database changes (`supabase/migrations`) are never run by this workflow. Apply t
 
 The clinic owner presses **Create my sheet in Google Drive**, Google asks them once to allow HomeoOS, and the server creates a private sheet in their Drive and keeps it filled. HomeoOS asks only for Google's narrowest file permission (`drive.file`): it can open the files it created, nothing else in the Drive. Without the setup below the button does not appear and the robot method (Part 4) is used.
 
-**Step 1. Consent screen** (Google Cloud console, project `homeos-prod`): APIs and Services, **OAuth consent screen**.
-- User type **External**. App name `HomeoOS`, your support email, your logo (optional).
-- Scopes: add `.../auth/drive.file`, `openid`, `email`. Nothing else.
-- While it is in **Testing**, only the Google accounts you add under **Test users** can connect, and Google makes their connection stop after **7 days** (they press Reconnect). For real doctors press **Publish app**. `drive.file` is a non-sensitive permission, so Google does not need its long security review; it may still ask for a privacy policy link and to confirm your website domain.
+**Step 1. Consent screen** (Google Cloud console). The project must be the one that owns the `HomeoOS sheets` client: **project number 248454507300**, project ID `project-7638c7c7-82ff-41ea-ace` (older notes call it `homeos-prod`). Check the project picker at the top. Edits in any other project have no effect on this flow.
+
+Open **Google Auth Platform** (older name: **OAuth consent screen**) and set:
+- **Branding**: App name `HomeoOS`, support email, developer contact. Save. Google's error page shows this name; if it still shows the Cloud Run hostname, you are in the wrong project.
+- **Audience**: User type **External**.
+- **Data Access**: only `.../auth/drive.file` plus the basic `openid` / `email`. Remove `.../auth/spreadsheets` or a broad `.../auth/drive` if present; the app does not ask for them.
+
+**Publish the app — this is the fix for `403 access_denied`.** In **Audience**, under Publishing status, click **Publish app**, then **Confirm**. Publishing allows any Google account to connect, removes the 7-day token expiry, and is required before real doctors use it. `drive.file` is non-sensitive, so a long Google review is not expected.
+
+Test users are staging only. While the app is in Testing, each tester must be added under **Audience → Test users**. Known Google bug (September 2026): the email chip can appear while the count stays `0` and access stays blocked; publishing avoids it. A person not recognised in this project sees `Access blocked: ... has not completed the Google verification process`. No redeploy fixes that. Publishing does not replace the launch work in O-42/O-43 (Privacy Policy and Terms pages, brand verification, failed-sync alert, connect/disconnect audit, rotation runbook).
+
+**If `Publish app` is disabled and Branding asks for a home page, privacy policy or terms:** the current Google console requires those links on a domain you own and have verified. Do **not** use `workers.dev` or `pages.dev` links; those domains cannot be verified. Two safe options:
+- **Now, without touching Railway:** host the two pages on a static site at `legal.homeos.in` (GitHub Pages with a `CNAME` record at GoDaddy, or another host that supports a custom domain). Verify `homeos.in` ownership in Google Search Console with a DNS TXT record at GoDaddy; no nameserver change is needed. Then use `https://legal.homeos.in/privacy.html` and `https://legal.homeos.in/terms.html`.
+- **At cutover:** serve `https://homeos.in/privacy` and `https://homeos.in/terms` from the new site, then publish.
+
+The policy text must be reviewed by the owner; it needs the legal name, contact address and grievance contact. Never publish placeholder legal text.
 
 **Step 2. Turn on the Sheets service**: `gcloud services enable sheets.googleapis.com` (or `bash deploy/cloudrun/deploy.sh enable`).
 
@@ -147,7 +159,7 @@ openssl rand -base64 32 | tr -d '\n' | gcloud secrets create SHEETS_TOKEN_KEY --
 
 **Step 5. Redeploy** (Part 3) and, once, `bash deploy/cloudrun/deploy.sh scheduler` (Part 4) so visits are copied every minute.
 
-**Step 6. Test**: on the site, Connect Sheet shows **Create my sheet in Google Drive**. Press it, pick your Google account, Allow. You come back to HomeoOS with "Your sheet is ready". Open the sheet: the doctor tab has 43 headers A–AQ (AR is hidden), plus **Patients**, **Certificates** and **Read me** tabs. Add one test visit; a row appears within about a minute. Press **Check sheet** and **Copy now** once and tell me what you see. Real Google behavior is still unverified (O-17/O-41).
+**Step 6. Test**: on the site, Connect Sheet shows **Create my sheet in Google Drive**. Press it, pick your Google account, Allow. You come back to HomeoOS with "Your sheet is ready". Open the sheet: the doctor tab has 43 headers A–AQ (AR is hidden), plus **Patients**, **Certificates** and **Read me** tabs. Add one test visit; a row appears within about a minute. Press **Check sheet** and **Copy now** once. A connection made while the app was still in Testing can expire after 7 days; after publishing, press Reconnect once and confirm the same sheet is kept. Real Google behavior is still unverified (O-17/O-41).
 
 ## Part 5. The site on Cloudflare (test address first)
 
