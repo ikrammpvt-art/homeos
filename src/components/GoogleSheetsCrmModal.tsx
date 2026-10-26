@@ -43,11 +43,34 @@ export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOp
     setLoading(false);
   }, [setDoctorSheetUrl]);
 
+  // Just connected: build the tabs now, while the owner watches, instead of on Google's redirect.
+  // Repair is safe to run again; if it fails, the worker builds the tabs on its next pass.
+  const finishSetup = useCallback(async () => {
+    setBusy('repair');
+    setMessage({ type: 'success', text: 'Connected. Setting up the tabs in your sheet...' });
+    const result = await repairSheet();
+    setBusy('');
+    setMessage(result.ok
+      ? { type: 'success', text: 'Your sheet is ready in your Google Drive. New visits appear in it within a minute.' }
+      : { type: 'error', text: `Connected, but setting up the sheet did not finish (${result.message || 'no answer'}). It is retried automatically, or press Repair.` });
+    await load();
+  }, [load]);
+
+  const [setupPending, setSetupPending] = useState(false);
+
   useEffect(() => {
     if (!isOpen) return;
-    setMessage(takeSheetReturn()); // the result of a round trip to Google, if we just came back from one
+    const back = takeSheetReturn(); // the result of a round trip to Google, if we just came back from one
+    setMessage(back?.text ? { type: back.type, text: back.text } : null);
     void load();
+    if (back?.code === 'connected') setSetupPending(true);
   }, [isOpen, load]);
+
+  useEffect(() => {
+    if (!setupPending || !isOwner) return;
+    setSetupPending(false);
+    void finishSetup();
+  }, [setupPending, isOwner, finishSetup]);
 
   useEffect(() => {
     if (!isOpen) return;

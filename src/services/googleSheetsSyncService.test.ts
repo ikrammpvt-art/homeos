@@ -51,6 +51,26 @@ describe('coming back from Google', () => {
     expect(takeSheetReturn()?.text).toMatch(/did not finish the connection/);
   });
 
+  it('a reopened Google link just opens the window, with no message', () => {
+    fakeWindow('https://homeos.test/?sheets=check');
+    expect(consumeSheetReturnFromUrl()).toBe(true);
+    expect(takeSheetReturn()).toEqual({ code: 'check', type: 'success', text: '' });
+  });
+
+  it('tells the owner when the Google window was open too long', () => {
+    fakeWindow('https://homeos.test/?sheets=expired');
+    consumeSheetReturnFromUrl();
+    const msg = takeSheetReturn();
+    expect(msg?.code).toBe('expired');
+    expect(msg?.text).toMatch(/more than 10 minutes/);
+  });
+
+  it('reports "connected" with its code so the window can finish the setup', () => {
+    fakeWindow('https://homeos.test/?sheets=connected');
+    consumeSheetReturnFromUrl();
+    expect(takeSheetReturn()?.code).toBe('connected');
+  });
+
   it('does not carry an old step into the next result', () => {
     fakeWindow('https://homeos.test/?sheets=failed&why=save');
     consumeSheetReturnFromUrl();

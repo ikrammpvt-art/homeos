@@ -123,6 +123,7 @@ const RETURN_TEXT: Record<string, { type: 'success' | 'error'; text: string }> =
   'no-permission': { type: 'error', text: 'Google did not give HomeoOS permission to create the sheet. Try again and leave the Google Drive box ticked.' },
   'not-owner': { type: 'error', text: 'Only the clinic owner can connect a sheet.' },
   failed: { type: 'error', text: 'Google did not finish the connection. Try again in a minute.' },
+  expired: { type: 'error', text: 'The Google window was open for more than 10 minutes. Press "Create my sheet" again.' },
 };
 
 // Which step stopped a failed connection (fixed codes from the server, never Google's own text).
@@ -132,16 +133,23 @@ const FAILED_STEP: Record<string, string> = {
   save: 'HomeoOS could not save the connection.',
 };
 
-/** The message for the last round trip to Google, once. */
-export function takeSheetReturn(): { type: 'success' | 'error'; text: string } | null {
+export interface SheetReturn { code: string; type: 'success' | 'error'; text: string }
+
+/**
+ * The result of the last round trip to Google, once. `check` means the Google link was opened a second
+ * time (reload or Back): there is no message, the window just shows the real status.
+ */
+export function takeSheetReturn(): SheetReturn | null {
   const v = sheetReturn;
   const why = sheetReturnWhy;
   sheetReturn = null;
   sheetReturnWhy = '';
   if (!v) return null;
-  const base = RETURN_TEXT[v] || RETURN_TEXT.failed;
-  const step = v === 'failed' ? FAILED_STEP[why] : '';
-  return step ? { ...base, text: `${step} Try again in a minute.` } : base;
+  if (v === 'check') return { code: 'check', type: 'success', text: '' };
+  const code = RETURN_TEXT[v] ? v : 'failed';
+  const base = RETURN_TEXT[code];
+  const step = code === 'failed' ? FAILED_STEP[why] : '';
+  return { code, ...base, text: step ? `${step} Try again in a minute.` : base.text };
 }
 
 /** Copy this clinic now, without waiting for the once-a-minute worker. */

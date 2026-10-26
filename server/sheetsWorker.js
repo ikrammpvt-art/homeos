@@ -2,7 +2,7 @@ import { sbRequest } from './supabaseAdmin.js';
 import {
   createSheetsClient, buildRow, buildPatientRow, buildCertificateRow,
   indexRows, indexPatientRows, indexCertificateRows, rowKey, normalizePrn,
-  ensureLayout, visitLayout, patientLayout, certificateLayout, doctorNameFromTab,
+  ensureLayout, ensureReadMe, visitLayout, patientLayout, certificateLayout, doctorNameFromTab,
   isRateLimit, DATA_START_ROW, PATIENT_TAB, CERTIFICATE_TAB,
 } from './sheetsMirror.js';
 import { accessTokenForClinic, GoogleAccessRemoved } from './googleDrive.js';
@@ -203,7 +203,9 @@ async function syncClinic({
   client, sheet, clinicCode, doctorName, visits, patientsById,
   changedPatients, changedCerts, enteredByByVisit,
 }) {
-  if (!visits.length && !changedPatients.length && !changedCerts.length) {
+  // A sheet never copied to yet (just connected) gets its tabs even when the clinic has no data yet.
+  const firstPass = !sheet.last_sync_at;
+  if (!visits.length && !changedPatients.length && !changedCerts.length && !firstPass) {
     return {
       updated: 0, appended: 0, patientsUpdated: 0, patientsAppended: 0,
       certificatesUpdated: 0, certificatesAppended: 0, skipped: 0,
@@ -216,6 +218,7 @@ async function syncClinic({
   await ensureLayout(client, id, visitSpec);
   await ensureLayout(client, id, patientLayout);
   await ensureLayout(client, id, certificateLayout);
+  if (firstPass) await ensureReadMe(client, id);
 
   const existingVisits = indexRows(
     await client.readRows(id, sheet.tab_name, { startRow: DATA_START_ROW, lastColumn: visitSpec.lastColumn }),

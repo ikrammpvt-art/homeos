@@ -195,11 +195,10 @@ function fakeSheets() {
   };
 }
 
-const created = { user: null, clinic: null };
+const created = { user: null, clinic: null, extraClinics: [] };
 async function cleanup() {
   console.log('\nCleaning up fake data...');
-  if (created.clinic) {
-    const cid = created.clinic;
+  for (const cid of [created.clinic, ...created.extraClinics].filter(Boolean)) {
     for (const t of ['visits', 'certificates', 'patients', 'clinic_sheets', 'clinic_counters', 'audit_logs', 'sheet_google_starts']) {
       await admin.from(t).delete().eq('clinic_id', cid);
     }
@@ -516,16 +515,15 @@ async function googleDriveMode({ clinicId, doc, fake, ownerId, visitId }) {
   const { data: row1 } = await admin.from('clinic_sheets').select('*').eq('clinic_id', clinicId).single();
   check('a new sheet was made in the owner\'s Drive and linked in Google mode', row1?.mode === 'google' && fake.created.length === 1 && row1.spreadsheet_id === fake.created[0].id && row1.google_email === 'doctor@gmail.test' && !row1.needs_reconnect);
   const book1 = fake.sheets.get(row1.spreadsheet_id);
-  const vTab1 = book1.get(row1.tab_name);
-  check('the new sheet has the section bar and all 43 headers', vTab1[0][0] === 'PATIENT' && vTab1[1].length === 44 && vTab1[1][35] === 'Treating Doctor' && vTab1[1][42] === 'Entered By (who typed)');
-  check('the Patients, Certificates and Read me tabs were made', book1.has(PATIENT_TAB) && book1.has(CERTIFICATE_TAB) && book1.has('Read me'));
+  check('the callback only makes the sheet; the tabs come after (no long blank page)', book1.size === 1 && !book1.has('Read me'), [...book1.keys()].join());
   check('the refresh token is saved encrypted, never in plain text', row1.refresh_token_enc && !row1.refresh_token_enc.includes('rt-secret') && gd.decryptToken(row1.refresh_token_enc, gd.googleDriveConfig().key) === 'rt-secret-1');
   const { count: waiting } = await admin.from('visits').select('id', { count: 'exact', head: true }).eq('clinic_id', clinicId).is('sheet_synced_at', null);
   check('all the clinic\'s visits are queued to be copied into the new sheet', waiting === 4, `${waiting}`);
+  const exchangesBefore = g.n;
   const again = await back({ state, code: 'good-code' });
-  check('the same answer cannot be used twice', again.status === 400 && !again.headers?.Location);
-  const chk = await call('/api/sheets/check');
-  check('check reports a healthy, empty sheet with the new layout', chk.status === 200 && chk.json?.check?.ok === true && chk.json.check.layoutVersion === 2, JSON.stringify(chk.json));
+  check('opening the Google link again (reload/Back) just goes home to the Sheet window, nothing is redone', again.status === 302 && again.headers.Location === 'https://homeos.in/?sheets=check' && g.n === exchangesBefore && fake.created.length === 1, `${again.status} ${again.headers?.Location}`);
+  const forged = await back({ state: `made-up.${Buffer.from('https://evil.example').toString('base64url')}`, code: 'c' });
+  check('a made-up link naming a stranger\'s website is refused with a plain page (no redirect there)', forged.status === 400 && !forged.headers?.Location);
   const stat = await call('/api/sheets/status', { method: 'GET' });
   const statText = JSON.stringify(stat.json);
   check('status shows Google mode, the Google account and no token', stat.json?.mode === 'google' && stat.json.googleEmail === 'doctor@gmail.test' && !/rt-secret|refresh_token|v1\./.test(statText), statText);
@@ -551,6 +549,11 @@ async function googleDriveMode({ clinicId, doc, fake, ownerId, visitId }) {
   };
   const w1 = await runSheetsSyncOnce({ clientFor: tokenClient });
   check('the worker uses the owner\'s Google access and writes the visits', w1.claimed === 4 && w1.appended === 4 && g.refreshes === 1, JSON.stringify(w1));
+  const vTab1 = book1.get(row1.tab_name);
+  check('the first copy built the section bar and all 43 headers', vTab1[0][0] === 'PATIENT' && vTab1[1].length === 44 && vTab1[1][35] === 'Treating Doctor' && vTab1[1][42] === 'Entered By (who typed)');
+  check('the Patients, Certificates and Read me tabs were made', book1.has(PATIENT_TAB) && book1.has(CERTIFICATE_TAB) && book1.has('Read me'));
+  const chk = await call('/api/sheets/check');
+  check('check reports a healthy sheet with the new layout', chk.status === 200 && chk.json?.check?.ok === true && chk.json.check.layoutVersion === 2, JSON.stringify(chk.json));
 
   console.log('\nGoogle Drive mode: nudge and repair');
   await doc.from('visits').update({ notes: { doctorNotes: 'nudged note', feesCharged: 2 } }).eq('id', visitId);
@@ -614,14 +617,19 @@ async function googleDriveMode({ clinicId, doc, fake, ownerId, visitId }) {
   const f2 = await startOnce();
   const tabsFail = await backWith({ state: f2.state, code: 'code-f2' }, flaky('tabs'));
   const { data: rowT } = await admin.from('clinic_sheets').select('*').eq('clinic_id', clinicId).maybeSingle();
-  check('if Google refuses a tab: the connection is STILL saved and reported as connected', tabsFail.headers.Location === 'https://homeos.in/?sheets=connected' && rowT?.mode === 'google' && rowT.spreadsheet_id === fake.created[fake.created.length - 1].id && !rowT.needs_reconnect, tabsFail.headers?.Location);
-  check('the reason Google gave is kept, so the owner can see it', /Unable to parse range/.test(rowT?.last_error || ''), rowT?.last_error);
+  check('the connection is saved and reported as connected', tabsFail.headers.Location === 'https://homeos.in/?sheets=connected' && rowT?.mode === 'google' && rowT.spreadsheet_id === fake.created[fake.created.length - 1].id && !rowT.needs_reconnect && !rowT.last_sync_at, tabsFail.headers?.Location);
   check('exactly one sheet was made (no orphan)', fake.created.length === createdBefore + 1, `${fake.created.length - createdBefore}`);
   const statT = await call('/api/sheets/status', { method: 'GET' });
-  check('after a refresh the status still says connected, with the link and the note', statT.json?.connected === true && statT.json.mode === 'google' && !!statT.json.sheetUrl && /Unable to parse range/.test(statT.json.lastError || ''), JSON.stringify(statT.json));
+  check('after a refresh the status still says connected, with the link', statT.json?.connected === true && statT.json.mode === 'google' && !!statT.json.sheetUrl, JSON.stringify(statT.json));
+  const flakyFor = sheet => ({ ...tokenClient(sheet), writeValues: flaky('tabs').writeValues });
+  const wBad = await runSheetsSyncOnce({ clientFor: flakyFor });
+  const statBad = await call('/api/sheets/status', { method: 'GET' });
+  check('if Google refuses a tab, the clinic stays connected and the owner sees Google\'s reason', wBad.failedClinics === 1 && statBad.json?.connected === true && /Unable to parse range/.test(statBad.json.lastError || ''), JSON.stringify(statBad.json));
+  await admin.from('clinic_sheets').update({ next_try_at: null }).eq('clinic_id', clinicId);
   const wFix = await runSheetsSyncOnce({ clientFor: tokenClient });
   const { data: rowFixed } = await admin.from('clinic_sheets').select('last_error').eq('clinic_id', clinicId).single();
   check('the next copy builds the missing tabs, writes the visits and clears the note', wFix.claimed === 4 && wFix.failedClinics === 0 && !rowFixed.last_error && fake.sheets.get(rowT.spreadsheet_id).has('Read me'), JSON.stringify(wFix));
+
 
   const f3 = await startOnce();
   const retry = await backWith({ state: f3.state, code: 'code-f3' }, fake);
@@ -636,6 +644,22 @@ async function googleDriveMode({ clinicId, doc, fake, ownerId, visitId }) {
   const goneSheet = await backWith({ state: f5.state, code: 'code-f5' }, flaky('info-gone'));
   const { data: rowG } = await admin.from('clinic_sheets').select('spreadsheet_id').eq('clinic_id', clinicId).single();
   check('if the owner deleted the sheet in Drive, a fresh one is made and linked', goneSheet.headers.Location.endsWith('=connected') && fake.created.length === createdBefore + 2 && rowG.spreadsheet_id === fake.created[fake.created.length - 1].id && rowG.spreadsheet_id !== rowT.spreadsheet_id);
+  // A brand-new clinic with no patients yet still gets a complete sheet on the first pass.
+  const { data: emptyId, error: emptyErr } = await doc.rpc('create_clinic', { p_code: `SHE${Date.now().toString(36)}`.toUpperCase().slice(0, 32), p_name: 'Empty Test' });
+  if (emptyErr) throw new Error(emptyErr.message);
+  created.extraClinics.push(emptyId);
+  const emptySheetId = await fake.createSpreadsheet('HomeoOS visits - Empty Test', 'Dr_Empty');
+  await admin.from('clinic_sheets').insert({ clinic_id: emptyId, spreadsheet_id: emptySheetId, tab_name: 'Dr_Empty' });
+  // The live server's once-a-minute worker shares this database and may hold this clinic for a moment; retry.
+  for (let i = 0; i < 5 && !fake.sheets.get(emptySheetId).has('Read me'); i++) {
+    if (i) await new Promise(r => setTimeout(r, 3000));
+    await admin.from('clinic_sheets').update({ next_try_at: null, last_error: null }).eq('clinic_id', emptyId);
+    await runSheetsSyncOnce({ client: fake });
+  }
+  const emptyBook = fake.sheets.get(emptySheetId);
+  const { data: emptyRow } = await admin.from('clinic_sheets').select('last_sync_at').eq('clinic_id', emptyId).single();
+  check('an empty clinic\'s new sheet still gets its headers and all tabs on the first pass', emptyBook.get('Dr_Empty')?.[1]?.[0] && emptyBook.has(PATIENT_TAB) && emptyBook.has(CERTIFICATE_TAB) && emptyBook.has('Read me') && !!emptyRow.last_sync_at, [...emptyBook.keys()].join());
+  await admin.from('clinic_sheets').delete().eq('clinic_id', emptyId);
   await admin.from('clinic_sheets').delete().eq('clinic_id', clinicId);
   await admin.from('clinic_sheets').upsert({ clinic_id: clinicId, spreadsheet_id: row4.spreadsheet_id, tab_name: row4.tab_name, is_master: false, mode: 'google', google_email: 'other@gmail.test', refresh_token_enc: row4.refresh_token_enc, needs_reconnect: false }, { onConflict: 'clinic_id' });
   g.email = 'other@gmail.test';
@@ -657,7 +681,7 @@ async function googleDriveMode({ clinicId, doc, fake, ownerId, visitId }) {
   const st6 = gd.newState();
   await admin.from('sheet_google_starts').insert({ state_hash: st6.hash, user_id: ownerId, clinic_id: clinicId, code_verifier: 'v', return_origin: 'https://homeos.in', expires_at: new Date(Date.now() - 1000).toISOString() });
   const expired = await back({ state: st6.state, code: 'code-6' });
-  check('an answer after 10 minutes is refused', expired.status === 400);
+  check('an answer after 10 minutes is refused and the owner is told why', expired.status === 302 && expired.headers.Location === 'https://homeos.in/?sheets=expired', `${expired.status} ${expired.headers?.Location}`);
   const { data: row5 } = await admin.from('clinic_sheets').select('spreadsheet_id, google_email').eq('clinic_id', clinicId).single();
   check('none of the refused attempts changed the linked sheet', row5.spreadsheet_id === row4.spreadsheet_id && row5.google_email === 'other@gmail.test');
   const { data: browserSees, error: browserErr } = await doc.from('sheet_google_starts').select('*');

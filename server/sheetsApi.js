@@ -175,7 +175,10 @@ export async function handleSheetsApi(req, res, pathname, sendJson, readJsonBody
       sendJson(400, { success: false, error: 'BAD_ORIGIN', message: 'Open HomeoOS from its usual address and try again.' });
       return true;
     }
-    const { state, hash } = newState();
+    // The state also names the way back (one of our own sites), so a link opened a second time can still
+    // send the owner home. The random part keeps it unguessable; only its hash is stored.
+    const state = `${newState().state}.${Buffer.from(returnOrigin).toString('base64url')}`;
+    const hash = sha256hex(state);
     const { verifier, challenge } = newPkce();
     await sbRequest(`/rest/v1/sheet_google_starts?expires_at=lt.${new Date().toISOString()}`, { method: 'DELETE' });
     const saved = await sbRequest('/rest/v1/sheet_google_starts', {
@@ -384,7 +387,14 @@ export async function handleGoogleCallback(req, res, query, client = null) {
     res.end(`<!doctype html><meta charset="utf-8"><title>HomeoOS</title><p style="font-family:sans-serif;max-width:32rem;margin:3rem auto">${esc(text)}</p>`);
   };
   const state = String(query.get('state') || '');
-  if (!state || state.length > 200) return page(400, 'This link is not valid. Go back to HomeoOS and press "Create my sheet" again.');
+  if (!state || state.length > 400) return page(400, 'This link is not valid. Go back to HomeoOS and press "Create my sheet" again.');
+
+  // `why` is a fixed code naming the step that failed (never Google's own text), so the owner can say what happened.
+  const sendBack = (origin, reason, why = '') => {
+    const extra = why ? `&why=${encodeURIComponent(why)}` : '';
+    res.writeHead(302, { Location: `${origin}/?sheets=${encodeURIComponent(reason)}${extra}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+    res.end();
+  };
 
   // Take the start row and delete it at once, so the same answer can never be used twice.
   const taken = await sbRequest(`/rest/v1/sheet_google_starts?state_hash=eq.${sha256hex(state)}`, {
@@ -392,16 +402,18 @@ export async function handleGoogleCallback(req, res, query, client = null) {
     headers: { Prefer: 'return=representation' },
   });
   const start = taken.ok ? taken.json?.[0] : null;
-  if (!start || new Date(start.expires_at) < new Date()) {
+  if (!start) {
+    // Opened a second time (reload, Back, double click) or a made-up link. Nothing is done with the code; the
+    // owner is only sent home, and only to one of our own sites, where the Sheet window shows the real status.
+    let origin = '';
+    try { origin = Buffer.from(state.split('.')[1] || '', 'base64url').toString('utf8'); } catch { origin = ''; }
+    const home = allowedOrigin(origin) || (origin && origin === new URL(redirectUriFor(req)).origin ? origin : '');
+    if (home) return sendBack(home, 'check');
     return page(400, 'This link has expired or was already used. Go back to HomeoOS and press "Create my sheet" again.');
   }
   // return_origin was checked against our own website list when it was saved.
-  // `why` is a fixed code naming the step that failed (never Google's own text), so the owner can say what happened.
-  const back = (reason, why = '') => {
-    const extra = why ? `&why=${encodeURIComponent(why)}` : '';
-    res.writeHead(302, { Location: `${start.return_origin}/?sheets=${encodeURIComponent(reason)}${extra}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
-    res.end();
-  };
+  const back = (reason, why = '') => sendBack(start.return_origin, reason, why);
+  if (new Date(start.expires_at) < new Date()) return back('expired');
 
   if (query.get('error')) return back('cancelled'); // the owner pressed Cancel on Google's screen
   const code = String(query.get('code') || '');
@@ -433,12 +445,6 @@ export async function handleGoogleCallback(req, res, query, client = null) {
   const tab = formatTabName(start.doctor_name || clinic?.name || clinic?.code || 'Doctor') || 'Dr_Doctor';
   forgetAccessToken(clinicId);
   const sheets = client || createSheetsClient({ getToken: async () => tokens.accessToken });
-  const prepareTabs = async (id, visitTab) => {
-    await ensureLayout(sheets, id, visitLayout(visitTab));
-    await ensureLayout(sheets, id, patientLayout);
-    await ensureLayout(sheets, id, certificateLayout);
-    await ensureReadMe(sheets, id);
-  };
 
   // 1. Which sheet? Reconnecting with the same Google account keeps the sheet HomeoOS made before, as long
   //    as it still exists. Only a sheet Google says is gone (404/403) is replaced; any other error stops here
@@ -450,10 +456,8 @@ export async function handleGoogleCallback(req, res, query, client = null) {
       spreadsheetId = prev.spreadsheet_id;
     } catch (err) {
       console.warn(`[Sheets] Google connect: earlier sheet not reachable (${err.status || '?'}): ${err.message}`);
-      if (err.status !== 404 && err.status !== 403) {
-        await revokeRefreshToken(refreshEnc, cfg);
-        return back('failed', 'create');
-      }
+      // Not revoked: for the same Google account that would also cancel the connection already stored.
+      if (err.status !== 404 && err.status !== 403) return back('failed', 'create');
     }
   }
   const tabName = spreadsheetId ? prev.tab_name : tab;
@@ -467,23 +471,16 @@ export async function handleGoogleCallback(req, res, query, client = null) {
     }
   }
 
-  // 2. Make the tabs. This is tidy-up, not the connection: the worker runs the same layout step before every
-  //    copy, so if Google refuses one cosmetic or guide request the connection still stands and is repaired.
-  let setupNote = null;
-  try {
-    await prepareTabs(spreadsheetId, tabName);
-  } catch (err) {
-    console.warn(`[Sheets] Google connect: setting up the tabs failed: ${err.message}`);
-    setupNote = String(err.message || err).slice(0, 300); // shown as "Google said: ..."; cleared by the next good copy
-  }
-
-  // 3. Save the connection NOW, so it is remembered after a refresh, a new tab or another computer.
+  // 2. Save the connection NOW, so it is remembered after a refresh, a new tab or another computer. The tabs
+  //    are built after this, not here: the app runs Repair as soon as the owner is back (with a spinner), and
+  //    the worker builds them on its first pass for this sheet (last_sync_at null) even if there is no data.
+  //    Doing it here meant 20+ Google calls while the owner stared at a blank page and was tempted to reload.
   const saved = await sbRequest('/rest/v1/clinic_sheets?on_conflict=clinic_id', {
     method: 'POST',
     body: {
       clinic_id: clinicId, spreadsheet_id: spreadsheetId, tab_name: tabName, is_master: false,
       mode: 'google', google_email: tokens.email || null, refresh_token_enc: refreshEnc, needs_reconnect: false,
-      last_error: setupNote, next_try_at: null, last_sync_at: null,
+      last_error: null, next_try_at: null, last_sync_at: null,
     },
     headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
   });
