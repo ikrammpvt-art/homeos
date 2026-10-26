@@ -59,7 +59,10 @@ function fakeSheets() {
   };
   const parseRange = range => {
     const [rawTab, cells] = String(range).split('!');
-    const tab = rawTab.replace(/^'|'$/g, '');
+    const quoted = /^'.*'$/.test(rawTab);
+    // Like Google: a tab name with a space or other non-word character must be in single quotes.
+    if (!quoted && /[^A-Za-z0-9_]/.test(rawTab)) throw new SheetsError(`Unable to parse range: ${range}`, 400);
+    const tab = quoted ? rawTab.slice(1, -1).replace(/''/g, "'") : rawTab;
     const m = String(cells || 'A1').match(/^([A-Z]+)(\d*)(?::([A-Z]+)(\d*))?$/);
     if (!m) throw new SheetsError(`Bad range ${range}`, 400);
     const startCol = colIndex(m[1]);

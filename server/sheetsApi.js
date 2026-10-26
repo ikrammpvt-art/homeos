@@ -410,7 +410,8 @@ export async function handleGoogleCallback(req, res, query, client = null) {
   let tokens;
   try {
     tokens = await exchangeCode({ cfg, code, verifier: start.code_verifier, redirectUri: redirectUriFor(req) });
-  } catch {
+  } catch (err) {
+    console.warn(`[Sheets] Google connect: code exchange failed: ${err.message}`);
     return back('failed');
   }
   const refreshEnc = tokens.refreshToken ? encryptToken(tokens.refreshToken, cfg.key) : '';
@@ -450,7 +451,8 @@ export async function handleGoogleCallback(req, res, query, client = null) {
     try {
       spreadsheetId = await sheets.createSpreadsheet(`HomeoOS visits - ${clinic?.name || clinic?.code || 'clinic'}`, tabName);
       await prepareTabs(spreadsheetId, tabName);
-    } catch {
+    } catch (err) {
+      console.warn(`[Sheets] Google connect: making the sheet failed: ${err.message}`);
       await revokeRefreshToken(refreshEnc, cfg);
       return back('failed');
     }
@@ -465,7 +467,11 @@ export async function handleGoogleCallback(req, res, query, client = null) {
     },
     headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
   });
-  if (!saved.ok) { await revokeRefreshToken(refreshEnc, cfg); return back('failed'); }
+  if (!saved.ok) {
+    console.warn(`[Sheets] Google connect: saving the connection failed (status ${saved.status})`);
+    await revokeRefreshToken(refreshEnc, cfg);
+    return back('failed');
+  }
   // A previous connection to a DIFFERENT Google account gets its access given back. Not for the same account:
   // Google cancels the whole permission on revoke, which would also kill the token we just saved.
   if (prev?.mode === 'google' && prev.refresh_token_enc && prev.google_email !== tokens.email) await dropGoogleToken(prev);

@@ -222,6 +222,11 @@ export function parseVisitNo(cell) {
 }
 
 /** Tab name for a doctor: "Dr_Asha_Patil". Characters Sheets does not allow in tab names are removed. */
+/** A cell address on a tab. Google needs the tab name in single quotes when it has a space ("Read me"). */
+export function a1(tab, cells) {
+  return `'${String(tab).replace(/'/g, "''")}'!${cells}`;
+}
+
 export function formatTabName(name) {
   let cleaned = String(name || '')
     .replace(/[\\/?*[\]:.]/g, '')
@@ -745,7 +750,7 @@ export async function ensureLayout(client, spreadsheetId, layout) {
     if (!sheet) throw new SheetsError('Google did not create the tab', 502);
   }
 
-  const head = await client.readValues(spreadsheetId, `${layout.tab}!A1:${layout.lastColumn}2`);
+  const head = await client.readValues(spreadsheetId, a1(layout.tab, `A1:${layout.lastColumn}2`));
   const first = String(head?.[0]?.[0] ?? '').trim();
   const section = sectionRowFor(layout);
   const header = headerRowFor(layout);
@@ -764,7 +769,7 @@ export async function ensureLayout(client, spreadsheetId, layout) {
   }
 
   if (oldLayout || !sectionOk || !headerOk) {
-    await client.writeValues(spreadsheetId, `${layout.tab}!A1:${layout.lastColumn}2`, [section, header]);
+    await client.writeValues(spreadsheetId, a1(layout.tab, `A1:${layout.lastColumn}2`), [section, header]);
   }
 
   const needsFormat = oldLayout || !sectionOk || !headerOk
@@ -805,7 +810,7 @@ export async function ensureReadMe(client, spreadsheetId) {
     sheet = props ? { title: props.title, sheetId: props.sheetId } : (await client.info(spreadsheetId)).sheets?.find(s => s.title === README_TAB);
   }
   if (!sheet) return;
-  await client.writeValues(spreadsheetId, `${README_TAB}!A1:B${READ_ME_ROWS.length}`, READ_ME_ROWS);
+  await client.writeValues(spreadsheetId, a1(README_TAB, `A1:B${READ_ME_ROWS.length}`), READ_ME_ROWS);
   try {
     await client.batchUpdate(spreadsheetId, [
       {
@@ -941,7 +946,7 @@ export function createSheetsClient({ getToken = getGoogleAccessToken, fetchImpl 
       return call('POST', `${id}:batchUpdate`, { requests });
     },
     async readRows(id, tab, { startRow = DATA_START_ROW, lastColumn = LAST_COLUMN } = {}) {
-      return this.readValues(id, `${tab}!A${startRow}:${lastColumn}`);
+      return this.readValues(id, a1(tab, `A${startRow}:${lastColumn}`));
     },
     /** Rewrites whole rows in place: updates = [{ rowIndex, values }]. */
     async updateRows(id, tab, updates, lastColumn = LAST_COLUMN) {
@@ -949,14 +954,14 @@ export function createSheetsClient({ getToken = getGoogleAccessToken, fetchImpl 
         const chunk = updates.slice(i, i + 100);
         await call('POST', `${id}/values:batchUpdate`, {
           valueInputOption: 'RAW', // text stays text: no formulas, no "0042" turning into 42
-          data: chunk.map(u => ({ range: `${tab}!A${u.rowIndex}:${lastColumn}${u.rowIndex}`, values: [u.values] })),
+          data: chunk.map(u => ({ range: a1(tab, `A${u.rowIndex}:${lastColumn}${u.rowIndex}`), values: [u.values] })),
         });
       }
     },
     async appendRows(id, tab, rows, lastColumn = LAST_COLUMN) {
       for (let i = 0; i < rows.length; i += 500) {
         const chunk = rows.slice(i, i + 500);
-        await call('POST', `${id}/values/${q(`${tab}!A:${lastColumn}`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, { values: chunk });
+        await call('POST', `${id}/values/${q(a1(tab, `A:${lastColumn}`))}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, { values: chunk });
       }
     },
   };
