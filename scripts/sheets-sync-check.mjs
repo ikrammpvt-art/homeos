@@ -588,6 +588,58 @@ async function googleDriveMode({ clinicId, doc, fake, ownerId, visitId }) {
   const { data: row4 } = await admin.from('clinic_sheets').select('*').eq('clinic_id', clinicId).single();
   check('a different Google account gets its own new sheet, and the old account\'s access is given back', fake.created.length === 2 && row4.spreadsheet_id === fake.created[1].id && row4.google_email === 'other@gmail.test' && g.revoked.includes('rt-secret-2'), g.revoked.join());
 
+  console.log('\nGoogle Drive mode: Google refuses part of the setup');
+  // The connection must survive a refused tab (the real bug: an unquoted "Read me" made every connect fail).
+  const flaky = failOn => ({
+    ...fake,
+    async createSpreadsheet(...a) { if (failOn === 'create') throw new SheetsError('Google says no (create)', 500); return fake.createSpreadsheet(...a); },
+    async info(id) { if (failOn === 'info-gone') throw new SheetsError('Requested entity was not found.', 404); if (failOn === 'info-down') throw new SheetsError('Backend error', 503); return fake.info(id); },
+    async writeValues(id, range, values) { if (failOn === 'tabs' && /Read me/.test(range)) throw new SheetsError('Unable to parse range', 400); return fake.writeValues(id, range, values); },
+  });
+  const backWith = async (params, client) => {
+    const res = { writeHead(status, headers) { this.status = status; this.headers = headers; }, end(b) { this.body = b || ''; } };
+    const req = { method: 'GET', headers: { host: 'api.test', 'x-forwarded-proto': 'https' }, socket: {} };
+    await handleGoogleCallback(req, res, new URLSearchParams(params), client);
+    return res;
+  };
+  await admin.from('clinic_sheets').delete().eq('clinic_id', clinicId);
+  g.email = 'flaky@gmail.test';
+  const createdBefore = fake.created.length;
+
+  const f1 = await startOnce();
+  const failCreate = await backWith({ state: f1.state, code: 'code-f1' }, flaky('create'));
+  const { data: afterCreateFail } = await admin.from('clinic_sheets').select('clinic_id').eq('clinic_id', clinicId);
+  check('if Google will not create the sheet: owner sees the step, nothing is saved, token given back', failCreate.headers.Location === 'https://homeos.in/?sheets=failed&why=create' && (afterCreateFail || []).length === 0 && g.revoked.includes(`rt-secret-${g.n}`), failCreate.headers?.Location);
+
+  const f2 = await startOnce();
+  const tabsFail = await backWith({ state: f2.state, code: 'code-f2' }, flaky('tabs'));
+  const { data: rowT } = await admin.from('clinic_sheets').select('*').eq('clinic_id', clinicId).maybeSingle();
+  check('if Google refuses a tab: the connection is STILL saved and reported as connected', tabsFail.headers.Location === 'https://homeos.in/?sheets=connected' && rowT?.mode === 'google' && rowT.spreadsheet_id === fake.created[fake.created.length - 1].id && !rowT.needs_reconnect, tabsFail.headers?.Location);
+  check('the reason Google gave is kept, so the owner can see it', /Unable to parse range/.test(rowT?.last_error || ''), rowT?.last_error);
+  check('exactly one sheet was made (no orphan)', fake.created.length === createdBefore + 1, `${fake.created.length - createdBefore}`);
+  const statT = await call('/api/sheets/status', { method: 'GET' });
+  check('after a refresh the status still says connected, with the link and the note', statT.json?.connected === true && statT.json.mode === 'google' && !!statT.json.sheetUrl && /Unable to parse range/.test(statT.json.lastError || ''), JSON.stringify(statT.json));
+  const wFix = await runSheetsSyncOnce({ clientFor: tokenClient });
+  const { data: rowFixed } = await admin.from('clinic_sheets').select('last_error').eq('clinic_id', clinicId).single();
+  check('the next copy builds the missing tabs, writes the visits and clears the note', wFix.claimed === 4 && wFix.failedClinics === 0 && !rowFixed.last_error && fake.sheets.get(rowT.spreadsheet_id).has('Read me'), JSON.stringify(wFix));
+
+  const f3 = await startOnce();
+  const retry = await backWith({ state: f3.state, code: 'code-f3' }, fake);
+  const { data: rowR } = await admin.from('clinic_sheets').select('spreadsheet_id').eq('clinic_id', clinicId).single();
+  check('pressing the button again keeps the same sheet and makes no second one', retry.headers.Location.endsWith('=connected') && rowR.spreadsheet_id === rowT.spreadsheet_id && fake.created.length === createdBefore + 1);
+
+  const f4 = await startOnce();
+  const down = await backWith({ state: f4.state, code: 'code-f4' }, flaky('info-down'));
+  check('a Google hiccup while checking the old sheet stops BEFORE making a new one', down.headers.Location.endsWith('why=create') && fake.created.length === createdBefore + 1);
+
+  const f5 = await startOnce();
+  const goneSheet = await backWith({ state: f5.state, code: 'code-f5' }, flaky('info-gone'));
+  const { data: rowG } = await admin.from('clinic_sheets').select('spreadsheet_id').eq('clinic_id', clinicId).single();
+  check('if the owner deleted the sheet in Drive, a fresh one is made and linked', goneSheet.headers.Location.endsWith('=connected') && fake.created.length === createdBefore + 2 && rowG.spreadsheet_id === fake.created[fake.created.length - 1].id && rowG.spreadsheet_id !== rowT.spreadsheet_id);
+  await admin.from('clinic_sheets').delete().eq('clinic_id', clinicId);
+  await admin.from('clinic_sheets').upsert({ clinic_id: clinicId, spreadsheet_id: row4.spreadsheet_id, tab_name: row4.tab_name, is_master: false, mode: 'google', google_email: 'other@gmail.test', refresh_token_enc: row4.refresh_token_enc, needs_reconnect: false }, { onConflict: 'clinic_id' });
+  g.email = 'other@gmail.test';
+
   console.log('\nGoogle Drive mode: refusals');
   const r3 = await startOnce();
   const cancel = await back({ state: r3.state, error: 'access_denied' });

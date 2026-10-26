@@ -396,8 +396,10 @@ export async function handleGoogleCallback(req, res, query, client = null) {
     return page(400, 'This link has expired or was already used. Go back to HomeoOS and press "Create my sheet" again.');
   }
   // return_origin was checked against our own website list when it was saved.
-  const back = reason => {
-    res.writeHead(302, { Location: `${start.return_origin}/?sheets=${encodeURIComponent(reason)}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+  // `why` is a fixed code naming the step that failed (never Google's own text), so the owner can say what happened.
+  const back = (reason, why = '') => {
+    const extra = why ? `&why=${encodeURIComponent(why)}` : '';
+    res.writeHead(302, { Location: `${start.return_origin}/?sheets=${encodeURIComponent(reason)}${extra}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
     res.end();
   };
 
@@ -412,7 +414,7 @@ export async function handleGoogleCallback(req, res, query, client = null) {
     tokens = await exchangeCode({ cfg, code, verifier: start.code_verifier, redirectUri: redirectUriFor(req) });
   } catch (err) {
     console.warn(`[Sheets] Google connect: code exchange failed: ${err.message}`);
-    return back('failed');
+    return back('failed', 'exchange');
   }
   const refreshEnc = tokens.refreshToken ? encryptToken(tokens.refreshToken, cfg.key) : '';
   // Google lets people untick the Drive box on its screen. Without it we cannot create the sheet.
@@ -438,39 +440,57 @@ export async function handleGoogleCallback(req, res, query, client = null) {
     await ensureReadMe(sheets, id);
   };
 
+  // 1. Which sheet? Reconnecting with the same Google account keeps the sheet HomeoOS made before, as long
+  //    as it still exists. Only a sheet Google says is gone (404/403) is replaced; any other error stops here
+  //    before anything is created, so a retry can never leave a second sheet behind.
   let spreadsheetId = '';
-  // Reconnecting with the same Google account: keep writing into the sheet HomeoOS made before.
   if (prev?.mode === 'google' && prev.google_email && prev.google_email === tokens.email) {
     try {
-      await prepareTabs(prev.spreadsheet_id, prev.tab_name);
+      await sheets.info(prev.spreadsheet_id);
       spreadsheetId = prev.spreadsheet_id;
-    } catch { /* make a new one */ }
+    } catch (err) {
+      console.warn(`[Sheets] Google connect: earlier sheet not reachable (${err.status || '?'}): ${err.message}`);
+      if (err.status !== 404 && err.status !== 403) {
+        await revokeRefreshToken(refreshEnc, cfg);
+        return back('failed', 'create');
+      }
+    }
   }
   const tabName = spreadsheetId ? prev.tab_name : tab;
   if (!spreadsheetId) {
     try {
       spreadsheetId = await sheets.createSpreadsheet(`HomeoOS visits - ${clinic?.name || clinic?.code || 'clinic'}`, tabName);
-      await prepareTabs(spreadsheetId, tabName);
     } catch (err) {
-      console.warn(`[Sheets] Google connect: making the sheet failed: ${err.message}`);
+      console.warn(`[Sheets] Google connect: Google would not create the sheet: ${err.message}`);
       await revokeRefreshToken(refreshEnc, cfg);
-      return back('failed');
+      return back('failed', 'create');
     }
   }
 
+  // 2. Make the tabs. This is tidy-up, not the connection: the worker runs the same layout step before every
+  //    copy, so if Google refuses one cosmetic or guide request the connection still stands and is repaired.
+  let setupNote = null;
+  try {
+    await prepareTabs(spreadsheetId, tabName);
+  } catch (err) {
+    console.warn(`[Sheets] Google connect: setting up the tabs failed: ${err.message}`);
+    setupNote = String(err.message || err).slice(0, 300); // shown as "Google said: ..."; cleared by the next good copy
+  }
+
+  // 3. Save the connection NOW, so it is remembered after a refresh, a new tab or another computer.
   const saved = await sbRequest('/rest/v1/clinic_sheets?on_conflict=clinic_id', {
     method: 'POST',
     body: {
       clinic_id: clinicId, spreadsheet_id: spreadsheetId, tab_name: tabName, is_master: false,
       mode: 'google', google_email: tokens.email || null, refresh_token_enc: refreshEnc, needs_reconnect: false,
-      last_error: null, next_try_at: null, last_sync_at: null,
+      last_error: setupNote, next_try_at: null, last_sync_at: null,
     },
     headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
   });
   if (!saved.ok) {
     console.warn(`[Sheets] Google connect: saving the connection failed (status ${saved.status})`);
     await revokeRefreshToken(refreshEnc, cfg);
-    return back('failed');
+    return back('failed', 'save');
   }
   // A previous connection to a DIFFERENT Google account gets its access given back. Not for the same account:
   // Google cancels the whole permission on revoke, which would also kill the token we just saved.

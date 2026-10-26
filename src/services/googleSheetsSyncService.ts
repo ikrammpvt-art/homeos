@@ -100,12 +100,15 @@ export async function startGoogleSheet(doctorName: string): Promise<{ url?: stri
 
 // What Google's round trip ended with (?sheets=...). Read once from the address bar, then removed from it.
 let sheetReturn: string | null = null;
+let sheetReturnWhy = '';
 export function consumeSheetReturnFromUrl(): boolean {
   try {
     const u = new URL(window.location.href);
     const v = u.searchParams.get('sheets');
     if (!v) return false;
+    sheetReturnWhy = u.searchParams.get('why') || '';
     u.searchParams.delete('sheets');
+    u.searchParams.delete('why');
     window.history.replaceState(window.history.state, '', u.pathname + u.search + u.hash);
     sheetReturn = v;
     return true;
@@ -122,11 +125,23 @@ const RETURN_TEXT: Record<string, { type: 'success' | 'error'; text: string }> =
   failed: { type: 'error', text: 'Google did not finish the connection. Try again in a minute.' },
 };
 
+// Which step stopped a failed connection (fixed codes from the server, never Google's own text).
+const FAILED_STEP: Record<string, string> = {
+  exchange: 'Google did not accept the sign-in.',
+  create: 'Google would not create the sheet in your Drive.',
+  save: 'HomeoOS could not save the connection.',
+};
+
 /** The message for the last round trip to Google, once. */
 export function takeSheetReturn(): { type: 'success' | 'error'; text: string } | null {
   const v = sheetReturn;
+  const why = sheetReturnWhy;
   sheetReturn = null;
-  return v ? RETURN_TEXT[v] || RETURN_TEXT.failed : null;
+  sheetReturnWhy = '';
+  if (!v) return null;
+  const base = RETURN_TEXT[v] || RETURN_TEXT.failed;
+  const step = v === 'failed' ? FAILED_STEP[why] : '';
+  return step ? { ...base, text: `${step} Try again in a minute.` } : base;
 }
 
 /** Copy this clinic now, without waiting for the once-a-minute worker. */
