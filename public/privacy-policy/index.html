@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="How HomeoOS handles clinic records, Google account and Drive connections, optional voice processing and privacy requests.">
+  <title>Privacy policy | HomeoOS by Mediaxlab</title>
+  <link rel="stylesheet" href="/public-pages.css">
+  <script src="/public-pages.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <header class="page-header">
+    <a class="brand" href="/about/"><strong>HomeoOS</strong><span>by Mediaxlab</span></a>
+    <div class="header-actions"><button class="theme-button" type="button" data-theme-toggle hidden>Change theme</button><a href="/">Sign in to HomeoOS</a></div>
+  </header>
+  <main class="document" id="content" tabindex="-1">
+    <header><h1>Privacy policy</h1><p class="updated">Last updated: 25 October 2026</p><p class="intro">This policy explains how Mediaxlab handles information through HomeoOS. Your treating clinic decides which patient records to collect and which optional services to use.</p></header>
+    <section aria-labelledby="information">
+      <h2 id="information">Information we process</h2>
+      <dl class="facts">
+        <dt>Accounts and clinics</dt><dd>Names, email addresses, clinic identity, sign-in details, roles and access settings.</dd>
+        <dt>Patient records</dt><dd>Registration details, contact information, uploaded photographs, visit history, clinical notes, vitals, prescriptions, certificates and fees entered by the clinic.</dd>
+        <dt>Voice and AI features</dt><dd>Audio or consultation text submitted for processing, transcripts, summaries and generated suggestions when those features are used.</dd>
+        <dt>Messages</dt><dd>Patient phone numbers, messages, delivery information and connection details when a clinic uses configured WhatsApp services.</dd>
+        <dt>Operations</dt><dd>Security and audit events, technical errors, request information and browser storage needed for sign-in, preferences and working state.</dd>
+      </dl>
+    </section>
+    <section aria-labelledby="use">
+      <h2 id="use">How we use information</h2>
+      <p>We use this information to run clinic accounts, maintain patient and visit records, provide the features the clinic requests, support enabled integrations, respond to requests and investigate service or security problems.</p>
+      <p>Clinic users receive access according to their clinic membership and role. Patient records are not offered for sale through HomeoOS.</p>
+    </section>
+    <section class="connection" aria-labelledby="google">
+      <h2 id="google">Google sign-in and Google Drive</h2>
+      <p>Google sign-in provides the account information needed to identify and authenticate you. Signing in and connecting a clinic spreadsheet are separate choices.</p>
+      <p>If you choose the Google Drive connection, HomeoOS requests your account identity and the Google Drive <code>drive.file</code> permission. This permits access to files created by HomeoOS or explicitly authorised for it, rather than your entire Drive. The current connection creates and updates the clinic's spreadsheet.</p>
+      <p>We store the connected Google email address, spreadsheet identifier and connection status. A refresh token lets the server obtain access to keep the spreadsheet updated while you are away. The refresh token is encrypted before storage and is not sent to the browser.</p>
+      <p>The server reads and updates the connected spreadsheet to maintain a copy of patient, visit and certificate records. People with whom the spreadsheet owner shares the file may see those records. The clinic controls file sharing in Google Drive.</p>
+      <p>HomeoOS uses Google API data to provide and maintain the requested connection. We do not sell Google user data, use it for advertising, or use it to train general-purpose AI models. Our use and transfer of Google API information follows the Google API Services User Data Policy, including its Limited Use requirements.</p>
+      <nav class="document-links" aria-label="Google information"><a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a><a href="https://myaccount.google.com/connections">Manage Google account connections</a></nav>
+      <p>You can disconnect from the Google Sheets screen in HomeoOS or remove access in your Google account. HomeoOS removes the stored connection on disconnect and requests token revocation. Removing access stops future authorised copying, but does not delete spreadsheets, downloaded exports or records already saved in HomeoOS.</p>
+    </section>
+    <section aria-labelledby="providers">
+      <h2 id="providers">Service providers and optional processing</h2>
+      <p>The current app uses Cloudflare for the website, Google Cloud Run for server functions, and Supabase for account, database and photo-storage services. Google provides sign-in and the optional Drive connection.</p>
+      <p>When voice or AI features are used, consultation audio or text may be sent to configured providers such as Groq for transcription and Google Gemini for analysis. Results can be saved to the clinic's visit record. These features require appropriate patient permission and doctor review.</p>
+      <p>Configured WhatsApp services send recipient numbers and message information to Meta for delivery. Clinics are responsible for obtaining messaging permission. A patient can ask their clinic to stop optional messages.</p>
+      <p>Providers process data under their own terms and may process it outside India. We may also disclose information to respond to a lawful request or protect the service and its users.</p>
+    </section>
+    <section aria-labelledby="storage">
+      <h2 id="storage">Storage, retention and security</h2>
+      <p>Clinic records are stored in the platform's configured database and photo storage. The browser stores sign-in state, display preferences and limited working data such as repertory selections. Sign out and restrict device access when using a shared computer.</p>
+      <p>HomeoOS uses account authentication, clinic-based database access rules and role checks. These safeguards do not remove every risk associated with an online service.</p>
+      <p>Retention depends on the information, the clinic's use of the service and applicable record-keeping obligations. Deletion requests are reviewed with the relevant clinic; exports, third-party copies or backups may require separate handling. This policy does not promise immediate deletion of every copy.</p>
+    </section>
+    <section aria-labelledby="requests">
+      <h2 id="requests">Access, correction and removal requests</h2>
+      <p>Patients should contact their treating clinic about access to a clinical record, corrections, removal requests or withdrawal of permission. For HomeoOS accounts, connected Google data or a platform privacy concern, contact Mediaxlab:</p>
+      <a class="contact-link" href="mailto:connectwithhomeos@gmail.com">connectwithhomeos@gmail.com</a>
+      <p>Include the account email and clinic code if available. We may need to verify your identity or authority. Do not send passwords, sign-in codes or full medical reports by email.</p>
+      <p>Clinics entering children's records are responsible for obtaining appropriate parent or guardian authorisation.</p>
+    </section>
+    <section aria-labelledby="changes"><h2 id="changes">Changes to this policy</h2><p>We will publish revisions on this page with an updated date. Material changes to how Google data is used require updated disclosures and any additional consent needed before that new use begins.</p></section>
+  </main>
+  <footer class="page-footer"><nav aria-label="Public pages"><a href="/about/">About HomeoOS</a><a href="/privacy-policy/" aria-current="page">Privacy policy</a><a href="/terms/">Terms of service</a></nav><p>HomeoOS by Mediaxlab</p></footer>
+</body>
+</html>

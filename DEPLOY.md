@@ -129,19 +129,29 @@ The clinic owner presses **Create my sheet in Google Drive**, Google asks them o
 **Step 1. Consent screen** (Google Cloud console). The project must be the one that owns the `HomeoOS sheets` client: **project number 248454507300**, project ID `project-7638c7c7-82ff-41ea-ace` (older notes call it `homeos-prod`). Check the project picker at the top. Edits in any other project have no effect on this flow.
 
 Open **Google Auth Platform** (older name: **OAuth consent screen**) and set:
-- **Branding**: App name `HomeoOS`, support email, developer contact. Save. Google's error page shows this name; if it still shows the Cloud Run hostname, you are in the wrong project.
+- **Branding**: App name `HomeoOS`, support email, developer contact. A hostname on Google's screen does not prove the wrong project: Google may display the app name only after brand verification.
 - **Audience**: User type **External**.
 - **Data Access**: only `.../auth/drive.file` plus the basic `openid` / `email`. Remove `.../auth/spreadsheets` or a broad `.../auth/drive` if present; the app does not ask for them.
 
-**Publish the app — this is the fix for `403 access_denied`.** In **Audience**, under Publishing status, click **Publish app**, then **Confirm**. Publishing allows any Google account to connect, removes the 7-day token expiry, and is required before real doctors use it. `drive.file` is non-sensitive, so a long Google review is not expected.
+**Publishing removes the Testing-only access restriction.** In **Audience**, under Publishing status, click **Publish app**, then **Confirm**, once Google enables that action. Publishing removes Testing's test-user requirement and 7-day refresh-token expiry; it does not guarantee a successful connection or brand approval. `drive.file` is non-sensitive; brand verification is a separate requirement.
 
-Test users are staging only. While the app is in Testing, each tester must be added under **Audience → Test users**. Known Google bug (September 2026): the email chip can appear while the count stays `0` and access stays blocked; publishing avoids it. A person not recognised in this project sees `Access blocked: ... has not completed the Google verification process`. No redeploy fixes that. Publishing does not replace the launch work in O-42/O-43 (Privacy Policy and Terms pages, brand verification, failed-sync alert, connect/disconnect audit, rotation runbook).
+Test users are staging only. While the app is in Testing, each tester must be added under **Audience → Test users**. The earlier claim of a September 2026 test-user bug was not verified and should not guide diagnosis. Publishing does not replace the launch work in O-42/O-43 (public pages, brand verification, failed-sync alert, connect/disconnect audit, rotation runbook).
 
-**If `Publish app` is disabled and Branding asks for a home page, privacy policy or terms:** the current Google console requires those links on a domain you own and have verified. Do **not** use `workers.dev` or `pages.dev` links; those domains cannot be verified. Two safe options:
-- **Now, without touching Railway:** host the two pages on a static site at `legal.homeos.in` (GitHub Pages with a `CNAME` record at GoDaddy, or another host that supports a custom domain). Verify `homeos.in` ownership in Google Search Console with a DNS TXT record at GoDaddy; no nameserver change is needed. Then use `https://legal.homeos.in/privacy.html` and `https://legal.homeos.in/terms.html`.
-- **At cutover:** serve `https://homeos.in/privacy` and `https://homeos.in/terms` from the new site, then publish.
+**Current hostname decision (2026-10-25):** use `homeos.tanush-medical.workers.dev` for this setup. The owner has deferred `homeos.in`; do not change Railway, DNS or the `main` branch.
 
-The policy text must be reviewed by the owner; it needs the legal name, contact address and grievance contact. Never publish placeholder legal text.
+**Public pages (Step 76):** source files are prepared on `jkexp`, but not published yet. Review them through `PUBLIC_PAGES_REVIEW.md`. After the owner approves the wording and these pages are deployed and checked publicly, use:
+
+| Google Branding field | Value after deployment |
+| --- | --- |
+| Application home page | `https://homeos.tanush-medical.workers.dev/about/` |
+| Application privacy policy link | `https://homeos.tanush-medical.workers.dev/privacy-policy/` |
+| Application Terms of Service link | `https://homeos.tanush-medical.workers.dev/terms/` |
+
+Keep `tanush-medical.workers.dev` in Authorised domains. The information page explains the app and links both policies without requiring sign-in; the root `/` stays the sign-in entry. Public pages use relative links so a later authorised domain move does not require rewriting their internal navigation.
+
+**Verification remains open:** Google requires the Branding homepage to be on an owned, verified domain. Public pages on `workers.dev` do not prove that requirement is met. If Google blocks this address, record the exact validation and resolve the domain requirement with the owner; do not substitute a nonexistent policy URL or silently move `homeos.in`. References: [Google Branding requirements](https://support.google.com/cloud/answer/15549049?hl=en), [Google Audience settings](https://support.google.com/cloud/answer/15549945?hl=en).
+
+The policy text must be reviewed by the owner. Confirm the operator and privacy contact, actual data practices, and any additional business or grievance contact information required for launch. The prepared pages use Mediaxlab and connectwithhomeos@gmail.com from the existing published HomeoOS policy. Never publish placeholder legal text.
 
 **Step 2. Turn on the Sheets service**: `gcloud services enable sheets.googleapis.com` (or `bash deploy/cloudrun/deploy.sh enable`).
 
