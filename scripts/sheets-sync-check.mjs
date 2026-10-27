@@ -552,7 +552,7 @@ async function googleDriveMode({ clinicId, doc, fake, ownerId, visitId }) {
 
   console.log('\nGoogle Drive mode: the sheet\'s name');
   const nameGet = await call('/api/sheets/name', { method: 'GET' });
-  check('the owner can see the sheet\'s current name', nameGet.status === 200 && nameGet.json?.title === 'HomeoOS visits - Sheets Test', JSON.stringify(nameGet.json));
+  check('the owner can see the sheet\'s current name', nameGet.status === 200 && nameGet.json?.title === 'HomeOS - Sheets Test', JSON.stringify(nameGet.json));
   const renamed = await call('/api/sheets/name', { body: { title: '  Clinic   visits\n2026 ' } });
   check('renaming changes only the file name (cleaned of line breaks and extra spaces)', renamed.status === 200 && renamed.json?.title === 'Clinic visits 2026' && fake.titles.get(row1.spreadsheet_id) === 'Clinic visits 2026' && fake.sheets.get(row1.spreadsheet_id).has(row1.tab_name), JSON.stringify(renamed.json));
   const blank = await call('/api/sheets/name', { body: { title: '   ' } });

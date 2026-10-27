@@ -498,7 +498,7 @@ export async function handleGoogleCallback(req, res, query, client = null) {
   const tabName = spreadsheetId ? prev.tab_name : tab;
   if (!spreadsheetId) {
     try {
-      spreadsheetId = await sheets.createSpreadsheet(`HomeoOS visits - ${clinic?.name || clinic?.code || 'clinic'}`, tabName);
+      spreadsheetId = await sheets.createSpreadsheet(`HomeOS - ${clinic?.name || clinic?.code || 'clinic'}`, tabName);
     } catch (err) {
       console.warn(`[Sheets] Google connect: Google would not create the sheet: ${err.message}`);
       await revokeRefreshToken(refreshEnc, cfg);

@@ -229,7 +229,7 @@ async function main() {
   const { error: eAdm } = await admin.from('platform_admins').insert({ user_id: platformAdmin.id, email: `admin-${tag}@auth-gate.invalid` });
   if (eAdm) throw new Error(`insert platform_admins: ${eAdm.message}`);
   for (const [label, u] of [['clinic owner', docA], ['receptionist', recA], ['user with no clinic', noClinic]]) {
-    for (const p of ['/api/admin/clinics', '/api/admin/audit', `/api/admin/clinics/${codeA}/members`]) {
+    for (const p of ['/api/admin/clinics', '/api/admin/audit', '/api/admin/sheets', `/api/admin/clinics/${codeA}/members`]) {
       const r = await call('GET', p, { token: u.token });
       check(`${label} gets 403 on GET ${p.replace(codeA, '<code>')}`, r.status === 403, `got ${r.status}`);
     }
@@ -242,6 +242,15 @@ async function main() {
   check('platform admin sees a clinic\'s members', ad2.status === 200 && ad2.json.members.length >= 2, `status ${ad2.status}`);
   const ad3 = await call('GET', '/api/admin/audit', { token: platformAdmin.token });
   check('platform admin reads the audit list', ad3.status === 200 && Array.isArray(ad3.json.logs), `status ${ad3.status}`);
+  const leakToken = `v1.leak-${tag}.never-shown`;
+  const leakSheet = `LeakSheet_${tag}_0123456789abcdef`;
+  await admin.from('clinic_sheets').upsert({ clinic_id: clinicA, spreadsheet_id: leakSheet, tab_name: 'Dr_Leak', mode: 'google', google_email: `owner-${tag}@auth-gate.invalid`, refresh_token_enc: leakToken, last_error: 'Quota exceeded' }, { onConflict: 'clinic_id' });
+  const shl = await call('GET', '/api/admin/sheets', { token: platformAdmin.token });
+  const shA = (shl.json?.sheets || []).find(s => s.code === codeA);
+  const shText = JSON.stringify(shl.json || {});
+  check('platform admin sees every clinic\'s sheet status, problems first', shl.status === 200 && shA?.state === 'error' && shA.lastError === 'Quota exceeded' && shA.mode === 'google' && shl.json.sheets[0].state !== 'none', `status ${shl.status}`);
+  check('the sheet list never shows the token or the sheet address', !shText.includes(leakToken) && !shText.includes(leakSheet) && !/refresh_token|spreadsheet_id|docs\.google/.test(shText));
+  await admin.from('clinic_sheets').delete().eq('clinic_id', clinicA);
   const ad4 = await call('POST', '/api/admin/clinics', { token: platformAdmin.token, body: {} });
   check('admin API is read-only (POST is 405)', ad4.status === 405, `got ${ad4.status}`);
   const ad5 = await call('GET', '/api/sheets/status', { token: platformAdmin.token });

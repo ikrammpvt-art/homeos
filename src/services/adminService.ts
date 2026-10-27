@@ -36,6 +36,20 @@ async function get<T>(path: string): Promise<T> {
 
 export const fetchAdminClinics = async () => (await get<{ clinics: AdminClinicRow[] }>('/api/admin/clinics')).clinics;
 export const fetchAdminMembers = async (code: string) => (await get<{ members: AdminMemberRow[] }>(`/api/admin/clinics/${encodeURIComponent(code)}/members`)).members;
+export interface AdminSheetRow {
+  code: string;
+  name: string;
+  state: 'reconnect' | 'error' | 'waiting' | 'ok' | 'none';
+  mode?: 'robot' | 'google';
+  googleEmail?: string;
+  tab?: string;
+  master?: boolean;
+  lastSyncAt?: string | null;
+  lastError?: string;
+  retryAt?: string | null;
+  connectedAt?: string;
+}
+export const fetchAdminSheets = async () => (await get<{ sheets: AdminSheetRow[] }>('/api/admin/sheets')).sheets;
 export const fetchAdminAudit = async () => (await get<{ logs: AdminAuditRow[] }>('/api/admin/audit')).logs;
 export const searchAdminPatients = async (q: string, clinic: string) =>
   (await get<{ patients: AdminPatientRow[] }>(

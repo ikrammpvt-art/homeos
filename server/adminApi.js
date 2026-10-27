@@ -517,6 +517,38 @@ export async function handleAdminApi(req, res, pathname, sendJson, query, readJs
     return true;
   }
 
+  // Every clinic's Google Sheet copy in one list, to spot clinics that are stuck. Status only: no sheet link,
+  // no token and no patient data (the sheet holds medical records; admins do not open it).
+  if (pathname === '/api/admin/sheets') {
+    const [c, s] = await Promise.all([
+      sbRequest('/rest/v1/clinics?select=id,code,name&order=code.asc&limit=500'),
+      sbRequest('/rest/v1/clinic_sheets?select=clinic_id,mode,google_email,tab_name,is_master,needs_reconnect,last_error,next_try_at,last_sync_at,created_at&limit=1000'),
+    ]);
+    if (!c.ok || !s.ok) { sendJson(502, { success: false, error: 'LOOKUP_FAILED' }); return true; }
+    const byClinic = new Map((s.json || []).map(r => [r.clinic_id, r]));
+    const rank = { reconnect: 0, error: 1, waiting: 2, ok: 3, none: 4 };
+    const sheets = (c.json || []).map(cl => {
+      const r = byClinic.get(cl.id);
+      if (!r) return { code: cl.code, name: cl.name, state: 'none' };
+      const state = r.needs_reconnect ? 'reconnect' : r.last_error ? 'error' : !r.last_sync_at ? 'waiting' : 'ok';
+      return {
+        code: cl.code,
+        name: cl.name,
+        state,
+        mode: r.mode || 'robot',
+        googleEmail: r.mode === 'google' ? r.google_email || '' : '',
+        tab: r.tab_name,
+        master: Boolean(r.is_master),
+        lastSyncAt: r.last_sync_at,
+        lastError: r.last_error ? String(r.last_error).slice(0, 200) : '',
+        retryAt: r.last_error && r.next_try_at && new Date(r.next_try_at) > new Date() ? r.next_try_at : null,
+        connectedAt: r.created_at,
+      };
+    }).sort((a, b) => rank[a.state] - rank[b.state] || a.code.localeCompare(b.code));
+    sendJson(200, { success: true, sheets });
+    return true;
+  }
+
   const membersMatch = pathname.match(/^\/api\/admin\/clinics\/([A-Za-z0-9_-]{1,32})\/members$/);
   if (membersMatch) {
     const code = membersMatch[1].toUpperCase();

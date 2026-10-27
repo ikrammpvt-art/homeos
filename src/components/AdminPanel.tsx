@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import {
-  fetchAdminClinics, fetchAdminMembers, fetchAdminAudit, searchAdminPatients,
+  fetchAdminClinics, fetchAdminMembers, fetchAdminAudit, searchAdminPatients, fetchAdminSheets,
   fetchAdminPins, fetchAdminPeople, issueAdminPin,
   fetchAdminAdmins, addAdmin, removeAdmin, revokeAdminPin, setPersonSuspended, checkAdminPin, removePerson, wipeClinic,
-  AdminClinicRow, AdminMemberRow, AdminAuditRow, AdminPatientRow, AdminPinRow, AdminPersonRow, AdminAdminRow,
+  AdminClinicRow, AdminMemberRow, AdminAuditRow, AdminPatientRow, AdminPinRow, AdminPersonRow, AdminAdminRow, AdminSheetRow,
 } from '../services/adminService';
 import { fullPrn } from '../utils/prn';
 import { TypedConfirmDialog } from './AdminConfirmDialog';
@@ -17,6 +17,14 @@ const ACTIVATION_LABEL: Record<string, string> = {
   locked: 'Locked',
   none: 'No PIN set',
 };
+const SHEET_STATE: Record<AdminSheetRow['state'], { label: string; tone: string }> = {
+  reconnect: { label: 'Reconnect needed', tone: 'text-rose-700 dark:text-rose-400' },
+  error: { label: 'Error', tone: 'text-rose-700 dark:text-rose-400' },
+  waiting: { label: 'Connected, first copy pending', tone: 'text-amber-700 dark:text-amber-400' },
+  ok: { label: 'Working', tone: 'text-emerald-700 dark:text-emerald-400' },
+  none: { label: 'Not connected', tone: 'text-slate-500' },
+};
+
 const ROLE_LABEL: Record<string, string> = { owner: 'Owner', doctor: 'Doctor', receptionist: 'Front desk' };
 
 /**
@@ -26,7 +34,8 @@ const ROLE_LABEL: Record<string, string> = { owner: 'Owner', doctor: 'Doctor', r
  */
 export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
   const { setIsAdminPanelOpen, logout, sessionEmail } = useAuth();
-  const [tab, setTab] = useState<'clinics' | 'people' | 'person' | 'pins' | 'admins' | 'patients' | 'audit' | 'log'>('clinics');
+  const [tab, setTab] = useState<'clinics' | 'sheets' | 'people' | 'person' | 'pins' | 'admins' | 'patients' | 'audit' | 'log'>('clinics');
+  const [sheetRows, setSheetRows] = useState<AdminSheetRow[] | null>(null);
   const [personQuery, setPersonQuery] = useState('');
   const [clinics, setClinics] = useState<AdminClinicRow[] | null>(null);
   const [audit, setAudit] = useState<AdminAuditRow[] | null>(null);
@@ -77,7 +86,8 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
     setCheckResult('');
     if (tab === 'clinics' && !clinics) fetchAdminClinics().then(setClinics).catch(e => setError(e.message));
     if (tab === 'audit' && !audit) fetchAdminAudit().then(setAudit).catch(e => setError(e.message));
-  }, [tab, clinics, audit]);
+    if (tab === 'sheets' && !sheetRows) fetchAdminSheets().then(setSheetRows).catch(e => setError(e.message));
+  }, [tab, clinics, audit, sheetRows]);
 
   // People across all clinics, searched a moment after typing stops.
   useEffect(() => {
@@ -236,6 +246,7 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
       <main className="max-w-5xl mx-auto px-4 sm:px-6 py-5">
         <div role="tablist" className="flex flex-wrap border-b border-slate-200 dark:border-slate-800 mb-4">
           <button role="tab" aria-selected={tab === 'clinics'} className={tabClass(tab === 'clinics')} onClick={() => setTab('clinics')}>Clinics</button>
+          <button role="tab" aria-selected={tab === 'sheets'} className={tabClass(tab === 'sheets')} onClick={() => setTab('sheets')}>Sheets</button>
           <button role="tab" aria-selected={tab === 'people'} className={tabClass(tab === 'people')} onClick={() => setTab('people')}>People</button>
           <button role="tab" aria-selected={tab === 'person'} className={tabClass(tab === 'person')} onClick={() => setTab('person')}>Person</button>
           <button role="tab" aria-selected={tab === 'pins'} className={tabClass(tab === 'pins')} onClick={() => setTab('pins')}>Access PINs</button>
@@ -304,6 +315,62 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
                 <p className="mt-3 text-xs text-slate-500">Patient records are not shown here.</p>
               </section>
             )}
+          </>
+        )}
+
+        {tab === 'sheets' && (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+              <p className="text-sm text-slate-600 dark:text-slate-400">
+                {sheetRows
+                  ? `${sheetRows.filter(s => s.state !== 'none').length} of ${sheetRows.length} clinics connected · ${sheetRows.filter(s => s.state === 'error' || s.state === 'reconnect').length} need attention`
+                  : 'Loading'}
+              </p>
+              <button
+                type="button"
+                onClick={() => { setSheetRows(null); }}
+                className="min-h-11 px-3 rounded-lg border border-slate-300 dark:border-slate-700 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
+              >
+                Refresh
+              </button>
+            </div>
+            {sheetRows && sheetRows.length > 0 && (
+              <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                      <th className="px-3 py-2 font-semibold">Code</th>
+                      <th className="px-3 py-2 font-semibold">Clinic</th>
+                      <th className="px-3 py-2 font-semibold">Status</th>
+                      <th className="px-3 py-2 font-semibold">Where</th>
+                      <th className="px-3 py-2 font-semibold">Tab</th>
+                      <th className="px-3 py-2 font-semibold">Last copied</th>
+                      <th className="px-3 py-2 font-semibold">Problem</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sheetRows.map(s => (
+                      <tr key={s.code} className="border-b last:border-0 border-slate-100 dark:border-slate-800 align-top">
+                        <td className="px-3 py-2 font-mono">{s.code}</td>
+                        <td className="px-3 py-2">{s.name}</td>
+                        <td className={`px-3 py-2 whitespace-nowrap font-medium ${SHEET_STATE[s.state].tone}`}>{SHEET_STATE[s.state].label}</td>
+                        <td className="px-3 py-2 break-all">
+                          {s.state === 'none' ? '' : s.mode === 'google' ? `Google Drive of ${s.googleEmail || 'unknown'}` : 'Shared sheet (robot)'}
+                          {s.master ? ' · master' : ''}
+                        </td>
+                        <td className="px-3 py-2">{s.tab || ''}</td>
+                        <td className="px-3 py-2 whitespace-nowrap">{s.state === 'none' ? '' : s.lastSyncAt ? new Date(s.lastSyncAt).toLocaleString() : 'Not yet'}</td>
+                        <td className="px-3 py-2 text-slate-700 dark:text-slate-300">
+                          {s.lastError}
+                          {s.retryAt ? ` (retry after ${new Date(s.retryAt).toLocaleTimeString()})` : ''}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <p className="mt-3 text-xs text-slate-500">Status only. Sheet links and patient records are not shown here.</p>
           </>
         )}
 
