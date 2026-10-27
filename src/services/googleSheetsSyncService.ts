@@ -156,7 +156,8 @@ export function takeSheetReturn(): SheetReturn | null {
 export async function syncSheetNow(): Promise<{ ok: boolean; waiting?: string; message?: string }> {
   try {
     const { ok, data } = await post('/api/sheets/sync-now');
-    const waiting = data?.reason === 'reconnect' ? 'reconnect' : data?.waiting ? 'busy' : undefined;
+    // `retryAt` = resting after Google's last error; otherwise another copy holds the clinic for a moment.
+    const waiting = data?.reason === 'reconnect' ? 'reconnect' : data?.retryAt ? 'later' : data?.waiting ? 'busy' : undefined;
     return { ok, waiting, message: data?.message };
   } catch {
     return { ok: false, message: 'Could not reach the server.' };
@@ -168,6 +169,27 @@ export async function repairSheet(): Promise<{ ok: boolean; message?: string }> 
   try {
     const { ok, data } = await post('/api/sheets/repair');
     return { ok, message: data?.message };
+  } catch {
+    return { ok: false, message: 'Could not reach the server.' };
+  }
+}
+
+/** The sheet's file name in Google Drive (owner only). Null when it cannot be read right now. */
+export async function getSheetName(): Promise<string | null> {
+  try {
+    const res = await apiFetch('/api/sheets/name');
+    const data = await res.json().catch(() => null);
+    return res.ok && data?.success ? String(data.title || '') : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Renames the sheet file in Google Drive (owner only). Tabs, rows and the link stay the same. */
+export async function renameSheet(title: string): Promise<{ ok: boolean; title?: string; message?: string }> {
+  try {
+    const { ok, data } = await post('/api/sheets/name', { title });
+    return { ok, title: data?.title, message: data?.message };
   } catch {
     return { ok: false, message: 'Could not reach the server.' };
   }

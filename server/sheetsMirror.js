@@ -181,7 +181,7 @@ export const certificateLayout = {
   kind: 'certificates',
   tab: CERTIFICATE_TAB,
   headers: CERTIFICATE_HEADERS,
-  totalColumns: CERTIFICATE_HEADERS.length + 2,
+  totalColumns: CERTIFICATE_HEADERS.length + 1, // + the hidden key; must end at lastColumn N (Google refuses wider rows)
   lastColumn: 'N',
   freezeRows: 2,
   freezeColumns: 2,

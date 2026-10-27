@@ -21,6 +21,7 @@ const ROLE_RULES = [
   ['/api/sheets/disconnect', ['owner']],
   ['/api/sheets/repair', ['owner']],
   ['/api/sheets/check', ['owner']],
+  ['/api/sheets/name', ['owner']],
   ['/api/sheets/sync-now', ['owner', 'doctor', 'receptionist']],
   ['/api/sheets/google', ['owner']],
   ['/api/admin', []], // platform admins only, see isAllowed()
@@ -279,6 +280,7 @@ export function limitFor(pathname, method) {
   if (pathname === '/api/sheets/sync-now') return { name: 'sheets-nudge', limit: 30 };
   if (pathname === '/api/sheets/repair') return { name: 'sheets-repair', limit: 3 };
   if (pathname === '/api/sheets/check') return { name: 'sheets-check', limit: 10 };
+  if (pathname === '/api/sheets/name') return { name: 'sheets-name', limit: 10 };
   return { name: 'general', limit: 600 };
 }
 

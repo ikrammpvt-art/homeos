@@ -264,6 +264,41 @@ export async function handleSheetsApi(req, res, pathname, sendJson, readJsonBody
   }
 
   // A read-only health report. Counts only: no patient names or notes leave the sheet.
+  // The sheet's file name in Google Drive (owner only). GET reads it from Google, POST renames the file.
+  // Only the title changes: the tabs, rows and the link stay the same.
+  if (pathname === '/api/sheets/name' && (req.method === 'GET' || req.method === 'POST')) {
+    const r = await sbRequest(`/rest/v1/clinic_sheets?clinic_id=eq.${clinicId}&select=*`);
+    if (!r.ok) { sendJson(502, { success: false, error: 'LOOKUP_FAILED' }); return true; }
+    const row = r.json?.[0];
+    if (!row) { sendJson(400, { success: false, error: 'NO_SHEET', message: 'No sheet is connected yet.' }); return true; }
+    if (row.needs_reconnect) {
+      sendJson(409, { success: false, error: 'RECONNECT_REQUIRED', message: 'Reconnect the Google account first.' });
+      return true;
+    }
+    let title = '';
+    if (req.method === 'POST') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      title = String(body?.title || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!title || title.length > 100) {
+        sendJson(400, { success: false, error: 'BAD_NAME', message: 'Use a name of 1 to 100 characters.' });
+        return true;
+      }
+    }
+    try {
+      const sheets = sheetClientFor(row);
+      if (title) {
+        await sheets.batchUpdate(row.spreadsheet_id, [
+          { updateSpreadsheetProperties: { properties: { title }, fields: 'title' } },
+        ]);
+      }
+      const meta = await sheets.info(row.spreadsheet_id);
+      sendJson(200, { success: true, title: meta.title || title });
+    } catch (err) {
+      sendJson(502, { success: false, error: 'GOOGLE_FAILED', message: `Google said: ${String(err.message || err).slice(0, 200)}` });
+    }
+    return true;
+  }
+
   if (pathname === '/api/sheets/check' && req.method === 'POST') {
     const r = await sbRequest(`/rest/v1/clinic_sheets?clinic_id=eq.${clinicId}&select=*`);
     if (!r.ok) { sendJson(502, { success: false, error: 'LOOKUP_FAILED' }); return true; }

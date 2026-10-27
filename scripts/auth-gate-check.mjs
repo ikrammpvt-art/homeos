@@ -98,6 +98,7 @@ async function main() {
     ['POST', '/api/whatsapp/send'], ['GET', '/api/sheets/status'], ['POST', '/api/sheets/connect'],
     ['POST', '/api/sheets/resync'], ['POST', '/api/sheets/disconnect'],
     ['POST', '/api/sheets/sync-now'], ['POST', '/api/sheets/repair'], ['POST', '/api/sheets/check'],
+    ['GET', '/api/sheets/name'], ['POST', '/api/sheets/name'],
     ['POST', '/api/rubrics/add'], ['POST', '/api/ai-voice-analyze'],
     // the old sheet routes are gone
     ['GET', '/api/sheet-config'], ['POST', '/api/sync-to-google-sheet'], ['POST', '/api/sheets/verify'], ['POST', '/api/sheets/sync-event'],
@@ -106,7 +107,8 @@ async function main() {
     ['POST', '/api/clinics/register'], ['GET', '/api/clinic-data'], ['POST', '/api/clinic-data'],
     ['GET', '/api/admin/clinics'], ['GET', '/api/admin/audit'], ['GET', '/api/staff'], ['POST', '/api/staff'],
   ];
-  for (const [m, p] of protectedRoutes) {
+  for (const [i, [m, p]] of protectedRoutes.entries()) {
+    if (i && i % 20 === 0) resetLimits(); // the no-token budget per address is smaller than this list
     const r = await call(m, p, m === 'POST' ? { body: {} } : {});
     check(`${m} ${p} without token is 401`, r.status === 401, `got ${r.status}`);
   }
@@ -190,10 +192,15 @@ async function main() {
   check('front desk cannot repair a sheet', rp1.status === 403, `got ${rp1.status}`);
   const ck1 = await call('POST', '/api/sheets/check', { token: recA.token });
   check('front desk cannot check a sheet', ck1.status === 403, `got ${ck1.status}`);
+  const nm1 = await call('POST', '/api/sheets/name', { token: recA.token, body: { title: 'Hijacked' } });
+  const nm1g = await call('GET', '/api/sheets/name', { token: recA.token });
+  check('front desk can neither read nor rename the sheet', nm1.status === 403 && nm1g.status === 403, `got ${nm1.status}/${nm1g.status}`);
   const rp2 = await call('POST', '/api/sheets/repair', { token: docA.token });
   check('owner with no sheet gets a clear NO_SHEET', rp2.status === 400 && rp2.json?.error === 'NO_SHEET', `got ${rp2.status}`);
   const ck2 = await call('POST', '/api/sheets/check', { token: docA.token });
   check('owner with no sheet gets a clear NO_SHEET on check', ck2.status === 400 && ck2.json?.error === 'NO_SHEET', `got ${ck2.status}`);
+  const nm2 = await call('POST', '/api/sheets/name', { token: docA.token, body: { title: 'New name' } });
+  check('owner with no sheet gets a clear NO_SHEET on rename', nm2.status === 400 && nm2.json?.error === 'NO_SHEET', `got ${nm2.status}`);
   const rlsLeak = await docA.client.from('clinic_sheets').select('*');
   check('browsers cannot read the sheet links table', !!rlsLeak.error || (rlsLeak.data || []).length === 0);
   const rlsWrite = await docA.client.from('clinic_sheets').insert({ clinic_id: clinicA, spreadsheet_id: 'y'.repeat(30), tab_name: 'Dr_X' });

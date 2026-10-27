@@ -18,8 +18,13 @@ const {
   PATIENT_TAB, CERTIFICATE_TAB, DATA_START_ROW,
   SheetsError, buildRow, buildPatientRow, buildCertificateRow,
   parseSpreadsheetId, formatTabName, formatDateOnly,
+  visitLayout, patientLayout, certificateLayout, columnLetter,
 } = await import('../server/sheetsMirror.js');
-const { runSheetsSyncOnce } = await import('../server/sheetsWorker.js');
+const { runSheetsSyncOnce: runAll } = await import('../server/sheetsWorker.js');
+// This check shares the live database, so every copy run is limited to the clinics this check created.
+const runSheetsSyncOnce = (o = {}) => runAll({ ...o, onlyClinics: [created.clinic, ...created.extraClinics].filter(Boolean) });
+// A closed output (for example piping into `head`) must not kill the run before the clean-up.
+process.stdout.on('error', () => {});
 const { sbRequest } = await import('../server/supabaseAdmin.js');
 
 const opts = { auth: { persistSession: false, autoRefreshToken: false } };
@@ -72,12 +77,14 @@ function fakeSheets() {
     return { tab, startRow, endRow, startCol, endCol };
   };
 
+  const titles = new Map();
   return {
-    sheets, props, log, state, created: [],
+    sheets, props, log, state, created: [], titles,
 
     async createSpreadsheet(title, tab) {
       const id = `GoogleMade_${this.created.length + 1}_${crypto.randomBytes(4).toString('hex')}`;
       this.created.push({ id, title });
+      titles.set(id, title);
       book(id);
       sheets.get(id).set(tab, []);
       props.get(id).set(tab, { sheetId: nextSheetId++, frozenRowCount: 0, frozenColumnCount: 0 });
@@ -90,7 +97,7 @@ function fakeSheets() {
         const p = propOf(id, title);
         return { title, sheetId: p.sheetId, frozenRowCount: p.frozenRowCount, frozenColumnCount: p.frozenColumnCount };
       });
-      return { title: 'Test', tabs: out.map(s => s.title), sheets: out };
+      return { title: titles.get(id) || 'Test', tabs: out.map(s => s.title), sheets: out };
     },
 
     async readValues(id, range) {
@@ -113,6 +120,10 @@ function fakeSheets() {
       const r = parseRange(range);
       const rows = sheets.get(id)?.get(r.tab);
       if (!rows) throw new SheetsError(`Unable to parse range: ${range}`, 400);
+      // Like Google: a row wider than the range is refused, not trimmed.
+      const width = r.endCol - r.startCol + 1;
+      const wide = values.find(v => v.length > width);
+      if (wide) throw new SheetsError(`Requested writing within range [${range}], but tried writing to column ${wide.length - 1 + r.startCol}`, 400);
       for (let i = 0; i < values.length; i++) {
         const target = r.startRow - 1 + i;
         while (rows.length <= target) rows.push([]);
@@ -130,6 +141,11 @@ function fakeSheets() {
       log.batch++;
       const replies = [];
       for (const req of requests || []) {
+        if (req.updateSpreadsheetProperties) {
+          titles.set(id, req.updateSpreadsheetProperties.properties?.title);
+          replies.push({});
+          continue;
+        }
         if (req.addSheet) {
           const title = req.addSheet.properties?.title;
           if (!title) { replies.push({}); continue; }
@@ -173,11 +189,12 @@ function fakeSheets() {
       return this.readValues(id, `${tab}!A${startRow}:${lastColumn}`);
     },
 
-    async updateRows(id, tab, updates) {
+    async updateRows(id, tab, updates, lastColumn = 'AR') {
       if (state.failWith) throw state.failWith;
       log.valueInputOptions.add('RAW');
       const rows = sheets.get(id)?.get(tab);
       if (!rows) throw new SheetsError(`Unable to parse range: ${tab}`, 400);
+      if (updates.some(u => u.values.length > colIndex(lastColumn) + 1)) throw new SheetsError(`Row wider than ${tab}!A:${lastColumn}`, 400);
       for (const u of updates) {
         rows[u.rowIndex - 1] = u.values.slice();
         log.updates++;
@@ -185,11 +202,12 @@ function fakeSheets() {
       if (state.onUpdate) await state.onUpdate();
     },
 
-    async appendRows(id, tab, newRows) {
+    async appendRows(id, tab, newRows, lastColumn = 'AR') {
       if (state.failWith) throw state.failWith;
       log.valueInputOptions.add('RAW');
       const rows = sheets.get(id)?.get(tab);
       if (!rows) throw new SheetsError(`Unable to parse range: ${tab}`, 400);
+      if (newRows.some(r => r.length > colIndex(lastColumn) + 1)) throw new SheetsError(`Row wider than ${tab}!A:${lastColumn}`, 400);
       for (const row of newRows) { rows.push(row.slice()); log.appends++; }
     },
   };
@@ -262,6 +280,10 @@ async function main() {
   };
   const crow = buildCertificateRow({ certificate: cert, doctorName: 'Dr Test' });
   check('a certificate row has 14 cells: 12 readable + id + hidden key', crow.length === 14 && crow[0].includes('0042') && crow[11].includes('Rest for two days') && crow[13] === cert.id);
+  // Google refuses a row wider than its range (the real "tried writing to column [O]" error on Certificates).
+  for (const l of [visitLayout('Dr_Test'), patientLayout, certificateLayout]) {
+    check(`${l.kind}: the columns end exactly at ${l.lastColumn} (headers + hidden key)`, columnLetter(l.totalColumns - 1) === l.lastColumn && l.headers.length + 1 === l.totalColumns, `${l.totalColumns} cols -> ${columnLetter(l.totalColumns - 1)}`);
+  }
   check('headers cover A to AQ plus the hidden AR key', TAB_HEADERS.length === 43 && PATIENT_HEADERS.length === 20 && CERTIFICATE_HEADERS.length === 13);
   check('a Google Sheets link is turned into its id', parseSpreadsheetId('https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit#gid=0') === '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789' && parseSpreadsheetId('nope') === null);
   check('tab names drop characters Sheets forbids', formatTabName('Asha: Patil/1') === 'Dr_Asha_Patil1');
@@ -527,6 +549,17 @@ async function googleDriveMode({ clinicId, doc, fake, ownerId, visitId }) {
   const stat = await call('/api/sheets/status', { method: 'GET' });
   const statText = JSON.stringify(stat.json);
   check('status shows Google mode, the Google account and no token', stat.json?.mode === 'google' && stat.json.googleEmail === 'doctor@gmail.test' && !/rt-secret|refresh_token|v1\./.test(statText), statText);
+
+  console.log('\nGoogle Drive mode: the sheet\'s name');
+  const nameGet = await call('/api/sheets/name', { method: 'GET' });
+  check('the owner can see the sheet\'s current name', nameGet.status === 200 && nameGet.json?.title === 'HomeoOS visits - Sheets Test', JSON.stringify(nameGet.json));
+  const renamed = await call('/api/sheets/name', { body: { title: '  Clinic   visits\n2026 ' } });
+  check('renaming changes only the file name (cleaned of line breaks and extra spaces)', renamed.status === 200 && renamed.json?.title === 'Clinic visits 2026' && fake.titles.get(row1.spreadsheet_id) === 'Clinic visits 2026' && fake.sheets.get(row1.spreadsheet_id).has(row1.tab_name), JSON.stringify(renamed.json));
+  const blank = await call('/api/sheets/name', { body: { title: '   ' } });
+  const tooLong = await call('/api/sheets/name', { body: { title: 'x'.repeat(101) } });
+  check('an empty or over-long name is refused and nothing changes', blank.status === 400 && tooLong.status === 400 && fake.titles.get(row1.spreadsheet_id) === 'Clinic visits 2026');
+  const { data: rowAfterName } = await admin.from('clinic_sheets').select('spreadsheet_id, tab_name').eq('clinic_id', clinicId).single();
+  check('the connection itself is unchanged by a rename', rowAfterName.spreadsheet_id === row1.spreadsheet_id && rowAfterName.tab_name === row1.tab_name);
 
   console.log('\nGoogle Drive mode: the copy itself');
   const tokenClient = sheet => {

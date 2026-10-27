@@ -9,6 +9,8 @@ import {
   disconnectSheet,
   syncSheetNow,
   repairSheet,
+  getSheetName,
+  renameSheet,
   checkSheet,
   startGoogleSheet,
   takeSheetReturn,
@@ -30,7 +32,10 @@ export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOp
   const [status, setStatus] = useState<SheetStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [sheetInput, setSheetInput] = useState('');
-  const [busy, setBusy] = useState<'' | 'connect' | 'sync' | 'repair' | 'check' | 'disconnect' | 'google'>('');
+  const [busy, setBusy] = useState<'' | 'connect' | 'sync' | 'repair' | 'check' | 'disconnect' | 'google' | 'rename'>('');
+  const [sheetName, setSheetName] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const [nameInput, setNameInput] = useState('');
   const [check, setCheck] = useState<SheetCheck | null>(null);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -124,6 +129,10 @@ export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOp
     setBusy('');
     if (result.waiting === 'reconnect') {
       setMessage({ type: 'error', text: 'Reconnect the Google account first.' });
+    } else if (result.waiting === 'later') {
+      setMessage({ type: 'error', text: isOwner
+        ? 'Copying is paused after the last Google error and tries again by itself. To try now, press Repair sheet.'
+        : 'Copying is paused after the last Google error and tries again by itself.' });
     } else if (result.waiting) {
       setMessage({ type: 'success', text: 'A copy is already running. It will finish in a moment.' });
     } else if (result.ok) {
@@ -147,6 +156,31 @@ export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOp
       setMessage({ type: 'error', text: result.message || 'Could not repair the sheet. Try again in a minute.' });
     }
     await load();
+  };
+
+  // The file name is read from Google only for the owner, once per opening of this window.
+  const connectedNow = Boolean(status?.connected) && !status?.needsReconnect;
+  useEffect(() => {
+    if (!isOpen || !isOwner || !connectedNow) { setSheetName(null); setRenaming(false); return; }
+    let cancelled = false;
+    void getSheetName().then(t => { if (!cancelled) setSheetName(t); });
+    return () => { cancelled = true; };
+  }, [isOpen, isOwner, connectedNow]);
+
+  const handleRename = async () => {
+    const title = nameInput.trim();
+    if (!title) return;
+    setBusy('rename');
+    setMessage(null);
+    const result = await renameSheet(title);
+    setBusy('');
+    if (result.ok) {
+      setSheetName(result.title || title);
+      setRenaming(false);
+      setMessage({ type: 'success', text: `The sheet is now called "${result.title || title}" in your Google Drive.` });
+    } else {
+      setMessage({ type: 'error', text: result.message || 'Could not rename the sheet. Try again in a minute.' });
+    }
   };
 
   const handleCheck = async () => {
@@ -220,6 +254,49 @@ export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOp
                   <>
                     <dt className="text-slate-500">Google Drive of</dt>
                     <dd className="break-all">{status.googleEmail || 'your Google account'}</dd>
+                  </>
+                )}
+                {isOwner && !status.needsReconnect && (
+                  <>
+                    <dt className="text-slate-500 self-center">Sheet name</dt>
+                    <dd>
+                      {renaming ? (
+                        <form
+                          className="flex flex-wrap items-center gap-2"
+                          onSubmit={e => { e.preventDefault(); if (busy === '') void handleRename(); }}
+                        >
+                          <label htmlFor="sheet-name" className="sr-only">New sheet name</label>
+                          <input
+                            id="sheet-name"
+                            type="text"
+                            value={nameInput}
+                            maxLength={100}
+                            autoFocus
+                            onChange={e => setNameInput(e.target.value)}
+                            onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setRenaming(false); } }}
+                            className={`flex-1 min-w-0 min-h-11 px-3.5 bg-white dark:bg-slate-950 text-sm rounded-xl border border-slate-300 dark:border-slate-700 ${focusRing}`}
+                          />
+                          <button type="submit" disabled={busy !== '' || !nameInput.trim()} className={`${btn} bg-emerald-700 hover:bg-emerald-800 text-white`}>
+                            {busy === 'rename' ? <><RefreshCw className="w-4 h-4 animate-spin" /> Saving</> : 'Save'}
+                          </button>
+                          <button type="button" onClick={() => setRenaming(false)} disabled={busy === 'rename'} className={`${btn} border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800`}>
+                            Cancel
+                          </button>
+                        </form>
+                      ) : (
+                        <span className="flex flex-wrap items-center gap-x-3">
+                          <span className="break-all">{sheetName ?? 'Reading from Google'}</span>
+                          <button
+                            type="button"
+                            onClick={() => { setNameInput(sheetName || ''); setRenaming(true); }}
+                            disabled={busy !== ''}
+                            className={`inline-flex items-center min-h-11 font-semibold text-emerald-800 dark:text-emerald-400 hover:underline rounded cursor-pointer disabled:opacity-50 ${focusRing}`}
+                          >
+                            Rename
+                          </button>
+                        </span>
+                      )}
+                    </dd>
                   </>
                 )}
                 <dt className="text-slate-500">Last copied</dt>

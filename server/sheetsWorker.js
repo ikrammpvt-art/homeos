@@ -363,7 +363,8 @@ export async function syncClinicNow(clinicId, { client = null, limit = NUDGE_VIS
  * One pass. Safe to call from a scheduler every minute. Returns counts only (no patient details).
  * `client` (one client for every clinic) or `clientFor` (sheet -> client) can be replaced in tests.
  */
-export async function runSheetsSyncOnce({ limit = 100, client = null, clientFor = null } = {}) {
+// `onlyClinics` (tests): touch no other clinic. Their visits are handed straight back, their sheet rows never read.
+export async function runSheetsSyncOnce({ limit = 100, client = null, clientFor = null, onlyClinics = null } = {}) {
   const robot = client || createSheetsClient();
   const pick = clientFor || (client ? () => client : sheet => clientForSheet(sheet, robot));
   if (running) return { skipped: true, reason: 'already running' };
@@ -377,12 +378,18 @@ export async function runSheetsSyncOnce({ limit = 100, client = null, clientFor 
   try {
     const claimedRes = await sbRequest('/rest/v1/rpc/claim_sheet_visits', { method: 'POST', body: { p_limit: limit } });
     if (!claimedRes.ok) throw new Error(`claim failed (${claimedRes.status})`);
-    const visits = claimedRes.json || [];
+    let visits = claimedRes.json || [];
+    if (onlyClinics) {
+      const others = visits.filter(v => !onlyClinics.includes(v.clinic_id));
+      if (others.length) await releaseClaims(others.map(v => v.id));
+      visits = visits.filter(v => onlyClinics.includes(v.clinic_id));
+    }
     result.claimed = visits.length;
 
     const claimedIds = [...new Set(visits.map(v => v.clinic_id))];
+    const only = onlyClinics ? `&clinic_id=${inList(onlyClinics)}` : '';
     const connectedRes = await sbRequest(
-      '/rest/v1/clinic_sheets?select=*&needs_reconnect=eq.false&order=last_sync_at.asc.nullsfirst&limit=50',
+      `/rest/v1/clinic_sheets?select=*&needs_reconnect=eq.false${only}&order=last_sync_at.asc.nullsfirst&limit=50`,
     );
     if (!connectedRes.ok) {
       await releaseClaims(visits.map(v => v.id));
