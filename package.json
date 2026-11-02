@@ -19,6 +19,7 @@
     "sheets-sync": "node scripts/run-sheets-sync.mjs",
     "backup-db": "node scripts/backup-db.mjs",
     "backup-restore-check": "node scripts/backup-restore-check.mjs",
+    "backup-gcs-check": "node --test scripts/backup-gcs.test.mjs",
     "secret-scan": "node scripts/secret-scan.mjs",
     "preflight": "node scripts/preflight.mjs",
     "set-pin": "node scripts/set-access-pin.mjs",

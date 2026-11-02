@@ -31,6 +31,9 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY --chown=node:node server ./server
+# The nightly backup job (Cloud Run job homeos-backup) runs from this same image. Only the three backup
+# files are copied; restore stays on the owner's own computer, because only it holds the private key.
+COPY --chown=node:node scripts/backup-lib.mjs scripts/backup-gcs.mjs scripts/backup-db.mjs ./scripts/
 COPY --chown=node:node --from=build /app/dist ./dist
 # The ready-to-open repertory from the build stage. The server only unpacks a .gz if this file is missing.
 RUN mkdir -p /app/data && chown node:node /app/data

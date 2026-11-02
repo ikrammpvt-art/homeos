@@ -213,7 +213,22 @@ BACKUP_PUBLIC_KEY="$(cat ~/homeos-backup-keys/backup-public.pem)" npx -p node@22
 ```
 It prints counts and a file name only. Copy the `.hosbk` file to a second place (Google Drive, USB). It is encrypted, so the place is not a privacy risk.
 
-**Step 3. Teach GitHub to do it every night.** Repository, Settings, Secrets and variables, Actions: add `SUPABASE_A_URL`, `SUPABASE_A_SECRET_KEY` and `BACKUP_PUBLIC_KEY` (the contents of `backup-public.pem`). Then check the Actions tab. GitHub normally lists a "Run workflow" button only for workflows that exist on the default branch, which is `main` (the live app, untouched), so the nightly job probably will not appear or run until cutover (O-19). Until then repeat Step 2 yourself each week, or use the Cloud Scheduler route if you add one.
+**Step 3 (new, recommended). Nightly backup in Google Cloud, outside Supabase.** In Cloud Shell, after a normal `deploy`:
+1. Upload `backup-public.pem` (Cloud Shell menu, Upload; the PUBLIC file only, never the private one), then `gcloud secrets create BACKUP_PUBLIC_KEY --data-file=backup-public.pem`.
+2. `bash deploy/cloudrun/deploy.sh backup`
+This makes a storage bucket in Delhi (`<project>-homeos-backups`, private, never public), a backup identity that may only ADD files (it cannot read, replace or delete them), a Cloud Run job, and a 02:00 India-time schedule. It then runs the first backup and lists the file. Every backup is kept at least 30 days (the bucket refuses to delete younger files) and removed after a year. Cost: a few rupees a month.
+To get a backup out (any day, any computer with your Google login): Google Cloud console, Cloud Storage, the bucket, the month folder, Download. Or in Cloud Shell `gcloud storage cp gs://<bucket>/<month>/<file>.hosbk .`. Keep a copy on a USB stick each month as a third place.
+Optional, permanent: `gcloud storage buckets update gs://<bucket> --lock-retention-period` makes the 30 days unbreakable even for you. It cannot be undone; do it only after one restore drill works.
+
+**If Supabase is ever hacked, lost or locked (disaster restore):**
+1. Do not touch the hacked project. Make a NEW Supabase project (Mumbai).
+2. Apply every file in `supabase/migrations/` in number order (SQL editor, paste and run each).
+3. On your own computer, with the new project's URL and secret key in a separate env file: `node scripts/restore-backup.mjs <file>.hosbk --private-key ~/homeos-backup-keys/backup-private.pem --dry-run`, read the counts, then run it without `--dry-run`.
+4. Switch the app to the new project: new Supabase URL and keys in Cloud Run secrets and in the Cloudflare build settings, then redeploy both. Set Google sign-in in the new project's Auth settings.
+5. Everyone signs in again (passwords are never in backups; Google sign-in works as before). Data changed after the backup time is lost; that is at most one day.
+6. Rotate every key the old project could have exposed (DEPLOY.md Part 10).
+
+**Step 3b (old route). GitHub every night.** Repository, Settings, Secrets and variables, Actions: add `SUPABASE_A_URL`, `SUPABASE_A_SECRET_KEY` and `BACKUP_PUBLIC_KEY` (the contents of `backup-public.pem`). Then check the Actions tab. GitHub normally lists a "Run workflow" button only for workflows that exist on the default branch, which is `main` (the live app, untouched), so the nightly job probably will not appear or run until cutover (O-19). Until then repeat Step 2 yourself each week, or use the Cloud Scheduler route if you add one.
 
 **Step 4. The restore drill, into a TEST project (never the live one).** Make a second free Supabase project, apply `supabase/migrations/0001` to `0011` to it, and put its URL and secret key into a separate env file. Then:
 ```

@@ -98,8 +98,58 @@ case "${1:-}" in
       --headers "X-Cron-Secret=$SECRET" --attempt-deadline 120s >/dev/null
     echo "Scheduler job homeos-sheets-sync is set: every minute, POST $URL/api/cron/sheets-sync"
     ;;
+  backup)
+    # Nightly encrypted backup, kept OUTSIDE Supabase (Google Cloud Storage, Delhi). Run once, after
+    # "deploy" (the job reuses the live server's image). Needs the secret BACKUP_PUBLIC_KEY = the contents
+    # of backup-public.pem. The private key never comes here: it stays offline with the owner.
+    BUCKET="${BACKUP_BUCKET:-${PROJECT_ID}-homeos-backups}"
+    BACKUP_REGION="asia-south2"               # Delhi: a different region from the server and Supabase (Mumbai)
+    KEEP_DAYS="${BACKUP_KEEP_DAYS:-30}"       # nobody, not even this job, can delete a backup younger than this
+    BK_SA_NAME="homeos-backup"
+    BK_SA="${BK_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
+    for NAME in SUPABASE_A_SECRET_KEY BACKUP_PUBLIC_KEY; do
+      gcloud secrets describe "$NAME" >/dev/null 2>&1 || { echo "Missing secret $NAME (see DEPLOY.md Part 8)" >&2; exit 1; }
+    done
+    gcloud services enable storage.googleapis.com run.googleapis.com cloudscheduler.googleapis.com
+    if ! gcloud storage buckets describe "gs://$BUCKET" >/dev/null 2>&1; then
+      gcloud storage buckets create "gs://$BUCKET" --location "$BACKUP_REGION" \
+        --uniform-bucket-level-access --public-access-prevention
+    fi
+    # Keep every backup at least KEEP_DAYS; delete backups older than a year (cost stays near zero).
+    gcloud storage buckets update "gs://$BUCKET" --retention-period "${KEEP_DAYS}d" >/dev/null
+    printf '{"rule":[{"action":{"type":"Delete"},"condition":{"age":365}}]}' > /tmp/homeos-backup-lifecycle.json
+    gcloud storage buckets update "gs://$BUCKET" --lifecycle-file /tmp/homeos-backup-lifecycle.json >/dev/null
+    rm -f /tmp/homeos-backup-lifecycle.json
+    if ! gcloud iam service-accounts describe "$BK_SA" >/dev/null 2>&1; then
+      gcloud iam service-accounts create "$BK_SA_NAME" --display-name "HomeoOS nightly backup (may only add files)"
+    fi
+    # The backup identity may ADD files to this one bucket. It cannot read, list, replace or delete them,
+    # so a break-in through it cannot destroy or steal earlier backups.
+    gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" --member "serviceAccount:$BK_SA" --role roles/storage.objectCreator >/dev/null
+    for NAME in SUPABASE_A_SECRET_KEY BACKUP_PUBLIC_KEY; do
+      gcloud secrets add-iam-policy-binding "$NAME" --member "serviceAccount:$BK_SA" --role roles/secretmanager.secretAccessor >/dev/null
+    done
+    IMAGE="$(gcloud run services describe "$SERVICE" --region "$REGION" --format='value(spec.template.spec.containers[0].image)')"
+    [ -n "$IMAGE" ] || { echo "Deploy the server first: bash deploy/cloudrun/deploy.sh deploy" >&2; exit 1; }
+    gcloud run jobs deploy homeos-backup --region "$REGION" --image "$IMAGE" \
+      --service-account "$BK_SA" --memory 2Gi --cpu 1 --task-timeout 30m --max-retries 1 \
+      --command node --args "scripts/backup-db.mjs,--gcs,$BUCKET" \
+      --set-env-vars "SUPABASE_A_URL=$SUPABASE_URL" \
+      --set-secrets "SUPABASE_A_SECRET_KEY=SUPABASE_A_SECRET_KEY:latest,BACKUP_PUBLIC_KEY=BACKUP_PUBLIC_KEY:latest"
+    # The scheduler starts the job as the same identity, which may start this one job and nothing else.
+    gcloud run jobs add-iam-policy-binding homeos-backup --region "$REGION" --member "serviceAccount:$BK_SA" --role roles/run.invoker >/dev/null
+    if gcloud scheduler jobs describe homeos-backup-nightly --location "$REGION" >/dev/null 2>&1; then VERB=update; else VERB=create; fi
+    gcloud scheduler jobs "$VERB" http homeos-backup-nightly --location "$REGION" \
+      --schedule "0 2 * * *" --time-zone "Asia/Kolkata" \
+      --uri "https://run.googleapis.com/v2/projects/$PROJECT_ID/locations/$REGION/jobs/homeos-backup:run" \
+      --http-method POST --oauth-service-account-email "$BK_SA" >/dev/null
+    echo "Nightly backup set: 02:00 India time -> gs://$BUCKET (kept at least $KEEP_DAYS days)."
+    echo "Running the first backup now (a few minutes)..."
+    gcloud run jobs execute homeos-backup --region "$REGION" --wait
+    gcloud storage ls -l "gs://$BUCKET/**" | tail -5
+    ;;
   *)
-    echo "Usage: bash deploy/cloudrun/deploy.sh enable | iam | deploy | scheduler"
+    echo "Usage: bash deploy/cloudrun/deploy.sh enable | iam | deploy | scheduler | backup"
     exit 1
     ;;
 esac
