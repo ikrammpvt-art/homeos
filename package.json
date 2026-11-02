@@ -21,6 +21,7 @@
     "backup-restore-check": "node scripts/backup-restore-check.mjs",
     "backup-gcs-check": "node --test scripts/backup-gcs.test.mjs",
     "admin-step-up-check": "node --test scripts/admin-step-up.test.mjs",
+    "server-crash-check": "node --test scripts/server-crash-guard.test.mjs",
     "secret-scan": "node scripts/secret-scan.mjs",
     "preflight": "node scripts/preflight.mjs",
     "set-pin": "node scripts/set-access-pin.mjs",

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { 
   COMMON_HOMEOPATHIC_REMEDIES, 
@@ -68,7 +68,22 @@ export const CasePaper: React.FC = () => {
   const [rxDays, setRxDays] = useState<number>(14);
   const [rxGenericName, setRxGenericName] = useState('');
 
+  // Ctrl+S saves. Hooks must all run before any early return (React rule), so the key listener lives
+  // here and calls the newest save function through a ref.
+  const saveRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && saveRef.current) {
+        e.preventDefault();
+        saveRef.current();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
   if (!currentVisit || !selectedPatient) {
+    saveRef.current = null;
     return (
       <div className="p-8 text-center bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 m-6 transition-colors">
         <p className="text-slate-500 dark:text-slate-400 text-xs">Please select a patient from OPD queue or register to open the Consultation Desk.</p>
@@ -159,16 +174,6 @@ export const CasePaper: React.FC = () => {
     setRxMedicineName(COMMON_HOMEOPATHIC_REMEDIES[1]?.name || '');
   };
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
-        e.preventDefault();
-        handleSave();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [consultationFee, currentVisit, selectedPatient]);
 
   const handleRepeatRemedy = (rx: {
     medicineName: string;
@@ -214,6 +219,7 @@ export const CasePaper: React.FC = () => {
     // Immediately redirect to Daily OPD Register as requested
     setActiveTab('sheet');
   };
+  saveRef.current = handleSave;
 
   const handleOpenPrint = (mode: 'P' | 'DR') => {
     setPrintMode(mode);

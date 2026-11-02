@@ -85,7 +85,30 @@ function readJsonBody(req, maxSize = 128 * 1024) {
 }
 
 export async function handleRepertoryApi(req, res, next) {
-  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  try {
+    return await handleRequest(req, res, next);
+  } catch (err) {
+    // Last line of defence: one bad request must never stop the whole server.
+    console.error('[API] request failed:', err?.code || err?.name || 'error');
+    if (!res.headersSent) {
+      res.writeHead(500, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ success: false, error: 'SERVER_ERROR' }));
+    } else if (!res.writableEnded) {
+      res.end();
+    }
+  }
+}
+
+async function handleRequest(req, res, next) {
+  let url;
+  try {
+    url = new URL(req.url, 'http://localhost');
+  } catch {
+    // For example a request for "//": not a valid address, so answer 400 instead of throwing.
+    res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ success: false, error: 'BAD_URL' }));
+    return;
+  }
   const pathname = url.pathname;
 
   if (!pathname.startsWith('/api/')) {

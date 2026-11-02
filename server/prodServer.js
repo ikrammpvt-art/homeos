@@ -170,6 +170,11 @@ const server = http.createServer((req, res) => {
   });
 });
 
+// Safety net: log and keep serving instead of letting one stray error stop the server.
+process.on('unhandledRejection', (err) => {
+  console.error('[Server] unhandled rejection:', err?.code || err?.name || 'error', err?.message || '');
+});
+
 server.listen(PORT, HOST, () => {
   console.log('====================================================');
   console.log(`🚀 Homeopathy SaaS Cloud Server is LIVE on Railway!`);

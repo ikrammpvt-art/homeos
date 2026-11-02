@@ -331,7 +331,7 @@ export async function handleAdminApi(req, res, pathname, sendJson, query, readJs
     const code = String(body?.code || '').trim().toUpperCase();
     const confirm = String(body?.confirm || '').trim().toUpperCase();
     const refuse = (status, payload) => {
-      void logAdmin(req, 'admin_manage_denied', { route: pathname, code, reason: payload.error });
+      void logAdmin(req, 'admin_manage_denied', { route: pathname, code, reason: payload.error }).catch(() => {});
       sendJson(status, payload);
       return true;
     };
@@ -368,7 +368,7 @@ export async function handleAdminApi(req, res, pathname, sendJson, query, readJs
     // A refused attempt (4xx) is also written to the log, best effort, so probing leaves a trace.
     const realSend = sendJson;
     sendJson = (status, payload) => {
-      if (status >= 400 && status < 500) void logAdmin(req, 'admin_manage_denied', { route: pathname, email, reason: payload?.error });
+      if (status >= 400 && status < 500) void logAdmin(req, 'admin_manage_denied', { route: pathname, email, reason: payload?.error }).catch(() => {});
       realSend(status, payload);
     };
     const unavailable = () => sendJson(503, { success: false, error: 'AUDIT_UNAVAILABLE', message: 'Could not write the admin log, so nothing was changed.' });
