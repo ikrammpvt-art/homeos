@@ -274,7 +274,7 @@ export function limitFor(pathname, method) {
   if (pathname.startsWith('/api/admin/pins') && method !== 'GET') return { name: 'admin-pins', limit: 20 };
   if ((pathname === '/api/admin/people/remove' || pathname === '/api/admin/clinics/wipe') && method !== 'GET') return { name: 'admin-destroy', limit: 5 };
   if ((pathname === '/api/admin/admins' || pathname === '/api/admin/admins/remove' || pathname === '/api/admin/people/suspend') && method !== 'GET') return { name: 'admin-people', limit: 10 };
-  if (pathname === '/api/admin/patients') return { name: 'admin-find', limit: 60 };
+  if (['/api/admin/patients', '/api/admin/patient-search', '/api/admin/patient-doctors'].includes(pathname)) return { name: 'admin-find', limit: 60 };
   if (pathname.startsWith('/api/staff') && method !== 'GET') return { name: 'staff-write', limit: 20 };
   if (pathname === '/api/whatsapp/send') return { name: 'wa-send', limit: 30 };
   if (pathname === '/api/sheets/sync-now') return { name: 'sheets-nudge', limit: 30 };

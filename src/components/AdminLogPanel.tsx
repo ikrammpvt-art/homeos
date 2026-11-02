@@ -13,6 +13,7 @@ const ACTION_LABEL: Record<string, string> = {
   admin_remove: 'Removed an admin',
   clinic_wipe: 'Wiped a clinic',
   patient_search: 'Searched patients',
+  doctor_directory: 'Browsed doctors',
   admin_manage_denied: 'Refused',
 };
 // Actions that delete or hand out power, or were refused: shown in red so they stand out when scanning.
@@ -42,7 +43,9 @@ function describe(l: AdminLogRow): string {
     case 'person_remove':
       return `${d.email}${d.orphanedClinics?.length ? `; left without an owner: ${d.orphanedClinics.join(', ')}` : ''}`;
     case 'patient_search':
-      return `by ${d.kind || 'name'}${d.clinic ? ` in ${d.clinic}` : ' in all clinics'}, ${d.results ?? 0} found`;
+      return `by ${d.kind || 'name'}${d.clinic ? ` in ${d.clinic}` : d.clinicId ? ' in a selected clinic' : d.doctorId ? ' in a doctor’s clinics' : ' in all clinics'}, ${d.results ?? 0} found`;
+    case 'doctor_directory':
+      return `${d.filtered ? 'Filtered doctor list' : 'Doctor list'}, ${d.results ?? 0} shown`;
     case 'admin_manage_denied': {
       const what = String(d.route || '').replace('/api/admin/', '');
       return `${what} for ${d.email || d.code || '?'}: ${REASON[d.reason] || d.reason || 'refused'}`;

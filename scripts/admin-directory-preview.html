@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Patient directory test fixture</title></head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+  <main class="max-w-6xl mx-auto p-4 sm:p-6"><h1 class="text-xl font-bold mb-2">Find patient</h1>
+  <p class="text-sm text-slate-600 dark:text-slate-300 mb-6">Local test fixture. All names, clinics and phone placeholders below are examples. No database connection.</p><div id="root"></div></main>
+  <script type="module">
+    import React from 'react';
+    import { createRoot } from 'react-dom/client';
+    import { AdminPatientFinder } from '/src/components/AdminPatientFinder.tsx';
+    import '/src/index.css';
+    const clinic = n => ({ id: `20000000-0000-4000-8000-${String(n).padStart(12, '0')}`, code: ['EXAMPLE_A','EXAMPLE_B','EXAMPLE_SHARED'][n-1], name: `Example clinic ${n}` });
+    const doctor = (n, clinics) => ({ userId: `10000000-0000-4000-8000-${String(n).padStart(12,'0')}`, name: `Example doctor ${n}`, email: `doctor-${n}@example.invalid`, clinics: clinics.map(clinic) });
+    const doctors = [doctor(1,[1,3]),doctor(2,[2,3]),doctor(3,[3])];
+    const patients = Array.from({length:63},(_,i)=>{
+      const n=i<61?1:i===61?2:3, prn=i<61?String(i+1).padStart(4,'0'):'0042';
+      return { patientId:`30000000-0000-4000-8000-${String(i+1).padStart(12,'0')}`, clinicId:clinic(n).id,
+        clinicCode:clinic(n).code,clinicName:clinic(n).name,prn,nameParts:{title:'Mr.',firstName:`Example patient ${i+1}`,middleName:' ',surname:'Directory'},
+        phone:'[Example phone]',doctors:doctors.filter(d=>d.clinics.some(c=>c.id===clinic(n).id)).map(d=>({userId:d.userId,name:d.name})),registeredAt:'2026-01-01T00:00:00Z',matchKind:'doctor-clinic' };
+    });
+    window.directoryFixture={requests:[],denyNextMore:false,failNextMore:false};
+    window.fetch=async(input,options)=>{
+      const path=new URL(typeof input==='string'?input:input.url,location.href).pathname;
+      if(!['/api/admin/patient-doctors','/api/admin/patient-search'].includes(path))throw new Error('Test fixture blocks external requests');
+      const body=JSON.parse(options.body);window.directoryFixture.requests.push({path,body});
+      await new Promise(resolve=>setTimeout(resolve,body.q==='slow'?1200:body.cursor?(window.directoryFixture.moreDelay||40):40));
+      if(body.cursor&&window.directoryFixture.denyNextMore){window.directoryFixture.denyNextMore=false;return Response.json({success:false,message:'Example access refusal'},{status:403});}
+      if(body.cursor&&window.directoryFixture.failNextMore){window.directoryFixture.failNextMore=false;return Response.json({success:false,message:'Example next-page failure'},{status:503});}
+      if(body.q==='unavailable')return Response.json({success:false,message:'Example directory unavailable'},{status:503});
+      if(path.endsWith('patient-doctors')){
+        const found=doctors.filter(d=>JSON.stringify(d).toLowerCase().includes(body.q.toLowerCase()));
+        const offset=body.cursor?2:0;
+        return Response.json({success:true,doctors:found.slice(offset,offset+2),hasMore:found.length>offset+2,nextCursor:found.length>offset+2?{name:found[1].name,id:found[1].userId}:null});
+      }
+      const selected=doctors.find(d=>d.userId===body.doctorId);
+      let found=patients.filter(p=>(!selected||selected.clinics.some(c=>c.id===p.clinicId))&&(!body.clinicId||p.clinicId===body.clinicId));
+      const q=body.q.trim(),pair=q.match(/^(.*)-(\d+)$/);
+      if(pair)found=found.filter(p=>p.clinicCode===pair[1].toUpperCase()&&Number(p.prn)===Number(pair[2]));
+      else if(/^\d+$/.test(q))found=found.filter(p=>Number(p.prn)===Number(q));
+      else if(q&&!['quick','slow'].includes(q))found=found.filter(p=>Object.values(p.nameParts).join(' ').toLowerCase().includes(q.toLowerCase()));
+      found=found.map(p=>({...p,matchKind:pair?'clinic-prn':/^\d+$/.test(q)?'prn':q?'name':'doctor-clinic',nameParts:{...p.nameParts,firstName:q==='slow'?'Old delayed example':q==='quick'?'Quick example':p.nameParts.firstName}}));
+      const offset=body.cursor?Number(body.cursor.id):0;
+      return Response.json({success:true,patients:found.slice(offset,offset+50),hasMore:found.length>offset+50,nextCursor:found.length>offset+50?{createdAt:'2026-01-01T00:00:00Z',id:String(offset+50)}:null});
+    };
+    createRoot(document.getElementById('root')).render(React.createElement(AdminPatientFinder));
+  </script>
+</body></html>

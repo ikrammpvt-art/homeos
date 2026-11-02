@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import {
-  fetchAdminClinics, fetchAdminMembers, fetchAdminAudit, searchAdminPatients, fetchAdminSheets,
+  fetchAdminClinics, fetchAdminMembers, fetchAdminAudit, fetchAdminSheets,
   fetchAdminPins, fetchAdminPeople, issueAdminPin,
   fetchAdminAdmins, addAdmin, removeAdmin, revokeAdminPin, setPersonSuspended, checkAdminPin, removePerson, wipeClinic,
-  AdminClinicRow, AdminMemberRow, AdminAuditRow, AdminPatientRow, AdminPinRow, AdminPersonRow, AdminAdminRow, AdminSheetRow,
+  AdminClinicRow, AdminMemberRow, AdminAuditRow, AdminPinRow, AdminPersonRow, AdminAdminRow, AdminSheetRow,
 } from '../services/adminService';
-import { fullPrn } from '../utils/prn';
+import { AdminPatientFinder } from './AdminPatientFinder';
 import { TypedConfirmDialog } from './AdminConfirmDialog';
 import { AdminPersonPanel } from './AdminPersonPanel';
 import { AdminLogPanel } from './AdminLogPanel';
@@ -42,10 +42,6 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
   const [selected, setSelected] = useState<string>('');
   const [members, setMembers] = useState<AdminMemberRow[] | null>(null);
   const [error, setError] = useState('');
-  const [find, setFind] = useState('');
-  const [findClinic, setFindClinic] = useState('');
-  const [found, setFound] = useState<AdminPatientRow[] | null>(null);
-  const [finding, setFinding] = useState(false);
   const [people, setPeople] = useState<AdminPersonRow[] | null>(null);
   const [peopleQuery, setPeopleQuery] = useState('');
   const [pins, setPins] = useState<AdminPinRow[] | null>(null);
@@ -63,22 +59,6 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
   const [notice, setNotice] = useState('');
   const [suspendEmail, setSuspendEmail] = useState('');
   const [dialog, setDialog] = useState<null | { kind: 'remove'; email: string } | { kind: 'wipe'; code: string; name: string }>(null);
-
-  // Search a moment after typing stops. Clinics are needed for the clinic picker.
-  useEffect(() => {
-    if (tab !== 'patients') return;
-    if (!clinics) fetchAdminClinics().then(setClinics).catch(e => setError(e.message));
-    const q = find.trim();
-    if (q.length < 2) { setFound(null); setFinding(false); return; }
-    setFinding(true);
-    const t = setTimeout(() => {
-      searchAdminPatients(q, findClinic)
-        .then(rows => { setFound(rows); setError(''); })
-        .catch(e => setError(e.message))
-        .finally(() => setFinding(false));
-    }, 350);
-    return () => clearTimeout(t);
-  }, [tab, find, findClinic]);
 
   useEffect(() => {
     setError('');
@@ -717,67 +697,7 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
           );
         })()}
 
-        {tab === 'patients' && (
-          <section>
-            <div className="flex flex-wrap gap-3 mb-3">
-              <div className="flex-1 min-w-[16rem]">
-                <label htmlFor="admin-find" className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Name, PRN, phone, or CLINIC-PRN</label>
-                <input
-                  id="admin-find"
-                  type="search"
-                  value={find}
-                  onChange={e => setFind(e.target.value)}
-                  placeholder="Example: PEACE-0042"
-                  className="w-full min-h-11 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
-                />
-              </div>
-              <div>
-                <label htmlFor="admin-find-clinic" className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Clinic</label>
-                <select
-                  id="admin-find-clinic"
-                  value={findClinic}
-                  onChange={e => setFindClinic(e.target.value)}
-                  className="min-h-11 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
-                >
-                  <option value="">All clinics</option>
-                  {(clinics || []).map(c => <option key={c.code} value={c.code}>{c.code}</option>)}
-                </select>
-              </div>
-            </div>
-            <div aria-live="polite">
-              {find.trim().length < 2 && <p className="text-sm text-slate-500">Type at least 2 characters. A number up to 6 digits is read as a PRN, 7 or more as a phone number.</p>}
-              {finding && <p className="text-sm text-slate-500">Searching</p>}
-              {!finding && found && found.length === 0 && <p className="text-sm text-slate-600">No patient matches that.</p>}
-            </div>
-            {found && found.length > 0 && (
-              <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-left text-xs text-slate-500 border-b border-slate-200 dark:border-slate-800">
-                      <th className="px-3 py-2 font-semibold">Patient ID</th>
-                      <th className="px-3 py-2 font-semibold">Name</th>
-                      <th className="px-3 py-2 font-semibold">Phone</th>
-                      <th className="px-3 py-2 font-semibold">Clinic</th>
-                      <th className="px-3 py-2 font-semibold">Doctors</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {found.map(p => (
-                      <tr key={`${p.clinicCode}-${p.prn}`} className="border-b last:border-0 border-slate-100 dark:border-slate-800">
-                        <td className="px-3 py-2 font-mono whitespace-nowrap">{fullPrn(p.clinicCode, p.prn)}</td>
-                        <td className="px-3 py-2">{p.fullName}</td>
-                        <td className="px-3 py-2 tabular-nums">{p.phone}</td>
-                        <td className="px-3 py-2">{p.clinicName}</td>
-                        <td className="px-3 py-2 text-slate-600 dark:text-slate-400">{p.doctors.join(', ')}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            <p className="mt-3 text-xs text-slate-500">Only name, PRN, phone and clinic are shown. Medical records stay inside the clinic.</p>
-          </section>
-        )}
+        {tab === 'patients' && <AdminPatientFinder key={sessionEmail || ''} />}
 
         {tab === 'audit' && (
           <>

@@ -1,4 +1,5 @@
 import { apiFetch } from './apiClient';
+import { formatFullName } from '../utils/names';
 
 export interface AdminClinicRow {
   code: string;
@@ -19,6 +20,49 @@ export interface AdminPatientRow {
   phone: string;
   doctors: string[];
   registeredAt: string;
+}
+
+export interface AdminDirectoryClinic { id: string; code: string; name: string }
+export interface AdminDirectoryDoctor {
+  userId: string;
+  name: string;
+  email: string;
+  clinics: AdminDirectoryClinic[];
+}
+export interface AdminDoctorCursor { name: string; id: string }
+export interface AdminPatientCursor { createdAt: string; id: string }
+export type AdminPatientMatch = 'clinic-prn' | 'prn' | 'phone' | 'record-id' | 'name' | 'doctor-clinic' | 'clinic';
+export interface AdminDirectoryPatient extends Omit<AdminPatientRow, 'doctors'> {
+  patientId: string;
+  clinicId: string;
+  doctors: { userId: string; name: string }[];
+  matchKind: AdminPatientMatch;
+}
+export interface AdminDirectoryPage<T, C> { items: T[]; hasMore: boolean; nextCursor: C | null }
+export class AdminDirectoryError extends Error {
+  constructor(message: string, public status: number) { super(message); }
+}
+
+async function directoryPost<T>(path: string, body: object, signal?: AbortSignal): Promise<T> {
+  const response = await apiFetch(path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal, cache: 'no-store',
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data?.success) {
+    throw new AdminDirectoryError(data?.message || `Could not load the directory.${staleHint(response.status)}`, response.status);
+  }
+  return data as T;
+}
+
+export async function fetchDirectoryDoctors(input: { q: string; cursor?: AdminDoctorCursor | null }, signal?: AbortSignal): Promise<AdminDirectoryPage<AdminDirectoryDoctor, AdminDoctorCursor>> {
+  const data = await directoryPost<{ doctors: AdminDirectoryDoctor[]; hasMore: boolean; nextCursor: AdminDoctorCursor | null }>('/api/admin/patient-doctors', input, signal);
+  return { items: data.doctors, hasMore: data.hasMore, nextCursor: data.nextCursor };
+}
+
+export async function fetchDirectoryPatients(input: { q: string; doctorId?: string; clinicId?: string; cursor?: AdminPatientCursor | null }, signal?: AbortSignal): Promise<AdminDirectoryPage<AdminDirectoryPatient, AdminPatientCursor>> {
+  type WirePatient = Omit<AdminDirectoryPatient, 'fullName'> & { nameParts: Parameters<typeof formatFullName>[0] };
+  const data = await directoryPost<{ patients: WirePatient[]; hasMore: boolean; nextCursor: AdminPatientCursor | null }>('/api/admin/patient-search', input, signal);
+  return { items: data.patients.map(({ nameParts, ...row }) => ({ ...row, fullName: formatFullName(nameParts) })), hasMore: data.hasMore, nextCursor: data.nextCursor };
 }
 
 /** A 404 or 405 from the server usually means the server has not been updated to match the website yet. */

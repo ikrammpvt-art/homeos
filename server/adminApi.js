@@ -1,6 +1,7 @@
 import { sbRequest, countRows } from './supabaseAdmin.js';
 import { listPins, setPin, generatePin, isValidPin, isWeakPin, WEAK_PIN_MESSAGE, checkPin, deletePin } from './accessPins.js';
 import { forgetUser } from './authGate.js';
+import { handleAdminDirectory } from './adminDirectory.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -221,7 +222,7 @@ async function lookupPerson(rawQuery, selfId) {
 }
 
 // Everything an admin can do that is written to admin_access_log (see logAdmin calls below).
-const ADMIN_LOG_ACTIONS = ['pin_set', 'pin_check', 'pin_revoke', 'admin_add', 'admin_remove', 'person_suspend', 'person_unsuspend', 'person_remove', 'clinic_wipe', 'patient_search', 'admin_manage_denied'];
+const ADMIN_LOG_ACTIONS = ['pin_set', 'pin_check', 'pin_revoke', 'admin_add', 'admin_remove', 'person_suspend', 'person_unsuspend', 'person_remove', 'clinic_wipe', 'patient_search', 'doctor_directory', 'admin_manage_denied'];
 
 /**
  * The admin log, newest first, 100 rows a page. Optional: one action, text matched against the admin's email or
@@ -296,6 +297,7 @@ const CLINIC_DATA_TABLES = ['whatsapp_messages', 'certificates', 'visits', 'pati
  * that the signed-in user is in platform_admins. Returns true if the route was handled.
  */
 export async function handleAdminApi(req, res, pathname, sendJson, query, readJsonBody) {
+  if (await handleAdminDirectory(req, res, pathname, sendJson, readJsonBody)) return true;
   // Set or replace the activation PIN for an email. The attempt is logged first; if the log cannot
   // be written, nothing is changed. The PIN is returned only when the server made it up, once.
   if (pathname === '/api/admin/pins' && req.method === 'POST') {
