@@ -303,14 +303,15 @@ export const DailyOpdSheet: React.FC = () => {
                 <th className="py-2.5 px-3 w-10 text-center">#</th>
                 <th className="py-2.5 px-3 w-28">Status</th>
                 <th className="py-2.5 px-3 w-24">Token</th>
-                <th className="py-2.5 px-3 w-32">PRN</th>
-                <th className="py-2.5 px-4 min-w-[160px]">Patient Name</th>
+                <th className="py-2.5 px-3 w-20">PRN</th>
+                <th className="py-2.5 px-3 min-w-[140px]">Patient Name</th>
                 <th className="py-2.5 px-3 w-20">Age/Gen</th>
                 <th className="py-2.5 px-3 w-28">Contact</th>
-                <th className="py-2.5 px-4 min-w-[200px]">Chief Complaint</th>
-                <th className="py-2.5 px-4 min-w-[160px]">Remedy</th>
+                <th className="py-2.5 px-3 min-w-[150px]">Chief Complaint</th>
+                <th className="py-2.5 px-3 min-w-[110px]">Remedy</th>
                 <th className="py-2.5 px-3 w-20 text-right">Fee</th>
-                <th className="py-2.5 px-3 w-28 text-center">Action</th>
+                {/* Pinned to the right edge, so Open and the bin stay visible when the table scrolls sideways. */}
+                <th className="py-2.5 px-3 w-28 text-center sticky right-0 bg-slate-50 dark:bg-slate-800 shadow-[-6px_0_6px_-6px_rgba(15,23,42,0.25)]">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
@@ -388,7 +389,7 @@ export const DailyOpdSheet: React.FC = () => {
                       ₹{r.fees}
                     </td>
 
-                    <td className="py-2.5 px-3 text-center">
+                    <td className="py-2.5 px-3 text-center sticky right-0 bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 shadow-[-6px_0_6px_-6px_rgba(15,23,42,0.25)]">
                       <div className="inline-flex items-center gap-2">
                         <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-teal-800 dark:text-teal-400 group-hover:translate-x-0.5 transition-transform">
                           <span>Open</span>
@@ -401,11 +402,11 @@ export const DailyOpdSheet: React.FC = () => {
                               e.stopPropagation();
                               setVisitToDelete({ visitId: r.visitId, name: r.name, token: r.token, prn: r.prn });
                             }}
-                            className="p-1.5 rounded-md text-slate-400 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 dark:hover:text-rose-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-700 cursor-pointer"
+                            className="w-9 h-9 inline-flex items-center justify-center rounded-md text-slate-500 dark:text-slate-400 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 dark:hover:text-rose-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-700 cursor-pointer"
                             aria-label={`Delete visit ${r.token} for ${r.name}`}
                             title="Delete this visit"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-4 h-4" />
                           </button>
                         )}
                       </div>

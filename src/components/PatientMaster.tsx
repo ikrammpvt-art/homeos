@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { prnMatches } from '../utils/prn';
+import { prnMatches, normalizePrn } from '../utils/prn';
+import { FIELD_ORDER, cleanAddress, cleanName, cleanPhone, indianMobile, validatePatientForm, type PatientField } from '../utils/patientForm';
 import { ageFromDob, formatAge, formatAgeShort } from '../utils/age';
 import { formatFullName, titleForGender } from '../utils/names';
 import { useClinic } from '../context/ClinicContext';
@@ -244,6 +245,7 @@ export const PatientMaster: React.FC = () => {
     const digits = e.target.value.replace(/\D/g, '').slice(0, 3);
     setAge(digits ? Number(digits) : '');
     setDob('');
+    setFieldErrors(er => ({ ...er, age: undefined, dob: undefined }));
   };
 
   const handleGenderChange = (g: Gender) => {
@@ -253,6 +255,15 @@ export const PatientMaster: React.FC = () => {
 
   const hasDob = ageFromDob(dob) !== null;
   const todayIso = new Date().toISOString().split('T')[0];
+
+  // Messages for fields that are still wrong after pressing Save (shown in red under each field).
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<PatientField, string>>>({});
+  const [saving, setSaving] = useState(false);
+  const clearError = (f: PatientField) => setFieldErrors(e => (e[f] ? { ...e, [f]: undefined } : e));
+  const errorBorder = (f: PatientField) => (fieldErrors[f] ? ' border-rose-600 dark:border-rose-500 ring-1 ring-rose-600' : '');
+  const FieldError: React.FC<{ f: PatientField }> = ({ f }) =>
+    fieldErrors[f] ? <p id={`pm-${f}-error`} className="mt-1 text-[11px] font-semibold text-rose-700 dark:text-rose-400">{fieldErrors[f]}</p> : null;
+  const fieldA11y = (f: PatientField) => ({ id: `pm-${f}`, 'aria-invalid': Boolean(fieldErrors[f]), 'aria-describedby': fieldErrors[f] ? `pm-${f}-error` : undefined });
 
   // What gets saved: the age worked out from the date of birth, else the age that was typed.
   const ageToSave = () => {
@@ -265,7 +276,7 @@ export const PatientMaster: React.FC = () => {
   // Check if entered PRN is already assigned to another patient
   const conflictingPatient = prn.trim()
     ? patients.find(
-        p => p.id !== editingPatientId && p.prn && p.prn.trim().toLowerCase() === prn.trim().toLowerCase()
+        p => p.id !== editingPatientId && p.prn && normalizePrn(p.prn) === normalizePrn(prn)
       )
     : null;
   const isDuplicatePrn = !!conflictingPatient;
@@ -284,6 +295,7 @@ export const PatientMaster: React.FC = () => {
 
   const resetForm = () => {
     stopWebcam();
+    setFieldErrors({});
     setEditingPatientId(null);
     setPrn(generateNextPrn());
     setTitle('Mr.');
@@ -307,27 +319,46 @@ export const PatientMaster: React.FC = () => {
   };
 
   const handleSavePatient = async (andGoToOpd = false) => {
-    if (!firstName.trim() || !surname.trim()) {
-      alert('Please enter at least First Name and Surname.');
+    if (saving) return; // a second click while saving would register the patient twice
+    const problems = validatePatientForm({
+      firstName, middleName, surname, guardianName, mothersName,
+      age, ageUnit, dob: ageFromDob(dob) ? dob : (dob ? dob : ''), phone, address, city, refByDoctor,
+    }, todayIso);
+    if (Object.keys(problems).length) {
+      setFieldErrors(problems);
+      const first = FIELD_ORDER.find(f => problems[f]);
+      if (first) document.getElementById(`pm-${first}`)?.focus();
       return;
     }
+    setFieldErrors({});
 
     if (isDuplicatePrn && conflictingPatient) {
       alert(`PRN NO "${prn}" is already assigned to ${formatFullName(conflictingPatient)}. Each patient must have a unique PRN.`);
       return;
     }
+    setSaving(true);
+    try {
+      await savePatientNow(andGoToOpd);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const savePatientNow = async (andGoToOpd: boolean) => {
+    const cleanMobile = indianMobile(phone);
 
     // Await any in-flight background photo upload with quick safeguard timeout
     let finalPhotoUrl = photoUrl;
     if (pendingUploadPromiseRef.current) {
       try {
+        // Wait for the photo upload. The on-screen preview (blob:) only lives in this tab, so it is never saved.
         const uploaded = await Promise.race([
           pendingUploadPromiseRef.current,
-          new Promise<string>(resolve => setTimeout(() => resolve(photoUrl || previewSrc), 2500))
+          new Promise<string>(resolve => setTimeout(() => resolve(''), 10000))
         ]);
-        if (uploaded) finalPhotoUrl = uploaded;
+        if (uploaded && !uploaded.startsWith('blob:')) finalPhotoUrl = uploaded;
       } catch {
-        finalPhotoUrl = photoUrl || previewSrc;
+        finalPhotoUrl = photoUrl && !photoUrl.startsWith('blob:') ? photoUrl : '';
       }
     }
 
@@ -352,9 +383,9 @@ export const PatientMaster: React.FC = () => {
         gender,
         ...ageToSave(),
         email,
-        phone,
-        streetBuilding: address,
-        city: city || 'Pune',
+        phone: cleanMobile,
+        streetBuilding: address.trim(),
+        city: city.trim() || 'Pune',
         refByDoctor: refByDoctor || 'SELF',
         refToDoctor: refToDoctor || 'SELF',
         photoUrl: finalPhotoUrl || '',
@@ -383,11 +414,11 @@ export const PatientMaster: React.FC = () => {
         gender,
         ...ageToSave(),
         email,
-        phone,
+        phone: cleanMobile,
         houseNo: '',
-        streetBuilding: address,
+        streetBuilding: address.trim(),
         villageArea: '',
-        city: city || 'Pune',
+        city: city.trim() || 'Pune',
         state: '',
         country: 'India',
         refByDoctor: refByDoctor || 'SELF',
@@ -1016,31 +1047,40 @@ export const PatientMaster: React.FC = () => {
                   </select>
                 </div>
                 <div className="sm:col-span-3">
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">F.Name *</label>
+                  <label htmlFor="pm-firstName" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">F.Name *</label>
                   <input
                     type="text"
                     value={firstName}
-                    onChange={e => setFirstName(e.target.value)}
-                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
+                    onChange={e => { setFirstName(cleanName(e.target.value)); clearError('firstName'); }}
+                    {...fieldA11y('firstName')}
+                    autoComplete="off"
+                    className={`w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500${errorBorder('firstName')}`}
                   />
+                  <FieldError f="firstName" />
                 </div>
                 <div className="sm:col-span-3">
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">M.Name</label>
+                  <label htmlFor="pm-middleName" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">M.Name</label>
                   <input
                     type="text"
                     value={middleName}
-                    onChange={e => setMiddleName(e.target.value)}
-                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
+                    onChange={e => { setMiddleName(cleanName(e.target.value)); clearError('middleName'); }}
+                    {...fieldA11y('middleName')}
+                    autoComplete="off"
+                    className={`w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500${errorBorder('middleName')}`}
                   />
+                  <FieldError f="middleName" />
                 </div>
                 <div className="sm:col-span-4">
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">S.Name (Surname) *</label>
+                  <label htmlFor="pm-surname" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">S.Name (Surname) *</label>
                   <input
                     type="text"
                     value={surname}
-                    onChange={e => setSurname(e.target.value)}
-                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
+                    onChange={e => { setSurname(cleanName(e.target.value)); clearError('surname'); }}
+                    {...fieldA11y('surname')}
+                    autoComplete="off"
+                    className={`w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500${errorBorder('surname')}`}
                   />
+                  <FieldError f="surname" />
                 </div>
               </div>
 
@@ -1061,22 +1101,28 @@ export const PatientMaster: React.FC = () => {
                   </select>
                 </div>
                 <div className="sm:col-span-5">
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Guardian Name</label>
+                  <label htmlFor="pm-guardianName" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Guardian Name</label>
                   <input
                     type="text"
                     value={guardianName}
-                    onChange={e => setGuardianName(e.target.value)}
-                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
+                    onChange={e => { setGuardianName(cleanName(e.target.value)); clearError('guardianName'); }}
+                    {...fieldA11y('guardianName')}
+                    autoComplete="off"
+                    className={`w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500${errorBorder('guardianName')}`}
                   />
+                  <FieldError f="guardianName" />
                 </div>
                 <div className="sm:col-span-4">
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Mother's Name</label>
+                  <label htmlFor="pm-mothersName" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Mother's Name</label>
                   <input
                     type="text"
                     value={mothersName}
-                    onChange={e => setMothersName(e.target.value)}
-                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
+                    onChange={e => { setMothersName(cleanName(e.target.value)); clearError('mothersName'); }}
+                    {...fieldA11y('mothersName')}
+                    autoComplete="off"
+                    className={`w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500${errorBorder('mothersName')}`}
                   />
+                  <FieldError f="mothersName" />
                 </div>
               </div>
 
@@ -1111,16 +1157,17 @@ export const PatientMaster: React.FC = () => {
 
                 {/* Age */}
                 <div className="sm:col-span-3">
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Age</label>
+                  <label htmlFor="pm-age" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Age *</label>
                   <div className="flex gap-1">
                     <input
                       type="text"
                       inputMode="numeric"
                       value={age}
                       onChange={handleAgeChange}
+                      {...fieldA11y('age')}
                       disabled={hasDob}
                       title={hasDob ? 'Worked out from the date of birth. Clear the date of birth to type an age instead.' : undefined}
-                      className="w-20 p-2 disabled:opacity-70 disabled:cursor-not-allowed bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
+                      className={`w-20 p-2 disabled:opacity-70 disabled:cursor-not-allowed bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500${errorBorder('age')}`}
                     />
                     <select
                       value={ageUnit}
@@ -1133,29 +1180,38 @@ export const PatientMaster: React.FC = () => {
                       <option>Days</option>
                     </select>
                   </div>
+                  <FieldError f="age" />
                 </div>
 
                 {/* Date of Birth */}
                 <div className="sm:col-span-3">
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Date of Birth</label>
+                  <label htmlFor="pm-dob" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Date of Birth</label>
                   <input
                     type="date"
                     value={dob}
                     max={todayIso}
-                    onChange={handleDobChange}
-                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
+                    min="1900-01-01"
+                    onChange={e => { handleDobChange(e); setFieldErrors(er => ({ ...er, age: undefined, dob: undefined })); }}
+                    {...fieldA11y('dob')}
+                    className={`w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500${errorBorder('dob')}`}
                   />
+                  <FieldError f="dob" />
                 </div>
 
                 {/* Phone */}
                 <div className="sm:col-span-3">
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Phone / Mobile</label>
+                  <label htmlFor="pm-phone" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Phone / Mobile</label>
                   <input
                     type="tel"
+                    inputMode="tel"
+                    autoComplete="off"
+                    placeholder="10-digit mobile"
                     value={phone}
-                    onChange={e => setPhone(e.target.value)}
-                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500 font-mono"
+                    onChange={e => { setPhone(cleanPhone(e.target.value)); clearError('phone'); }}
+                    {...fieldA11y('phone')}
+                    className={`w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500 font-mono placeholder:text-slate-400${errorBorder('phone')}`}
                   />
+                  <FieldError f="phone" />
                 </div>
               </div>
 
@@ -1170,22 +1226,28 @@ export const PatientMaster: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-8">
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Address</label>
+                  <label htmlFor="pm-address" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Address</label>
                   <input
                     type="text"
                     value={address}
-                    onChange={e => setAddress(e.target.value)}
-                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
+                    onChange={e => { setAddress(cleanAddress(e.target.value)); clearError('address'); }}
+                    {...fieldA11y('address')}
+                    autoComplete="off"
+                    className={`w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500${errorBorder('address')}`}
                   />
+                  <FieldError f="address" />
                 </div>
                 <div className="sm:col-span-4">
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">City</label>
+                  <label htmlFor="pm-city" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">City</label>
                   <input
                     type="text"
                     value={city}
-                    onChange={e => setCity(e.target.value)}
-                    className="w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500"
+                    onChange={e => { setCity(cleanName(e.target.value)); clearError('city'); }}
+                    {...fieldA11y('city')}
+                    autoComplete="off"
+                    className={`w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500${errorBorder('city')}`}
                   />
+                  <FieldError f="city" />
                 </div>
               </div>
             </div>
@@ -1197,13 +1259,16 @@ export const PatientMaster: React.FC = () => {
               </span>
 
               <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Referred By</label>
+                <label htmlFor="pm-refByDoctor" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Referred By</label>
                 <input
                   type="text"
                   value={refByDoctor}
-                  onChange={e => setRefByDoctor(e.target.value)}
-                  className="w-full sm:w-1/2 p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500 font-semibold"
+                  onChange={e => { setRefByDoctor(cleanName(e.target.value, 60)); clearError('refByDoctor'); }}
+                  {...fieldA11y('refByDoctor')}
+                  autoComplete="off"
+                  className={`w-full sm:w-1/2 p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500 font-semibold${errorBorder('refByDoctor')}`}
                 />
+                <FieldError f="refByDoctor" />
               </div>
             </div>
 
@@ -1220,7 +1285,7 @@ export const PatientMaster: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleSavePatient(false)}
-                disabled={isDuplicatePrn}
+                disabled={isDuplicatePrn || saving}
                 className={`min-h-[44px] px-5 py-2 rounded-lg text-white text-xs font-semibold shadow-xs transition-colors flex items-center justify-center gap-2 ${
                   isDuplicatePrn
                     ? 'bg-slate-400 cursor-not-allowed opacity-60'
@@ -1229,13 +1294,13 @@ export const PatientMaster: React.FC = () => {
                 title={isDuplicatePrn ? 'Cannot save duplicate PRN' : undefined}
               >
                 <UserPlus className="w-4 h-4" />
-                <span>{editingPatientId ? 'Update Patient' : 'Save Record'}</span>
+                <span>{saving ? 'Saving…' : editingPatientId ? 'Update Patient' : 'Save Record'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleSavePatient(true)}
-                disabled={isDuplicatePrn}
+                disabled={isDuplicatePrn || saving}
                 className={`min-h-[44px] px-5 py-2 rounded-lg text-white text-xs font-semibold shadow-xs transition-colors flex items-center justify-center gap-2 ${
                   isDuplicatePrn
                     ? 'bg-slate-400 cursor-not-allowed opacity-60'

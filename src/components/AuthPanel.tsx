@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { cleanPhone, indianMobile, phoneProblem } from '../utils/patientForm';
 import { useAuth } from '../context/AuthContext';
 
 type Mode = 'signin' | 'signup' | 'reset';
@@ -56,6 +57,8 @@ export const AuthPanel: React.FC<{ onDone?: () => void }> = ({ onDone }) => {
     if (mode === 'signup') {
       if (!doctorName.trim()) return setError('Enter your name.');
       if (!clinicName.trim()) return setError('Enter your clinic name.');
+      const phoneIssue = phoneProblem(phone);
+      if (phoneIssue) return setError(phoneIssue);
     }
 
     setBusy(true);
@@ -64,7 +67,7 @@ export const AuthPanel: React.FC<{ onDone?: () => void }> = ({ onDone }) => {
         mode === 'signin'
           ? await signInWithPassword(email, password)
           : mode === 'signup'
-            ? await signUpDoctor({ email, password, doctorName, clinicName, phone, registrationNo })
+            ? await signUpDoctor({ email, password, doctorName, clinicName, phone: indianMobile(phone), registrationNo })
             : await sendPasswordReset(email);
       if (!result.success) setError(result.message);
       else if (mode === 'reset' || ('needsEmailConfirmation' in result && result.needsEmailConfirmation)) setNotice(result.message);
@@ -112,7 +115,7 @@ export const AuthPanel: React.FC<{ onDone?: () => void }> = ({ onDone }) => {
             </Field>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Field id="auth-phone" label="Phone (optional)">
-                <input id="auth-phone" type="tel" className={inputClass} value={phone} onChange={e => setPhone(e.target.value)} autoComplete="tel" />
+                <input id="auth-phone" type="tel" className={inputClass} value={phone} onChange={e => setPhone(cleanPhone(e.target.value))} inputMode="tel" placeholder="10-digit mobile" autoComplete="tel" />
               </Field>
               <Field id="auth-reg" label="Registration no. (optional)">
                 <input id="auth-reg" className={inputClass} value={registrationNo} onChange={e => setRegistrationNo(e.target.value)} />
