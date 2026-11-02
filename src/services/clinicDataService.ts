@@ -115,6 +115,18 @@ export async function updateVisitRow(row: VisitRow): Promise<void> {
   if (error) throw new Error(`visits: ${error.message}`);
 }
 
+/**
+ * Permanently deletes one visit through the database function `delete_visit` (migration 0016).
+ * Only an owner or doctor of the clinic is allowed; asking again for a visit that is gone is fine.
+ */
+export async function deleteVisitRow(id: string): Promise<void> {
+  const { error } = await db().rpc('delete_visit', { p_visit_id: id });
+  if (!error) return;
+  if (error.code === '42501') throw new Error('Only the clinic owner or a doctor can delete a visit.');
+  if (error.code === 'PGRST202') throw new Error('Deleting visits is not switched on for this clinic yet.');
+  throw new Error(`visits: ${error.message}`);
+}
+
 export async function insertCertificate(row: CertificateRow): Promise<void> {
   const { error } = await db().from('certificates').insert(row);
   if (!error) return;

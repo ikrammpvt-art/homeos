@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
 import { useClinic } from '../context/ClinicContext';
+import { useAuth } from '../context/AuthContext';
+import { DeleteVisitDialog } from './DeleteVisitDialog';
+import { visitHasClinicalContent } from '../utils/visitDelete';
 import { 
   Download, 
   Search, 
@@ -7,6 +10,7 @@ import {
   Clock, 
   UserCheck, 
   ChevronRight,
+  Trash2,
   Users,
   TrendingUp,
   Activity
@@ -21,11 +25,15 @@ export const DailyOpdSheet: React.FC = () => {
     setCurrentVisitId, 
     setSelectedPatientId, 
     setActiveTab,
+    deleteVisit,
   } = useClinic();
+  const { isReceptionist } = useAuth();
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Completed' | 'Waiting' | 'In Consultation'>('All');
   const [selectedDate, setSelectedDate] = useState<string>('All');
+  const [visitToDelete, setVisitToDelete] = useState<{ visitId: string; name: string; token: string; prn: string } | null>(null);
+  const deleteTarget = visitToDelete ? visits.find(v => v.id === visitToDelete.visitId) : undefined;
 
   // Map patient data onto visits
   const rows = visits.map((visit, index) => {
@@ -302,7 +310,7 @@ export const DailyOpdSheet: React.FC = () => {
                 <th className="py-2.5 px-4 min-w-[200px]">Chief Complaint</th>
                 <th className="py-2.5 px-4 min-w-[160px]">Remedy</th>
                 <th className="py-2.5 px-3 w-20 text-right">Fee</th>
-                <th className="py-2.5 px-3 w-20 text-center">Action</th>
+                <th className="py-2.5 px-3 w-28 text-center">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
@@ -381,10 +389,26 @@ export const DailyOpdSheet: React.FC = () => {
                     </td>
 
                     <td className="py-2.5 px-3 text-center">
-                      <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-teal-800 dark:text-teal-400 group-hover:translate-x-0.5 transition-transform">
-                        <span>Open</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </span>
+                      <div className="inline-flex items-center gap-2">
+                        <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-teal-800 dark:text-teal-400 group-hover:translate-x-0.5 transition-transform">
+                          <span>Open</span>
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </span>
+                        {!isReceptionist && (
+                          <button
+                            type="button"
+                            onClick={e => {
+                              e.stopPropagation();
+                              setVisitToDelete({ visitId: r.visitId, name: r.name, token: r.token, prn: r.prn });
+                            }}
+                            className="p-1.5 rounded-md text-slate-400 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 dark:hover:text-rose-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-700 cursor-pointer"
+                            aria-label={`Delete visit ${r.token} for ${r.name}`}
+                            title="Delete this visit"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -405,6 +429,20 @@ export const DailyOpdSheet: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {visitToDelete && (
+        <DeleteVisitDialog
+          patientName={visitToDelete.name}
+          token={visitToDelete.token}
+          prn={visitToDelete.prn}
+          hasContent={deleteTarget ? visitHasClinicalContent(deleteTarget) : true}
+          onCancel={() => setVisitToDelete(null)}
+          onConfirm={async () => {
+            await deleteVisit(visitToDelete.visitId);
+            setVisitToDelete(null);
+          }}
+        />
+      )}
     </div>
   );
 };

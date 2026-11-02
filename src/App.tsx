@@ -2,6 +2,7 @@ import React from 'react';
 import { SyncBanner } from './components/SyncBanner';
 import { ClinicProvider, useClinic } from './context/ClinicContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { HelpDeskProvider, useHelpDesk } from './context/HelpDeskContext';
 import { SecurityProvider } from './context/SecurityContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { Header } from './components/Header';
@@ -24,6 +25,7 @@ const AdminPanel = React.lazy(() => import('./components/AdminPanel').then(m => 
 const AdminCodeGate = React.lazy(() => import('./components/AdminCodeGate').then(m => ({ default: m.AdminCodeGate })));
 const StaffAccessModal = React.lazy(() => import('./components/StaffAccessModal').then(m => ({ default: m.StaffAccessModal })));
 const GoogleSheetsCrmModal = React.lazy(() => import('./components/GoogleSheetsCrmModal').then(m => ({ default: m.GoogleSheetsCrmModal })));
+const HelpDeskModal = React.lazy(() => import('./components/HelpDeskModal').then(m => ({ default: m.HelpDeskModal })));
 const WhatsAppDeskModal = React.lazy(() => import('./components/WhatsAppDeskModal').then(m => ({ default: m.WhatsAppDeskModal })));
 
 const DeskLoadingFallback: React.FC = () => (
@@ -43,6 +45,7 @@ const MainLayout: React.FC = () => {
     setIsWhatsAppOpen,
     whatsAppTargetPatient
   } = useClinic();
+  const helpDesk = useHelpDesk();
   const { user, isLoading, isSuspended, needsActivation, needsClinicSetup, isReceptionist, isStaffModalOpen, setIsStaffModalOpen, isAdminPanelOpen } = useAuth();
 
   // Auto-steer receptionist to OPD Triage & Queue upon session activation
@@ -131,6 +134,7 @@ const MainLayout: React.FC = () => {
         {isSheetModalOpen && (
           <GoogleSheetsCrmModal isOpen={isSheetModalOpen} onClose={() => setIsSheetModalOpen(false)} />
         )}
+        {helpDesk.isOpen && helpDesk.available && <HelpDeskModal />}
         {isWhatsAppOpen && (
           <WhatsAppDeskModal
             isOpen={isWhatsAppOpen}
@@ -149,7 +153,9 @@ export const App: React.FC = () => {
       <AuthProvider>
         <SecurityProvider>
           <ClinicProvider>
-            <MainLayout />
+            <HelpDeskProvider>
+              <MainLayout />
+            </HelpDeskProvider>
           </ClinicProvider>
         </SecurityProvider>
       </AuthProvider>

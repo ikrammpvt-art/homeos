@@ -9,6 +9,7 @@ import {
   updatePatientRow,
   insertVisit,
   updateVisitRow,
+  deleteVisitRow,
   insertCertificate,
   updateCertificateRow,
   formatOpdNo,
@@ -50,6 +51,8 @@ export function useClinicSync(a: Args) {
   const saved = useRef(new Map<string, string>());
   const loadedFor = useRef('');
   const flushing = useRef(false);
+  // Visits being deleted right now: a save must not write them again while the delete is under way.
+  const deleting = useRef(new Set<string>());
   const again = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -102,6 +105,7 @@ export function useClinicSync(a: Args) {
         }
 
         for (const v of latest.current.visits) {
+          if (deleting.current.has(v.id)) continue;
           const key = visitKey(v);
           if (saved.current.get(v.id) === key) continue;
           const row = visitToRow(v, myClinic);
@@ -145,6 +149,26 @@ export function useClinicSync(a: Args) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clinicId, clinicCode]);
+
+  /**
+   * Permanently deletes a visit. Waits for a save that is already running, so it cannot put the
+   * visit back afterwards. If the database refuses, the visit stays on screen and the error is thrown.
+   */
+  const removeVisit = useCallback(async (id: string) => {
+    deleting.current.add(id);
+    try {
+      for (let i = 0; i < 300 && flushing.current; i++) await new Promise(resolve => setTimeout(resolve, 100));
+      if (flushing.current) throw new Error('Saving is still busy. Try again in a moment.');
+      if (saved.current.has(id)) await deleteVisitRow(id); // a visit never saved has nothing in the database
+      saved.current.delete(id);
+      latest.current = { ...latest.current, visits: latest.current.visits.filter(v => v.id !== id) };
+      setVisits(prev => prev.filter(v => v.id !== id));
+      nudgeSheetSync();
+    } finally {
+      deleting.current.delete(id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const load = useCallback(async () => {
     saved.current = new Map();
@@ -210,5 +234,5 @@ export function useClinicSync(a: Args) {
     return () => window.removeEventListener('beforeunload', warn);
   }, [status]);
 
-  return { status, error, isLoaded, retry: () => void (isLoaded ? flush() : load()) };
+  return { status, error, isLoaded, removeVisit, retry: () => void (isLoaded ? flush() : load()) };
 }

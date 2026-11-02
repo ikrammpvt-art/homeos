@@ -1,6 +1,7 @@
 import React from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
+import { useHelpDesk } from '../context/HelpDeskContext';
 import { 
   Users, 
   Stethoscope, 
@@ -10,12 +11,14 @@ import {
   FileSpreadsheet, 
   Lock,
   Database,
-  MessageSquare
+  MessageSquare,
+  LifeBuoy
 } from 'lucide-react';
 
 export const Sidebar: React.FC = () => {
   const { activeTab, setActiveTab, stats, setIsWhatsAppOpen } = useClinic();
   const { isDoctor, isReceptionist } = useAuth();
+  const helpDesk = useHelpDesk();
 
   const doctorModules = [
     {
@@ -177,6 +180,25 @@ export const Sidebar: React.FC = () => {
             AI Bot
           </span>
         </button>
+        )}
+
+        {helpDesk.available && (
+          <button
+            type="button"
+            onClick={helpDesk.open}
+            className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-left text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
+            title="Write to HomeOS support and read the answers"
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <LifeBuoy className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
+              <span className="truncate">Help desk</span>
+            </span>
+            {helpDesk.unread > 0 && (
+              <span className="min-w-5 h-5 px-1.5 rounded-full bg-teal-800 text-white text-[10px] font-bold flex items-center justify-center" aria-label={`${helpDesk.unread} new ${helpDesk.unread === 1 ? 'reply' : 'replies'}`}>
+                {helpDesk.unread}
+              </span>
+            )}
+          </button>
         )}
 
         <button

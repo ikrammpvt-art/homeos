@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
+import { useHelpDesk } from '../context/HelpDeskContext';
 import { useTheme } from '../context/ThemeContext';
 import { 
   FileSpreadsheet, 
@@ -18,13 +19,15 @@ import {
   ChevronRight,
   Database,
   Share2,
-  Key
+  Key,
+  LifeBuoy
 } from 'lucide-react';
 
 export const MobileNav: React.FC = () => {
   const { activeTab, setActiveTab } = useClinic();
   const { user, isDoctor, isReceptionist, isOwner, isPlatformAdmin, logout, setIsStaffModalOpen, setIsAdminPanelOpen } = useAuth();
   const { isDark, toggleTheme } = useTheme();
+  const helpDesk = useHelpDesk();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   React.useEffect(() => {
@@ -281,6 +284,27 @@ export const MobileNav: React.FC = () => {
                 <span>Staff accounts</span>
               </div>
               <Share2 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+            </button>
+          )}
+
+          {helpDesk.available && (
+            <button
+              type="button"
+              onClick={() => {
+                setIsDrawerOpen(false);
+                helpDesk.open();
+              }}
+              className="w-full flex items-center justify-between p-2.5 min-h-11 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5">
+                <LifeBuoy className="w-4 h-4 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+                <span>Help desk</span>
+              </div>
+              {helpDesk.unread > 0 && (
+                <span className="min-w-5 h-5 px-1.5 rounded-full bg-teal-800 text-white text-[10px] font-bold flex items-center justify-center" aria-label={`${helpDesk.unread} new ${helpDesk.unread === 1 ? 'reply' : 'replies'}`}>
+                  {helpDesk.unread}
+                </span>
+              )}
             </button>
           )}
 

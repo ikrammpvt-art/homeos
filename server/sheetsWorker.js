@@ -6,6 +6,7 @@ import {
   isRateLimit, DATA_START_ROW, PATIENT_TAB, CERTIFICATE_TAB,
 } from './sheetsMirror.js';
 import { accessTokenForClinic, GoogleAccessRemoved } from './googleDrive.js';
+import { fetchPendingDeletions, applySheetDeletions } from './sheetsDeletions.js';
 
 /**
  * Copies the clinic's patients, visits and certificates into its Google Sheet.
@@ -22,7 +23,8 @@ import { accessTokenForClinic, GoogleAccessRemoved } from './googleDrive.js';
  * write, and it is set to the run's start time (or just before the last row when a batch is full),
  * so nothing is skipped if a doctor saves during the run.
  *
- * It never deletes or clears rows. If Google refuses (rate limit, no access), the clinic waits a
+ * It never deletes or clears rows, with one exception: the row of a visit a doctor deleted on purpose
+ * (sheetsDeletions.js, one exact row by PRN + visit number). If Google refuses (rate limit, no access), the clinic waits a
  * while and nothing is lost: the visits stay marked as not yet written.
  */
 
@@ -342,6 +344,9 @@ export async function syncClinicNow(clinicId, { client = null, limit = NUDGE_VIS
       changedPatients: patientBatch.rows, changedCerts: certBatch.rows,
       enteredByByVisit: enteredBy,
     });
+    const notes = (await fetchPendingDeletions([clinicId])).get(clinicId) || [];
+    const { removed } = await applySheetDeletions({ client: sheetClient, sheet, notes });
+    counts.removed = removed;
     if (claimed.length) await markVisitsSynced(claimed);
     const watermark = nextWatermark(runStartedAt, patientBatch, certBatch);
     await releaseClinicLock(clinicId, { last_sync_at: watermark, last_error: null });
@@ -372,7 +377,7 @@ export async function runSheetsSyncOnce({ limit = 100, client = null, clientFor 
   const result = {
     claimed: 0, updated: 0, appended: 0,
     patientsUpdated: 0, patientsAppended: 0,
-    certificatesUpdated: 0, certificatesAppended: 0,
+    certificatesUpdated: 0, certificatesAppended: 0, removed: 0,
     clinics: 0, failedClinics: 0,
   };
   try {
@@ -411,6 +416,8 @@ export async function runSheetsSyncOnce({ limit = 100, client = null, clientFor 
     }
     if (!sheets.size) return result;
 
+    const pendingNotes = await fetchPendingDeletions([...sheets.keys()]);
+
     for (const [clinicId, sheet] of sheets) {
       const mine = visits.filter(v => v.clinic_id === clinicId);
       if (!mine.length && sheet.next_try_at && new Date(sheet.next_try_at) > new Date()) continue;
@@ -430,13 +437,16 @@ export async function runSheetsSyncOnce({ limit = 100, client = null, clientFor 
         const patientsById = new Map([...patientBatch.rows, ...patients].map(p => [p.id, p]));
         const enteredBy = await fetchEnteredBy(mine.map(v => v.id));
 
+        const sheetClient = pick(sheet);
         const counts = await syncClinic({
-          client: pick(sheet), sheet, clinicCode,
+          client: sheetClient, sheet, clinicCode,
           doctorName: doctorNameFromTab(sheet.tab_name),
           visits: mine, patientsById,
           changedPatients: patientBatch.rows, changedCerts: certBatch.rows,
           enteredByByVisit: enteredBy,
         });
+        const removedRes = await applySheetDeletions({ client: sheetClient, sheet, notes: pendingNotes.get(clinicId) || [] });
+        result.removed += removedRes.removed;
         result.updated += counts.updated;
         result.appended += counts.appended;
         result.patientsUpdated += counts.patientsUpdated;

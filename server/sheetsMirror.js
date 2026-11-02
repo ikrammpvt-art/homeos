@@ -895,7 +895,8 @@ export function serviceAccountEmail() {
 
 /**
  * A small Sheets client. `getToken` and `fetchImpl` can be replaced, so tests can run against a
- * pretend sheet in memory. There is deliberately no delete or clear method.
+ * pretend sheet in memory. There is deliberately no delete or clear method here: the one deliberate row removal
+ * (a visit the doctor deleted) goes through batchUpdate in sheetsDeletions.js.
  */
 export function createSheetsClient({ getToken = getGoogleAccessToken, fetchImpl = fetch } = {}) {
   const base = 'https://sheets.googleapis.com/v4/spreadsheets';

@@ -27,6 +27,8 @@ interface ClinicContextType {
   
   createOpdVisit: (patientId: string, isNewPatient?: boolean, initialVitals?: Partial<Vitals>, fallbackPatient?: Patient) => OpdVisit;
   updateVisit: (visitId: string, updates: Partial<OpdVisit>) => void;
+  /** Permanently deletes one visit (owner or doctor only). Rejects with a readable message if it cannot. */
+  deleteVisit: (visitId: string) => Promise<void>;
   updateCurrentVisit: (updates: Partial<OpdVisit>) => void;
   updateCurrentVisitVitals: (vitals: Partial<OpdVisit['vitals']>) => void;
   updateCurrentVisitCaseHistory: (history: Partial<OpdVisit['caseHistory']>) => void;
@@ -144,7 +146,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   }, [user?.clinicCode]);
 
   // Patients, visits and certificates live in Supabase; this hook loads them and saves changed rows.
-  const { status: syncStatus, error: syncError, isLoaded: isServerLoaded, retry: retrySync } = useClinicSync({
+  const { status: syncStatus, error: syncError, isLoaded: isServerLoaded, retry: retrySync, removeVisit } = useClinicSync({
     clinicId,
     clinicCode: activeClinicCode,
     patients,
@@ -393,6 +395,11 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     setVisits(prev => prev.map(v => (v.id === visitId ? { ...v, ...updates } : v)));
   };
 
+  const deleteVisit = async (visitId: string) => {
+    await removeVisit(visitId);
+    if (currentVisitId === visitId) setCurrentVisitId(null);
+  };
+
   const updateCurrentVisit = (updates: Partial<OpdVisit>) => {
     if (!currentVisitId) return;
     updateVisit(currentVisitId, updates);
@@ -538,6 +545,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         findPatientByPrn,
         createOpdVisit,
         updateVisit,
+        deleteVisit,
         updateCurrentVisit,
         updateCurrentVisitVitals,
         updateCurrentVisitCaseHistory,
