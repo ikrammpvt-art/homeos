@@ -2,6 +2,7 @@ import { sbRequest, countRows } from './supabaseAdmin.js';
 import { listPins, setPin, generatePin, isValidPin, isWeakPin, WEAK_PIN_MESSAGE, checkPin, deletePin } from './accessPins.js';
 import { forgetUser } from './authGate.js';
 import { handleAdminDirectory } from './adminDirectory.js';
+import { checkAdminStepUp, stepUpState } from './adminStepUp.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -297,6 +298,7 @@ const CLINIC_DATA_TABLES = ['whatsapp_messages', 'certificates', 'visits', 'pati
  * that the signed-in user is in platform_admins. Returns true if the route was handled.
  */
 export async function handleAdminApi(req, res, pathname, sendJson, query, readJsonBody) {
+  if (!checkAdminStepUp(req, pathname, sendJson)) return true;
   if (await handleAdminDirectory(req, res, pathname, sendJson, readJsonBody)) return true;
   // Set or replace the activation PIN for an email. The attempt is logged first; if the log cannot
   // be written, nothing is changed. The PIN is returned only when the server made it up, once.
@@ -499,7 +501,8 @@ export async function handleAdminApi(req, res, pathname, sendJson, query, readJs
 
   // Lets the app ask "am I a platform admin?". Reaching this line already means yes.
   if (pathname === '/api/admin/me') {
-    sendJson(200, { success: true, admin: true });
+    // aal2 = this session was confirmed with an authenticator code; the app asks for one if not.
+    sendJson(200, { success: true, admin: true, aal: stepUpState(req).aal });
     return true;
   }
 

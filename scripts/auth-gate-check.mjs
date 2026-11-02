@@ -6,6 +6,7 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
+import { totpCode, totpStep } from './totp.mjs';
 
 const URL_ = process.env.SUPABASE_A_URL;
 const PUB = process.env.SUPABASE_A_PUBLISHABLE_KEY;
@@ -71,6 +72,24 @@ async function makeUser(label, { activate = true } = {}) {
   const { data: s, error: e2 } = await client.auth.signInWithPassword({ email, password });
   if (e2) throw new Error(`signIn ${label}: ${e2.message}`);
   return { id: data.user.id, client, token: s.session.access_token };
+}
+
+// Gives a fake admin an authenticator app and confirms the session with a code (aal2), like a real
+// admin does in the admin panel. Called again before risky actions, which need a code from the last
+// few minutes. Waits for the next 30-second code if this one was just used.
+const lastCodeStep = new Map();
+async function confirmCode(u) {
+  if (!u.factor) {
+    const { data, error } = await u.client.auth.mfa.enroll({ factorType: 'totp', friendlyName: `test-${tag}` });
+    if (error) throw new Error(`mfa enroll: ${error.message}`);
+    u.factor = { id: data.id, secret: data.totp.secret };
+  }
+  while (lastCodeStep.get(u.id) === totpStep()) await new Promise(r => setTimeout(r, 1000));
+  const step = totpStep();
+  const { data, error } = await u.client.auth.mfa.challengeAndVerify({ factorId: u.factor.id, code: totpCode(u.factor.secret, step) });
+  if (error) throw new Error(`mfa verify: ${error.message}`);
+  lastCodeStep.set(u.id, step);
+  u.token = data.access_token;
 }
 
 async function cleanup() {
@@ -228,6 +247,16 @@ async function main() {
   const platformAdmin = await makeUser('admin');
   const { error: eAdm } = await admin.from('platform_admins').insert({ user_id: platformAdmin.id, email: `admin-${tag}@auth-gate.invalid` });
   if (eAdm) throw new Error(`insert platform_admins: ${eAdm.message}`);
+  // Admin authenticator code (server/adminStepUp.js): a password-only admin session gets nothing but /me.
+  const noCode = await call('GET', '/api/admin/clinics', { token: platformAdmin.token });
+  check('an admin without an authenticator code is refused (MFA_REQUIRED)', noCode.status === 403 && noCode.json?.error === 'MFA_REQUIRED', `got ${noCode.status} ${noCode.json?.error}`);
+  const noCodeMe = await call('GET', '/api/admin/me', { token: platformAdmin.token });
+  check('/api/admin/me still answers and says the session needs a code', noCodeMe.status === 200 && noCodeMe.json?.aal === 'aal1', `got ${noCodeMe.status} ${noCodeMe.json?.aal}`);
+  const noCodeDir = await call('POST', '/api/admin/patient-doctors', { token: platformAdmin.token, body: { q: '' } });
+  check('the patient finder also refuses an admin without a code', noCodeDir.status === 403, `got ${noCodeDir.status}`);
+  await confirmCode(platformAdmin);
+  const withCodeMe = await call('GET', '/api/admin/me', { token: platformAdmin.token });
+  check('after a correct code the session is confirmed (aal2)', withCodeMe.json?.aal === 'aal2', `got ${withCodeMe.json?.aal}`);
   for (const [label, u] of [['clinic owner', docA], ['receptionist', recA], ['user with no clinic', noClinic]]) {
     for (const p of ['/api/admin/clinics', '/api/admin/audit', '/api/admin/sheets', `/api/admin/clinics/${codeA}/members`]) {
       const r = await call('GET', p, { token: u.token });
@@ -473,6 +502,7 @@ async function main() {
 
   // ---- Admin management, PIN check / revoke, suspend ----
   {
+  await confirmCode(platformAdmin); // risky actions below need a recent code
   console.log('\nAdmin management, PIN check and revoke, suspend');
   const adminEmail = `admin-${tag}@auth-gate.invalid`;
   resetLimits();
@@ -688,6 +718,7 @@ async function main() {
 
   // Remove
   resetLimits();
+  await confirmCode(platformAdmin); // risky actions below need a recent code
   const rmBad = await call('POST', '/api/admin/people/remove', { token: platformAdmin.token, body: { email: ownEmail, confirm: 'someone-else@x.invalid' } });
   const rmAdm = await call('POST', '/api/admin/people/remove', { token: platformAdmin.token, body: { email: `admin2-${tag}@auth-gate.invalid`, confirm: `admin2-${tag}@auth-gate.invalid` } });
   const rmSelf = await call('POST', '/api/admin/people/remove', { token: platformAdmin.token, body: { email: adminEmail, confirm: adminEmail } });
@@ -710,6 +741,7 @@ async function main() {
   // Wipe
   resetLimits();
   const otherBefore = (await admin.from('patients').select('id', { count: 'exact', head: true }).eq('clinic_id', clinicA)).count;
+  await confirmCode(platformAdmin); // risky actions below need a recent code
   const wp1 = await call('POST', '/api/admin/clinics/wipe', { token: docA.token, body: { code: ownCode, confirm: ownCode } });
   const wp2 = await call('POST', '/api/admin/clinics/wipe', { token: platformAdmin.token, body: { code: ownCode, confirm: 'WRONG' } });
   const wp3 = await call('POST', '/api/admin/clinics/wipe', { token: platformAdmin.token, body: { code: 'PEACE', confirm: 'PEACE' } });

@@ -21,6 +21,7 @@ const DailyOpdSheet = React.lazy(() => import('./components/DailyOpdSheet').then
 const ClientMasterData = React.lazy(() => import('./components/ClientMasterData').then(m => ({ default: m.ClientMasterData })));
 const DoctorGatekeeper = React.lazy(() => import('./components/DoctorGatekeeper').then(m => ({ default: m.DoctorGatekeeper })));
 const AdminPanel = React.lazy(() => import('./components/AdminPanel').then(m => ({ default: m.AdminPanel })));
+const AdminCodeGate = React.lazy(() => import('./components/AdminCodeGate').then(m => ({ default: m.AdminCodeGate })));
 const StaffAccessModal = React.lazy(() => import('./components/StaffAccessModal').then(m => ({ default: m.StaffAccessModal })));
 const GoogleSheetsCrmModal = React.lazy(() => import('./components/GoogleSheetsCrmModal').then(m => ({ default: m.GoogleSheetsCrmModal })));
 const WhatsAppDeskModal = React.lazy(() => import('./components/WhatsAppDeskModal').then(m => ({ default: m.WhatsAppDeskModal })));
@@ -77,7 +78,9 @@ const MainLayout: React.FC = () => {
   if (user.isPlatformAdmin && (!user.clinicCode || isAdminPanelOpen)) {
     return (
       <React.Suspense fallback={<DeskLoadingFallback />}>
-        <AdminPanel canClose={Boolean(user.clinicCode)} />
+        <AdminCodeGate>
+          <AdminPanel canClose={Boolean(user.clinicCode)} />
+        </AdminCodeGate>
       </React.Suspense>
     );
   }

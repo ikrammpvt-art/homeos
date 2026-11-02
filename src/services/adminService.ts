@@ -1,4 +1,5 @@
 import { apiFetch } from './apiClient';
+import { requestStepUp } from './adminMfa';
 import { formatFullName } from '../utils/names';
 
 export interface AdminClinicRow {
@@ -144,10 +145,15 @@ export interface AdminAdminRow { email: string; addedAt: string; addedBy: string
 
 export const fetchAdminAdmins = async () => (await get<{ admins: AdminAdminRow[] }>('/api/admin/admins')).admins;
 
-async function post(path: string, body: object, fallback: string): Promise<any> {
+async function post(path: string, body: object, fallback: string, retried = false): Promise<any> {
   const res = await apiFetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   let data: any = null;
   try { data = await res.json(); } catch { /* not json */ }
+  // Risky actions need a code typed in the last few minutes: ask once, then send the same request again.
+  if (res.status === 403 && data?.error === 'STEP_UP_REQUIRED' && !retried) {
+    if (await requestStepUp()) return post(path, body, fallback, true);
+    throw new Error('Cancelled: this action needs a code from your authenticator app.');
+  }
   if (!res.ok || !data?.success) throw new Error(data?.message || `${fallback}${staleHint(res.status)}`);
   return data;
 }

@@ -12,10 +12,11 @@ const uid = n => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const cid = n => `20000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const admin = uid(1), doctorA = uid(2), doctorB = uid(3), desk = uid(4);
 const scalar = async (sql, args = []) => (await db.query(sql, args)).rows[0].value;
-async function actor(id, role = 'authenticated') {
+async function actor(id, role = 'authenticated', aal = 'aal2') {
   assert.ok(['authenticated', 'anon'].includes(role));
   await db.exec('reset role');
   await db.query("select set_config('request.jwt.claim.sub', $1, false)", [id || '']);
+  await db.query("select set_config('request.jwt.claims', $1, false)", [JSON.stringify({ sub: id || '', aal })]);
   await db.exec(`set role ${role}`);
 }
 async function root() { await db.exec('reset role'); }
@@ -40,6 +41,9 @@ try {
     create function auth.uid() returns uuid language sql stable as $$
       select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
     $$;
+    create function auth.jwt() returns jsonb language sql stable as $$
+      select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb
+    $$;
     grant usage on schema auth to anon, authenticated;
     create schema storage;
     create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
@@ -48,7 +52,7 @@ try {
     create function storage.foldername(text) returns text[] language sql immutable as $$ select string_to_array($1, '/') $$;
   `);
   for (const file of ['0001_init.sql', '0002_numbering_definer.sql', '0003_guard_definer.sql', '0004_platform_admins.sql',
-    '0007_security_hardening.sql', '0010_activation_pins.sql', '0011_suspension.sql', '0013_admin_patient_directory.sql']) {
+    '0007_security_hardening.sql', '0010_activation_pins.sql', '0011_suspension.sql', '0013_admin_patient_directory.sql', '0014_admin_code_required.sql']) {
     let sql = await readFile(new URL(`../supabase/migrations/${file}`, import.meta.url), 'utf8');
     // PGlite has core gen_random_uuid(), but does not package the unrelated pgcrypto extension.
     sql = sql.replace('create extension if not exists pgcrypto;', '');
@@ -137,6 +141,9 @@ try {
   await actor(admin);
   await assert.rejects(() => patients('42'), error => error.message === 'DIRECTORY_AUDIT_UNAVAILABLE');
   passed++;
+  await actor(admin, 'authenticated', 'aal1');
+  await denied(() => doctors(), '42501', 'an admin session not confirmed with a code is refused (doctors)');
+  await denied(() => patients('Example'), '42501', 'an admin session not confirmed with a code is refused (patients)');
   await root();
   await db.exec('drop trigger test_refuse_directory_log on public.admin_access_log');
   for (let n = 10; n < 63; n++) {
