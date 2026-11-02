@@ -15,6 +15,10 @@ const ACTION_LABEL: Record<string, string> = {
   patient_search: 'Searched patients',
   doctor_directory: 'Browsed doctors',
   directory_overview: 'Opened the overview',
+  helpdesk_inbox: 'Looked at help desk tickets',
+  helpdesk_view: 'Opened a help desk ticket',
+  helpdesk_reply: 'Replied on a help desk ticket',
+  helpdesk_status: 'Changed a ticket status',
   admin_manage_denied: 'Refused',
 };
 // Actions that delete or hand out power, or were refused: shown in red so they stand out when scanning.
@@ -45,6 +49,14 @@ function describe(l: AdminLogRow): string {
       return `${d.email}${d.orphanedClinics?.length ? `; left without an owner: ${d.orphanedClinics.join(', ')}` : ''}`;
     case 'patient_search':
       return `by ${d.kind || 'name'}${d.clinic ? ` in ${d.clinic}` : d.clinicId ? ' in a selected clinic' : d.doctorId ? ' in a doctor’s clinics' : ' in all clinics'}, ${d.results ?? 0} found`;
+    case 'helpdesk_view':
+      return `ticket #${d.ticketNo ?? '?'}`;
+    case 'helpdesk_reply':
+      return `ticket #${d.ticketNo ?? '?'}${d.internal ? ' (internal note)' : ''}${d.status ? `, set to ${d.status}` : ''}`;
+    case 'helpdesk_status':
+      return `ticket #${d.ticketNo ?? '?'}: ${d.from} to ${d.to}`;
+    case 'helpdesk_inbox':
+      return `${d.filter}${d.searched ? ', searched' : ''}, ${d.results ?? 0} shown`;
     case 'directory_overview':
       return `${d.clinics ?? 0} clinics, ${d.patients ?? 0} patients in total`;
     case 'doctor_directory':

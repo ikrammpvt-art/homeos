@@ -13,6 +13,7 @@
     "auth-gate-check": "node scripts/auth-gate-check.mjs",
     "admin-directory-check": "node --test scripts/admin-directory-api.test.mjs",
     "admin-directory-preview": "vite --config scripts/admin-directory.vite.config.mjs",
+    "admin-helpdesk-preview": "vite --config scripts/admin-helpdesk.vite.config.mjs",
     "seed-admins": "node scripts/seed-admins.mjs",
     "import-legacy": "node --experimental-strip-types scripts/import-legacy.mjs",
     "sheets-sync-check": "node scripts/sheets-sync-check.mjs",

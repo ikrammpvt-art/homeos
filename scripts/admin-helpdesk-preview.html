@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin help desk fixture</title></head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+  <main class="max-w-5xl mx-auto p-4 sm:p-6"><h1 class="text-xl font-bold mb-4">Help desk (example data)</h1><div id="root"></div></main>
+  <script type="module">
+    import React from 'react';
+    import { createRoot } from 'react-dom/client';
+    import { AdminHelpDesk } from '/src/components/AdminHelpDesk.tsx';
+    import '/src/index.css';
+    createRoot(document.getElementById('root')).render(React.createElement(AdminHelpDesk));
+  </script>
+</body></html>

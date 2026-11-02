@@ -11,10 +11,10 @@ const check = (condition, message) => { assert.ok(condition, message); passed++;
 const uid = n => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const cid = n => `20000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const ownerA = uid(1), doctorA = uid(2), deskA = uid(3), ownerB = uid(4), stranger = uid(5), pending = uid(6);
-async function actor(id) {
+async function actor(id, aal = 'aal2') {
   await db.exec('reset role');
   await db.query("select set_config('request.jwt.claim.sub', $1, false)", [id || '']);
-  await db.query("select set_config('request.jwt.claims', $1, false)", [JSON.stringify({ sub: id || '', aal: 'aal2' })]);
+  await db.query("select set_config('request.jwt.claims', $1, false)", [JSON.stringify({ sub: id || '', aal })]);
   await db.exec('set role authenticated');
 }
 const root = () => db.exec('reset role');
@@ -62,7 +62,7 @@ try {
     create function storage.foldername(text) returns text[] language sql immutable as $$ select string_to_array($1, '/') $$;
   `);
   for (const file of ['0001_init.sql', '0002_numbering_definer.sql', '0003_guard_definer.sql', '0004_platform_admins.sql',
-    '0007_security_hardening.sql', '0010_activation_pins.sql', '0011_suspension.sql', '0016_delete_visit.sql', '0017_helpdesk.sql', '0018_review_fixes.sql', '0019_helpdesk_screenshots.sql']) {
+    '0007_security_hardening.sql', '0010_activation_pins.sql', '0011_suspension.sql', '0016_delete_visit.sql', '0017_helpdesk.sql', '0018_review_fixes.sql', '0013_admin_patient_directory.sql', '0014_admin_code_required.sql', '0019_helpdesk_screenshots.sql', '0020_helpdesk_admin.sql']) {
     let sql = await readFile(new URL(`../supabase/migrations/${file}`, import.meta.url), 'utf8');
     sql = sql.replace('create extension if not exists pgcrypto;', '');
     await db.exec(sql);
@@ -209,6 +209,53 @@ try {
   await denied(() => db.query('select * from public.helpdesk_attachments'), '42501', 'the attachments table is closed to browsers');
   await root();
   check((await db.query('select count(*) n from public.helpdesk_attachments')).rows[0].n === 2, 'exactly the two allowed screenshots were recorded');
+
+  // Admin inbox (0020).
+  const admin = uid(9);
+  await root();
+  await db.query(`insert into auth.users(id,email,raw_user_meta_data) values ($1,'admin@example.invalid','{"full_name":"Example Admin"}')`, [admin]);
+  await db.query(`update auth.users set raw_user_meta_data = '{"full_name":"Example Doctor"}' where id = $1`, [doctorA]);
+  await db.query(`insert into public.platform_admins(user_id,email) values ($1,'admin@example.invalid')`, [admin]);
+  const inbox = (filter = 'all', q = '') => call('select public.admin_helpdesk_inbox($1,$2,null) as v', [filter, q]);
+  await actor(doctorA);
+  await denied(() => inbox(), '42501', 'a doctor cannot open the admin inbox');
+  await actor(admin, 'aal1');
+  await denied(() => inbox(), '42501', 'an admin without an authenticator code cannot open it');
+  await actor(admin);
+  const all = await inbox('all');
+  const row = all.tickets.find(t => t.id === t2.id);
+  check(all.tickets.length >= 3 && row, 'the admin sees every ticket of every clinic');
+  check(row.requester.email === `${doctorA}@example.invalid` && row.requester.name === 'Example Doctor' && row.requester.role === 'doctor', 'the admin sees who raised it: name, email, role');
+  check(row.clinic.code === 'EXAMPLE_A' && row.screenshots === 2, 'and which clinic, with the screenshot count');
+  check((await inbox('all', String(row.ticketNo))).tickets.length === 1, 'search by ticket number');
+  check((await inbox('all', `${doctorA}@example`)).tickets.every(t => t.requester.userId === doctorA), "search by the person's email");
+  check((await inbox('all', 'EXAMPLE_A')).tickets.every(t => t.clinic.code === 'EXAMPLE_A'), 'search by clinic code');
+  await denied(() => inbox('nonsense'), '22023', 'unknown filter refused');
+  const view = await call('select public.admin_helpdesk_ticket($1) as v', [t2.id]);
+  check(view.messages[0].author.email === `${doctorA}@example.invalid` && view.messages[0].attachments.length === 2, 'the ticket view names the author of each message and shows screenshots');
+  check(await canSee(shot(1)), 'the admin can open the screenshots');
+  await actor(admin, 'aal1');
+  check(!(await canSee(shot(1))), 'but not without a code');
+  await actor(admin);
+  const afterNote = await call('select public.admin_helpdesk_reply($1,$2,true,null) as v', [t2.id, 'Internal: looks like a print driver issue']);
+  check(afterNote.messages.some(m => m.internal && m.body.startsWith('Internal')), 'admin writes an internal note');
+  const afterReply = await call('select public.admin_helpdesk_reply($1,$2,false,null) as v', [t2.id, 'Please try printing from Chrome.']);
+  check(afterReply.ticket.status === 'waiting_on_clinic' && afterReply.ticket.lastMessageBy === 'admin', 'a reply sets the ticket to waiting on clinic');
+  await actor(doctorA);
+  const seen = await get(t2.id);
+  check(seen.messages.some(m => m.body === 'Please try printing from Chrome.' && m.authorKind === 'admin'), 'the clinic sees the reply');
+  check(!JSON.stringify(seen).includes('Internal: looks like'), 'the clinic never sees the internal note');
+  check(!JSON.stringify(seen).includes('admin@example') && !JSON.stringify(seen).includes(admin), 'the clinic does not see which admin replied');
+  await actor(admin);
+  const solvedByAdmin = await call('select public.admin_helpdesk_set_status($1,$2) as v', [t2.id, 'solved']);
+  check(solvedByAdmin.ticket.status === 'solved' && solvedByAdmin.messages.some(m => m.authorKind === 'system'), 'admin marks it solved, with a line in the conversation');
+  await denied(() => call('select public.admin_helpdesk_set_status($1,$2) as v', [t2.id, 'deleted']), '22023', 'unknown status refused');
+  await root();
+  const logged = (await db.query('select action, detail from public.admin_access_log where admin_id = $1 order by id', [admin])).rows;
+  check(['helpdesk_inbox', 'helpdesk_view', 'helpdesk_reply', 'helpdesk_status'].every(a => logged.some(l => l.action === a)), 'every admin view and action is in the admin log');
+  check(!JSON.stringify(logged).includes('Please try printing') && !JSON.stringify(logged).includes('Internal:'), 'the log holds no message text');
+  await actor(doctorA);
+  await denied(() => call('select admin_private.helpdesk_inbox($1,$2,null) as v', ['all', '']), '42501', 'the private functions refuse a doctor too');
 
   // Rate limit: five new tickets an hour per person (two already made by the front desk and doctor above are separate people).
   await actor(ownerA);

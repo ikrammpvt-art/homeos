@@ -7,6 +7,7 @@ import {
   AdminClinicRow, AdminMemberRow, AdminAuditRow, AdminPinRow, AdminPersonRow, AdminAdminRow, AdminSheetRow,
 } from '../services/adminService';
 import { AdminPatientFinder } from './AdminPatientFinder';
+import { AdminHelpDesk } from './AdminHelpDesk';
 import { TypedConfirmDialog } from './AdminConfirmDialog';
 import { AdminPersonPanel } from './AdminPersonPanel';
 import { AdminLogPanel } from './AdminLogPanel';
@@ -34,7 +35,7 @@ const ROLE_LABEL: Record<string, string> = { owner: 'Owner', doctor: 'Doctor', r
  */
 export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
   const { setIsAdminPanelOpen, logout, sessionEmail } = useAuth();
-  const [tab, setTab] = useState<'clinics' | 'sheets' | 'people' | 'person' | 'pins' | 'admins' | 'patients' | 'audit' | 'log'>('clinics');
+  const [tab, setTab] = useState<'clinics' | 'sheets' | 'people' | 'person' | 'pins' | 'admins' | 'patients' | 'helpdesk' | 'audit' | 'log'>('clinics');
   const [sheetRows, setSheetRows] = useState<AdminSheetRow[] | null>(null);
   const [personQuery, setPersonQuery] = useState('');
   const [clinics, setClinics] = useState<AdminClinicRow[] | null>(null);
@@ -232,6 +233,7 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
           <button role="tab" aria-selected={tab === 'pins'} className={tabClass(tab === 'pins')} onClick={() => setTab('pins')}>Access PINs</button>
           <button role="tab" aria-selected={tab === 'admins'} className={tabClass(tab === 'admins')} onClick={() => setTab('admins')}>Admins</button>
           <button role="tab" aria-selected={tab === 'patients'} className={tabClass(tab === 'patients')} onClick={() => setTab('patients')}>Find patient</button>
+          <button role="tab" aria-selected={tab === 'helpdesk'} className={tabClass(tab === 'helpdesk')} onClick={() => setTab('helpdesk')}>Help desk</button>
           <button role="tab" aria-selected={tab === 'audit'} className={tabClass(tab === 'audit')} onClick={() => setTab('audit')}>Recent changes</button>
           <button role="tab" aria-selected={tab === 'log'} className={tabClass(tab === 'log')} onClick={() => setTab('log')}>Admin log</button>
         </div>
@@ -453,6 +455,7 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
           </section>
         )}
 
+        {tab === 'helpdesk' && <AdminHelpDesk />}
         {tab === 'log' && <AdminLogPanel />}
 
         {tab === 'person' && <AdminPersonPanel query={personQuery} onChanged={personChanged} />}
