@@ -41,7 +41,7 @@ export const DailyOpdSheet: React.FC = () => {
     const primaryRx = visit.prescriptions?.[0];
     const feeText = visit.caseHistory?.feesSpecialInstructionSos || '';
     const feeMatch = feeText.match(/\d+/);
-    const feeAmount = visit.feesCharged ? visit.feesCharged : (feeMatch ? parseInt(feeMatch[0], 10) : 600);
+    const feeAmount = visit.feesCharged ? visit.feesCharged : (feeMatch ? parseInt(feeMatch[0], 10) : 0);
 
     return {
       index: index + 1,

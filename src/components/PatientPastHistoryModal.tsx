@@ -174,7 +174,7 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
                         Rx: {primaryRx ? `${primaryRx.medicineName} ${primaryRx.potency}` : 'None'}
                       </span>
                       <span className="font-mono text-[10px] bg-slate-100 dark:bg-slate-800 px-1.5 py-0.2 rounded">
-                        ₹{v.feesCharged || 600}
+                        ₹{v.feesCharged || 0}
                       </span>
                     </div>
                   </button>
@@ -203,7 +203,7 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
 
                   <div className="text-right">
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Consultation Fee</span>
-                    <span className="font-mono font-bold text-sm text-slate-900 dark:text-slate-100">₹{activeVisit.feesCharged || 600}</span>
+                    <span className="font-mono font-bold text-sm text-slate-900 dark:text-slate-100">₹{activeVisit.feesCharged || 0}</span>
                   </div>
                 </div>
 

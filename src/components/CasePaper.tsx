@@ -10,6 +10,7 @@ import { PrescriptionPrintModal } from './PrescriptionPrintModal';
 import { AiVoiceCaseTakingModal } from './AiVoiceCaseTakingModal';
 import { PatientTimelineTrajectory } from './PatientTimelineTrajectory';
 import { PatientPastHistoryModal } from './PatientPastHistoryModal';
+import { consultationFeeProblem } from '../utils/fees';
 import { PatientAvatar } from './PatientAvatar';
 import { 
   Trash2, 
@@ -57,8 +58,12 @@ export const CasePaper: React.FC = () => {
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [saveToast, setSaveToast] = useState(false);
 
-  // Consultation Fee state (defaults to existing visit fee or 600)
-  const [consultationFee, setConsultationFee] = useState<number>(() => currentVisit?.feesCharged || 600);
+  // Consultation fee, as typed. A visit that is not finished yet starts empty (shown as "0") and must be
+  // filled in before the case can be saved; 0 is allowed for a free visit. A finished visit shows its fee.
+  const [consultationFee, setConsultationFee] = useState<string>(() =>
+    currentVisit?.status === 'Completed' ? String(currentVisit.feesCharged ?? 0) : '');
+  const [feeError, setFeeError] = useState('');
+  const feeInputRef = useRef<HTMLInputElement | null>(null);
 
   // Prescription builder inputs
   const [rxMedicineName, setRxMedicineName] = useState(COMMON_HOMEOPATHIC_REMEDIES[0]?.name || '');
@@ -206,7 +211,13 @@ export const CasePaper: React.FC = () => {
   };
 
   const handleSave = () => {
-    const feeToCharge = Number(consultationFee) || 600;
+    const feeProblem = consultationFeeProblem(consultationFee);
+    if (feeProblem) {
+      setFeeError(feeProblem);
+      feeInputRef.current?.focus();
+      return;
+    }
+    const feeToCharge = Number(consultationFee.trim());
     updateCurrentVisit({ 
       status: 'Completed',
       feesCharged: feeToCharge,
@@ -1126,12 +1137,22 @@ export const CasePaper: React.FC = () => {
             <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Fee:</span>
             <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 font-mono">₹</span>
             <input
-              type="number"
+              ref={feeInputRef}
+              type="text"
+              inputMode="numeric"
+              aria-label="Consultation fee in rupees"
+              aria-required="true"
+              aria-invalid={Boolean(feeError)}
+              aria-describedby={feeError ? 'casepaper-fee-error' : undefined}
+              placeholder="0"
               value={consultationFee}
-              onChange={e => setConsultationFee(Number(e.target.value) || 0)}
-              className="w-16 px-1.5 py-0.5 bg-white dark:bg-slate-900 text-xs font-mono font-bold text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-600 rounded text-right focus:border-teal-600 focus:outline-hidden"
+              onChange={e => { setConsultationFee(e.target.value.replace(/\D/g, '').slice(0, 6)); setFeeError(''); }}
+              className={`w-20 px-1.5 py-0.5 bg-white dark:bg-slate-900 text-xs font-mono font-bold text-slate-800 dark:text-slate-100 placeholder:text-slate-400 border rounded text-right focus:outline-hidden ${feeError ? 'border-rose-600 ring-2 ring-rose-600/40' : 'border-slate-300 dark:border-slate-600 focus:border-teal-600'}`}
             />
           </div>
+          {feeError && (
+            <p id="casepaper-fee-error" role="alert" className="text-xs font-semibold text-rose-700 dark:text-rose-400">{feeError}</p>
+          )}
 
           {/* Repeat Previous Visit Remedies (1-Click) */}
           {lastVisit?.prescriptions && lastVisit.prescriptions.length > 0 && (

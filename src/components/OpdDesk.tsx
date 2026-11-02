@@ -522,6 +522,8 @@ export const OpdDesk: React.FC = () => {
                           onChange={(e) => {
                             e.stopPropagation();
                             const nextStatus = e.target.value as 'Waiting' | 'In Consultation' | 'Completed';
+                            // A visit is finished only from the case paper, where the fee must be filled in.
+                            if (nextStatus === 'Completed' && v.status !== 'Completed') return;
                             updateVisit(v.id, { status: nextStatus });
                           }}
                           onClick={(e) => e.stopPropagation()}
@@ -536,7 +538,7 @@ export const OpdDesk: React.FC = () => {
                         >
                           <option value="Waiting">Waiting</option>
                           <option value="In Consultation">In Consultation</option>
-                          <option value="Completed">Completed</option>
+                          <option value="Completed" disabled={v.status !== 'Completed'}>{v.status === 'Completed' ? 'Completed' : 'Completed (save case paper with fee)'}</option>
                         </select>
                         <span
                           className={`absolute left-2 w-1.5 h-1.5 rounded-full pointer-events-none ${

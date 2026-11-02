@@ -681,7 +681,7 @@ export const ClientMasterData: React.FC = () => {
                             </span>
                           </div>
                           <span className="font-mono font-bold text-xs text-teal-800 dark:text-teal-300">
-                            {v.feesCharged ? `₹${v.feesCharged}` : '₹600'}
+                            {`₹${v.feesCharged || 0}`}
                           </span>
                         </div>
 
