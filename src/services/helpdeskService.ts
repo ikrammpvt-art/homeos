@@ -1,5 +1,6 @@
 import { supabase } from './supabaseClient';
 import type { TicketCategory, TicketStatus } from '../utils/helpdesk';
+import { compressImage } from './photoStorageService';
 
 /**
  * The clinic side of the help desk. Every call is a database function (migration 0017) that decides
@@ -26,6 +27,7 @@ export interface TicketMessage {
   mine: boolean;
   body: string;
   createdAt: string;
+  attachments?: string[];
 }
 
 export interface TicketThread {
@@ -76,4 +78,43 @@ export function buildTicketContext(screen: string): Record<string, string | numb
     viewport: `${window.innerWidth}x${window.innerHeight}`,
     browser: navigator.userAgent.slice(0, 200),
   };
+}
+
+// ---- screenshots (migration 0019) ----------------------------------------------------------------
+
+export const SCREENSHOT_BUCKET = 'helpdesk-screenshots';
+const MAX_BYTES = 1024 * 1024;
+
+/**
+ * Re-draws the picture as a JPEG of at most 1600 px. That keeps it under the 1 MB limit and drops
+ * hidden photo data (camera, place, time) that a phone picture may carry.
+ */
+export async function prepareScreenshot(file: Blob): Promise<Blob> {
+  for (const [size, quality] of [[1600, 0.82], [1280, 0.7], [1024, 0.6]] as const) {
+    const out = await compressImage(file, size, size, quality);
+    if (out.type === 'image/jpeg' && out.size <= MAX_BYTES) return out;
+  }
+  throw new Error('This picture could not be made small enough. Take a smaller screenshot.');
+}
+
+/** Uploads prepared screenshots for a ticket and links them to the person's newest message on it. */
+export async function attachScreenshots(clinicId: string, ticketId: string, pictures: Blob[]): Promise<void> {
+  if (!pictures.length) return;
+  if (!supabase) throw new Error('Supabase is not configured');
+  const paths: string[] = [];
+  for (const picture of pictures) {
+    const path = `${clinicId}/${ticketId}/${crypto.randomUUID()}.jpg`;
+    const { error } = await supabase.storage.from(SCREENSHOT_BUCKET).upload(path, picture, { contentType: 'image/jpeg', upsert: false });
+    if (error) throw new Error(`HELPDESK_BAD_SCREENSHOT ${error.message}`);
+    paths.push(path);
+  }
+  await rpc<number>('helpdesk_attach', { p_ticket_id: ticketId, p_paths: paths });
+}
+
+/** A short-lived link (5 minutes) to view one screenshot. Only people who may see the ticket get one. */
+export async function screenshotLink(path: string): Promise<string> {
+  if (!supabase) throw new Error('Supabase is not configured');
+  const { data, error } = await supabase.storage.from(SCREENSHOT_BUCKET).createSignedUrl(path, 300);
+  if (error || !data?.signedUrl) throw new Error('Could not open the screenshot.');
+  return data.signedUrl;
 }

@@ -54,12 +54,15 @@ try {
     grant usage on schema auth to anon, authenticated;
     create schema storage;
     create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
-    create table storage.objects(id uuid primary key default gen_random_uuid(), bucket_id text, name text);
+    create table storage.objects(id uuid primary key default gen_random_uuid(), bucket_id text, name text,
+      owner_id text default nullif(current_setting('request.jwt.claim.sub', true), ''));
+    grant usage on schema storage to authenticated;
+    grant select, insert on storage.objects to authenticated;
     alter table storage.objects enable row level security;
     create function storage.foldername(text) returns text[] language sql immutable as $$ select string_to_array($1, '/') $$;
   `);
   for (const file of ['0001_init.sql', '0002_numbering_definer.sql', '0003_guard_definer.sql', '0004_platform_admins.sql',
-    '0007_security_hardening.sql', '0010_activation_pins.sql', '0011_suspension.sql', '0016_delete_visit.sql', '0017_helpdesk.sql', '0018_review_fixes.sql']) {
+    '0007_security_hardening.sql', '0010_activation_pins.sql', '0011_suspension.sql', '0016_delete_visit.sql', '0017_helpdesk.sql', '0018_review_fixes.sql', '0019_helpdesk_screenshots.sql']) {
     let sql = await readFile(new URL(`../supabase/migrations/${file}`, import.meta.url), 'utf8');
     sql = sql.replace('create extension if not exists pgcrypto;', '');
     await db.exec(sql);
@@ -167,6 +170,45 @@ try {
   await denied(() => reply(t1.id, 'hello?'), 'HELPDESK_CLOSED', 'a closed ticket takes no reply');
   check((await solve(t1.id)).status === 'closed', 'solving a closed ticket changes nothing');
   check(await unread(cid(1)) === 0, 'closed tickets are not counted as unread');
+
+  // Screenshots (0019).
+  const shot = n => `${cid(1)}/${t2.id}/50000000-0000-4000-8000-${String(n).padStart(12, '0')}.jpg`;
+  const upload = name => db.query(`insert into storage.objects(bucket_id, name) values ('helpdesk-screenshots', $1)`, [name]);
+  const canSee = async name => (await db.query(`select count(*) n from storage.objects where bucket_id = 'helpdesk-screenshots' and name = $1`, [name])).rows[0].n === 1;
+  await actor(doctorA);
+  const t2 = await create(cid(1), 'Screen looks wrong', 'problem', 'See the picture.');
+  await upload(shot(1));
+  await upload(shot(2));
+  check(await call('select public.helpdesk_attach($1,$2) as v', [t2.id, [shot(1), shot(2)]]) === 2, 'the author attaches two screenshots to their message');
+  const withShots = await get(t2.id);
+  check(JSON.stringify([...withShots.messages[0].attachments].sort()) === JSON.stringify([shot(1), shot(2)].sort()), 'the ticket shows both screenshots on the right message');
+  check(await canSee(shot(1)), 'the author can view the screenshot');
+  await actor(ownerA);
+  check(await canSee(shot(1)), 'the clinic owner can view it');
+  await actor(deskA);
+  check(!(await canSee(shot(1))), 'a front-desk person who did not write the ticket cannot view it');
+  await denied(() => upload(shot(3)), '42501', 'they cannot upload into that ticket either');
+  await actor(ownerB);
+  check(!(await canSee(shot(1))), 'another clinic cannot view it');
+  await denied(() => upload(shot(4)), '42501', 'another clinic cannot upload into it');
+  await denied(() => upload(`${cid(2)}/${t2.id}/50000000-0000-4000-8000-000000000005.jpg`), '42501', 'a wrong clinic folder is refused');
+  await actor(doctorA);
+  await denied(() => upload(`${cid(1)}/${t2.id}/../../x.jpg`), '42501', 'odd file names are refused');
+  await denied(() => upload(`${cid(1)}/${t1.id}/50000000-0000-4000-8000-000000000006.jpg`), '42501', 'no uploads into a closed ticket');
+  await denied(() => call('select public.helpdesk_attach($1,$2) as v', [t2.id, [shot(7)]]), 'HELPDESK_BAD_SCREENSHOT', 'a picture that was never uploaded cannot be attached');
+  await root();
+  await db.query(`insert into storage.objects(bucket_id, name, owner_id) values ('helpdesk-screenshots', $1, $2)`, [shot(8), ownerA]);
+  await actor(doctorA);
+  await denied(() => call('select public.helpdesk_attach($1,$2) as v', [t2.id, [shot(8)]]), 'HELPDESK_BAD_SCREENSHOT', "someone else's upload cannot be attached");
+  await upload(shot(9)); await upload(shot(10));
+  await denied(() => call('select public.helpdesk_attach($1,$2) as v', [t2.id, [shot(9), shot(10)]]), 'HELPDESK_TOO_MANY_SCREENSHOTS', 'more than 3 per message is refused');
+  await denied(() => call('select public.helpdesk_attach($1,$2) as v', [t2.id, [shot(1), shot(2), shot(9), shot(10)]]), 'HELPDESK_TOO_MANY_SCREENSHOTS', 'more than 3 in one call is refused');
+  await actor(ownerA);
+  await denied(() => call('select public.helpdesk_attach($1,$2) as v', [t2.id, [shot(9)]]), 'HELPDESK_NO_RECENT_MESSAGE', 'only the author of the latest message can attach to it');
+  await actor(doctorA);
+  await denied(() => db.query('select * from public.helpdesk_attachments'), '42501', 'the attachments table is closed to browsers');
+  await root();
+  check((await db.query('select count(*) n from public.helpdesk_attachments')).rows[0].n === 2, 'exactly the two allowed screenshots were recorded');
 
   // Rate limit: five new tickets an hour per person (two already made by the front desk and doctor above are separate people).
   await actor(ownerA);

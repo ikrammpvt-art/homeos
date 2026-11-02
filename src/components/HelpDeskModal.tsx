@@ -3,8 +3,9 @@ import { ArrowLeft, CircleAlert, LifeBuoy, Plus, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useClinic } from '../context/ClinicContext';
 import { useHelpDesk } from '../context/HelpDeskContext';
+import { MessageScreenshots, ScreenshotPicker, addShots, pastedImages, releaseShots, type PendingShot } from './HelpDeskScreenshots';
 import {
-  buildTicketContext, createTicket, getTicket, listMyTickets, markTicketSolved, replyToTicket,
+  attachScreenshots, buildTicketContext, createTicket, getTicket, listMyTickets, markTicketSolved, replyToTicket,
   type TicketSummary, type TicketThread,
 } from '../services/helpdeskService';
 import {
@@ -12,11 +13,11 @@ import {
   formatTicketNo, formatWhen, helpdeskErrorMessage, validateDraft, type TicketCategory,
 } from '../utils/helpdesk';
 
-type View = { kind: 'list' } | { kind: 'new' } | { kind: 'thread'; id: string };
+type View = { kind: 'list' } | { kind: 'new' } | { kind: 'thread'; id: string; notice?: string };
 
 /** Text typed but not sent yet. Kept in the window, so Back or Escape never throws a message away. */
-interface NewDraft { category: TicketCategory; subject: string; body: string }
-const emptyDraft: NewDraft = { category: 'problem', subject: '', body: '' };
+interface NewDraft { category: TicketCategory; subject: string; body: string; shots: PendingShot[] }
+const emptyDraft: NewDraft = { category: 'problem', subject: '', body: '', shots: [] };
 
 const REFRESH_MS = 30_000;
 const field =
@@ -93,12 +94,13 @@ export const HelpDeskModal: React.FC = () => {
             <NewTicket
               draft={newDraft}
               setDraft={setNewDraft}
-              onCreated={t => { setNewDraft(emptyDraft); setView({ kind: 'thread', id: t.id }); }}
+              onCreated={(t, notice) => { releaseShots(newDraft.shots); setNewDraft(emptyDraft); setView({ kind: 'thread', id: t.id, notice }); }}
             />
           )}
           {view.kind === 'thread' && (
             <Thread
               id={view.id}
+              notice={view.notice}
               reply={replyDrafts[view.id] || ''}
               setReply={text => setReplyDrafts(prev => ({ ...prev, [view.id]: text }))}
             />
@@ -167,7 +169,7 @@ const TicketList: React.FC<{ onNew: () => void; onOpen: (id: string) => void }> 
   );
 };
 
-const NewTicket: React.FC<{ draft: NewDraft; setDraft: React.Dispatch<React.SetStateAction<NewDraft>>; onCreated: (t: TicketSummary) => void }> = ({ draft, setDraft, onCreated }) => {
+const NewTicket: React.FC<{ draft: NewDraft; setDraft: React.Dispatch<React.SetStateAction<NewDraft>>; onCreated: (t: TicketSummary, notice?: string) => void }> = ({ draft, setDraft, onCreated }) => {
   const { user } = useAuth();
   const { activeTab } = useClinic();
   const { refreshUnread } = useHelpDesk();
@@ -177,6 +179,17 @@ const NewTicket: React.FC<{ draft: NewDraft; setDraft: React.Dispatch<React.SetS
   const setBody = (value: string) => setDraft(d => ({ ...d, body: value }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [shotProblem, setShotProblem] = useState('');
+  const addFiles = async (files: File[]) => {
+    if (!files.length) return;
+    const { shots, problem } = await addShots(files, draft.shots);
+    setDraft(d => ({ ...d, shots }));
+    setShotProblem(problem);
+  };
+  const removeShot = (id: string) => setDraft(d => {
+    releaseShots(d.shots.filter(s => s.id === id));
+    return { ...d, shots: d.shots.filter(s => s.id !== id) };
+  });
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -190,7 +203,13 @@ const NewTicket: React.FC<{ draft: NewDraft; setDraft: React.Dispatch<React.SetS
         subject: subject.trim(), category, body: body.trim(), context: buildTicketContext(activeTab),
       });
       refreshUnread();
-      onCreated(ticket);
+      let notice: string | undefined;
+      try {
+        await attachScreenshots(user?.clinicId || '', ticket.id, draft.shots.map(s => s.blob));
+      } catch (err) {
+        notice = helpdeskErrorMessage(err);
+      }
+      onCreated(ticket, notice);
     } catch (err) {
       setError(helpdeskErrorMessage(err));
       setBusy(false);
@@ -198,7 +217,7 @@ const NewTicket: React.FC<{ draft: NewDraft; setDraft: React.Dispatch<React.SetS
   };
 
   return (
-    <form onSubmit={submit} className="p-4 space-y-4" noValidate>
+    <form onSubmit={submit} onPaste={e => { const files = pastedImages(e); if (files.length) { e.preventDefault(); void addFiles(files); } }} className="p-4 space-y-4" noValidate>
       <p className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-950 dark:text-amber-200">
         <CircleAlert className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
         <span>{PRIVACY_WARNING}</span>
@@ -218,6 +237,7 @@ const NewTicket: React.FC<{ draft: NewDraft; setDraft: React.Dispatch<React.SetS
         <textarea id="hd-body" value={body} onChange={e => setBody(e.target.value)} maxLength={BODY_MAX} rows={6} className={`${field} py-2 resize-y`} placeholder="Tell us what you did, what you expected, and what you saw instead." />
         <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 text-right">{body.length} / {BODY_MAX}</p>
       </div>
+      <ScreenshotPicker shots={draft.shots} onAdd={files => void addFiles(files)} onRemove={removeShot} disabled={busy} problem={shotProblem} />
       <p className="text-[11px] text-slate-500 dark:text-slate-400">We also send the screen you were on and your browser type, so you do not have to describe them.</p>
       <ErrorLine text={error} />
       <div className="flex justify-end">
@@ -227,8 +247,21 @@ const NewTicket: React.FC<{ draft: NewDraft; setDraft: React.Dispatch<React.SetS
   );
 };
 
-const Thread: React.FC<{ id: string; reply: string; setReply: (text: string) => void }> = ({ id, reply, setReply }) => {
+const Thread: React.FC<{ id: string; notice?: string; reply: string; setReply: (text: string) => void }> = ({ id, notice, reply, setReply }) => {
   const { refreshUnread } = useHelpDesk();
+  const { user } = useAuth();
+  const [shots, setShots] = useState<PendingShot[]>([]);
+  const [shotProblem, setShotProblem] = useState('');
+  const shotsRef = useRef(shots);
+  shotsRef.current = shots;
+  useEffect(() => () => releaseShots(shotsRef.current), []);
+  const addFiles = async (files: File[]) => {
+    if (!files.length) return;
+    const result = await addShots(files, shotsRef.current);
+    setShots(result.shots);
+    setShotProblem(result.problem);
+  };
+  const removeShot = (sid: string) => setShots(cur => { releaseShots(cur.filter(s => s.id === sid)); return cur.filter(s => s.id !== sid); });
   const [thread, setThread] = useState<TicketThread | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -259,6 +292,13 @@ const Thread: React.FC<{ id: string; reply: string; setReply: (text: string) => 
     try {
       await replyToTicket(id, reply.trim());
       setReply('');
+      try {
+        await attachScreenshots(user?.clinicId || '', id, shots.map(s => s.blob));
+      } catch (err) {
+        setError(helpdeskErrorMessage(err));
+      }
+      releaseShots(shots);
+      setShots([]);
       load();
     } catch (err) {
       setError(helpdeskErrorMessage(err));
@@ -316,22 +356,25 @@ const Thread: React.FC<{ id: string; reply: string; setReply: (text: string) => 
                 <span className="font-normal"> · {formatWhen(m.createdAt)}</span>
               </div>
               <p className="mt-0.5 text-sm text-slate-900 dark:text-slate-100 whitespace-pre-wrap break-words">{m.body}</p>
+              {m.attachments && m.attachments.length > 0 && <MessageScreenshots paths={m.attachments} />}
             </div>
           </li>
         ))}
         <div ref={endRef} />
       </ol>
 
+      {notice && <ErrorLine text={notice} />}
       <ErrorLine text={error} />
 
       {closed ? (
         <p className="text-sm text-slate-600 dark:text-slate-400">This ticket is closed. Open a new ticket if you still need help.</p>
       ) : (
-        <form onSubmit={send} className="space-y-2" noValidate>
+        <form onSubmit={send} onPaste={e => { const files = pastedImages(e); if (files.length) { e.preventDefault(); void addFiles(files); } }} className="space-y-2" noValidate>
           <label htmlFor="hd-reply" className="block text-xs font-semibold text-slate-600 dark:text-slate-400">
             {ticket.status === 'solved' ? 'Still need help? Replying reopens this ticket.' : 'Your reply'}
           </label>
           <textarea id="hd-reply" value={reply} onChange={e => setReply(e.target.value)} maxLength={BODY_MAX} rows={3} className={`${field} py-2 resize-y`} />
+          <ScreenshotPicker shots={shots} onAdd={files => void addFiles(files)} onRemove={removeShot} disabled={busy} problem={shotProblem} />
           <p className="text-[11px] text-slate-500 dark:text-slate-400">{PRIVACY_WARNING}</p>
           <div className="flex flex-wrap justify-end gap-2">
             {(ticket.status === 'open' || ticket.status === 'waiting_on_clinic') && (

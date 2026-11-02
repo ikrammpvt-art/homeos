@@ -42,6 +42,8 @@ export function validateDraft(subject: string | null, body: string): string {
 /** Turns a database or network error into one sentence a clinic can act on. */
 export function helpdeskErrorMessage(err: unknown): string {
   const text = err instanceof Error ? err.message : String(err ?? '');
+  if (text.includes('HELPDESK_TOO_MANY_SCREENSHOTS')) return `You can add up to ${SCREENSHOTS_PER_MESSAGE} screenshots per message and ${SCREENSHOTS_PER_TICKET} per ticket.`;
+  if (text.includes('HELPDESK_BAD_SCREENSHOT') || text.includes('HELPDESK_NO_RECENT_MESSAGE')) return 'Your message was sent, but a screenshot could not be added. Try adding it again in a reply.';
   if (text.includes('HELPDESK_RATE_LIMIT')) return 'You have sent a lot in the last hour. Please wait a little, or reply on a ticket you already opened.';
   if (text.includes('HELPDESK_CLOSED')) return 'This ticket is closed. Open a new ticket if you still need help.';
   if (text.includes('HELPDESK_NOT_FOUND')) return 'This ticket could not be found. It may belong to someone else in your clinic.';
@@ -65,4 +67,15 @@ export function formatWhen(iso: string, now: number = Date.now()): string {
   const days = Math.floor(hours / 24);
   if (days === 1) return 'yesterday';
   return new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: days > 300 ? 'numeric' : undefined });
+}
+
+export const SCREENSHOTS_PER_MESSAGE = 3;
+export const SCREENSHOTS_PER_TICKET = 10;
+export const SCREENSHOT_WARNING = 'Screenshots can show patient names, phone numbers or records. Crop them or cover those parts first.';
+
+/** Pictures only, and nothing huge before we shrink it (a 25 MB phone photo is fine; a 200 MB file is not). */
+export function screenshotFileProblem(file: { type: string; size: number }): string {
+  if (!/^image\/(png|jpe?g|webp|gif|bmp|heic|heif)$/i.test(file.type)) return 'Only pictures can be added (PNG, JPG, WebP).';
+  if (file.size > 25 * 1024 * 1024) return 'This picture is too large. Take a smaller screenshot.';
+  return '';
 }

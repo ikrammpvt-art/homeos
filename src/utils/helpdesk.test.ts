@@ -53,3 +53,20 @@ describe('formatWhen', () => {
     expect(formatWhen('not a date', now)).toBe('');
   });
 });
+
+import { screenshotFileProblem, SCREENSHOTS_PER_MESSAGE, helpdeskErrorMessage as hdMessage } from './helpdesk';
+describe('help desk screenshots', () => {
+  it('accepts common picture types and refuses other files', () => {
+    expect(screenshotFileProblem({ type: 'image/png', size: 300_000 })).toBe('');
+    expect(screenshotFileProblem({ type: 'image/jpeg', size: 5_000_000 })).toBe('');
+    expect(screenshotFileProblem({ type: 'image/webp', size: 1 })).toBe('');
+    expect(screenshotFileProblem({ type: 'application/pdf', size: 1 })).toMatch(/Only pictures/);
+    expect(screenshotFileProblem({ type: 'image/svg+xml', size: 1 })).toMatch(/Only pictures/);
+    expect(screenshotFileProblem({ type: 'text/html', size: 1 })).toMatch(/Only pictures/);
+    expect(screenshotFileProblem({ type: 'image/png', size: 26 * 1024 * 1024 })).toMatch(/too large/);
+  });
+  it('explains screenshot errors in plain words', () => {
+    expect(hdMessage(new Error('HELPDESK_TOO_MANY_SCREENSHOTS 22023'))).toContain(String(SCREENSHOTS_PER_MESSAGE));
+    expect(hdMessage(new Error('HELPDESK_BAD_SCREENSHOT x'))).toMatch(/message was sent/);
+  });
+});
