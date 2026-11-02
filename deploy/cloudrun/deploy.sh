@@ -83,6 +83,11 @@ case "${1:-}" in
       --set-env-vars "^@^SUPABASE_A_URL=$SUPABASE_URL@TRUST_PROXY=1@NODE_ENV=production@ALLOWED_ORIGINS=$SITE_ORIGINS" \
       --set-secrets "$SECRETS"
     gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)'
+    # Keep the nightly backup job on the same code as the server (it reuses this image).
+    if gcloud run jobs describe homeos-backup --region "$REGION" >/dev/null 2>&1; then
+      IMAGE="$(gcloud run services describe "$SERVICE" --region "$REGION" --format='value(spec.template.spec.containers[0].image)')"
+      gcloud run jobs update homeos-backup --region "$REGION" --image "$IMAGE" >/dev/null && echo "nightly backup job now uses the new image"
+    fi
     ;;
   scheduler)
     URL="$(gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)')"

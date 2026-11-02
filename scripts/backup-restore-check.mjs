@@ -119,6 +119,7 @@ async function main() {
   const { data: bv } = await admin.from('visits').select('*').eq('clinic_id', clinicId).order('visit_no');
   const rv1 = bv.find(v => v.id === v1.id);
   check('visits are back with the same numbers and notes', bv.length === 2 && rv1.visit_no === 1 && rv1.opd_no === v1.opd_no && rv1.notes.doctorNotes === 'note one' && rv1.vitals.pulseBpm === 72 && bv.find(v => v.id === v2.id).visit_no === 2);
+  check('the original audit history came back, not just the rows the restore itself wrote', done.audit_logs === round.tables.audit_logs.length && round.tables.audit_logs.length > 0, `restored ${done.audit_logs} of ${round.tables.audit_logs.length}`);
   check('creation times were kept', new Date(rv1.created_at).getTime() === new Date(v1.created_at).getTime());
   check('the sheet link is back', (await admin.from('clinic_sheets').select('tab_name').eq('clinic_id', clinicId)).data[0]?.tab_name === 'Dr_Test');
   const { data: dl } = await admin.storage.from('patient-photos').download(state.photoPath);

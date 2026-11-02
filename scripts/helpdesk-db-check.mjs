@@ -59,7 +59,7 @@ try {
     create function storage.foldername(text) returns text[] language sql immutable as $$ select string_to_array($1, '/') $$;
   `);
   for (const file of ['0001_init.sql', '0002_numbering_definer.sql', '0003_guard_definer.sql', '0004_platform_admins.sql',
-    '0007_security_hardening.sql', '0010_activation_pins.sql', '0011_suspension.sql', '0017_helpdesk.sql']) {
+    '0007_security_hardening.sql', '0010_activation_pins.sql', '0011_suspension.sql', '0016_delete_visit.sql', '0017_helpdesk.sql', '0018_review_fixes.sql']) {
     let sql = await readFile(new URL(`../supabase/migrations/${file}`, import.meta.url), 'utf8');
     sql = sql.replace('create extension if not exists pgcrypto;', '');
     await db.exec(sql);

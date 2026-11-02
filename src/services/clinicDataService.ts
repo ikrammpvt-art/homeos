@@ -124,6 +124,7 @@ export async function deleteVisitRow(id: string): Promise<void> {
   if (!error) return;
   if (error.code === '42501') throw new Error('Only the clinic owner or a doctor can delete a visit.');
   if (error.code === 'PGRST202') throw new Error('Deleting visits is not switched on for this clinic yet.');
+  if (error.code === '54000') throw new Error('Too many visits deleted in the last hour. Wait a while and try again.');
   throw new Error(`visits: ${error.message}`);
 }
 

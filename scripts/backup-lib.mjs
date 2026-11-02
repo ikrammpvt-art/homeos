@@ -33,13 +33,20 @@ export const TABLES = [
   { name: 'access_pins', clinicCol: null, order: ['email'], conflict: 'email' },
   // Who an administrator suspended (migration 0011). Without this a restore would quietly let suspended people back in.
   { name: 'suspended_users', clinicCol: null, order: ['user_id'], conflict: 'user_id' },
+  // Delete-visit sheet notes (0016) and the help desk (0017). "optional": a project that has not had
+  // those migrations yet is still backed up instead of failing the whole night.
+  { name: 'sheet_row_deletions', clinicCol: 'clinic_id', order: ['id'], conflict: 'id', optional: true },
+  { name: 'helpdesk_tickets', clinicCol: 'clinic_id', order: ['id'], conflict: 'id', optional: true },
+  { name: 'helpdesk_messages', clinicCol: 'clinic_id', order: ['id'], conflict: 'id', optional: true },
+  { name: 'helpdesk_reads', clinicCol: null, order: ['ticket_id', 'user_id'], conflict: 'ticket_id,user_id', optional: true },
   // These two have a counter-style id that the database hands out itself, so rows are added without it.
   { name: 'audit_logs', clinicCol: 'clinic_id', order: ['id'], generatedId: true },
   { name: 'admin_access_log', clinicCol: null, order: ['id'], generatedId: true },
 ];
 
 // Columns the database works out by itself; they cannot be written back.
-const GENERATED = { patients: ['phone_digits', 'full_name'] };
+// helpdesk_tickets.ticket_no is numbered by the database, so a restored ticket may get a new number.
+const GENERATED = { patients: ['phone_digits', 'full_name'], helpdesk_tickets: ['ticket_no'] };
 
 const clientFor = (url, secret) => createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } });
 
@@ -102,6 +109,7 @@ async function readAll(db, table) {
     if (table.filter) q = q.in(table.filter.col, table.filter.values);
     for (const col of table.order) q = q.order(col);
     const { data, error } = await q.range(from, from + PAGE - 1);
+    if (error && table.optional && ['PGRST205', '42P01'].includes(error.code)) return null; // table not created yet
     if (error) throw new Error(`${table.name}: ${error.message}`);
     rows.push(...data);
     if (data.length < PAGE) break;
@@ -132,7 +140,8 @@ export async function exportAll({ url, secret, clinicId = null }) {
   for (const t of TABLES) {
     if (clinicId && !t.clinicCol) continue; // admin-wide tables are only in a full backup
     const spec = clinicId ? { ...t, filter: { col: t.clinicCol, values: [clinicId] } } : t;
-    tables[t.name] = await readAll(db, spec);
+    const rows = await readAll(db, spec);
+    if (rows) tables[t.name] = rows;
   }
 
   // Sign-in users (id, email, metadata). Passwords are not readable by anyone, so people use
@@ -204,6 +213,15 @@ export async function restoreBackup(backup, { url, secret, dryRun = false, log =
   added.authUsers = usersAdded;
   log(`sign-in users to add: ${usersAdded}`);
 
+  // Count existing audit rows BEFORE adding patients and visits: their triggers write new audit rows,
+  // which would otherwise make the old history look "already restored" and skip it.
+  const auditClinics = [...new Set((backup.tables.audit_logs || []).map(r => r.clinic_id).filter(Boolean))];
+  let auditBefore = 0;
+  if (auditClinics.length) {
+    const { count } = await db.from('audit_logs').select('id', { count: 'exact', head: true }).in('clinic_id', auditClinics);
+    auditBefore = count || 0;
+  }
+
   // 2. tables, parents before children
   for (const t of TABLES) {
     const rows = backup.tables[t.name];
@@ -213,8 +231,7 @@ export async function restoreBackup(backup, { url, secret, dryRun = false, log =
       const clinicIds = [...new Set(rows.map(r => r.clinic_id).filter(Boolean))];
       let existing = 0;
       if (t.name === 'audit_logs' && clinicIds.length) {
-        const { count } = await db.from(t.name).select('id', { count: 'exact', head: true }).in('clinic_id', clinicIds);
-        existing = count || 0;
+        existing = auditBefore;
       } else if (t.name === 'admin_access_log') {
         const { count } = await db.from(t.name).select('id', { count: 'exact', head: true });
         existing = count || 0;

@@ -47,7 +47,7 @@ try {
     create function storage.foldername(text) returns text[] language sql immutable as $$ select string_to_array($1, '/') $$;
   `);
   for (const file of ['0001_init.sql', '0002_numbering_definer.sql', '0003_guard_definer.sql', '0004_platform_admins.sql',
-    '0007_security_hardening.sql', '0010_activation_pins.sql', '0011_suspension.sql', '0016_delete_visit.sql']) {
+    '0007_security_hardening.sql', '0010_activation_pins.sql', '0011_suspension.sql', '0016_delete_visit.sql', '0017_helpdesk.sql', '0018_review_fixes.sql']) {
     let sql = await readFile(new URL(`../supabase/migrations/${file}`, import.meta.url), 'utf8');
     sql = sql.replace('create extension if not exists pgcrypto;', '');
     await db.exec(sql);
@@ -128,6 +128,26 @@ try {
   await root();
   await db.query(`insert into public.visits(id,clinic_id,patient_id,date,status) values ($1,$2,$3,'2026-11-03','Waiting')`, [vid(4), cid(1), pid(1)]);
   check(await count('select visit_no n from public.visits where id = $1', [vid(4)]) === 1, 'the next visit reuses number 1 (the worker handles this)');
+
+  // 0018: at most 30 deletions per person per hour.
+  await root();
+  for (let n = 10; n < 41; n++) {
+    await db.query(`insert into public.visits(id,clinic_id,patient_id,date,status) values ($1,$2,$3,'2026-11-03','Waiting')`, [vid(n), cid(1), pid(1)]);
+  }
+  await actor(doctor);
+  for (let n = 10; n < 39; n++) await db.query('select public.delete_visit($1)', [vid(n)]);
+  await root();
+  const byDoctor = await count(`select count(*) n from public.audit_logs where action = 'DELETE' and actor = $1`, [doctor]);
+  check(byDoctor === 30, `the doctor reached 30 deletions this hour (${byDoctor})`);
+  await actor(doctor);
+  await assert.rejects(() => db.query('select public.delete_visit($1)', [vid(39)]), e => e.code === '54000', 'the 31st deletion in an hour is refused');
+  passed++;
+  await root();
+  check(await count('select count(*) n from public.visits where id = $1', [vid(39)]) === 1, 'the refused visit is still there');
+  await actor(owner);
+  await db.query('select public.delete_visit($1)', [vid(39)]);
+  await root();
+  check(await count('select count(*) n from public.visits where id = $1', [vid(39)]) === 0, 'the limit is per person: the owner can still delete');
 
   console.log(`delete-visit-db-check: ${passed} passed, 0 failed`);
 } catch (err) {
