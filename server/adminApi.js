@@ -223,7 +223,7 @@ async function lookupPerson(rawQuery, selfId) {
 }
 
 // Everything an admin can do that is written to admin_access_log (see logAdmin calls below).
-const ADMIN_LOG_ACTIONS = ['pin_set', 'pin_check', 'pin_revoke', 'admin_add', 'admin_remove', 'person_suspend', 'person_unsuspend', 'person_remove', 'clinic_wipe', 'patient_search', 'doctor_directory', 'admin_manage_denied'];
+const ADMIN_LOG_ACTIONS = ['pin_set', 'pin_check', 'pin_revoke', 'admin_add', 'admin_remove', 'person_suspend', 'person_unsuspend', 'person_remove', 'clinic_wipe', 'patient_search', 'doctor_directory', 'directory_overview', 'admin_manage_denied'];
 
 /**
  * The admin log, newest first, 100 rows a page. Optional: one action, text matched against the admin's email or

@@ -32,7 +32,7 @@ export interface AdminDirectoryDoctor {
 }
 export interface AdminDoctorCursor { name: string; id: string }
 export interface AdminPatientCursor { createdAt: string; id: string }
-export type AdminPatientMatch = 'clinic-prn' | 'prn' | 'phone' | 'record-id' | 'name' | 'doctor-clinic' | 'clinic';
+export type AdminPatientMatch = 'clinic-prn' | 'prn' | 'phone' | 'record-id' | 'name' | 'doctor-clinic' | 'clinic' | 'all';
 export interface AdminDirectoryPatient extends Omit<AdminPatientRow, 'doctors'> {
   patientId: string;
   clinicId: string;
@@ -40,6 +40,16 @@ export interface AdminDirectoryPatient extends Omit<AdminPatientRow, 'doctors'> 
   matchKind: AdminPatientMatch;
 }
 export interface AdminDirectoryPage<T, C> { items: T[]; hasMore: boolean; nextCursor: C | null }
+export interface AdminOverviewDoctor { userId: string; name: string; email: string; role: 'owner' | 'doctor' }
+export interface AdminOverviewClinic {
+  id: string; code: string; name: string; createdAt: string; patients: number; visits: number;
+  lastVisitAt: string | null; desk: number; doctors: AdminOverviewDoctor[];
+}
+export interface AdminOverview {
+  totals: { clinics: number; doctors: number; patients: number; visits: number };
+  clinics: AdminOverviewClinic[];
+  truncated: boolean;
+}
 export class AdminDirectoryError extends Error {
   constructor(message: string, public status: number) { super(message); }
 }
@@ -64,6 +74,11 @@ export async function fetchDirectoryPatients(input: { q: string; doctorId?: stri
   type WirePatient = Omit<AdminDirectoryPatient, 'fullName'> & { nameParts: Parameters<typeof formatFullName>[0] };
   const data = await directoryPost<{ patients: WirePatient[]; hasMore: boolean; nextCursor: AdminPatientCursor | null }>('/api/admin/patient-search', input, signal);
   return { items: data.patients.map(({ nameParts, ...row }) => ({ ...row, fullName: formatFullName(nameParts) })), hasMore: data.hasMore, nextCursor: data.nextCursor };
+}
+
+export async function fetchDirectoryOverview(signal?: AbortSignal): Promise<AdminOverview> {
+  const data = await directoryPost<AdminOverview & { success: boolean }>('/api/admin/directory-overview', {}, signal);
+  return { totals: data.totals, clinics: data.clinics, truncated: data.truncated };
 }
 
 /** A 404 or 405 from the server usually means the server has not been updated to match the website yet. */

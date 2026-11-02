@@ -22,8 +22,42 @@ async function selectDoctor(n) {
 
 try {
   await page.goto('http://127.0.0.1:4175/scripts/admin-directory-preview.html');
-  await query().waitFor();
-  check(await rows().count() === 0, 'initial state does not browse all patients');
+  await page.getByRole('heading', { name: 'Clinics (3)' }).waitFor();
+  check(await rows().count() === 0, 'the page opens on the overview, not on a patient list');
+  const stats = await page.locator('main').textContent();
+  check(/Clinics3/.test(stats.replace(/\s+/g, '')) && /Patients\d+/.test(stats.replace(/\s+/g, '')) && /Doctors3/.test(stats.replace(/\s+/g, '')), 'overview shows totals');
+  check(await page.getByRole('heading', { name: 'Doctors (3)' }).isVisible(), 'overview lists every doctor');
+  check((await page.locator('body').textContent()).includes('No visits yet') && !(await page.locator('body').textContent()).includes('last visit no visits'), 'overview says plainly when a clinic has no visits');
+  await page.getByLabel('Filter doctors and clinics').fill('doctor 2');
+  await page.getByRole('heading', { name: 'Doctors (1)' }).waitFor();
+  check(await page.getByRole('heading', { name: 'Clinics (2)' }).isVisible(), 'overview filter narrows doctors and clinics together');
+  await page.getByLabel('Filter doctors and clinics').fill('zzz');
+  await page.getByText('No clinic matches', { exact: false }).waitFor();
+  check(await page.getByText('No doctor matches', { exact: false }).isVisible(), 'overview filter has empty states');
+  await page.getByLabel('Filter doctors and clinics').fill('');
+  const before = await page.evaluate(() => window.directoryFixture.requests.filter(r => r.path.endsWith('directory-overview')).length);
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await page.waitForFunction(count => window.directoryFixture.requests.filter(r => r.path.endsWith('directory-overview')).length > count, before);
+  check(true, 'overview refresh asks the server again');
+  await page.evaluate(() => { window.directoryFixture.failOverview = true; });
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await page.getByRole('alert').waitFor();
+  check((await page.getByRole('alert').textContent()).includes('last numbers') && await page.getByRole('heading', { name: 'Clinics (3)' }).isVisible(), 'a failed refresh keeps the last numbers on screen');
+  await page.evaluate(() => { window.directoryFixture.failOverview = false; });
+  await page.getByRole('button', { name: 'View patients of EXAMPLE_B', exact: true }).click();
+  await waitRows(1);
+  check(await page.getByLabel('Clinic', { exact: true }).inputValue() === '20000000-0000-4000-8000-000000000002', 'View patients opens that clinic’s list');
+  await page.getByRole('button', { name: 'Overview', exact: true }).click();
+  await page.getByRole('button', { name: 'View patients of Example doctor 1', exact: true }).click();
+  await waitRows(50);
+  check((await page.getByLabel('Doctor name, email or clinic').count()) === 0 && await picker().textContent().then(t => t.includes('Example doctor 1')), 'View patients on a doctor selects that doctor');
+  await page.getByRole('button', { name: 'Overview', exact: true }).click();
+  await page.getByRole('button', { name: 'Patients', exact: true }).click();
+  await waitRows(50);
+  await picker().click();
+  await page.getByRole('button', { name: 'All doctors', exact: true }).click();
+  await waitRows(50);
+  check(await rows().count() === 50, 'Patients with no filter lists everyone, 50 per page');
   await picker().focus();
   await page.keyboard.press('Enter');
   await page.getByLabel('Doctor name, email or clinic', { exact: true }).waitFor();
@@ -112,12 +146,14 @@ try {
   check((await page.getByLabel('Clinic', { exact: true }).locator('option').allTextContents()).join(' ').includes('EXAMPLE_B'), 'doctor change refreshes clinic choices');
   await picker().click();
   await page.getByRole('button', { name: 'All doctors', exact: true }).click();
-  check(await rows().count() === 0, 'all-doctors selection requires a query');
+  await waitRows(50);
+  check(true, 'all-doctors selection with no query browses every clinic');
   await query().fill('42');
   await waitRows(3);
   check(true, 'global search keeps records from all three clinics');
 
-  for (const width of [320, 768, 1180]) for (const dark of [false, true]) {
+  for (const view of ['Patients', 'Overview']) for (const width of [320, 768, 1180]) for (const dark of [false, true]) {
+    await page.getByRole('button', { name: view, exact: true }).click();
     await page.setViewportSize({ width, height: 900 });
     await page.evaluate(value => document.documentElement.classList.toggle('dark', value), dark);
     await page.waitForTimeout(200);
@@ -127,12 +163,12 @@ try {
       const rgba = value => { ctx.clearRect(0,0,1,1);ctx.fillStyle=value;ctx.fillRect(0,0,1,1);return [...ctx.getImageData(0,0,1,1).data]; };
       const lum = c => c.slice(0,3).map(v=>{v/=255;return v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4;}).reduce((s,v,i)=>s+v*[0.2126,0.7152,0.0722][i],0);
       const background = e => { while(e){const c=rgba(getComputedStyle(e).backgroundColor);if(c[3]>250)return c;e=e.parentElement;}return [255,255,255,255]; };
-      const elements=[...document.querySelectorAll('p,label,span,button,input,select,h1')].filter(e=>e.getClientRects().length&&!e.closest(':disabled'));
+      const elements=[...document.querySelectorAll('p,label,span,button,input,select,h1,h3')].filter(e=>e.getClientRects().length&&!e.closest(':disabled'));
       const lowContrast=elements.filter(e=>{const a=lum(rgba(getComputedStyle(e).color)),b=lum(background(e));return (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05)<4.5;}).map(e=>e.textContent.slice(0,40));
       const smallControls=[...document.querySelectorAll('button,input,select')].filter(e=>e.getClientRects().length&&e.getBoundingClientRect().height<44).map(e=>e.outerHTML.slice(0,80));
       return { overflow:document.documentElement.scrollWidth>innerWidth, lowContrast, smallControls };
     });
-    check(!result.overflow && !result.lowContrast.length && !result.smallControls.length, `layout and contrast ${width}px ${dark?'dark':'light'}: ${JSON.stringify(result)}`);
+    check(!result.overflow && !result.lowContrast.length && !result.smallControls.length, `layout and contrast ${view} ${width}px ${dark?'dark':'light'}: ${JSON.stringify(result)}`);
   }
   await page.setViewportSize({ width: 1180, height: 900 });
   await page.evaluate(() => document.documentElement.classList.remove('dark'));

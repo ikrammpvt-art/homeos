@@ -3,6 +3,7 @@ import { optionalEnv } from './env.js';
 const ROUTES = {
   '/api/admin/patient-doctors': 'admin_directory_doctors',
   '/api/admin/patient-search': 'admin_directory_patients',
+  '/api/admin/directory-overview': 'admin_directory_overview',
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BAD_INPUT_CODES = new Set(['22023', '22P02', '22007', '22008']);
@@ -39,7 +40,7 @@ export async function handleAdminDirectory(req, res, pathname, sendJson, readJso
     sendJson(503, { success: false, error: 'AUTH_NOT_CONFIGURED' });
     return true;
   }
-  const body = { p_query: (input.q || '').trim(), p_cursor: input.cursor ?? null };
+  const body = rpc === 'admin_directory_overview' ? {} : { p_query: (input.q || '').trim(), p_cursor: input.cursor ?? null };
   if (rpc === 'admin_directory_patients') {
     body.p_doctor_id = input.doctorId ?? null;
     body.p_clinic_id = input.clinicId ?? null;

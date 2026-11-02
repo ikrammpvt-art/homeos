@@ -32,7 +32,7 @@ async function invoke(input = {}, options = {}) {
 }
 
 test('both routes are platform-admin only and share the finder rate limit', () => {
-  for (const route of ['/api/admin/patient-doctors', '/api/admin/patient-search']) {
+  for (const route of ['/api/admin/patient-doctors', '/api/admin/patient-search', '/api/admin/directory-overview']) {
     for (const role of ['owner', 'doctor', 'receptionist']) assert.equal(isAllowed({ role, isPlatformAdmin: false }, route), false);
     assert.equal(isAllowed({ isPlatformAdmin: true }, route), true);
     assert.deepEqual(limitFor(route, 'POST'), { name: 'admin-find', limit: 60 });
@@ -83,4 +83,19 @@ test('network failure returns a bounded directory error', async () => {
   const result = await invoke({}, { reply: new Error('private connection details') });
   assert.equal(result.status, 502);
   assert.ok(!JSON.stringify(result.body).includes('private connection'));
+});
+
+test('the overview route sends no parameters, only the user token, to a fixed RPC', async () => {
+  const result = await invoke({ q: 'ignored', doctorId: '10000000-0000-4000-8000-000000000001' }, { path: '/api/admin/directory-overview', reply: { body: { totals: {}, clinics: [], truncated: false } } });
+  assert.equal(result.status, 200);
+  assert.equal(result.headers['Cache-Control'], 'no-store');
+  assert.equal(calls[0].url, 'https://directory-test.invalid/rest/v1/rpc/admin_directory_overview');
+  assert.equal(calls[0].body, '{}');
+  assert.equal(calls[0].headers.Authorization, 'Bearer example-user-token');
+  assert.ok(!JSON.stringify(calls).includes('example-secret-must-not-be-used'));
+  const denied = await invoke({}, { path: '/api/admin/directory-overview', admin: false });
+  assert.equal(denied.status, 403);
+  assert.equal(calls.length, 0);
+  const wrongMethod = await invoke({}, { path: '/api/admin/directory-overview', method: 'GET' });
+  assert.equal(wrongMethod.status, 405);
 });

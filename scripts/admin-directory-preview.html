@@ -21,8 +21,16 @@
     window.directoryFixture={requests:[],denyNextMore:false,failNextMore:false};
     window.fetch=async(input,options)=>{
       const path=new URL(typeof input==='string'?input:input.url,location.href).pathname;
-      if(!['/api/admin/patient-doctors','/api/admin/patient-search'].includes(path))throw new Error('Test fixture blocks external requests');
+      if(!['/api/admin/patient-doctors','/api/admin/patient-search','/api/admin/directory-overview'].includes(path))throw new Error('Test fixture blocks external requests');
       const body=JSON.parse(options.body);window.directoryFixture.requests.push({path,body});
+      if(path.endsWith('directory-overview')){
+        if(window.directoryFixture.failOverview)return Response.json({success:false,message:'Example overview unavailable'},{status:503});
+        await new Promise(resolve=>setTimeout(resolve,30));
+        const list=[1,2,3].map(n=>({id:clinic(n).id,code:clinic(n).code,name:clinic(n).name,createdAt:'2026-01-01T00:00:00Z',
+          patients:patients.filter(p=>p.clinicId===clinic(n).id).length+(window.directoryFixture.extraPatients||0)*(n===1?1:0),visits:n*7,lastVisitAt:n===3?null:'2026-01-02T00:00:00Z',desk:n===1?1:0,
+          doctors:doctors.filter(d=>d.clinics.some(c=>c.id===clinic(n).id)).map(d=>({userId:d.userId,name:d.name,email:d.email,role:'doctor'}))}));
+        return Response.json({success:true,totals:{clinics:3,doctors:3,patients:list.reduce((a,c)=>a+c.patients,0),visits:42},clinics:list,truncated:false});
+      }
       await new Promise(resolve=>setTimeout(resolve,body.q==='slow'?1200:body.cursor?(window.directoryFixture.moreDelay||40):40));
       if(body.cursor&&window.directoryFixture.denyNextMore){window.directoryFixture.denyNextMore=false;return Response.json({success:false,message:'Example access refusal'},{status:403});}
       if(body.cursor&&window.directoryFixture.failNextMore){window.directoryFixture.failNextMore=false;return Response.json({success:false,message:'Example next-page failure'},{status:503});}
@@ -38,7 +46,7 @@
       if(pair)found=found.filter(p=>p.clinicCode===pair[1].toUpperCase()&&Number(p.prn)===Number(pair[2]));
       else if(/^\d+$/.test(q))found=found.filter(p=>Number(p.prn)===Number(q));
       else if(q&&!['quick','slow'].includes(q))found=found.filter(p=>Object.values(p.nameParts).join(' ').toLowerCase().includes(q.toLowerCase()));
-      found=found.map(p=>({...p,matchKind:pair?'clinic-prn':/^\d+$/.test(q)?'prn':q?'name':'doctor-clinic',nameParts:{...p.nameParts,firstName:q==='slow'?'Old delayed example':q==='quick'?'Quick example':p.nameParts.firstName}}));
+      found=found.map(p=>({...p,matchKind:pair?'clinic-prn':/^\d+$/.test(q)?'prn':q?'name':(selected||body.clinicId)?'doctor-clinic':'all',nameParts:{...p.nameParts,firstName:q==='slow'?'Old delayed example':q==='quick'?'Quick example':p.nameParts.firstName}}));
       const offset=body.cursor?Number(body.cursor.id):0;
       return Response.json({success:true,patients:found.slice(offset,offset+50),hasMore:found.length>offset+50,nextCursor:found.length>offset+50?{createdAt:'2026-01-01T00:00:00Z',id:String(offset+50)}:null});
     };

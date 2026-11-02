@@ -52,7 +52,7 @@ try {
     create function storage.foldername(text) returns text[] language sql immutable as $$ select string_to_array($1, '/') $$;
   `);
   for (const file of ['0001_init.sql', '0002_numbering_definer.sql', '0003_guard_definer.sql', '0004_platform_admins.sql',
-    '0007_security_hardening.sql', '0010_activation_pins.sql', '0011_suspension.sql', '0013_admin_patient_directory.sql', '0014_admin_code_required.sql']) {
+    '0007_security_hardening.sql', '0010_activation_pins.sql', '0011_suspension.sql', '0013_admin_patient_directory.sql', '0014_admin_code_required.sql', '0015_admin_directory_overview.sql']) {
     let sql = await readFile(new URL(`../supabase/migrations/${file}`, import.meta.url), 'utf8');
     // PGlite has core gen_random_uuid(), but does not package the unrelated pgcrypto extension.
     sql = sql.replace('create extension if not exists pgcrypto;', '');
@@ -108,7 +108,22 @@ try {
   const row = (await patients('EXAMPLE_A-0042')).patients[0];
   check(!JSON.stringify(row).includes('MUST_NOT_LEAK'), 'patient and user JSON are not exposed wholesale');
   check(Object.keys(row).sort().join(',') === ['patientId','clinicId','clinicCode','clinicName','prn','nameParts','phone','registeredAt','matchKind','doctors'].sort().join(','), 'patient response is a directory allow-list');
-  await denied(() => patients(''), '22023', 'unscoped browsing refused');
+  { const all = await patients(''); check(all.patients.length > 0 && all.patients.every(r => r.matchKind === 'all'), 'browsing with no filter lists patients of every clinic'); }
+  { const ov = await scalar('select public.admin_directory_overview() as value');
+    check(ov.totals.patients >= 1 && Array.isArray(ov.clinics) && ov.clinics.length === ov.totals.clinics, 'overview has totals and one row per clinic');
+    check(ov.clinics.every(c => Array.isArray(c.doctors) && typeof c.patients === 'number' && typeof c.visits === 'number'), 'overview clinic rows carry counts and doctors');
+    check(!JSON.stringify(ov).includes('MUST_NOT_LEAK'), 'overview leaks no private profile fields');
+    { const listed = (await patients('', null, cid(1))).patients.length; const shown = ov.clinics.find(c => c.id === cid(1))?.patients; check(listed === Math.min(shown, 50) && shown > 50, `overview count (${shown}) agrees with the paged list (${listed} on page one)`); }
+    await root();
+    const lg = await scalar("select detail as value from public.admin_access_log where action = 'directory_overview' order by id desc limit 1");
+    check(Object.keys(lg).sort().join() === 'clinics,patients', 'overview log row holds counts only'); }
+  await actor(doctorA);
+  await denied(() => scalar('select public.admin_directory_overview() as value'), '42501', 'a doctor cannot call the overview');
+  await actor(admin, 'authenticated', 'aal1');
+  await denied(() => scalar('select public.admin_directory_overview() as value'), '42501', 'overview needs a confirmed code');
+  await actor(null, 'anon');
+  await denied(() => scalar('select public.admin_directory_overview() as value'), '42501', 'anonymous cannot call the overview');
+  await actor(admin);
   await denied(() => patients('', desk), '22023', 'receptionist cannot be selected as a doctor');
   await denied(() => patients('42', null, null, {}), '22023', 'incomplete patient cursor refused');
   await denied(() => doctors('', {}), '22023', 'incomplete doctor cursor refused');

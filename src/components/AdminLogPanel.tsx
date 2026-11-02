@@ -14,6 +14,7 @@ const ACTION_LABEL: Record<string, string> = {
   clinic_wipe: 'Wiped a clinic',
   patient_search: 'Searched patients',
   doctor_directory: 'Browsed doctors',
+  directory_overview: 'Opened the overview',
   admin_manage_denied: 'Refused',
 };
 // Actions that delete or hand out power, or were refused: shown in red so they stand out when scanning.
@@ -44,6 +45,8 @@ function describe(l: AdminLogRow): string {
       return `${d.email}${d.orphanedClinics?.length ? `; left without an owner: ${d.orphanedClinics.join(', ')}` : ''}`;
     case 'patient_search':
       return `by ${d.kind || 'name'}${d.clinic ? ` in ${d.clinic}` : d.clinicId ? ' in a selected clinic' : d.doctorId ? ' in a doctor’s clinics' : ' in all clinics'}, ${d.results ?? 0} found`;
+    case 'directory_overview':
+      return `${d.clinics ?? 0} clinics, ${d.patients ?? 0} patients in total`;
     case 'doctor_directory':
       return `${d.filtered ? 'Filtered doctor list' : 'Doctor list'}, ${d.results ?? 0} shown`;
     case 'admin_manage_denied': {
