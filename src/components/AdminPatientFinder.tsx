@@ -10,7 +10,7 @@ const control = 'min-h-11 rounded-lg border border-slate-300 dark:border-slate-6
 const doctorId = (row: AdminDirectoryDoctor) => row.userId;
 const patientId = (row: AdminDirectoryPatient) => row.patientId;
 const MATCH_LABEL: Record<AdminPatientMatch, string> = {
-  'clinic-prn': 'Clinic and PRN match', prn: 'PRN match', phone: 'Phone match', 'record-id': 'Patient UUID match',
+  'clinic-prn': 'Clinic and PRN match', 'hp-id': 'Patient ID match (exact)', prn: 'PRN match', phone: 'Phone match', 'record-id': 'Patient UUID match',
   name: 'Name match', 'doctor-clinic': 'In the doctor’s clinic', clinic: 'In the selected clinic', all: 'Newest first, all clinics',
 };
 
@@ -70,7 +70,7 @@ export const AdminPatientFinder: React.FC = () => {
         </select>
       </div>
       <div className="min-w-0 min-[640px]:col-span-2 min-[1100px]:col-span-1">
-        <label htmlFor="admin-find" className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Patient name, phone, PRN or CLINIC-PRN</label>
+        <label htmlFor="admin-find" className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Patient name, phone, PRN, CLINIC-PRN or Patient ID</label>
         <div className="flex gap-2">
           <input ref={queryInput} id="admin-find" type="search" maxLength={60} value={query} onChange={e => setQuery(e.target.value)}
             placeholder="Search patients" className={`${control} w-full min-w-0 placeholder:text-slate-500 dark:placeholder:text-slate-400`} />
@@ -122,6 +122,7 @@ export const AdminPatientFinder: React.FC = () => {
           <div className="min-w-0">
             <p className="font-semibold break-words">{row.fullName || 'Name not recorded'}</p>
             <p className="font-mono text-teal-800 dark:text-teal-300 break-all">{fullPrn(row.clinicCode, row.prn)}</p>
+            {row.hpId && <p className="font-mono text-xs font-semibold text-slate-700 dark:text-slate-200 break-all select-all">{row.hpId}</p>}
             <p className="text-xs text-slate-600 dark:text-slate-300">{MATCH_LABEL[row.matchKind]}</p>
           </div>
           <div className="min-w-0"><p className="break-words">{row.clinicName}</p><p className="text-slate-600 dark:text-slate-300 break-words">{row.phone || 'Phone not recorded'}</p></div>

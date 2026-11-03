@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { prnMatches, normalizePrn } from '../utils/prn';
+import { hpIdMatches } from '../utils/patientId';
 import { FIELD_ORDER, cleanAddress, cleanName, cleanPhone, indianMobile, validatePatientForm, type PatientField } from '../utils/patientForm';
 import { ageFromDob, formatAge, formatAgeShort } from '../utils/age';
 import { formatFullName, titleForGender } from '../utils/names';
@@ -281,6 +282,19 @@ export const PatientMaster: React.FC = () => {
     : null;
   const isDuplicatePrn = !!conflictingPatient;
 
+  // The HomeOS Patient ID is made by the database when the patient is saved, and never changes.
+  const editingHpId = patients.find(p => p.id === editingPatientId)?.hpId || '';
+
+  // Same first name, surname and mobile number as someone already registered here: probably the same
+  // person. A friendly warning only (twins and families exist), never a block.
+  const possibleDuplicate = (() => {
+    if (editingPatientId) return null;
+    const mobile = indianMobile(phone);
+    const fn = firstName.trim().toLowerCase(), sn = surname.trim().toLowerCase();
+    if (!mobile || !fn || !sn) return null;
+    return patients.find(p => (p.firstName || '').trim().toLowerCase() === fn && (p.surname || '').trim().toLowerCase() === sn && indianMobile(p.phone || '') === mobile) || null;
+  })();
+
   // Auto-sync PRN only for NEW patients (never override an existing patient's PRN being edited)
   useEffect(() => {
     if (!editingPatientId) {
@@ -476,6 +490,7 @@ export const PatientMaster: React.FC = () => {
   const matchingFollowUpPatients = followUpSearch.trim()
     ? patients.filter(p =>
         prnMatches(p.prn, followUpSearch) ||
+        hpIdMatches(p.hpId, followUpSearch) ||
         `${p.firstName} ${p.middleName || ''} ${p.surname}`.toLowerCase().includes(followUpSearch.toLowerCase()) ||
         p.phone.includes(followUpSearch)
       )
@@ -937,6 +952,20 @@ export const PatientMaster: React.FC = () => {
                   )}
                 </div>
 
+                {/* HomeOS Patient ID: one ID, unique across every clinic */}
+                <div className="text-[11px] text-slate-600 dark:text-slate-400" data-testid="patient-id-line">
+                  Patient ID:{' '}
+                  {editingHpId
+                    ? <span className="font-mono font-bold text-teal-800 dark:text-teal-300 select-all">{editingHpId}</span>
+                    : <span className="italic">created when you save</span>}
+                </div>
+
+                {possibleDuplicate && (
+                  <div role="status" className="text-xs text-amber-900 dark:text-amber-200 font-medium bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 px-2.5 py-1.5 rounded-md">
+                    This looks like <strong>{formatFullName(possibleDuplicate)}</strong> (PRN {possibleDuplicate.prn}), who is already registered with the same mobile number. For a returning patient, use <strong>Follow-up</strong> below instead of registering again.
+                  </div>
+                )}
+
                 {/* Duplicate PRN warning banner */}
                 {isDuplicatePrn && conflictingPatient && (
                   <div className="text-xs text-rose-700 dark:text-rose-400 font-medium bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 px-2.5 py-1 rounded-md">
@@ -1016,7 +1045,7 @@ export const PatientMaster: React.FC = () => {
               </div>
 
               <div className="w-40">
-                <BarcodeView value={prn} />
+                <BarcodeView value={editingHpId || prn} />
               </div>
             </div>
 
@@ -1342,6 +1371,7 @@ export const PatientMaster: React.FC = () => {
             <thead>
               <tr className="bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
                 <th className="p-2.5 font-semibold font-mono">PRN</th>
+                <th className="p-2.5 font-semibold font-mono">Patient ID</th>
                 <th className="p-2.5 font-semibold">Full Name</th>
                 <th className="p-2.5 font-semibold">Age / Gender</th>
                 <th className="p-2.5 font-semibold">Phone</th>
@@ -1353,7 +1383,7 @@ export const PatientMaster: React.FC = () => {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {patients.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-slate-400 dark:text-slate-500 text-xs">
+                  <td colSpan={8} className="p-8 text-center text-slate-400 dark:text-slate-500 text-xs">
                     No patients registered yet in this clinic vault. Complete the Form22 intake above to register your first patient.
                   </td>
                 </tr>
@@ -1361,6 +1391,7 @@ export const PatientMaster: React.FC = () => {
                 patients.map(p => (
                 <tr key={p.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
                   <td className="p-2.5 font-mono font-bold text-teal-800 dark:text-teal-400">{p.prn}</td>
+                  <td className="p-2.5 font-mono text-[11px] text-slate-600 dark:text-slate-300 whitespace-nowrap">{p.hpId || '—'}</td>
                   <td className="p-2.5 font-medium text-slate-900 dark:text-slate-100">
                     {formatFullName(p)}
                   </td>

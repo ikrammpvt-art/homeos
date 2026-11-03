@@ -86,16 +86,14 @@ export function useClinicSync(a: Args) {
           if (saved.current.get(p.id) === key) continue;
           const row = patientToRow(p, myClinic);
           if (!saved.current.has(p.id)) {
-            const { prn } = await insertPatient(row);
-            if (prn !== p.prn) {
-              // Another device took this PRN first: take the one the database gave.
-              latest.current = {
-                ...latest.current,
-                patients: latest.current.patients.map(x => (x.id === p.id ? { ...x, prn } : x)),
-              };
-              setPatients(prev => prev.map(x => (x.id === p.id ? { ...x, prn } : x)));
-              setVisits(prev => prev.map(v => (v.patientId === p.id ? { ...v, prn } : v)));
-            }
+            const { prn, hpId } = await insertPatient(row);
+            // Take what the database gave: the PRN (another device may have taken ours) and the HomeOS Patient ID.
+            latest.current = {
+              ...latest.current,
+              patients: latest.current.patients.map(x => (x.id === p.id ? { ...x, prn, hpId: hpId || x.hpId } : x)),
+            };
+            setPatients(prev => prev.map(x => (x.id === p.id ? { ...x, prn, hpId: hpId || x.hpId } : x)));
+            if (prn !== p.prn) setVisits(prev => prev.map(v => (v.patientId === p.id ? { ...v, prn } : v)));
             saved.current.set(p.id, JSON.stringify({ ...row, prn }));
           } else {
             await updatePatientRow(row);

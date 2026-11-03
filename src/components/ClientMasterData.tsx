@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { prnMatches } from '../utils/prn';
+import { hpIdMatches } from '../utils/patientId';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
 import { Patient, OpdVisit, PrescriptionItem } from '../types';
@@ -113,6 +114,7 @@ export const ClientMasterData: React.FC = () => {
       const matchesSearch = !query || 
         fullName.includes(query) || 
         prnMatches(prn, query) || 
+        hpIdMatches(patient.hpId, query) ||
         phone.includes(query) || 
         city.includes(query) ||
         complaints.includes(query) ||

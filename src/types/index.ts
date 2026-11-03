@@ -3,7 +3,8 @@ export type AgeUnit = 'Years' | 'Months' | 'Days';
 
 export interface Patient {
   id: string;
-  prn: string; // e.g. 0001
+  prn: string; // e.g. 0001, unique inside one clinic
+  hpId?: string; // HomeOS Patient ID (HP-XXXXX-XXXXX-C), unique across all clinics; made by the database, never edited
   title: string; // Mr., Mrs., Master, Miss, Dr.
   firstName: string;
   middleName: string;

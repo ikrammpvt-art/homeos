@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { prnMatches } from '../utils/prn';
+import { hpIdMatches } from '../utils/patientId';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
 import { 
@@ -152,6 +153,7 @@ export const OpdDesk: React.FC = () => {
     ? patients.filter(
         p =>
           prnMatches(p.prn, patientSearch) ||
+          hpIdMatches(p.hpId, patientSearch) ||
           `${p.firstName} ${p.surname}`.toLowerCase().includes(patientSearch.toLowerCase()) ||
           p.phone.includes(patientSearch)
       )

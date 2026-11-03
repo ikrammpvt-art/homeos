@@ -32,9 +32,10 @@ export interface AdminDirectoryDoctor {
 }
 export interface AdminDoctorCursor { name: string; id: string }
 export interface AdminPatientCursor { createdAt: string; id: string }
-export type AdminPatientMatch = 'clinic-prn' | 'prn' | 'phone' | 'record-id' | 'name' | 'doctor-clinic' | 'clinic' | 'all';
+export type AdminPatientMatch = 'clinic-prn' | 'prn' | 'phone' | 'record-id' | 'name' | 'doctor-clinic' | 'clinic' | 'all' | 'hp-id';
 export interface AdminDirectoryPatient extends Omit<AdminPatientRow, 'doctors'> {
   patientId: string;
+  hpId?: string; // HomeOS Patient ID, unique across every clinic
   clinicId: string;
   doctors: { userId: string; name: string }[];
   matchKind: AdminPatientMatch;

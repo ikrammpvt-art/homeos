@@ -426,7 +426,7 @@ export const CertificatesDesk: React.FC = () => {
                 {/* Signatures */}
                 <div className="pt-12 flex justify-between items-end text-xs">
                   <div>
-                    <BarcodeView value={printPreviewCert.prn} width={1.1} height={26} />
+                    <BarcodeView value={patients.find(p => p.id === printPreviewCert.patientId)?.hpId || printPreviewCert.prn} width={1.1} height={26} />
                     <span className="text-[10px] text-slate-400 block mt-1">Official Verification Barcode</span>
                   </div>
 

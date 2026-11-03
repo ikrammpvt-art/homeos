@@ -9,6 +9,8 @@ export interface PatientRow {
   id: string;
   clinic_id: string;
   prn: string;
+  /** Read-only: the database makes the HomeOS Patient ID. It is never sent when saving. */
+  hp_id?: string;
   data: Record<string, unknown>;
 }
 
@@ -54,12 +56,12 @@ function parseOpdNo(opdNo: string | undefined): number | null {
 
 export function patientToRow(p: Patient, clinicId: string): PatientRow {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { id, prn, clinicId: _cid, clinicCode: _cc, ...data } = p;
+  const { id, prn, hpId: _hp, clinicId: _cid, clinicCode: _cc, ...data } = p;
   return { id, clinic_id: clinicId, prn: String(prn || '').trim(), data: data as Record<string, unknown> };
 }
 
 export function rowToPatient(r: PatientRow, clinicCode: string): Patient {
-  return { ...(r.data as object), id: r.id, prn: r.prn, clinicId: r.clinic_id, clinicCode } as Patient;
+  return { ...(r.data as object), id: r.id, prn: r.prn, hpId: r.hp_id || undefined, clinicId: r.clinic_id, clinicCode } as Patient;
 }
 
 // ---------- visits ----------

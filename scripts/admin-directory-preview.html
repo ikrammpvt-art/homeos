@@ -15,7 +15,7 @@
     const patients = Array.from({length:63},(_,i)=>{
       const n=i<61?1:i===61?2:3, prn=i<61?String(i+1).padStart(4,'0'):'0042';
       return { patientId:`30000000-0000-4000-8000-${String(i+1).padStart(12,'0')}`, clinicId:clinic(n).id,
-        clinicCode:clinic(n).code,clinicName:clinic(n).name,prn,nameParts:{title:'Mr.',firstName:`Example patient ${i+1}`,middleName:' ',surname:'Directory'},
+        clinicCode:clinic(n).code,clinicName:clinic(n).name,prn,hpId:`HP-EXMPL-${String(i+1).padStart(5,'2')}-3`,nameParts:{title:'Mr.',firstName:`Example patient ${i+1}`,middleName:' ',surname:'Directory'},
         phone:'[Example phone]',doctors:doctors.filter(d=>d.clinics.some(c=>c.id===clinic(n).id)).map(d=>({userId:d.userId,name:d.name})),registeredAt:'2026-01-01T00:00:00Z',matchKind:'doctor-clinic' };
     });
     window.directoryFixture={requests:[],denyNextMore:false,failNextMore:false};

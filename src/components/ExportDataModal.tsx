@@ -114,6 +114,7 @@ export const ExportDataModal: React.FC<ExportDataModalProps> = ({
     if (exportScope === 'clients' || exportScope === 'both') {
       const clientHeaders = [
         'PRN NO',
+        'Patient ID',
         'Registration Date',
         'Patient Full Name',
         'Gender',
@@ -141,6 +142,7 @@ export const ExportDataModal: React.FC<ExportDataModalProps> = ({
 
         return [
           sanitize(p.prn),
+          sanitize(p.hpId || '-'),
           sanitize(p.registeredDate || '-'),
           sanitize(formatFullName(p)),
           sanitize(p.gender),

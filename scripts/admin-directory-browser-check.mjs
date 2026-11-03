@@ -13,7 +13,7 @@ let passed = 0;
 const check = (condition, message) => { assert.ok(condition, message); passed++; };
 const rows = () => page.getByRole('list', { name: 'Matching patients' }).locator(':scope > li');
 async function waitRows(count) { await page.waitForFunction(expected => document.querySelectorAll('ul[aria-label="Matching patients"] > li').length === expected, count); }
-const query = () => page.getByLabel('Patient name, phone, PRN or CLINIC-PRN', { exact: true });
+const query = () => page.getByLabel('Patient name, phone, PRN, CLINIC-PRN or Patient ID', { exact: true });
 const picker = () => page.getByRole('button', { name: /^Doctor / });
 async function selectDoctor(n) {
   await picker().click();
@@ -58,6 +58,7 @@ try {
   await page.getByRole('button', { name: 'All doctors', exact: true }).click();
   await waitRows(50);
   check(await rows().count() === 50, 'Patients with no filter lists everyone, 50 per page');
+  check((await rows().first().textContent()).includes('HP-EXMPL-'), 'each patient row shows the HomeOS Patient ID');
   await picker().focus();
   await page.keyboard.press('Enter');
   await page.getByLabel('Doctor name, email or clinic', { exact: true }).waitFor();

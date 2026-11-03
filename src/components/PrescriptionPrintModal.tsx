@@ -80,7 +80,7 @@ export const PrescriptionPrintModal: React.FC<Props> = ({ isOpen, onClose, mode 
                 <div className="text-[11px] font-semibold text-slate-600">B.H.M.S., M.D. (Hom)</div>
                 <div className="text-[10px] text-slate-400">Reg No: HOM-MAH-44281</div>
                 <div className="mt-1">
-                  <BarcodeView value={currentVisit.prn} width={1.2} height={28} />
+                  <BarcodeView value={selectedPatient.hpId || currentVisit.prn} width={1.2} height={28} />
                 </div>
               </div>
             </div>

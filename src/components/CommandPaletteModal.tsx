@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { prnMatches, prnIsExact } from '../utils/prn';
+import { hpIdMatches } from '../utils/patientId';
 import { useClinic } from '../context/ClinicContext';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
@@ -166,6 +167,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({ isOpen
     ? patients
         .filter(p => 
           prnMatches(p.prn, q) ||
+          hpIdMatches(p.hpId, q) ||
           `${p.firstName} ${p.middleName || ''} ${p.surname}`.toLowerCase().includes(q) ||
           p.phone.includes(q)
         )

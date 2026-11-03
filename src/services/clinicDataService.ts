@@ -57,23 +57,42 @@ export async function loadClinicData(clinicId: string, clinicCode: string) {
 
 const isUniqueClash = (err: { code?: string } | null) => err?.code === '23505';
 
-/** Inserts a new patient. If the PRN is already taken (another device), the database picks the next one. */
-export async function insertPatient(row: PatientRow): Promise<{ prn: string }> {
-  let res = await db().from('patients').insert(row).select('prn').single();
+// Older databases (before migration 0021) have no hp_id column. If the first save says so, remember it and
+// save without asking for the Patient ID, so a website update can never break patient saving.
+let databaseHasHpId = true;
+const patientColumns = () => (databaseHasHpId ? 'prn, hp_id' : 'prn');
+
+async function insertPatientOnce(row: PatientRow): Promise<{ prn: string; hpId: string }> {
+  const cols = patientColumns();
+  const out = (d: { prn?: unknown; hp_id?: unknown }) => ({ prn: String(d.prn), hpId: String(d.hp_id || '') });
+  let res = await db().from('patients').insert(row).select(cols).single();
   if (isUniqueClash(res.error)) {
     // The previous attempt may have reached the database before the reply was lost. If this row
     // is already there, keep it and take the PRN the database gave it instead of inserting again.
-    const existing = await db().from('patients').select('prn').eq('id', row.id).maybeSingle();
-    if (existing.data) return { prn: String(existing.data.prn) };
+    const existing = await db().from('patients').select(cols).eq('id', row.id).maybeSingle();
+    if (existing.data) return out(existing.data as never);
     // Otherwise another device took the PRN: let the database pick the next one.
-    res = await db().from('patients').insert({ ...row, prn: null }).select('prn').single();
+    res = await db().from('patients').insert({ ...row, prn: null }).select(cols).single();
     if (isUniqueClash(res.error)) {
-      const again = await db().from('patients').select('prn').eq('id', row.id).maybeSingle();
-      if (again.data) return { prn: String(again.data.prn) };
+      const again = await db().from('patients').select(cols).eq('id', row.id).maybeSingle();
+      if (again.data) return out(again.data as never);
     }
   }
   if (res.error) throw new Error(`patients: ${res.error.message}`);
-  return { prn: res.data.prn as string };
+  return out(res.data as never);
+}
+
+/** Inserts a new patient. The database gives the PRN (the next free one if ours was taken) and the HomeOS Patient ID. */
+export async function insertPatient(row: PatientRow): Promise<{ prn: string; hpId: string }> {
+  try {
+    return await insertPatientOnce(row);
+  } catch (err) {
+    if (databaseHasHpId && /hp_id/.test(String((err as Error)?.message))) {
+      databaseHasHpId = false;
+      return insertPatientOnce(row);
+    }
+    throw err;
+  }
 }
 
 export async function updatePatientRow(row: PatientRow): Promise<void> {
