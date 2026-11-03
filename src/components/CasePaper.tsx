@@ -33,6 +33,7 @@ import {
 import { analyzeCaseForTimeline } from '../services/caseTimelineSynthesizer';
 import { ageInYears, formatAge } from '../utils/age';
 import { formatFullName } from '../utils/names';
+import { addPreviousSynthesis, earlierVisits, isCompletedVisit, recordedText } from '../utils/visitHistory';
 
 export const CasePaper: React.FC = () => {
   const { 
@@ -96,24 +97,24 @@ export const CasePaper: React.FC = () => {
     );
   }
 
-  // Previous visits for this patient (excluding current open visit)
-  const previousVisits = visits
-    .filter(v => v.patientId === selectedPatient.id && v.id !== currentVisit.id)
-    .sort((a, b) => {
-      if (b.visitNo && a.visitNo && b.visitNo !== a.visitNo) {
-        return b.visitNo - a.visitNo;
-      }
-      return new Date(b.date).getTime() - new Date(a.date).getTime();
-    });
+  // Visits before the open one, newest first (see utils/visitHistory).
+  const previousVisits = earlierVisits(visits, selectedPatient.id, currentVisit);
 
   const lastVisit = previousVisits[0];
-  const lastRx = lastVisit?.prescriptions?.[0];
+  const lastRxList = lastVisit?.prescriptions || [];
+  const lastComplaints = recordedText(lastVisit?.caseHistory?.chiefComplaints);
+  const lastSynthesis = recordedText(lastVisit?.caseHistory?.summaryOfTheCase);
 
   const caseHistory = currentVisit.caseHistory;
   const vitals = currentVisit.vitals;
 
   const updateHistory = (field: keyof typeof caseHistory, value: any) => {
     updateCurrentVisitCaseHistory({ [field]: value });
+  };
+
+  const synthesisAlreadyCopied = !!lastSynthesis && (caseHistory.summaryOfTheCase || '').includes(lastSynthesis);
+  const handleCopyPreviousSynthesis = () => {
+    updateHistory('summaryOfTheCase', addPreviousSynthesis(caseHistory.summaryOfTheCase, lastSynthesis));
   };
 
   const handleAnalyzeAndSyncTimeline = () => {
@@ -311,7 +312,7 @@ export const CasePaper: React.FC = () => {
             />
             <span className="text-slate-500 dark:text-slate-400">Patient:</span>
             <span className="font-bold text-slate-900 dark:text-slate-100">
-              {selectedPatient.title} {selectedPatient.firstName} {selectedPatient.middleName || ''} {selectedPatient.surname}
+              {formatFullName(selectedPatient)}
             </span>
 
             <span className="text-slate-400 dark:text-slate-600">•</span>
@@ -438,8 +439,13 @@ export const CasePaper: React.FC = () => {
         ) : null}
       </div>
 
-      {/* Follow-Up Patient Previous Problems & Remedies Dossier */}
-      {previousVisits.length > 0 && (
+      {/* Follow-up file: the newest earlier visit's problem, remedy and case synthesis */}
+      {previousVisits.length === 0 ? (
+        <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 px-4 py-3 flex items-center gap-2.5 text-xs text-slate-600 dark:text-slate-400">
+          <History className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" />
+          <span>No previous consultation history available.</span>
+        </div>
+      ) : (
         <div className="bg-gradient-to-r from-amber-50 to-orange-50 dark:from-slate-900 dark:to-slate-900 rounded-xl border border-amber-200 dark:border-amber-900/60 p-4 shadow-xs space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-200/70 dark:border-slate-800 pb-2.5">
             <div className="flex items-center gap-2.5">
@@ -456,7 +462,7 @@ export const CasePaper: React.FC = () => {
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Review previous complaints, vitals, and homeopathic remedies prescribed before consulting today.
+                  From the last visit before today. Open all past visits to see older ones.
                 </p>
               </div>
             </div>
@@ -475,61 +481,104 @@ export const CasePaper: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
               {/* Previous Problem Faced */}
               <div className="md:col-span-6 bg-white dark:bg-slate-950 p-3 rounded-lg border border-amber-100 dark:border-slate-800 space-y-1">
-                <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                   <span className="font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400">
                     Previous Problem Faced (Visit #{lastVisit.visitNo} • {lastVisit.date})
                   </span>
-                  {lastVisit.vitals.weightKg && (
-                    <span className="font-mono text-[10px] bg-slate-100 dark:bg-slate-800 px-1.5 py-0.2 rounded">
-                      Wt: {lastVisit.vitals.weightKg}kg • BP: {lastVisit.vitals.bpSys || '--'}/{lastVisit.vitals.bpDia || '--'}
-                    </span>
-                  )}
+                  <span className="flex items-center gap-1.5">
+                    {!isCompletedVisit(lastVisit) && (
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700">
+                        Not completed
+                      </span>
+                    )}
+                    {lastVisit.vitals.weightKg && (
+                      <span className="font-mono text-[10px] bg-slate-100 dark:bg-slate-800 px-1.5 py-0.2 rounded">
+                        Wt: {lastVisit.vitals.weightKg}kg • BP: {lastVisit.vitals.bpSys || '--'}/{lastVisit.vitals.bpDia || '--'}
+                      </span>
+                    )}
+                  </span>
                 </div>
-                <p className="text-slate-800 dark:text-slate-200 line-clamp-3 font-medium leading-relaxed">
-                  {lastVisit.caseHistory?.chiefComplaints || 'Routine follow-up case review.'}
-                </p>
+                {lastComplaints ? (
+                  <p className="text-slate-800 dark:text-slate-200 line-clamp-3 font-medium leading-relaxed whitespace-pre-wrap">
+                    {lastComplaints}
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 italic">No complaints were recorded at that visit.</p>
+                )}
               </div>
 
-              {/* Previous Medicine Prescribed */}
+              {/* Previous Medicine Prescribed: every remedy of that visit */}
               <div className="md:col-span-6 bg-white dark:bg-slate-950 p-3 rounded-lg border border-teal-200 dark:border-teal-900/60 space-y-1.5">
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="font-bold uppercase tracking-wider text-teal-800 dark:text-teal-400">
-                    Prescribed Medicine / Remedy
+                    Prescribed Medicine / Remedy {lastRxList.length > 1 ? `(${lastRxList.length})` : ''}
                   </span>
-                  {lastRx && (
+                </div>
+
+                {lastRxList.length > 0 ? (
+                  <ul className="space-y-1.5 max-h-40 overflow-y-auto">
+                    {lastRxList.map(rx => (
+                      <li key={rx.id} className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-slate-900 dark:text-slate-100 text-xs">
+                              {rx.medicineName}
+                            </span>
+                            <span className="font-mono font-bold text-[10px] bg-teal-50 dark:bg-teal-950 text-teal-800 dark:text-teal-300 px-1.5 py-0.2 rounded border border-teal-200 dark:border-teal-800">
+                              {rx.potency}
+                            </span>
+                            {rx.days ? (
+                              <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                                ({rx.days} days)
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2 mt-0.5">
+                            {[rx.prescription, rx.tips].filter(Boolean).join(' • ')}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRepeatRemedy(rx)}
+                          className="shrink-0 inline-flex items-center gap-1 text-[11px] font-bold text-teal-700 dark:text-teal-400 hover:text-teal-900 dark:hover:text-teal-200 cursor-pointer underline"
+                          title="Put this remedy in the prescription builder below"
+                        >
+                          <Copy className="w-3 h-3" />
+                          <span>Repeat in Current Rx</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 italic">No remedy was recorded for this visit.</p>
+                )}
+              </div>
+
+              {/* Previous Case Synthesis */}
+              <div className="md:col-span-12 bg-white dark:bg-slate-950 p-3 rounded-lg border border-slate-200 dark:border-slate-800 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <span className="font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                    Previous Case Synthesis & Miasmatic Analysis (Visit #{lastVisit.visitNo})
+                  </span>
+                  {lastSynthesis && (
                     <button
                       type="button"
-                      onClick={() => handleRepeatRemedy(lastRx)}
-                      className="inline-flex items-center gap-1 text-[11px] font-bold text-teal-700 dark:text-teal-400 hover:text-teal-900 dark:hover:text-teal-200 cursor-pointer underline"
-                      title="Repeat this remedy in your current prescription"
+                      onClick={handleCopyPreviousSynthesis}
+                      disabled={synthesisAlreadyCopied}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-teal-700 dark:text-teal-400 hover:text-teal-900 dark:hover:text-teal-200 cursor-pointer underline disabled:no-underline disabled:cursor-default disabled:text-slate-500 dark:disabled:text-slate-400"
+                      title="Add this text to today's Case Synthesis box. Today's box is otherwise left as you typed it."
                     >
-                      <Copy className="w-3 h-3" />
-                      <span>Repeat in Current Rx</span>
+                      {synthesisAlreadyCopied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                      <span>{synthesisAlreadyCopied ? 'In today\'s case synthesis' : 'Copy into today'}</span>
                     </button>
                   )}
                 </div>
-
-                {lastRx ? (
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-slate-900 dark:text-slate-100 text-xs">
-                        {lastRx.medicineName}
-                      </span>
-                      <span className="font-mono font-bold text-[10px] bg-teal-50 dark:bg-teal-950 text-teal-800 dark:text-teal-300 px-1.5 py-0.2 rounded border border-teal-200 dark:border-teal-800">
-                        {lastRx.potency}
-                      </span>
-                      {lastRx.days && (
-                        <span className="font-mono text-[10px] text-slate-400">
-                          ({lastRx.days} days)
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2 mt-0.5">
-                      {lastRx.prescription} {lastRx.tips ? `• ${lastRx.tips}` : ''}
-                    </p>
-                  </div>
+                {lastSynthesis ? (
+                  <p className="text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-wrap max-h-32 overflow-y-auto">
+                    {lastSynthesis}
+                  </p>
                 ) : (
-                  <p className="text-[11px] text-slate-400 italic">No remedy was recorded for this visit.</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 italic">No case synthesis was written at that visit.</p>
                 )}
               </div>
             </div>

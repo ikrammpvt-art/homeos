@@ -293,7 +293,8 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       prn: patient?.prn || fallbackPatient?.prn || '',
       clinicCode: activeClinicCode,
       clinicId: clinicId,
-      visitNo: existingVisits.length + 1,
+      // Highest number + 1, like the database; counting visits would reuse a number after a delete.
+      visitNo: existingVisits.reduce((max, v) => Math.max(max, Number(v.visitNo) || 0), 0) + 1,
       date: dateStr,
       time: timeStr,
       status: 'Waiting',
