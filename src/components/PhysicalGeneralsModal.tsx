@@ -102,9 +102,9 @@ export const PhysicalGeneralsModal: React.FC<Props> = ({ isOpen, onClose }) => {
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                     <span>{item.label}</span>
-                    <span className="text-slate-400 dark:text-slate-500">:</span>
+                    <span className="text-slate-400 dark:text-slate-400">:</span>
                   </label>
-                  <span className="text-[10px] text-slate-400 dark:text-slate-500">Click tag to append</span>
+                  <span className="text-[10px] text-slate-400 dark:text-slate-400">Click tag to append</span>
                 </div>
 
                 <input

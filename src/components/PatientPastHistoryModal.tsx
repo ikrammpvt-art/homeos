@@ -129,7 +129,7 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
         {/* Modal Body */}
         {previousVisits.length === 0 ? (
           <div className="p-12 text-center space-y-3">
-            <div className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 flex items-center justify-center mx-auto">
+            <div className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-400 flex items-center justify-center mx-auto">
               <FileText className="w-6 h-6" />
             </div>
             <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200">No previous consultation history available.</h4>

@@ -575,7 +575,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
 
             {/* Timer */}
             <div className="flex items-center gap-2.5 bg-white dark:bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs">
-              <Clock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
+              <Clock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-400" />
               <span className="font-mono text-xs font-semibold text-slate-800 dark:text-slate-200">
                 {formatTime(recordingTime)} / 01:00:00 (1 Hr Max)
               </span>
@@ -1026,7 +1026,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                         >
                           <div className="space-y-1.5">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-mono text-[10px] text-slate-400 dark:text-slate-500 font-bold">
+                              <span className="font-mono text-[10px] text-slate-400 dark:text-slate-400 font-bold">
                                 #{idx + 1}
                               </span>
                               <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-teal-50 dark:bg-teal-950/80 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800">
@@ -1044,7 +1044,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                               <strong className="text-slate-700 dark:text-slate-300">{rubric.remedy_count}</strong> remedies
                             </span>
-                            <span className="text-[10px] text-slate-400 dark:text-slate-500 italic">
+                            <span className="text-[10px] text-slate-400 dark:text-slate-400 italic">
                               {rubric.source || 'Kent Synthesis'}
                             </span>
                           </div>

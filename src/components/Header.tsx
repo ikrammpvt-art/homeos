@@ -39,6 +39,12 @@ export const Header: React.FC = () => {
   return (
     <header className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 sticky top-0 z-40 transition-colors duration-150">
       <div className="px-3 sm:px-6 py-2 sm:py-2.5 flex items-center justify-between gap-2 sm:gap-4">
+        {/* Brand mark, same logo as the homepage header (DESIGN.md section 1) */}
+        <a href="/home/" className="shrink-0 hidden md:inline-flex items-center min-h-11" aria-label="Homeos home page">
+          <img src="/home/art/logo.webp" alt="" width="250" height="80" className="h-7 w-auto dark:hidden" />
+          <img src="/home/art/logo-dark.webp" alt="" width="250" height="80" className="h-7 w-auto hidden dark:block" />
+        </a>
+
         {/* Quick Search Trigger (Opens Command Palette) */}
         <div className="relative flex-1 max-w-md min-w-0">
           <button
@@ -46,11 +52,11 @@ export const Header: React.FC = () => {
             onClick={() => setIsCommandPaletteOpen(true)}
             className="w-full flex items-center justify-between pl-3 pr-2.5 py-1.5 bg-slate-50/90 dark:bg-slate-800/70 hover:bg-slate-100/90 dark:hover:bg-slate-800 text-xs rounded-xl border border-slate-200 dark:border-slate-700 hover:border-teal-600 dark:hover:border-teal-500 text-left transition-all cursor-pointer shadow-2xs group"
           >
-            <div className="flex items-center gap-2 text-slate-400 dark:text-slate-500 group-hover:text-slate-600 dark:group-hover:text-slate-300">
+            <div className="flex items-center gap-2 text-slate-400 dark:text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-300">
               <Search className="w-4 h-4 text-teal-700 dark:text-teal-400" />
               <span className="font-medium truncate">Search patients, PRN, or run clinical commands...</span>
             </div>
-            <kbd className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-mono font-medium text-slate-400 dark:text-slate-500 bg-white dark:bg-slate-900 rounded border border-slate-200 dark:border-slate-700 group-hover:border-teal-500/50">
+            <kbd className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-mono font-medium text-slate-400 dark:text-slate-400 bg-white dark:bg-slate-900 rounded border border-slate-200 dark:border-slate-700 group-hover:border-teal-500/50">
               ⌘K
             </kbd>
           </button>

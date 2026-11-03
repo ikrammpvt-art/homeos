@@ -100,7 +100,7 @@ export const LanguagesOfMindModal: React.FC<Props> = ({ isOpen, onClose }) => {
               >
                 <div className="md:col-span-4">
                   <label className="text-xs font-semibold text-slate-800 dark:text-slate-200 block">
-                    {item.label} <span className="text-slate-400 dark:text-slate-500">:</span>
+                    {item.label} <span className="text-slate-400 dark:text-slate-400">:</span>
                   </label>
                   <div className="flex flex-wrap gap-1 mt-1.5">
                     {item.rubrics.map(r => (

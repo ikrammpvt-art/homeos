@@ -2,6 +2,49 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* HomeOS design tokens (DESIGN.md, from the landing page). Remapping Tailwind's slate and teal
+   scales re-skins every screen at once: slate = warm greys of the landing page, teal = a deep
+   ink-teal taken from the Homeos logo, used for actions and small accents. */
+@theme {
+  --font-sans: "Inter Tight", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --color-slate-50: #f7f7f5;
+  --color-slate-100: #f3f3f1;
+  --color-slate-200: #e2e2df;
+  --color-slate-300: #cbcbc6;
+  --color-slate-400: #9b9ba1;
+  --color-slate-500: #707078;
+  --color-slate-600: #5e5e66;
+  --color-slate-700: #3d3d42;
+  --color-slate-800: #262628;
+  --color-slate-900: #161618;
+  --color-slate-950: #0c0c0d;
+
+  --color-teal-50: #f1f5f4;
+  --color-teal-100: #e2ebea;
+  --color-teal-200: #c9d9d7;
+  --color-teal-300: #9fc3c0;
+  --color-teal-400: #7fb0ac;
+  --color-teal-500: #4b8a85;
+  --color-teal-600: #2c6765;
+  --color-teal-700: #174b4c;
+  --color-teal-800: #113a3b;
+  --color-teal-900: #0c2a2b;
+  --color-teal-950: #0a1c1d;
+
+  /* Corner sizes from DESIGN.md: small fills 10px, inputs and buttons 12px, cards 14px, panels and modals 16px. */
+  /* DESIGN.md caps weights at 600: Tailwind's bold / extrabold / black all render as 600. */
+  --font-weight-bold: 600;
+  --font-weight-extrabold: 600;
+  --font-weight-black: 600;
+
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
+  --radius-2xl: 16px;
+}
+
 @layer base {
   :root {
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -10,10 +53,10 @@
   }
 
   * {
-    border-color: #e2e8f0;
+    border-color: #e2e2df;
   }
   .dark * {
-    border-color: #1e293b;
+    border-color: #2a2a2d;
   }
 
   /* Responsive press feedback on interactive elements (Emil Kowalski Design Engineering) */
@@ -34,6 +77,48 @@
     transform: scale(0.97);
   }
 }
+
+/* Design layer (DESIGN.md section 5), applied without editing each screen.
+   Kept outside @layer on purpose: un-layered rules beat Tailwind's utilities layer, so these win over rounded-* classes. */
+/* Filled action buttons become pills, like the homepage. Exact class match (~=), so hover:/dark:
+   variants do not count. Add data-tile to a filled button that is really a large tile or list row. */
+:is(button, a)[class~="bg-teal-600"]:not([data-tile]),
+:is(button, a)[class~="bg-teal-700"]:not([data-tile]),
+:is(button, a)[class~="bg-teal-800"]:not([data-tile]),
+:is(button, a)[class~="bg-slate-800"]:not([data-tile]),
+:is(button, a)[class~="bg-slate-900"]:not([data-tile]),
+:is(button, a)[class~="bg-emerald-600"]:not([data-tile]),
+:is(button, a)[class~="bg-emerald-700"]:not([data-tile]),
+:is(button, a)[class~="bg-rose-600"]:not([data-tile]),
+:is(button, a)[class~="bg-rose-700"]:not([data-tile]),
+:is(button, a)[class~="bg-amber-700"]:not([data-tile]),
+:is(button, a)[class~="bg-amber-800"]:not([data-tile]) {
+  border-radius: 9999px;
+}
+
+/* Form fields: 12px corners, homepage focus ring. */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+select,
+textarea {
+  border-radius: var(--radius-lg);
+}
+:is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--color-slate-950);
+  outline-offset: 1px;
+}
+.dark :is(input, select, textarea):focus-visible {
+  outline-color: #f4f4f2;
+}
+
+/* Visible keyboard focus everywhere else, as on the homepage. */
+:is(button, a, summary, [role="button"], [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 2px solid var(--color-slate-950);
+  outline-offset: 3px;
+}
+.dark :is(button, a, summary, [role="button"], [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline-color: #f4f4f2;
+}
+
 
 /* Keyframe animations adhering to never-from-scale(0) & <300ms duration rule */
 @keyframes modal-backdrop-enter {
@@ -127,30 +212,30 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: #f3f3f1;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #cbcbc6;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #9b9ba1;
 }
 
 /* Dark mode scrollbar */
 .dark ::-webkit-scrollbar-track {
-  background: #090d16;
+  background: #0c0c0d;
 }
 
 .dark ::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: #262628;
   border-radius: 9999px;
 }
 
 .dark ::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+  background: #3d3d42;
 }
 
 /* Print Stylesheet for A4 Clinical Letterhead & Prescriptions */
@@ -158,7 +243,7 @@
   html, body, * {
     background: white !important;
     color: black !important;
-    border-color: #e2e8f0 !important;
+    border-color: #e2e2df !important;
     box-shadow: none !important;
   }
 

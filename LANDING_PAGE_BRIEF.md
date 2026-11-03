@@ -44,7 +44,7 @@ Images: real screenshots of the app with **fake patient data only** (never a rea
 ## 3. Page structure (top to bottom)
 
 ### 3.1 Header (sticky, white, thin border underneath)
-- Left: "HomeOS" wordmark + small "by Mediaxlab".
+- Left: the Homeos logo. Never add a "by Mediaxlab" label (owner rule, 2026-11-04).
 - Right: links `Features`, `Privacy`, `Contact`; theme switch; button **Sign in** (teal outline).
 - Mobile: links fold into a menu button; "Sign in" stays visible.
 
@@ -114,7 +114,7 @@ Plain bordered panel, no shield icons or padlock art.
 - Buttons: **Ask for access** · **Sign in**
 
 ### 3.11 Footer
-- "HomeOS by Mediaxlab"
+- The Homeos logo (no "by Mediaxlab" label)
 - Links: About (`/about/`), Privacy policy (`/privacy-policy/`), Terms (`/terms/`), Contact `connectwithhomeos@gmail.com`
 - Line: Patients should contact their treating clinic about their care or records.
 - **[OWNER]** Registered business address and phone, if you want them shown.

@@ -146,7 +146,7 @@ export const MobileNav: React.FC = () => {
 
         {/* Drawer Navigation Links */}
         <div className="p-3 flex-1 overflow-y-auto space-y-1">
-          <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+          <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400">
             Navigation Modules
           </div>
 

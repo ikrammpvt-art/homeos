@@ -278,7 +278,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({ isOpen
               <X className="w-4 h-4" />
             </button>
           ) : (
-            <kbd className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-mono text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 rounded border border-slate-200 dark:border-slate-700">
+            <kbd className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-mono text-slate-400 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 rounded border border-slate-200 dark:border-slate-700">
               ESC to exit
             </kbd>
           )}
@@ -290,7 +290,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({ isOpen
           className="max-h-[380px] overflow-y-auto p-2 space-y-1 select-none"
         >
           {allItems.length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-400 dark:text-slate-500">
+            <div className="py-10 text-center text-xs text-slate-400 dark:text-slate-400">
               No matching clinical commands or patient records found for <span className="font-semibold text-slate-600 dark:text-slate-300">"{query}"</span>.
             </div>
           ) : (
@@ -321,7 +321,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({ isOpen
                     <div className="truncate text-left">
                       <div className="text-xs truncate">{item.title}</div>
                       {item.subtitle ? (
-                        <div className="text-[11px] text-slate-400 dark:text-slate-500 truncate font-mono">
+                        <div className="text-[11px] text-slate-400 dark:text-slate-400 truncate font-mono">
                           {item.subtitle}
                         </div>
                       ) : null}
@@ -329,7 +329,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({ isOpen
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0 ml-3">
-                    <span className="text-[10px] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                    <span className="text-[10px] font-medium text-slate-400 dark:text-slate-400 uppercase tracking-wider">
                       {item.category}
                     </span>
                     {isSelected && (
@@ -343,7 +343,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({ isOpen
         </div>
 
         {/* Footer Shortcut Bar */}
-        <div className="px-4 py-2 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-400 dark:text-slate-500">
+        <div className="px-4 py-2 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-400 dark:text-slate-400">
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-1">
               <kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono text-[10px]">↑</kbd>

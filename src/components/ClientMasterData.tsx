@@ -395,8 +395,8 @@ export const ClientMasterData: React.FC = () => {
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
               {filteredClients.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-12 text-center text-slate-400 dark:text-slate-500">
-                    <Database className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
+                  <td colSpan={9} className="py-12 text-center text-slate-400 dark:text-slate-400">
+                    <Database className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-500 mb-2" />
                     <p className="font-semibold text-sm text-slate-700 dark:text-slate-300">No client records found</p>
                     <p className="text-xs text-slate-400 mt-1">Try adjusting your search query or filter</p>
                   </td>
@@ -627,7 +627,7 @@ export const ClientMasterData: React.FC = () => {
             <div className="flex-1 overflow-y-auto p-5 space-y-5">
               {/* Profile Demographics Summary Card */}
               <div className="bg-slate-50 dark:bg-slate-950 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
-                <span className="font-bold text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500 block">
+                <span className="font-bold text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-400 block">
                   Client Profile & Registration
                 </span>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">

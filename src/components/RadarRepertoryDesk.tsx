@@ -362,7 +362,7 @@ export const RadarRepertoryDesk: React.FC = () => {
               <strong className="text-slate-800 dark:text-slate-200 font-semibold">
                 {selectedPatient ? formatFullName({ title: selectedPatient.title, firstName: selectedPatient.firstName, surname: selectedPatient.surname }) : 'Patient'}
               </strong>{' '}
-              <span className="text-slate-400 dark:text-slate-500 font-mono text-[11px]">(PRN: {currentVisit?.prn || selectedPatient?.prn || '---'})</span>
+              <span className="text-slate-400 dark:text-slate-400 font-mono text-[11px]">(PRN: {currentVisit?.prn || selectedPatient?.prn || '---'})</span>
             </p>
           </div>
         </div>
@@ -454,7 +454,7 @@ export const RadarRepertoryDesk: React.FC = () => {
               </div>
 
               {loadingTree && treeTopics.length === 0 && (
-                <div className="p-8 text-center text-xs text-slate-400 dark:text-slate-500">
+                <div className="p-8 text-center text-xs text-slate-400 dark:text-slate-400">
                   Loading {selectedChapter} hierarchy...
                 </div>
               )}
@@ -489,7 +489,7 @@ export const RadarRepertoryDesk: React.FC = () => {
                     {isExpanded && (
                       <div className="p-2 space-y-1 bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800 max-h-72 overflow-y-auto">
                         {treeSubrubrics.length === 0 && (
-                          <div className="p-4 text-center text-[11px] text-slate-400 dark:text-slate-500">
+                          <div className="p-4 text-center text-[11px] text-slate-400 dark:text-slate-400">
                             Loading sub-rubrics...
                           </div>
                         )}
@@ -501,7 +501,7 @@ export const RadarRepertoryDesk: React.FC = () => {
                                 <div className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate" title={sub.full_path}>
                                   {sub.rubric_name}
                                 </div>
-                                <span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono">
+                                <span className="text-[10px] text-slate-400 dark:text-slate-400 font-mono">
                                   {sub.remedy_count} remedies
                                 </span>
                               </div>
@@ -550,7 +550,7 @@ export const RadarRepertoryDesk: React.FC = () => {
           {explorerMode === 'SEARCH' && (
             <div className="flex-1 flex flex-col space-y-3 overflow-hidden">
               <div className="relative">
-                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-400" />
                 <input
                   type="text"
                   placeholder="Search rubrics..."
@@ -567,7 +567,7 @@ export const RadarRepertoryDesk: React.FC = () => {
 
               <div className="flex-1 overflow-y-auto space-y-1.5 pr-1">
                 {availableRubrics.length === 0 && !isSearching && (
-                  <div className="p-6 text-center text-xs text-slate-400 dark:text-slate-500">
+                  <div className="p-6 text-center text-xs text-slate-400 dark:text-slate-400">
                     No rubrics found. Try typing another symptom keyword.
                   </div>
                 )}
@@ -590,7 +590,7 @@ export const RadarRepertoryDesk: React.FC = () => {
                         <div className="text-xs font-medium text-slate-900 dark:text-slate-100 truncate" title={rubric.full_path}>
                           {rubric.rubric_name}
                         </div>
-                        <span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono">
+                        <span className="text-[10px] text-slate-400 dark:text-slate-400 font-mono">
                           {rubric.remedy_count} remedies
                         </span>
                       </div>
@@ -704,11 +704,11 @@ export const RadarRepertoryDesk: React.FC = () => {
 
           {/* Active Rubrics Chips (with Weight and Eliminative Toggles) */}
           <div className="bg-slate-50 dark:bg-slate-800/50 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 flex flex-wrap items-center gap-2 min-h-[48px] transition-colors">
-            <span className="text-[10px] font-semibold uppercase text-slate-400 dark:text-slate-500 mr-1">
+            <span className="text-[10px] font-semibold uppercase text-slate-400 dark:text-slate-400 mr-1">
               Active Rubrics:
             </span>
             {displayRubrics.length === 0 ? (
-              <span className="text-xs text-slate-400 dark:text-slate-500 italic">
+              <span className="text-xs text-slate-400 dark:text-slate-400 italic">
                 No rubrics in this clipboard tab. Add rubrics from the left explorer.
               </span>
             ) : (
@@ -742,7 +742,7 @@ export const RadarRepertoryDesk: React.FC = () => {
                     <button
                       onClick={() => handleToggleEliminative(r.id)}
                       className={`p-0.5 rounded cursor-pointer ${
-                        meta.isEliminative ? 'text-rose-600 dark:text-rose-400 font-bold' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'
+                        meta.isEliminative ? 'text-rose-600 dark:text-rose-400 font-bold' : 'text-slate-400 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
                       }`}
                       title={meta.isEliminative ? 'Eliminative: remedies without this are excluded' : 'Click to make Eliminative (Underline)'}
                     >
@@ -752,7 +752,7 @@ export const RadarRepertoryDesk: React.FC = () => {
                     {/* Remove Rubric */}
                     <button
                       onClick={() => handleRemoveRubric(r.id)}
-                      className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 ml-0.5 cursor-pointer"
+                      className="text-slate-400 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 ml-0.5 cursor-pointer"
                       title="Remove rubric"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -825,7 +825,7 @@ export const RadarRepertoryDesk: React.FC = () => {
                             1
                           </span>
                         ) : (
-                          <span className="text-slate-400 dark:text-slate-500 text-xs">{index + 1}</span>
+                          <span className="text-slate-400 dark:text-slate-400 text-xs">{index + 1}</span>
                         )}
                       </td>
 
@@ -836,7 +836,7 @@ export const RadarRepertoryDesk: React.FC = () => {
                             <span className="font-semibold text-slate-900 dark:text-slate-100 block text-xs">
                               {scored.name}
                             </span>
-                            <span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono">
+                            <span className="text-[10px] text-slate-400 dark:text-slate-400 font-mono">
                               {scored.abbrev}
                             </span>
                           </div>
@@ -869,7 +869,7 @@ export const RadarRepertoryDesk: React.FC = () => {
                         if (grade === 0) {
                           return (
                             <td key={rubric.id} className="p-2 border-r border-slate-200 dark:border-slate-800 text-center">
-                              <span className="text-slate-300 dark:text-slate-600 text-xs">·</span>
+                              <span className="text-slate-300 dark:text-slate-500 text-xs">·</span>
                             </td>
                           );
                         }

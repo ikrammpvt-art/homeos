@@ -72,7 +72,7 @@ export const Sidebar: React.FC = () => {
       <div className="p-3 space-y-5 flex-1 overflow-y-auto">
         {/* Front-Desk Operations */}
         <div>
-          <div className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+          <div className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400">
             Front Desk
           </div>
           <div className="space-y-1 mt-1.5">
@@ -91,7 +91,7 @@ export const Sidebar: React.FC = () => {
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <Icon className={`w-4 h-4 shrink-0 transition-colors ${isActive ? 'text-teal-800 dark:text-teal-400' : 'text-slate-400 dark:text-slate-500'}`} />
+                    <Icon className={`w-4 h-4 shrink-0 transition-colors ${isActive ? 'text-teal-800 dark:text-teal-400' : 'text-slate-400 dark:text-slate-400'}`} />
                     <span className="truncate">{item.label}</span>
                   </div>
 
@@ -118,7 +118,7 @@ export const Sidebar: React.FC = () => {
 
         {/* Doctor Clinical Modules */}
         <div>
-          <div className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center justify-between">
+          <div className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400 flex items-center justify-between">
             <span>Clinical Workspace</span>
             {isReceptionist && (
               <span className="text-[10px] text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 rounded font-semibold border border-amber-200 dark:border-amber-800/60">
@@ -141,18 +141,18 @@ export const Sidebar: React.FC = () => {
                     isActive
                       ? 'bg-teal-700/10 dark:bg-teal-400/15 text-teal-900 dark:text-teal-200 font-bold shadow-2xs'
                       : isLocked
-                      ? 'text-slate-400 dark:text-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800/40 hover:text-slate-600 dark:hover:text-slate-400 font-medium'
+                      ? 'text-slate-400 dark:text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800/40 hover:text-slate-600 dark:hover:text-slate-400 font-medium'
                       : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-200 font-medium'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <Icon className={`w-4 h-4 shrink-0 transition-colors ${
-                      isActive ? 'text-teal-800 dark:text-teal-400' : isLocked ? 'text-slate-300 dark:text-slate-600' : 'text-slate-400 dark:text-slate-500'
+                      isActive ? 'text-teal-800 dark:text-teal-400' : isLocked ? 'text-slate-300 dark:text-slate-500' : 'text-slate-400 dark:text-slate-400'
                     }`} />
                     <span className="truncate">{item.label}</span>
                   </div>
                   {isLocked ? (
-                    <Lock className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0 ml-2" />
+                    <Lock className="w-3 h-3 text-slate-400 dark:text-slate-400 shrink-0 ml-2" />
                   ) : isActive ? (
                     <span className="w-1.5 h-1.5 rounded-full bg-teal-700 dark:bg-teal-400 shrink-0 ml-2"></span>
                   ) : null}

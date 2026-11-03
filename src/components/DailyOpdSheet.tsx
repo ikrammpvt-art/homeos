@@ -219,7 +219,7 @@ export const DailyOpdSheet: React.FC = () => {
           </div>
           <div className="my-2">
             <div className="flex items-baseline gap-1">
-              <span className="text-sm font-bold font-mono text-slate-400 dark:text-slate-500">₹</span>
+              <span className="text-sm font-bold font-mono text-slate-400 dark:text-slate-400">₹</span>
               <span className="text-2xl font-bold font-mono tracking-tight text-slate-900 dark:text-slate-50">
                 {totalRevenue.toLocaleString('en-IN')}
               </span>
@@ -272,7 +272,7 @@ export const DailyOpdSheet: React.FC = () => {
           )}
 
           <div className="relative flex-1">
-            <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="Search by name, PRN, or remedy..."
@@ -317,11 +317,11 @@ export const DailyOpdSheet: React.FC = () => {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
               {filteredRows.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="py-12 text-center text-slate-400 dark:text-slate-500">
+                  <td colSpan={11} className="py-12 text-center text-slate-400 dark:text-slate-400">
                     {rows.length === 0 ? (
                       <div className="space-y-1.5 py-4">
                         <p className="font-medium text-slate-600 dark:text-slate-300 text-xs">No consultations recorded yet in your clinic register.</p>
-                        <p className="text-[11px] text-slate-400 dark:text-slate-500">Use "New Patient Registration" in the sidebar to add your first patient.</p>
+                        <p className="text-[11px] text-slate-400 dark:text-slate-400">Use "New Patient Registration" in the sidebar to add your first patient.</p>
                       </div>
                     ) : (
                       'No patients match your search criteria.'
@@ -335,7 +335,7 @@ export const DailyOpdSheet: React.FC = () => {
                     className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group cursor-pointer"
                     onClick={() => openVisit(r.visitId, r.patientId)}
                   >
-                    <td className="py-2.5 px-3 text-center text-slate-400 dark:text-slate-500 font-mono text-[11px]">{r.index}</td>
+                    <td className="py-2.5 px-3 text-center text-slate-400 dark:text-slate-400 font-mono text-[11px]">{r.index}</td>
                     
                     <td className="py-2.5 px-3">
                       {r.status === 'Completed' && (
@@ -381,7 +381,7 @@ export const DailyOpdSheet: React.FC = () => {
                           {r.medicine}
                         </span>
                       ) : (
-                        <span className="text-slate-300 dark:text-slate-600">—</span>
+                        <span className="text-slate-300 dark:text-slate-500">—</span>
                       )}
                     </td>
 

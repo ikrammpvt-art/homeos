@@ -314,15 +314,15 @@ export const CasePaper: React.FC = () => {
               {formatFullName(selectedPatient)}
             </span>
 
-            <span className="text-slate-400 dark:text-slate-600">•</span>
+            <span className="text-slate-400 dark:text-slate-500">•</span>
             <span className="text-slate-500 dark:text-slate-400">Age:</span>
             <span className="font-semibold text-slate-800 dark:text-slate-200">{formatAge(selectedPatient) || 'Not set'}</span>
 
-            <span className="text-slate-400 dark:text-slate-600">•</span>
+            <span className="text-slate-400 dark:text-slate-500">•</span>
             <span className="text-slate-500 dark:text-slate-400">Gender:</span>
             <span className="font-semibold text-slate-800 dark:text-slate-200">{selectedPatient.gender}</span>
 
-            <span className="text-slate-400 dark:text-slate-600">•</span>
+            <span className="text-slate-400 dark:text-slate-500">•</span>
             <span className="text-slate-500 dark:text-slate-400">PRN:</span>
             <span className="font-mono font-bold text-teal-900 dark:text-teal-300 bg-white dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">
               {currentVisit.prn}
@@ -441,7 +441,7 @@ export const CasePaper: React.FC = () => {
       {/* Follow-up file: the newest earlier visit's problem, remedy and case synthesis */}
       {previousVisits.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 px-4 py-3 flex items-center gap-2.5 text-xs text-slate-600 dark:text-slate-400">
-          <History className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" />
+          <History className="w-4 h-4 text-slate-400 dark:text-slate-400 shrink-0" />
           <span>No previous consultation history available.</span>
         </div>
       ) : (
@@ -1100,7 +1100,7 @@ export const CasePaper: React.FC = () => {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {currentVisit.prescriptions.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-6 text-center text-slate-400 dark:text-slate-500">
+                  <td colSpan={6} className="py-6 text-center text-slate-400 dark:text-slate-400">
                     No remedies added yet. Use the bar above to prescribe remedies.
                   </td>
                 </tr>
@@ -1121,7 +1121,7 @@ export const CasePaper: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => deletePrescription(rx.id)}
-                        className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1 rounded cursor-pointer transition-colors"
+                        className="text-slate-400 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 p-1 rounded cursor-pointer transition-colors"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>

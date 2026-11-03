@@ -26,7 +26,7 @@ export const BarcodeView: React.FC<BarcodeViewProps> = ({
           displayValue,
           margin: 0,
           background: 'transparent',
-          lineColor: '#0f172a',
+          lineColor: '#0b0b0c',
         });
       } catch (err) {
         console.warn('Barcode generation failed', err);

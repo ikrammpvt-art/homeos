@@ -170,7 +170,7 @@ export const SecurityAuditModal: React.FC<SecurityAuditModalProps> = ({ isOpen, 
         {/* Filters Bar */}
         <div className="p-4 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="relative flex-1 min-w-[240px]">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-400" />
             <input
               type="text"
               value={searchQuery}
@@ -213,10 +213,10 @@ export const SecurityAuditModal: React.FC<SecurityAuditModalProps> = ({ isOpen, 
         {/* Logs Feed */}
         <div className="flex-1 overflow-y-auto p-4 space-y-2.5 bg-slate-50/50 dark:bg-slate-950/50">
           {filteredLogs.length === 0 ? (
-            <div className="text-center py-12 text-slate-400 dark:text-slate-500">
-              <ShieldAlert className="w-12 h-12 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
+            <div className="text-center py-12 text-slate-400 dark:text-slate-400">
+              <ShieldAlert className="w-12 h-12 mx-auto text-slate-300 dark:text-slate-500 mb-2" />
               <p className="font-semibold text-sm">No audit records match the current filter</p>
-              <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">Audit events are logged automatically upon every clinical action.</p>
+              <p className="text-xs text-slate-400 dark:text-slate-400 mt-1">Audit events are logged automatically upon every clinical action.</p>
             </div>
           ) : (
             filteredLogs.map(log => {
@@ -250,7 +250,7 @@ export const SecurityAuditModal: React.FC<SecurityAuditModalProps> = ({ isOpen, 
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500 font-mono">
+                    <div className="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-400 font-mono">
                       <span>{log.dateFormatted}</span>
                       <span>•</span>
                       <span className="font-semibold text-slate-600 dark:text-slate-300">{log.timeFormatted}</span>

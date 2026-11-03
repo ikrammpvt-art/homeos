@@ -645,7 +645,7 @@ export const PatientMaster: React.FC = () => {
               {!selectedFollowUpPatient ? (
                 <div className="relative">
                   <div className="relative">
-                    <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+                    <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-400" />
                     <input
                       type="text"
                       value={followUpSearch}
@@ -689,7 +689,7 @@ export const PatientMaster: React.FC = () => {
                   {/* Quick Select from Recent Patients if search is empty */}
                   {!followUpSearch.trim() && patients.length > 0 && (
                     <div className="pt-2">
-                      <span className="text-[11px] text-slate-400 dark:text-slate-500 font-medium block mb-1.5">
+                      <span className="text-[11px] text-slate-400 dark:text-slate-400 font-medium block mb-1.5">
                         Or select recent registered patient:
                       </span>
                       <div className="flex flex-wrap gap-2">
@@ -701,7 +701,7 @@ export const PatientMaster: React.FC = () => {
                             className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-teal-50 dark:hover:bg-teal-950/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-300 hover:text-teal-900 dark:hover:text-teal-300 font-medium cursor-pointer transition-colors flex items-center gap-1.5"
                           >
                             <span>{formatFullName({ title: p.title, firstName: p.firstName, surname: p.surname })}</span>
-                            <span className="font-mono text-[10px] text-slate-400 dark:text-slate-500">({p.prn})</span>
+                            <span className="font-mono text-[10px] text-slate-400 dark:text-slate-400">({p.prn})</span>
                           </button>
                         ))}
                       </div>
@@ -763,7 +763,7 @@ export const PatientMaster: React.FC = () => {
                       2. Follow-Up Vitals
                     </span>
                   </div>
-                  <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                  <span className="text-[11px] text-slate-400 dark:text-slate-400">
                     Just ask Weight & Pulse Rate
                   </span>
                 </div>
@@ -1055,7 +1055,7 @@ export const PatientMaster: React.FC = () => {
                 <span className="text-xs font-bold uppercase tracking-wider text-teal-800 dark:text-teal-400">
                   Basic Patient Details
                 </span>
-                <span className="text-[11px] text-slate-400 dark:text-slate-500">* Required for OPD Card</span>
+                <span className="text-[11px] text-slate-400 dark:text-slate-400">* Required for OPD Card</span>
               </div>
 
               {/* Name Row: Title, First, Middle, Surname */}
@@ -1362,7 +1362,7 @@ export const PatientMaster: React.FC = () => {
               <FileSpreadsheet className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
               <span>Export Excel</span>
             </button>
-            <span className="text-xs text-slate-400 dark:text-slate-500 hidden sm:inline">Click any patient for Follow-up or Edit</span>
+            <span className="text-xs text-slate-400 dark:text-slate-400 hidden sm:inline">Click any patient for Follow-up or Edit</span>
           </div>
         </div>
 
@@ -1383,7 +1383,7 @@ export const PatientMaster: React.FC = () => {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {patients.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="p-8 text-center text-slate-400 dark:text-slate-500 text-xs">
+                  <td colSpan={8} className="p-8 text-center text-slate-400 dark:text-slate-400 text-xs">
                     No patients registered yet in this clinic vault. Complete the Form22 intake above to register your first patient.
                   </td>
                 </tr>

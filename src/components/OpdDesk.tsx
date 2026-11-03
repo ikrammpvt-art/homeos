@@ -219,7 +219,7 @@ export const OpdDesk: React.FC = () => {
                 Select / Search Patient
               </label>
               <div className="relative">
-                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-400" />
                 <input
                   type="text"
                   placeholder="Search registered patients by name, phone or PRN..."
@@ -312,7 +312,7 @@ export const OpdDesk: React.FC = () => {
                   Patient Vitals & Baseline Measurements
                 </span>
               </div>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">Standard clinical examination</span>
+              <span className="text-[11px] text-slate-400 dark:text-slate-400">Standard clinical examination</span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
@@ -409,7 +409,7 @@ export const OpdDesk: React.FC = () => {
                     onChange={e => updateCurrentVisitVitals({ bpSys: e.target.value ? Number(e.target.value) : '' })}
                     className={`${inputCls('bpSys', 'w-full px-2 py-1.5')} text-center`}
                   />
-                  <span className="text-slate-400 dark:text-slate-500 font-bold">/</span>
+                  <span className="text-slate-400 dark:text-slate-400 font-bold">/</span>
                   <input
                     type="number"
                     step={1}
@@ -576,7 +576,7 @@ export const OpdDesk: React.FC = () => {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {visits.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-slate-400 dark:text-slate-500 text-xs">
+                  <td colSpan={7} className="py-8 text-center text-slate-400 dark:text-slate-400 text-xs">
                     No active patients in today's queue. Select a registered patient or click "New Patient Registration" to begin.
                   </td>
                 </tr>

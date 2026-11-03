@@ -476,7 +476,7 @@ export const PatientTimelineTrajectory: React.FC = () => {
             <span className="text-xs font-black font-mono text-slate-900 dark:text-slate-100">
               {item.year}
             </span>
-            <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500">
+            <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-400">
               ({item.age}y)
             </span>
           </div>
@@ -490,7 +490,7 @@ export const PatientTimelineTrajectory: React.FC = () => {
               <button
                 type="button"
                 onClick={(e) => handleDeleteIncident(item.id, e)}
-                className="text-slate-300 dark:text-slate-600 hover:text-rose-600 dark:hover:text-rose-400 p-0.5 rounded cursor-pointer transition-colors"
+                className="text-slate-300 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-0.5 rounded cursor-pointer transition-colors"
                 title="Delete this incident"
               >
                 <Trash2 className="w-3 h-3" />
@@ -523,7 +523,7 @@ export const PatientTimelineTrajectory: React.FC = () => {
             </span>
 
             {item.outcome && (
-              <span className="text-[10px] text-slate-400 dark:text-slate-500 italic truncate max-w-[80px]" title={item.outcome}>
+              <span className="text-[10px] text-slate-400 dark:text-slate-400 italic truncate max-w-[80px]" title={item.outcome}>
                 {item.outcome}
               </span>
             )}
@@ -532,7 +532,7 @@ export const PatientTimelineTrajectory: React.FC = () => {
 
         {/* Vitals Pill (if available and no remedy to keep height compact) */}
         {!item.remedy && item.vitals && (
-          <div className="mt-1 text-[9px] font-mono text-slate-400 dark:text-slate-500 truncate">
+          <div className="mt-1 text-[9px] font-mono text-slate-400 dark:text-slate-400 truncate">
             {item.vitals}
           </div>
         )}
@@ -915,8 +915,8 @@ export const PatientTimelineTrajectory: React.FC = () => {
 
       {/* Main Content Area */}
       {filteredItems.length === 0 ? (
-        <div className="p-8 text-center text-slate-400 dark:text-slate-500 text-xs space-y-2 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl my-2">
-          <Sparkles className="w-6 h-6 mx-auto text-slate-300 dark:text-slate-600" />
+        <div className="p-8 text-center text-slate-400 dark:text-slate-400 text-xs space-y-2 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl my-2">
+          <Sparkles className="w-6 h-6 mx-auto text-slate-300 dark:text-slate-500" />
           <p className="font-semibold text-slate-600 dark:text-slate-300">No events registered for this filter.</p>
           <p className="text-[11px] max-w-sm mx-auto">
             Click <strong>"Manual Entry"</strong> above to record a life event or <strong>"Auto-Analyze"</strong> to extract turning points from case notes.
@@ -937,7 +937,7 @@ export const PatientTimelineTrajectory: React.FC = () => {
               {/* Origin Start Cap */}
               <div className="flex items-center gap-1.5 shrink-0 pr-2.5">
                 <span className="w-2 h-2 rounded-full bg-slate-400 dark:bg-slate-600" />
-                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400">
                   Birth
                 </span>
               </div>

@@ -158,7 +158,7 @@ export const FunctionalMatrixView: React.FC = () => {
                 <div className="p-3.5 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-teal-800 dark:text-teal-400">Assimilation</span>
-                    <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">Gut & Respiratory</span>
+                    <span className="text-[10px] text-slate-400 dark:text-slate-400 font-medium">Gut & Respiratory</span>
                   </div>
                   <textarea
                     rows={2}
@@ -172,7 +172,7 @@ export const FunctionalMatrixView: React.FC = () => {
                 <div className="p-3.5 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-teal-800 dark:text-teal-400">Defense & Repair</span>
-                    <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">Immune System</span>
+                    <span className="text-[10px] text-slate-400 dark:text-slate-400 font-medium">Immune System</span>
                   </div>
                   <textarea
                     rows={2}
@@ -186,7 +186,7 @@ export const FunctionalMatrixView: React.FC = () => {
                 <div className="p-3.5 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-teal-800 dark:text-teal-400">Structural Integrity</span>
-                    <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">Musculoskeletal & Membranes</span>
+                    <span className="text-[10px] text-slate-400 dark:text-slate-400 font-medium">Musculoskeletal & Membranes</span>
                   </div>
                   <textarea
                     rows={2}
@@ -200,7 +200,7 @@ export const FunctionalMatrixView: React.FC = () => {
                 <div className="p-3.5 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-teal-800 dark:text-teal-400">Energy</span>
-                    <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">Mitochondria & ATP</span>
+                    <span className="text-[10px] text-slate-400 dark:text-slate-400 font-medium">Mitochondria & ATP</span>
                   </div>
                   <textarea
                     rows={2}
@@ -230,7 +230,7 @@ export const FunctionalMatrixView: React.FC = () => {
                 <div className="p-3.5 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-teal-800 dark:text-teal-400">Communication</span>
-                    <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">Hormones & Neurotransmitters</span>
+                    <span className="text-[10px] text-slate-400 dark:text-slate-400 font-medium">Hormones & Neurotransmitters</span>
                   </div>
                   <textarea
                     rows={2}
@@ -244,7 +244,7 @@ export const FunctionalMatrixView: React.FC = () => {
                 <div className="p-3.5 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-teal-800 dark:text-teal-400">Biotransformation</span>
-                    <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">Detoxification & Liver</span>
+                    <span className="text-[10px] text-slate-400 dark:text-slate-400 font-medium">Detoxification & Liver</span>
                   </div>
                   <textarea
                     rows={2}
@@ -258,7 +258,7 @@ export const FunctionalMatrixView: React.FC = () => {
                 <div className="md:col-span-2 p-3.5 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-teal-800 dark:text-teal-400">Transport</span>
-                    <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">Cardiovascular & Lymphatic Flow</span>
+                    <span className="text-[10px] text-slate-400 dark:text-slate-400 font-medium">Cardiovascular & Lymphatic Flow</span>
                   </div>
                   <textarea
                     rows={2}
@@ -376,7 +376,7 @@ export const FunctionalMatrixView: React.FC = () => {
                 className="p-4 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 grid grid-cols-1 md:grid-cols-12 gap-3 items-center"
               >
                 <div className="md:col-span-2">
-                  <label className="block text-[10px] font-bold text-slate-400 dark:text-slate-500">Stage</label>
+                  <label className="block text-[10px] font-bold text-slate-400 dark:text-slate-400">Stage</label>
                   <select
                     value={node.stage}
                     onChange={e => updateTimelineEvent(node.id, { stage: e.target.value })}
@@ -392,7 +392,7 @@ export const FunctionalMatrixView: React.FC = () => {
                 </div>
 
                 <div className="md:col-span-1">
-                  <label className="block text-[10px] font-bold text-slate-400 dark:text-slate-500">Age</label>
+                  <label className="block text-[10px] font-bold text-slate-400 dark:text-slate-400">Age</label>
                   <input
                     type="text"
                     value={node.age}
@@ -402,7 +402,7 @@ export const FunctionalMatrixView: React.FC = () => {
                 </div>
 
                 <div className="md:col-span-2">
-                  <label className="block text-[10px] font-bold text-slate-400 dark:text-slate-500">Year</label>
+                  <label className="block text-[10px] font-bold text-slate-400 dark:text-slate-400">Year</label>
                   <input
                     type="text"
                     value={node.year}
@@ -412,7 +412,7 @@ export const FunctionalMatrixView: React.FC = () => {
                 </div>
 
                 <div className="md:col-span-6">
-                  <label className="block text-[10px] font-bold text-slate-400 dark:text-slate-500">Clinical Event / History</label>
+                  <label className="block text-[10px] font-bold text-slate-400 dark:text-slate-400">Clinical Event / History</label>
                   <input
                     type="text"
                     value={node.history}
