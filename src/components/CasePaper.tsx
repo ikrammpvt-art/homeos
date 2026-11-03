@@ -25,7 +25,6 @@ import {
   History,
   Pill,
   Copy,
-  ArrowRight,
   Sparkles,
   Eye,
   MessageSquare
@@ -317,7 +316,7 @@ export const CasePaper: React.FC = () => {
 
             <span className="text-slate-400 dark:text-slate-600">•</span>
             <span className="text-slate-500 dark:text-slate-400">Age:</span>
-            <span className="font-semibold text-slate-800 dark:text-slate-200">{formatAge(selectedPatient) || '—'}</span>
+            <span className="font-semibold text-slate-800 dark:text-slate-200">{formatAge(selectedPatient) || 'Not set'}</span>
 
             <span className="text-slate-400 dark:text-slate-600">•</span>
             <span className="text-slate-500 dark:text-slate-400">Gender:</span>
@@ -388,7 +387,7 @@ export const CasePaper: React.FC = () => {
             <input
               type="text"
               readOnly
-              value={vitals.bmi || '—'}
+              value={vitals.bmi || ''}
               className="w-full px-2 py-1 bg-slate-100 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 rounded font-mono font-semibold text-xs text-slate-800 dark:text-slate-300"
             />
           </div>
@@ -457,11 +456,8 @@ export const CasePaper: React.FC = () => {
                   <h3 className="font-bold text-xs uppercase tracking-wider text-slate-900 dark:text-slate-100">
                     Follow-Up Clinical File: Past Problems & Prescribed Remedies
                   </h3>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
-                    {previousVisits.length} {previousVisits.length === 1 ? 'Past Consultation' : 'Past Consultations'}
-                  </span>
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
                   From the last visit before today. Open all past visits to see older ones.
                 </p>
               </div>
@@ -470,10 +466,9 @@ export const CasePaper: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsHistoryModalOpen(true)}
-              className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1.5 shadow-xs transition-colors"
+              className="px-3 py-1.5 min-h-11 sm:min-h-0 bg-amber-700 hover:bg-amber-800 text-white rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1.5 shadow-xs transition-colors"
             >
               <span>View All Past Visits ({previousVisits.length})</span>
-              <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
 
@@ -482,17 +477,17 @@ export const CasePaper: React.FC = () => {
               {/* Previous Problem Faced */}
               <div className="md:col-span-6 bg-white dark:bg-slate-950 p-3 rounded-lg border border-amber-100 dark:border-slate-800 space-y-1">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                  <span className="font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400">
+                  <span className="font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                     Previous Problem Faced (Visit #{lastVisit.visitNo} • {lastVisit.date})
                   </span>
                   <span className="flex items-center gap-1.5">
                     {!isCompletedVisit(lastVisit) && (
-                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700">
+                      <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700">
                         Not completed
                       </span>
                     )}
                     {lastVisit.vitals.weightKg && (
-                      <span className="font-mono text-[10px] bg-slate-100 dark:bg-slate-800 px-1.5 py-0.2 rounded">
+                      <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
                         Wt: {lastVisit.vitals.weightKg}kg • BP: {lastVisit.vitals.bpSys || '--'}/{lastVisit.vitals.bpDia || '--'}
                       </span>
                     )}
@@ -524,11 +519,11 @@ export const CasePaper: React.FC = () => {
                             <span className="font-bold text-slate-900 dark:text-slate-100 text-xs">
                               {rx.medicineName}
                             </span>
-                            <span className="font-mono font-bold text-[10px] bg-teal-50 dark:bg-teal-950 text-teal-800 dark:text-teal-300 px-1.5 py-0.2 rounded border border-teal-200 dark:border-teal-800">
+                            <span className="font-mono font-bold text-[11px] bg-teal-50 dark:bg-teal-950 text-teal-800 dark:text-teal-300 px-1.5 py-0.2 rounded border border-teal-200 dark:border-teal-800">
                               {rx.potency}
                             </span>
                             {rx.days ? (
-                              <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                              <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
                                 ({rx.days} days)
                               </span>
                             ) : null}
@@ -540,7 +535,7 @@ export const CasePaper: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => handleRepeatRemedy(rx)}
-                          className="shrink-0 inline-flex items-center gap-1 text-[11px] font-bold text-teal-700 dark:text-teal-400 hover:text-teal-900 dark:hover:text-teal-200 cursor-pointer underline"
+                          className="shrink-0 min-h-11 sm:min-h-0 inline-flex items-center gap-1 text-[11px] font-bold text-teal-700 dark:text-teal-400 hover:text-teal-900 dark:hover:text-teal-200 cursor-pointer underline"
                           title="Put this remedy in the prescription builder below"
                         >
                           <Copy className="w-3 h-3" />
@@ -565,7 +560,7 @@ export const CasePaper: React.FC = () => {
                       type="button"
                       onClick={handleCopyPreviousSynthesis}
                       disabled={synthesisAlreadyCopied}
-                      className="inline-flex items-center gap-1 text-[11px] font-bold text-teal-700 dark:text-teal-400 hover:text-teal-900 dark:hover:text-teal-200 cursor-pointer underline disabled:no-underline disabled:cursor-default disabled:text-slate-500 dark:disabled:text-slate-400"
+                      className="min-h-11 sm:min-h-0 inline-flex items-center gap-1 text-[11px] font-bold text-teal-700 dark:text-teal-400 hover:text-teal-900 dark:hover:text-teal-200 cursor-pointer underline disabled:no-underline disabled:cursor-default disabled:text-slate-500 dark:disabled:text-slate-400"
                       title="Add this text to today's Case Synthesis box. Today's box is otherwise left as you typed it."
                     >
                       {synthesisAlreadyCopied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}

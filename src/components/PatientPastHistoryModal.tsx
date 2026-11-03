@@ -19,6 +19,7 @@ import {
   Heart
 } from 'lucide-react';
 import { formatFullName } from '../utils/names';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { earlierVisits, isCompletedVisit, recordedText } from '../utils/visitHistory';
 
 interface Props {
@@ -42,6 +43,7 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
   const { currentVisit, selectedPatient, visits } = useClinic();
   const [selectedVisitId, setSelectedVisitId] = useState<string | null>(null);
   const [copiedToast, setCopiedToast] = useState<string | null>(null);
+  const dialogRef = useDialogFocus<HTMLDivElement>(isOpen && !!selectedPatient, onClose);
 
   if (!isOpen || !selectedPatient) return null;
 
@@ -70,7 +72,12 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-xs select-none animate-modal-backdrop">
-      <div 
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="past-history-title"
+        tabIndex={-1}
         className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-modal-dialog"
         onClick={e => e.stopPropagation()}
       >
@@ -82,10 +89,10 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                <h3 id="past-history-title" className="text-sm font-bold text-slate-900 dark:text-slate-100">
                   Previous Consultations & Prescriptions History
                 </h3>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800/60 font-semibold">
+                <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800/60 font-semibold">
                   {previousVisits.length} {previousVisits.length === 1 ? 'Past Visit' : 'Past Visits'}
                 </span>
               </div>
@@ -102,7 +109,8 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors"
+            aria-label="Close history"
+            className="p-3 sm:p-1.5 text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -133,7 +141,7 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
           <div className="flex-1 overflow-hidden grid grid-cols-1 md:grid-cols-12">
             {/* Left Column: List of Past Visits */}
             <div className="md:col-span-4 border-r border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 p-3 overflow-y-auto space-y-2">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-1 pb-1">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 px-1 pb-1">
                 Select Past Visit
               </div>
 
@@ -157,12 +165,12 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
                           Visit #{v.visitNo || 1}
                         </span>
                         {!isCompletedVisit(v) && (
-                          <span className="text-[10px] font-semibold px-1.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700">
+                          <span className="text-[11px] font-semibold px-1.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700">
                             Not completed
                           </span>
                         )}
                       </span>
-                      <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                      <span className="text-[11px] font-mono text-slate-600 dark:text-slate-400">
                         {v.date}
                       </span>
                     </div>
@@ -175,7 +183,7 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
                       <span className="font-medium text-teal-700 dark:text-teal-400 truncate max-w-[140px]">
                         Rx: {primaryRx ? `${primaryRx.medicineName} ${primaryRx.potency}` : 'None'}
                       </span>
-                      <span className="font-mono text-[10px] bg-slate-100 dark:bg-slate-800 px-1.5 py-0.2 rounded">
+                      <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
                         ₹{v.feesCharged || 0}
                       </span>
                     </div>
@@ -208,7 +216,7 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
                   </div>
 
                   <div className="text-right">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Consultation Fee</span>
+                    <span className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider block">Consultation Fee</span>
                     <span className="font-mono font-bold text-sm text-slate-900 dark:text-slate-100">₹{activeVisit.feesCharged || 0}</span>
                   </div>
                 </div>
@@ -222,27 +230,27 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
                       <div className="bg-slate-50 dark:bg-slate-800/50 p-2 rounded border border-slate-100 dark:border-slate-800">
-                        <span className="text-[10px] text-slate-400 block">Blood Pressure</span>
+                        <span className="text-xs text-slate-600 dark:text-slate-400 block">Blood Pressure</span>
                         <strong className="text-slate-800 dark:text-slate-200">
                           {activeVisit.vitals.bpSys ? `${activeVisit.vitals.bpSys}/${activeVisit.vitals.bpDia} mmHg` : 'Not recorded'}
                         </strong>
                       </div>
                       <div className="bg-slate-50 dark:bg-slate-800/50 p-2 rounded border border-slate-100 dark:border-slate-800">
-                        <span className="text-[10px] text-slate-400 block">Pulse Rate</span>
+                        <span className="text-xs text-slate-600 dark:text-slate-400 block">Pulse Rate</span>
                         <strong className="text-slate-800 dark:text-slate-200">
                           {activeVisit.vitals.pulseBpm ? `${activeVisit.vitals.pulseBpm} bpm` : 'Not recorded'}
                         </strong>
                       </div>
                       <div className="bg-slate-50 dark:bg-slate-800/50 p-2 rounded border border-slate-100 dark:border-slate-800">
-                        <span className="text-[10px] text-slate-400 block">Body Weight</span>
+                        <span className="text-xs text-slate-600 dark:text-slate-400 block">Body Weight</span>
                         <strong className="text-slate-800 dark:text-slate-200">
                           {activeVisit.vitals.weightKg ? `${activeVisit.vitals.weightKg} kg` : 'Not recorded'}
                         </strong>
                       </div>
                       <div className="bg-slate-50 dark:bg-slate-800/50 p-2 rounded border border-slate-100 dark:border-slate-800">
-                        <span className="text-[10px] text-slate-400 block">Blood Sugar (RBS)</span>
+                        <span className="text-xs text-slate-600 dark:text-slate-400 block">Blood Sugar (RBS)</span>
                         <strong className="text-slate-800 dark:text-slate-200">
-                          {activeVisit.vitals.bslR ? `${activeVisit.vitals.bslR} mg/dL` : '—'}
+                          {activeVisit.vitals.bslR ? `${activeVisit.vitals.bslR} mg/dL` : 'Not recorded'}
                         </strong>
                       </div>
                     </div>
@@ -312,13 +320,13 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
                         Prescription & Remedies Given (Visit #{activeVisit.visitNo})
                       </h4>
                     </div>
-                    <span className="text-[11px] font-mono text-slate-400">
+                    <span className="text-[11px] font-mono text-slate-600 dark:text-slate-400">
                       {activeVisit.prescriptions?.length || 0} Remedies
                     </span>
                   </div>
 
                   {(!activeVisit.prescriptions || activeVisit.prescriptions.length === 0) ? (
-                    <p className="text-xs text-slate-400 italic py-2">No homeopathic remedies recorded in this visit file.</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 italic py-2">No homeopathic remedies recorded in this visit file.</p>
                   ) : (
                     <div className="space-y-2">
                       {activeVisit.prescriptions.map(rx => (
@@ -356,7 +364,7 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
                             <button
                               type="button"
                               onClick={() => handleCopyRx(rx)}
-                              className="px-3 py-1.5 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-lg text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors shadow-2xs"
+                              className="px-3 py-1.5 min-h-11 sm:min-h-0 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-lg text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors shadow-2xs"
                               title="Repeat this remedy in current consultation prescription"
                             >
                               <Copy className="w-3.5 h-3.5" />
@@ -410,7 +418,7 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg font-medium cursor-pointer transition-colors"
+            className="px-4 py-1.5 min-h-11 sm:min-h-0 bg-slate-800 hover:bg-slate-900 text-white rounded-lg font-medium cursor-pointer transition-colors"
           >
             Close History
           </button>
