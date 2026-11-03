@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { prnMatches } from '../utils/prn';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
@@ -18,6 +18,7 @@ import { ExportDataModal } from './ExportDataModal';
 import { PatientAvatar } from './PatientAvatar';
 import { formatAgeShort } from '../utils/age';
 import { formatFullName } from '../utils/names';
+import { VITALS_RANGE, calcBmi, missingFields, validateVitals, vitalsSummary, type VitalsErrors, type VitalsField } from '../utils/vitals';
 
 export const OpdDesk: React.FC = () => {
   const { 
@@ -42,6 +43,13 @@ export const OpdDesk: React.FC = () => {
   const activeVisit = currentVisit || visits[0];
   const activePatient = patients.find(p => p.id === activeVisit?.patientId);
 
+  // Vitals are compulsory. After a failed Save or Proceed, `showErrors` is on and each wrong field
+  // turns red with its message; they clear live as the receptionist fixes them.
+  const [showErrors, setShowErrors] = useState(false);
+  const [summaryNote, setSummaryNote] = useState('');
+  // A different patient's visit starts with a clean form (no red boxes carried over).
+  useEffect(() => { setShowErrors(false); setSummaryNote(''); }, [activeVisit?.id]);
+
   const vitals = activeVisit?.vitals || {
     heightCm: '',
     weightKg: '',
@@ -61,29 +69,53 @@ export const OpdDesk: React.FC = () => {
     refTo: '',
   };
 
+  const vitalErrors: VitalsErrors = showErrors ? validateVitals(vitals) : {};
+  const errOf = (f: VitalsField) => vitalErrors[f];
+  const card = (f: VitalsField | VitalsField[]) => {
+    const bad = (Array.isArray(f) ? f : [f]).some(x => vitalErrors[x]);
+    return `bg-slate-50/80 dark:bg-slate-800/50 p-3 rounded-xl border transition-all ${bad
+      ? 'border-rose-600 dark:border-rose-500 ring-1 ring-rose-600/50'
+      : 'border-slate-200/80 dark:border-slate-700/70 focus-within:border-teal-700 dark:focus-within:border-teal-500 focus-within:ring-2 focus-within:ring-teal-700/15'}`;
+  };
+  const inputBase = 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border rounded-lg outline-hidden font-mono font-semibold text-sm';
+  const inputCls = (f: VitalsField, extra = 'w-full px-2.5 py-1.5') =>
+    `${extra} ${inputBase} ${errOf(f) ? 'border-rose-600 dark:border-rose-500' : 'border-slate-200 dark:border-slate-700'}`;
+  const a11y = (f: VitalsField) => ({ id: `vit-${f}`, required: true, 'aria-required': true as const, 'aria-invalid': Boolean(errOf(f)), 'aria-describedby': errOf(f) ? `vit-${f}-error` : undefined });
+  const Err: React.FC<{ f: VitalsField }> = ({ f }) => errOf(f)
+    ? <p id={`vit-${f}-error`} className="mt-1.5 text-[11px] font-semibold text-rose-700 dark:text-rose-400">{errOf(f)}</p> : null;
+  // Number boxes take digits only (no e, +, -); height and weight also allow one decimal point.
+  const noJunkKeys = (e: React.KeyboardEvent<HTMLInputElement>, decimal = false) => {
+    if (['e', 'E', '+', '-'].includes(e.key) || (!decimal && e.key === '.')) e.preventDefault();
+  };
+  const rangeProps = (f: keyof typeof VITALS_RANGE) => ({ min: VITALS_RANGE[f][0], max: VITALS_RANGE[f][1], inputMode: 'decimal' as const });
+
   const handleHeightChange = (val: string) => {
     const ht = val ? Number(val) : '';
-    const wt = vitals.weightKg ? Number(vitals.weightKg) : 0;
-    let newBmi: number | '' = '';
-    if (ht && wt && ht > 0) {
-      const heightInM = Number(ht) / 100;
-      newBmi = Number((wt / (heightInM * heightInM)).toFixed(1));
-    }
-    updateCurrentVisitVitals({ heightCm: ht, bmi: newBmi });
+    updateCurrentVisitVitals({ heightCm: ht, bmi: calcBmi(ht, vitals.weightKg) });
   };
 
   const handleWeightChange = (val: string) => {
     const wt = val ? Number(val) : '';
-    const ht = vitals.heightCm ? Number(vitals.heightCm) : 0;
-    let newBmi: number | '' = '';
-    if (ht && wt && ht > 0) {
-      const heightInM = ht / 100;
-      newBmi = Number((Number(wt) / (heightInM * heightInM)).toFixed(1));
-    }
-    updateCurrentVisitVitals({ weightKg: wt, bmi: newBmi });
+    updateCurrentVisitVitals({ weightKg: wt, bmi: calcBmi(vitals.heightCm, wt) });
   };
 
   const handleSaveOpd = (proceedToCase = false) => {
+    // Every vital is compulsory: nothing is saved, and nobody moves on, until all are filled in.
+    const problems = validateVitals({ ...vitals, bmi: calcBmi(vitals.heightCm, vitals.weightKg) });
+    const bad = missingFields(problems);
+    if (bad.length) {
+      setShowErrors(true);
+      setSummaryNote(vitalsSummary(problems));
+      const first = document.getElementById(`vit-${bad[0] === 'bmi' ? 'heightCm' : bad[0]}`);
+      first?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      first?.focus({ preventScroll: true });
+      return;
+    }
+    setShowErrors(false);
+    setSummaryNote('');
+    if (activeVisit && vitals.bmi !== calcBmi(vitals.heightCm, vitals.weightKg)) {
+      updateCurrentVisitVitals({ bmi: calcBmi(vitals.heightCm, vitals.weightKg) });
+    }
     setSaveToast(true);
     setTimeout(() => setSaveToast(false), 2500);
 
@@ -283,128 +315,169 @@ export const OpdDesk: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
               {/* Height */}
-              <div className="bg-slate-50/80 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/70 focus-within:border-teal-700 dark:focus-within:border-teal-500 focus-within:ring-2 focus-within:ring-teal-700/15 transition-all">
+              <div className={card('heightCm')}>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Height</label>
+                  <label htmlFor="vit-heightCm" className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Height <span aria-hidden="true" className="text-rose-600">*</span></label>
                   <span className="text-[10px] font-mono text-slate-400 bg-white dark:bg-slate-900 px-1.5 py-0.2 rounded border border-slate-200 dark:border-slate-700">cm</span>
                 </div>
                 <input
                   type="number"
+                  step={"any"}
+                  {...rangeProps('heightCm')}
+                  {...a11y('heightCm')}
                   value={vitals.heightCm || ''}
+                  onKeyDown={e => noJunkKeys(e, true)}
                   onChange={e => handleHeightChange(e.target.value)}
-                  className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg outline-hidden font-mono font-semibold text-sm"
+                  className={`${inputCls('heightCm', 'w-full px-2.5 py-1.5')}`}
                 />
+                <Err f="heightCm" />
               </div>
 
               {/* Weight */}
-              <div className="bg-slate-50/80 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/70 focus-within:border-teal-700 dark:focus-within:border-teal-500 focus-within:ring-2 focus-within:ring-teal-700/15 transition-all">
+              <div className={card('weightKg')}>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Weight</label>
+                  <label htmlFor="vit-weightKg" className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Weight <span aria-hidden="true" className="text-rose-600">*</span></label>
                   <span className="text-[10px] font-mono text-slate-400 bg-white dark:bg-slate-900 px-1.5 py-0.2 rounded border border-slate-200 dark:border-slate-700">kg</span>
                 </div>
                 <input
                   type="number"
+                  step={"any"}
+                  {...rangeProps('weightKg')}
+                  {...a11y('weightKg')}
                   value={vitals.weightKg || ''}
+                  onKeyDown={e => noJunkKeys(e, true)}
                   onChange={e => handleWeightChange(e.target.value)}
-                  className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg outline-hidden font-mono font-semibold text-sm"
+                  className={`${inputCls('weightKg', 'w-full px-2.5 py-1.5')}`}
                 />
+                <Err f="weightKg" />
               </div>
 
               {/* BMI */}
-              <div className="bg-slate-50/80 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/70 transition-all">
+              <div className={card('bmi')}>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Body Mass Index</label>
+                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Body Mass Index <span aria-hidden="true" className="text-rose-600">*</span></label>
                   <span className="text-[10px] font-mono text-slate-400 bg-white dark:bg-slate-900 px-1.5 py-0.2 rounded border border-slate-200 dark:border-slate-700">BMI</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <div className="flex-1 py-1.5 px-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg font-mono font-bold text-sm text-slate-900 dark:text-slate-100">
-                    {vitals.bmi || '—'}
+                  <div role="status" aria-label="Body mass index, worked out from height and weight" className={`flex-1 py-1.5 px-3 bg-white dark:bg-slate-900 border rounded-lg font-mono font-bold text-sm text-slate-900 dark:text-slate-100 ${errOf('bmi') ? 'border-rose-600 dark:border-rose-500' : 'border-slate-200 dark:border-slate-700'}`}>
+                    {calcBmi(vitals.heightCm, vitals.weightKg) || '—'}
                   </div>
-                  {vitals.bmi && (
-                    <span className={`px-2 py-1 rounded-lg text-[10px] font-semibold border ${getBmiCategory(vitals.bmi).color}`}>
-                      {getBmiCategory(vitals.bmi).label}
+                  {calcBmi(vitals.heightCm, vitals.weightKg) !== '' && (
+                    <span className={`px-2 py-1 rounded-lg text-[10px] font-semibold border ${getBmiCategory(calcBmi(vitals.heightCm, vitals.weightKg)).color}`}>
+                      {getBmiCategory(calcBmi(vitals.heightCm, vitals.weightKg)).label}
                     </span>
                   )}
                 </div>
+                <Err f="bmi" />
               </div>
 
               {/* Pulse */}
-              <div className="bg-slate-50/80 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/70 focus-within:border-teal-700 dark:focus-within:border-teal-500 focus-within:ring-2 focus-within:ring-teal-700/15 transition-all">
+              <div className={card('pulseBpm')}>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Pulse Rate</label>
+                  <label htmlFor="vit-pulseBpm" className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Pulse Rate <span aria-hidden="true" className="text-rose-600">*</span></label>
                   <span className="text-[10px] font-mono text-slate-400 bg-white dark:bg-slate-900 px-1.5 py-0.2 rounded border border-slate-200 dark:border-slate-700">bpm</span>
                 </div>
                 <input
                   type="number"
+                  step={1}
+                  {...rangeProps('pulseBpm')}
+                  {...a11y('pulseBpm')}
                   value={vitals.pulseBpm || ''}
+                  onKeyDown={e => noJunkKeys(e, false)}
                   onChange={e => updateCurrentVisitVitals({ pulseBpm: e.target.value ? Number(e.target.value) : '' })}
-                  className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg outline-hidden font-mono font-semibold text-sm"
+                  className={`${inputCls('pulseBpm', 'w-full px-2.5 py-1.5')}`}
                 />
+                <Err f="pulseBpm" />
               </div>
 
               {/* Blood Pressure (Sys/Dia) */}
-              <div className="bg-slate-50/80 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/70 focus-within:border-teal-700 dark:focus-within:border-teal-500 focus-within:ring-2 focus-within:ring-teal-700/15 transition-all">
+              <div className={card(['bpSys', 'bpDia'])}>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Blood Pressure</label>
+                  <label htmlFor="vit-bpSys" className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Blood Pressure <span aria-hidden="true" className="text-rose-600">*</span></label>
                   <span className="text-[10px] font-mono text-slate-400 bg-white dark:bg-slate-900 px-1.5 py-0.2 rounded border border-slate-200 dark:border-slate-700">mmHg</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <input
                     type="number"
+                    step={1}
+                    {...rangeProps('bpSys')}
+                    {...a11y('bpSys')}
                     value={vitals.bpSys || ''}
+                    onKeyDown={e => noJunkKeys(e, false)}
                     onChange={e => updateCurrentVisitVitals({ bpSys: e.target.value ? Number(e.target.value) : '' })}
-                    className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg outline-hidden font-mono font-semibold text-center text-sm"
+                    className={`${inputCls('bpSys', 'w-full px-2 py-1.5')} text-center`}
                   />
                   <span className="text-slate-400 dark:text-slate-500 font-bold">/</span>
                   <input
                     type="number"
+                    step={1}
+                    {...rangeProps('bpDia')}
+                    {...a11y('bpDia')}
                     value={vitals.bpDia || ''}
+                    onKeyDown={e => noJunkKeys(e, false)}
                     onChange={e => updateCurrentVisitVitals({ bpDia: e.target.value ? Number(e.target.value) : '' })}
-                    className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg outline-hidden font-mono font-semibold text-center text-sm"
+                    className={`${inputCls('bpDia', 'w-full px-2 py-1.5')} text-center`}
                   />
                 </div>
+                <Err f="bpSys" />
+                <Err f="bpDia" />
               </div>
 
               {/* Respiratory Rate */}
-              <div className="bg-slate-50/80 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/70 focus-within:border-teal-700 dark:focus-within:border-teal-500 focus-within:ring-2 focus-within:ring-teal-700/15 transition-all">
+              <div className={card('rrBpm')}>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Resp. Rate</label>
+                  <label htmlFor="vit-rrBpm" className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Resp. Rate <span aria-hidden="true" className="text-rose-600">*</span></label>
                   <span className="text-[10px] font-mono text-slate-400 bg-white dark:bg-slate-900 px-1.5 py-0.2 rounded border border-slate-200 dark:border-slate-700">rr/m</span>
                 </div>
                 <input
                   type="number"
+                  step={1}
+                  {...rangeProps('rrBpm')}
+                  {...a11y('rrBpm')}
                   value={vitals.rrBpm || ''}
+                  onKeyDown={e => noJunkKeys(e, false)}
                   onChange={e => updateCurrentVisitVitals({ rrBpm: e.target.value ? Number(e.target.value) : '' })}
-                  className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg outline-hidden font-mono font-semibold text-sm"
+                  className={`${inputCls('rrBpm', 'w-full px-2.5 py-1.5')}`}
                 />
+                <Err f="rrBpm" />
               </div>
 
               {/* SpO2 */}
-              <div className="bg-slate-50/80 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/70 focus-within:border-teal-700 dark:focus-within:border-teal-500 focus-within:ring-2 focus-within:ring-teal-700/15 transition-all">
+              <div className={card('spo2Pct')}>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">SpO2 Oxygen</label>
+                  <label htmlFor="vit-spo2Pct" className="text-[11px] font-bold text-slate-700 dark:text-slate-300">SpO2 Oxygen <span aria-hidden="true" className="text-rose-600">*</span></label>
                   <span className="text-[10px] font-mono text-slate-400 bg-white dark:bg-slate-900 px-1.5 py-0.2 rounded border border-slate-200 dark:border-slate-700">%</span>
                 </div>
                 <input
                   type="number"
+                  step={1}
+                  {...rangeProps('spo2Pct')}
+                  {...a11y('spo2Pct')}
                   value={vitals.spo2Pct || ''}
+                  onKeyDown={e => noJunkKeys(e, false)}
                   onChange={e => updateCurrentVisitVitals({ spo2Pct: e.target.value ? Number(e.target.value) : '' })}
-                  className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg outline-hidden font-mono font-semibold text-sm"
+                  className={`${inputCls('spo2Pct', 'w-full px-2.5 py-1.5')}`}
                 />
+                <Err f="spo2Pct" />
               </div>
 
               {/* Random Blood Sugar */}
-              <div className="bg-slate-50/80 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/70 focus-within:border-teal-700 dark:focus-within:border-teal-500 focus-within:ring-2 focus-within:ring-teal-700/15 transition-all">
+              <div className={card('bslR')}>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Blood Sugar (R)</label>
+                  <label htmlFor="vit-bslR" className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Blood Sugar (R) <span aria-hidden="true" className="text-rose-600">*</span></label>
                   <span className="text-[10px] font-mono text-slate-400 bg-white dark:bg-slate-900 px-1.5 py-0.2 rounded border border-slate-200 dark:border-slate-700">mg/dL</span>
                 </div>
                 <input
                   type="number"
+                  step={1}
+                  {...rangeProps('bslR')}
+                  {...a11y('bslR')}
                   value={vitals.bslR || ''}
+                  onKeyDown={e => noJunkKeys(e, false)}
                   onChange={e => updateCurrentVisitVitals({ bslR: e.target.value ? Number(e.target.value) : '' })}
-                  className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg outline-hidden font-mono font-semibold text-sm"
+                  className={`${inputCls('bslR', 'w-full px-2.5 py-1.5')}`}
                 />
+                <Err f="bslR" />
               </div>
             </div>
           </div>
@@ -412,20 +485,29 @@ export const OpdDesk: React.FC = () => {
           {/* Before Case Taking */}
           <div className="space-y-1.5 pt-1">
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-1.5">
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
-                Before Case Taking
+              <label htmlFor="vit-caseBeforeTaking" className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                Before Case Taking <span aria-hidden="true" className="text-rose-600">*</span>
               </label>
             </div>
             <div>
               <textarea
                 rows={3}
+                maxLength={1000}
+                {...a11y('caseBeforeTaking')}
                 value={vitals.caseBeforeTaking || ''}
                 onChange={e => updateCurrentVisitVitals({ caseBeforeTaking: e.target.value })}
                 placeholder="Enter observation before case taking..."
-                className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg text-xs outline-hidden focus:border-teal-700 dark:focus:border-teal-500 transition-colors resize-none"
+                className={`w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border rounded-lg text-xs outline-hidden transition-colors resize-none ${errOf('caseBeforeTaking') ? 'border-rose-600 dark:border-rose-500 ring-1 ring-rose-600/50' : 'border-slate-200 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500'}`}
               />
+              <Err f="caseBeforeTaking" />
             </div>
           </div>
+
+          {showErrors && summaryNote && Object.keys(vitalErrors).length > 0 && (
+            <p role="alert" className="rounded-lg border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 text-xs font-semibold text-rose-800 dark:text-rose-300">
+              {vitalsSummary(vitalErrors)}
+            </p>
+          )}
 
           {/* Action Row */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
