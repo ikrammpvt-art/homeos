@@ -93,7 +93,7 @@ export const CertificatesDesk: React.FC = () => {
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
+    <div className="app-page space-y-6">
       {/* Main Certificate Desk Replicating 6.jpeg */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-md overflow-hidden">
         {/* Header Ribbon */}

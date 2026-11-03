@@ -160,7 +160,7 @@ export const OpdDesk: React.FC = () => {
     : [];
 
   return (
-    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-4">
+    <div className="app-page space-y-4">
       {/* Notifications */}
       {dispatchToast && (
         <div className="animate-toast bg-teal-900 dark:bg-teal-800 text-white px-4 py-2.5 rounded-lg shadow-sm flex items-center justify-between text-xs font-medium">
@@ -185,6 +185,8 @@ export const OpdDesk: React.FC = () => {
         </div>
       )}
 
+      {/* Wide screens: intake form and today's queue side by side, like the homepage two-column sections */}
+      <div className="grid gap-4 min-[1800px]:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] min-[1800px]:items-start">
       {/* Main OPD Intake Form */}
       <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs relative transition-colors">
         {/* Header */}
@@ -669,6 +671,7 @@ export const OpdDesk: React.FC = () => {
             </tbody>
           </table>
         </div>
+      </div>
       </div>
 
       {/* Export Records Modal */}

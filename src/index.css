@@ -124,6 +124,15 @@
   color: inherit;
 }
 
+/* App screens use the full width like the homepage (DESIGN.md section 6), with side margins that grow
+   on big monitors instead of a fixed max-width column. */
+.app-page {
+  width: 100%;
+  max-width: 160rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 2vw, 2rem) clamp(1rem, 3vw, 3.5rem);
+}
+
 /* Form fields: 12px corners, homepage focus ring. */
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
 select,

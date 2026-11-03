@@ -134,7 +134,7 @@ export const DailyOpdSheet: React.FC = () => {
   };
 
   return (
-    <div className="p-4 sm:p-6 space-y-4 max-w-7xl mx-auto">
+    <div className="app-page space-y-4">
       {/* Apple Health / Finance Style Metric KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {/* Card 1: Total Registered */}

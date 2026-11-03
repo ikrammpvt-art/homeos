@@ -222,7 +222,7 @@ export const ClientMasterData: React.FC = () => {
   const selectedAgg = selectedClient ? patientAggregates.get(selectedClient.id) : null;
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 bg-slate-50 dark:bg-slate-950 p-4 md:p-6 overflow-y-auto space-y-4 transition-colors">
+    <div className="flex-1 flex flex-col min-h-0 bg-slate-50 dark:bg-slate-950 app-page overflow-y-auto space-y-4 transition-colors">
       {/* Top Master Header & KPIs */}
       <div className="flex flex-wrap items-center justify-between gap-4 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs">
         <div className="flex items-center gap-3.5">

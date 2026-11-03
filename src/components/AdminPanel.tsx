@@ -224,7 +224,7 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
         </div>
       </header>
 
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-5">
+      <main className="app-page">
         <div role="tablist" className="flex flex-wrap border-b border-slate-200 dark:border-slate-800 mb-4">
           <button role="tab" aria-selected={tab === 'clinics'} className={tabClass(tab === 'clinics')} onClick={() => setTab('clinics')}>Clinics</button>
           <button role="tab" aria-selected={tab === 'sheets'} className={tabClass(tab === 'sheets')} onClick={() => setTab('sheets')}>Sheets</button>

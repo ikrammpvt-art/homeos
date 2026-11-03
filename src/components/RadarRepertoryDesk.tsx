@@ -331,7 +331,7 @@ export const RadarRepertoryDesk: React.FC = () => {
   };
 
   return (
-    <div className="p-3.5 sm:p-6 max-w-[1750px] mx-auto space-y-4 sm:space-y-6">
+    <div className="app-page space-y-4 sm:space-y-6">
       {/* Toast Notification */}
       {appliedRemedyToast && (
         <div className="bg-teal-800 text-white px-4 py-2.5 rounded-lg shadow-sm flex items-center justify-between">
