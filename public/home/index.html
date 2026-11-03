@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HomeOS | Clinic records for homeopathy practice</title>
+  <meta name="description" content="Patient registration, OPD queue, case paper, repertory, prescriptions and certificates for homeopathy clinics.">
+  <meta property="og:title" content="HomeOS | Clinic records for homeopathy practice">
+  <meta property="og:description" content="Patient registration, OPD queue, case paper, repertory, prescriptions and certificates for homeopathy clinics.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="/home/vendor/lenis.css">
+  <link rel="stylesheet" href="/home/home.css">
+  <script src="/home/vendor/lenis.min.js" defer></script>
+  <script src="/home/home.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to content</a>
+
+  <header class="top">
+    <div class="wrap top-row">
+      <a class="logo" href="/home/">
+        <img class="logo-img logo-on-light" src="/home/art/logo.webp" width="250" height="80" alt="Homeos, Homeopathy, Simplified">
+        <img class="logo-img logo-on-dark" src="/home/art/logo-dark.webp" width="250" height="80" alt="Homeos, Homeopathy, Simplified">
+      </a>
+      <nav class="nav" id="site-nav" aria-label="Main">
+        <a href="#how">How it works</a>
+        <a href="#tour">Features</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#contact">Contact</a>
+      </nav>
+      <div class="top-actions">
+        <button class="icon-btn" type="button" data-theme-toggle hidden aria-pressed="false">
+          <span class="sr-only">Use dark theme</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z"/></svg>
+        </button>
+        <a class="pill pill-line" href="/?signin">Sign in</a>
+        <button class="icon-btn menu-btn" type="button" aria-controls="site-nav" aria-expanded="false" data-menu>
+          <span class="sr-only">Menu</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="content" tabindex="-1">
+
+    <!-- Hero: glass tile breaks on scroll, the bottle comes forward -->
+    <section class="shatter" aria-labelledby="hero-title" data-shatter>
+      <div class="shatter-stage">
+        <div class="shatter-scene" data-scene aria-hidden="true">
+          <img class="tile-img" src="/home/art/glass-clear.webp" width="900" height="919" alt="" decoding="async" fetchpriority="high">
+        </div>
+        <canvas class="shard-canvas shard-back" data-canvas-back aria-hidden="true"></canvas>
+        <div class="shatter-scene bottle-scene">
+          <div class="bottle-wrap" data-bottle>
+            <div class="bottle-float">
+              <img class="bottle" src="/home/art/bottle.webp" width="262" height="720" alt="A glass bottle of white homeopathic globules with a teal label" decoding="async" fetchpriority="high">
+            </div>
+            <span class="bottle-shadow" aria-hidden="true"></span>
+          </div>
+        </div>
+        <canvas class="shard-canvas shard-front" data-canvas-front aria-hidden="true"></canvas>
+        <div class="impact-glow" data-glow aria-hidden="true"></div>
+        <div class="shatter-floor" data-floor aria-hidden="true"></div>
+        <div class="hero-copy wrap">
+          <h1 id="hero-title" data-reveal>Every patient, every visit and every remedy, kept in one place your whole clinic can use.</h1>
+          <div class="hero-actions" data-reveal>
+            <a class="pill pill-dark pill-arrow" href="mailto:connectwithhomeos@gmail.com?subject=HomeOS%20access%20for%20my%20clinic">Ask for access <span class="arrow" aria-hidden="true">›</span></a>
+            <a class="pill pill-line" href="/?signin">Sign in</a>
+          </div>
+        </div>
+        <p class="scroll-hint" data-hint aria-hidden="true">Scroll</p>
+      </div>
+    </section>
+
+    <section class="wrap hero-notes" aria-label="About HomeOS">
+      <article class="side-note">
+        <h2>Why it matters</h2>
+        <p>A classical case is built over many visits. HomeOS keeps the history, the rubrics and each prescription together, so the next consultation starts where the last one ended.</p>
+        <a class="pill pill-line pill-sm" href="#how">More</a>
+      </article>
+      <article class="side-note">
+        <h2>How a clinic starts</h2>
+        <p>Write to us. We set up your clinic, give each staff member a one-time activation PIN, and you begin with your next patient. Nothing to install.</p>
+        <a class="pill pill-line pill-sm" href="#contact">More</a>
+      </article>
+    </section>
+
+    <!-- Dashboard -->
+    <section class="wrap dash" aria-labelledby="dash-title">
+      <figure class="dash-visual app-window" aria-label="Example OPD queue screen with sample data">
+        <div class="win-bar"><span></span><span></span><span></span><p>OPD queue · Today</p></div>
+        <ol class="queue">
+          <li><span class="tok">01</span><div><b>Patient A.</b><small>PRN 0042 · Follow-up</small></div><em class="st st-done">Done</em></li>
+          <li><span class="tok">02</span><div><b>Patient B.</b><small>PRN 0118 · New case</small></div><em class="st st-doc">With doctor</em></li>
+          <li><span class="tok">03</span><div><b>Patient C.</b><small>PRN 0097 · Follow-up</small></div><em class="st st-wait">Vitals done</em></li>
+          <li><span class="tok">04</span><div><b>Patient D.</b><small>PRN 0131 · New case</small></div><em class="st st-wait">Waiting</em></li>
+          <li><span class="tok">05</span><div><b>Patient E.</b><small>PRN 0064 · Follow-up</small></div><em class="st st-wait">Waiting</em></li>
+        </ol>
+        <figcaption>Reception adds patients; the doctor sees who is next.</figcaption>
+      </figure>
+      <div class="dash-copy">
+        <h2 id="dash-title">Your clinic’s day, open on any screen</h2>
+        <p>Sign in from the front desk computer, the doctor’s tablet or your phone. Reception sees the queue. The doctor sees the case. The owner sees the clinic.</p>
+        <a class="pill pill-dark pill-arrow" href="/?signin">Sign in <span class="arrow" aria-hidden="true">›</span></a>
+
+        <div class="cards" aria-label="Example screens with sample data">
+          <div class="card">
+            <p class="card-title">OPD today</p>
+            <div class="ring" style="--p:72"><span>18<small>/25</small></span></div>
+            <p class="card-note">Seen so far. 7 waiting for the doctor.</p>
+          </div>
+          <div class="card">
+            <p class="card-title">Vitals <span class="tag">Normal</span></p>
+            <p class="card-note">Blood pressure, last 6 visits</p>
+            <p class="big">124<small>/82</small></p>
+            <svg class="spark" viewBox="0 0 160 48" aria-hidden="true"><path d="M0 34 C20 30 28 40 44 32 S70 14 88 22 S118 36 132 20 S152 12 160 14"/><path class="fill" d="M0 34 C20 30 28 40 44 32 S70 14 88 22 S118 36 132 20 S152 12 160 14 V48 H0Z"/></svg>
+          </div>
+          <div class="card">
+            <p class="card-title">Repertory</p>
+            <p class="card-note">Remedy totals, 4 rubrics</p>
+            <ul class="bars">
+              <li style="--v:100"><span>Nat-m.</span><em>9</em></li>
+              <li style="--v:78"><span>Calc-p.</span><em>7</em></li>
+              <li style="--v:78"><span>Ign.</span><em>7</em></li>
+              <li style="--v:67"><span>Plat.</span><em>6</em></li>
+            </ul>
+          </div>
+        </div>
+        <p class="sample">Sample data, not a real patient.</p>
+      </div>
+    </section>
+
+    <!-- How it works -->
+    <section class="wrap how" id="how" aria-labelledby="how-title">
+      <h2 id="how-title" class="center">A day in the clinic</h2>
+      <ol class="steps">
+        <li><span class="num">01</span><h3>Reception registers the patient</h3><p>Name, age, contact and photo. Every patient gets a clinic number (PRN) and a HomeOS Patient ID.</p></li>
+        <li><span class="num">02</span><h3>The patient joins the OPD queue</h3><p>Staff record triage and vitals before the doctor calls them in.</p></li>
+        <li><span class="num">03</span><h3>The doctor takes the case</h3><p>A twelve-section case paper keeps complaints, history, mind and physical generals for each visit.</p></li>
+        <li><span class="num">04</span><h3>Prescription and follow-up</h3><p>Print the prescription with potency, dose and timing, and set the next visit date.</p></li>
+      </ol>
+    </section>
+
+    <!-- Product tour: text steps on the left, one sticky sample screen on the right -->
+    <section class="wrap tour" id="tour" aria-labelledby="tour-title">
+      <div class="tour-head">
+        <h2 id="tour-title">Built around a classical case</h2>
+        <p>From the first registration to the follow-up visit, every part of the consultation stays in one record.</p>
+      </div>
+      <div class="tour-grid">
+        <ol class="tour-steps">
+          <li class="tour-step is-active" data-step="0">
+            <span class="num">01</span><h3>Patient register</h3>
+            <p>Name, age, contact and photo. Each patient gets a clinic number (PRN) and a HomeOS Patient ID that never repeats across clinics. Find anyone and open their full visit history.</p>
+          </li>
+          <li class="tour-step" data-step="1">
+            <span class="num">02</span><h3>Case paper</h3>
+            <p>Twelve sections for classical case taking: complaints, physical generals, mind and disposition, vitals and the case synthesis, saved visit by visit. Last visit’s synthesis is one click away.</p>
+          </li>
+          <li class="tour-step" data-step="2">
+            <span class="num">03</span><h3>Repertory</h3>
+            <p>Search <strong>178,815</strong> rubrics across <strong>2,477</strong> remedies, add rubrics to the case and see the remedies add up.</p>
+          </li>
+          <li class="tour-step" data-step="3">
+            <span class="num">04</span><h3>Voice case taking <span class="opt">Optional</span></h3>
+            <p>Record the consultation in Hindi, Marathi or English. HomeOS writes a draft summary; the doctor reads and edits it before anything is saved.</p>
+          </li>
+          <li class="tour-step" data-step="4">
+            <span class="num">05</span><h3>Prescription and certificates</h3>
+            <p>Remedy, potency, dose and timing on a clean printout, with the next visit date. Medical and fitness certificates are ready for the doctor to sign.</p>
+          </li>
+          <li class="tour-step" data-step="5">
+            <span class="num">06</span><h3>WhatsApp and Google Sheets <span class="opt">Optional</span></h3>
+            <p>Message patients from the clinic’s own WhatsApp number, and keep a spreadsheet copy of visits in the owner’s Google Drive, one row per visit.</p>
+          </li>
+        </ol>
+
+        <div class="tour-stage" aria-label="Sample screens">
+          <div class="app-window tour-screen is-active" data-screen="0">
+            <div class="win-bar"><span></span><span></span><span></span><p>Patient register</p></div>
+            <div class="pt-card">
+              <span class="avatar">PA</span>
+              <div><b>Patient A.</b><small>Female · 34 years</small></div>
+            </div>
+            <dl class="pt-ids"><div><dt>PRN</dt><dd class="mono">0042</dd></div><div><dt>HomeOS Patient ID</dt><dd class="mono">HP-7K4M9-QXRT2-3</dd></div></dl>
+            <ul class="visits"><li><b>Visit 3</b><span>Follow-up</span></li><li><b>Visit 2</b><span>Follow-up</span></li><li><b>Visit 1</b><span>First case</span></li></ul>
+          </div>
+
+          <div class="app-window tour-screen" data-screen="1">
+            <div class="win-bar"><span></span><span></span><span></span><p>Case paper · Visit 3</p></div>
+            <div class="chips"><span class="on">Mind &amp; Disposition</span><span>Physical Generals</span><span>Vitals</span><span>Case Synthesis</span><span>Follow-up</span></div>
+            <div class="note-lines"><p class="lbl">Mind &amp; Disposition</p><i style="--w:92%"></i><i style="--w:78%"></i><i style="--w:84%"></i><p class="lbl">Previous case synthesis · Visit 2</p><i style="--w:70%"></i><i style="--w:56%"></i></div>
+          </div>
+
+          <div class="app-window tour-screen" data-screen="2">
+            <div class="win-bar"><span></span><span></span><span></span><p>Repertory · 4 rubrics</p></div>
+            <ul class="rubrics">
+              <li>Mind, grief, ailments, from<small>33</small></li>
+              <li>Mind, consolation, agg.<small>30</small></li>
+              <li>Mind, weeping, consolation agg.<small>21</small></li>
+              <li>Mind, fear, dark<small>24</small></li>
+            </ul>
+            <ul class="bars rem-bars">
+              <li style="--v:100"><span>Nat-m.</span><em>9</em></li>
+              <li style="--v:78"><span>Calc-p.</span><em>7</em></li>
+              <li style="--v:78"><span>Ign.</span><em>7</em></li>
+              <li style="--v:67"><span>Plat.</span><em>6</em></li>
+            </ul>
+            <p class="win-note">Grades added up across the rubrics, from the built-in Kent Synthesis.</p>
+          </div>
+
+          <div class="app-window tour-screen" data-screen="3">
+            <div class="win-bar"><span></span><span></span><span></span><p>Voice case taking</p></div>
+            <div class="wave" aria-hidden="true"><i style="--h:30%"></i><i style="--h:55%"></i><i style="--h:80%"></i><i style="--h:45%"></i><i style="--h:95%"></i><i style="--h:60%"></i><i style="--h:35%"></i><i style="--h:70%"></i><i style="--h:88%"></i><i style="--h:50%"></i><i style="--h:25%"></i><i style="--h:65%"></i><i style="--h:90%"></i><i style="--h:40%"></i><i style="--h:75%"></i><i style="--h:55%"></i><i style="--h:30%"></i><i style="--h:85%"></i><i style="--h:60%"></i><i style="--h:45%"></i><i style="--h:70%"></i><i style="--h:35%"></i><i style="--h:95%"></i><i style="--h:50%"></i><i style="--h:30%"></i><i style="--h:65%"></i><i style="--h:40%"></i><i style="--h:80%"></i></div>
+            <p class="quote" lang="hi">“रात को अंधेरे में अकेले डर लगता है।”</p>
+            <div class="draft"><p class="lbl">Draft summary · for the doctor to check</p><p>Fear of the dark at night, worse when alone.</p></div>
+          </div>
+
+          <div class="app-window tour-screen" data-screen="4">
+            <div class="win-bar"><span></span><span></span><span></span><p>Prescription</p></div>
+            <div class="rx">
+              <p class="rx-mark">℞</p>
+              <p class="rx-line"><b>Nat-m. 200C</b><span>4 globules · dry on tongue</span><span>TDS (thrice a day) · 7 days</span></p>
+              <p class="rx-next">Next visit <b>in 15 days</b></p>
+              <div class="cert-row"><span>Medical certificate</span><span>Fitness certificate</span></div>
+            </div>
+          </div>
+
+          <div class="app-window tour-screen" data-screen="5">
+            <div class="win-bar"><span></span><span></span><span></span><p>WhatsApp desk · Sheets copy</p></div>
+            <div class="chat"><p class="bubble">Namaste, this is the clinic. Your follow-up visit is due this week.</p></div>
+            <table class="sheet"><thead><tr><th>Date</th><th>PRN</th><th>Visit</th><th>Remedy</th></tr></thead>
+              <tbody><tr><td>03 Nov</td><td>0042</td><td>3</td><td>Nat-m. 200C</td></tr><tr><td>03 Nov</td><td>0118</td><td>1</td><td>Puls. 30C</td></tr><tr><td>02 Nov</td><td>0097</td><td>2</td><td>Lyc. 200C</td></tr></tbody></table>
+          </div>
+          <p class="sample">Sample screens with sample data, not real patients.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Roles -->
+    <section class="wrap roles" aria-labelledby="roles-title">
+      <h2 id="roles-title" class="sr-only">Who uses HomeOS</h2>
+      <div class="role"><p class="role-k">Clinic owner</p><p>Sets up the clinic, adds staff and decides who can see what.</p></div>
+      <div class="role"><p class="role-k">Doctor</p><p>Case paper, repertory, prescriptions and certificates.</p></div>
+      <div class="role"><p class="role-k">Receptionist</p><p>Registration and the OPD queue. Cannot open the case paper or repertory.</p></div>
+    </section>
+
+    <!-- Privacy -->
+    <section class="wrap privacy" id="privacy" aria-labelledby="privacy-title">
+      <div>
+        <h2 id="privacy-title">Your patients stay your patients</h2>
+        <p class="lead">Each clinic sees only its own records. The database itself blocks one clinic from reading another clinic’s data, whatever the screen shows.</p>
+      </div>
+      <dl class="facts">
+        <div><dt>Own sign-in</dt><dd>Every staff member signs in with their own account and a one-time activation PIN.</dd></div>
+        <div><dt>Drive stays yours</dt><dd>The Google copy can only touch the files HomeOS creates. It never asks for your whole Drive.</dd></div>
+        <div><dt>Nothing deleted</dt><dd>Disconnecting Google stops future copies. The spreadsheet you already have stays.</dd></div>
+      </dl>
+      <p class="links"><a href="/privacy-policy/">Read the privacy policy</a><a href="/terms/">Read the terms</a></p>
+    </section>
+
+    <!-- CTA -->
+    <section class="cta" aria-labelledby="cta-title">
+      <div class="cta-art" aria-hidden="true">
+        <span class="cta-shard" style="left:4%;top:6%;width:188px;height:305px;background-position:-1493px -0px;transform:rotate(-18deg) scale(0.55)"></span><span class="cta-shard" style="left:58%;top:2%;width:235px;height:254px;background-position:-514px -436px;transform:rotate(24deg) scale(0.5)"></span><span class="cta-shard" style="left:2%;top:58%;width:186px;height:229px;background-position:-1097px -436px;transform:rotate(38deg) scale(0.5)"></span><span class="cta-shard" style="left:60%;top:62%;width:193px;height:185px;background-position:-1084px -728px;transform:rotate(-30deg) scale(0.55)"></span>
+        <img class="cta-bottle" src="/home/art/bottle.webp" width="262" height="720" alt="" loading="lazy">
+      </div>
+      <div class="wrap cta-inner">
+        <h2 id="cta-title">Set up HomeOS for your clinic</h2>
+        <p>Tell us your clinic’s name and how many staff will use it. We will reply with the next steps.</p>
+        <a class="pill pill-dark" href="mailto:connectwithhomeos@gmail.com?subject=HomeOS%20access%20for%20my%20clinic">Ask for access</a>
+      </div>
+    </section>
+
+    <!-- Questions + contact -->
+    <section class="wrap contact" id="contact" aria-labelledby="contact-title">
+      <div>
+        <h2 id="contact-title">Questions</h2>
+        <div class="faq">
+          <details><summary>Do I need to install anything?</summary><p>No. HomeOS opens in Chrome, Edge or Safari on a computer, tablet or phone.</p></details>
+          <details><summary>Can my receptionist use it?</summary><p>Yes. The owner adds staff, and each person signs in with their own account.</p></details>
+          <details><summary>Does the AI write the prescription?</summary><p>No. Voice case taking makes a draft summary. The doctor reviews it and decides the remedy.</p></details>
+          <details><summary>Can I take my data out?</summary><p>Yes. The clinic can export its records, and the optional Google Sheets copy stays in the owner’s Drive.</p></details>
+        </div>
+      </div>
+      <aside class="contact-box" aria-label="Contact">
+        <p class="role-k">Write to us</p>
+        <a class="mail" href="mailto:connectwithhomeos@gmail.com">connectwithhomeos@gmail.com</a>
+        <p>For accounts, set-up and privacy questions. Patients should contact their treating clinic about their care or records.</p>
+        <a class="pill pill-dark pill-arrow" href="mailto:connectwithhomeos@gmail.com?subject=HomeOS%20access%20for%20my%20clinic">Ask for access <span class="arrow" aria-hidden="true">›</span></a>
+      </aside>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap">
+      <nav class="foot-links" aria-label="Footer">
+        <a href="/about/">About</a>
+        <a href="#tour">Features</a>
+        <a href="/privacy-policy/">Privacy policy</a>
+        <a href="/terms/">Terms</a>
+        <a href="/?signin">Sign in</a>
+      </nav>
+      <div class="foot-mark">
+        <div class="wordmark" aria-hidden="true">
+          <img class="logo-on-light" src="/home/art/logo.webp" width="500" height="160" alt="" loading="lazy">
+          <img class="logo-on-dark" src="/home/art/logo-dark.webp" width="500" height="160" alt="" loading="lazy">
+        </div>
+        <div class="foot-cta">
+          <p>Clinic records for homeopathy practice. By Mediaxlab.</p>
+          <a class="pill pill-dark" href="mailto:connectwithhomeos@gmail.com?subject=HomeOS%20access%20for%20my%20clinic">Ask for access</a>
+        </div>
+      </div>
+      <p class="legal">© Mediaxlab. HomeOS supports the doctor’s work and does not replace clinical judgement.</p>
+    </div>
+  </footer>
+</body>
+</html>

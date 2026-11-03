@@ -18,6 +18,21 @@ export default defineConfig({
         }
         server.middlewares.use(handleRepertoryApi);
       }
+    },
+    {
+      // Static folders under public/ (the landing page /home/, /about/, /privacy-policy/, /terms/)
+      // open by folder address on Cloudflare. The dev server only knows file addresses, so map
+      // "/home/" to "/home/index.html" locally to behave the same.
+      name: 'public-folder-index',
+      configureServer(server) {
+        server.middlewares.use((req, _res, next) => {
+          const path = (req.url || '').split('?')[0];
+          if (/^\/(home|about|privacy-policy|terms)\/?$/.test(path)) {
+            req.url = `/${path.replace(/^\/|\/$/g, '')}/index.html${(req.url || '').slice(path.length)}`;
+          }
+          next();
+        });
+      }
     }
   ],
   server: {

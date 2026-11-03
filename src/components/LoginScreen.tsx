@@ -20,6 +20,7 @@ export const LoginScreen: React.FC = () => (
         )}
       </div>
       <nav aria-label="About HomeoOS and policies" className="mt-4 flex flex-wrap justify-center gap-x-5 gap-y-1 text-sm text-teal-800 dark:text-teal-300">
+        <a className="inline-flex min-h-11 items-center underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4" href="/home/">HomeOS home</a>
         <a className="inline-flex min-h-11 items-center underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4" href="/about/">About HomeoOS</a>
         <a className="inline-flex min-h-11 items-center underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4" href="/privacy-policy/">Privacy policy</a>
         <a className="inline-flex min-h-11 items-center underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4" href="/terms/">Terms of service</a>
