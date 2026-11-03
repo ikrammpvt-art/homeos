@@ -3,8 +3,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* HomeOS design tokens (DESIGN.md, from the landing page). Remapping Tailwind's slate and teal
-   scales re-skins every screen at once: slate = warm greys of the landing page, teal = a deep
-   ink-teal taken from the Homeos logo, used for actions and small accents. */
+   scales re-skins every screen at once: slate = warm greys of the landing page, teal = the
+   landing page's black ink, used for actions, active states and links. */
 @theme {
   --font-sans: "Inter Tight", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -21,17 +21,33 @@
   --color-slate-900: #161618;
   --color-slate-950: #0c0c0d;
 
-  --color-teal-50: #f1f5f4;
-  --color-teal-100: #e2ebea;
-  --color-teal-200: #c9d9d7;
-  --color-teal-300: #9fc3c0;
-  --color-teal-400: #7fb0ac;
-  --color-teal-500: #4b8a85;
-  --color-teal-600: #2c6765;
-  --color-teal-700: #174b4c;
-  --color-teal-800: #113a3b;
-  --color-teal-900: #0c2a2b;
-  --color-teal-950: #0a1c1d;
+  /* "teal" is the app's action colour. It now IS the landing page's ink (black), so main buttons,
+     active tabs and links are black like the homepage. Dark-mode buttons are inverted below. */
+  --color-teal-50: #f3f3f1;
+  --color-teal-100: #ebebe8;
+  --color-teal-200: #d6d6d2;
+  --color-teal-300: #e2e2df;
+  --color-teal-400: #d4d4d6;
+  --color-teal-500: #8a8a91;
+  --color-teal-600: #3d3d42;
+  --color-teal-700: #161618;
+  --color-teal-800: #0b0b0c;
+  --color-teal-900: #26262a;
+  --color-teal-950: #161618;
+
+  /* Status colours from DESIGN.md 2.3 (same hue families, the homepage's tints). */
+  --color-emerald-50: #eef8f4;
+  --color-emerald-200: #bfe3d5;
+  --color-emerald-300: #7fe0bd;
+  --color-emerald-700: #0a6b4f;
+  --color-amber-50: #fdf6e9;
+  --color-amber-200: #f0dcb4;
+  --color-amber-300: #f2c27a;
+  --color-amber-700: #8a5300;
+  --color-rose-50: #fdf0f2;
+  --color-rose-200: #f4c7d0;
+  --color-rose-300: #f7a3b5;
+  --color-rose-800: #9f1239;
 
   /* Corner sizes from DESIGN.md: small fills 10px, inputs and buttons 12px, cards 14px, panels and modals 16px. */
   /* DESIGN.md caps weights at 600: Tailwind's bold / extrabold / black all render as 600. */
@@ -94,6 +110,18 @@
 :is(button, a)[class~="bg-amber-700"]:not([data-tile]),
 :is(button, a)[class~="bg-amber-800"]:not([data-tile]) {
   border-radius: 9999px;
+}
+
+/* Dark mode: main buttons are light pills with dark text, as on the homepage in dark mode. */
+.dark :is(button, a):is([class~="bg-teal-600"], [class~="bg-teal-700"], [class~="bg-teal-800"], [class~="dark:bg-teal-600"], [class~="dark:bg-teal-700"], [class~="dark:bg-teal-800"]):not([data-tile]) {
+  background-color: #f4f4f2;
+  color: #0b0b0c;
+}
+.dark :is(button, a):is([class~="bg-teal-600"], [class~="bg-teal-700"], [class~="bg-teal-800"], [class~="dark:bg-teal-600"], [class~="dark:bg-teal-700"], [class~="dark:bg-teal-800"]):not([data-tile]):hover {
+  background-color: #dcdcd8;
+}
+.dark :is(button, a):is([class~="bg-teal-600"], [class~="bg-teal-700"], [class~="bg-teal-800"], [class~="dark:bg-teal-600"], [class~="dark:bg-teal-700"], [class~="dark:bg-teal-800"]):not([data-tile]) [class~="text-white"] {
+  color: inherit;
 }
 
 /* Form fields: 12px corners, homepage focus ring. */

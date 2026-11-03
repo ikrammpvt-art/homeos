@@ -175,7 +175,7 @@ export const DailyOpdSheet: React.FC = () => {
           <div className="space-y-1 pt-2 border-t border-slate-100 dark:border-slate-800/60">
             <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
               <div 
-                className="h-full bg-emerald-600 dark:bg-emerald-500 rounded-full transition-all duration-500" 
+                className="h-full bg-linear-to-r from-[#a9c6d9] to-[#d9c3a8] rounded-full transition-all duration-500" 
                 style={{ width: `${Math.min(100, completionRate)}%` }} 
               />
             </div>

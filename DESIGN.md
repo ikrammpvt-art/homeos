@@ -220,7 +220,7 @@ The app is styled with Tailwind 4 utility classes (`slate-*`, `teal-*`) in about
 To avoid breaking screens, the redesign goes in small chunks:
 
 1. **Foundation (one change, every screen):** in `src/index.css` `@theme`, remap the `slate` scale to the
-   warm-grey neutrals above and the `teal` scale to an ink-leaning teal used only for small accents;
+   warm-grey neutrals above and the `teal` scale to the landing page's black ink (actions, active states, links);
    switch the font to Inter Tight + system mono; base 16px. No component files change.
 2. **Buttons and inputs:** primary actions to black pills, secondary to outline pills, inputs to section 5.
 3. **Shell:** header / sidebar / mobile nav in the landing header style, logo image.
@@ -233,4 +233,6 @@ Each chunk: build + `npm test` pass, checked in light and dark at phone and desk
 **Status (2026-11-04):** all 5 chunks applied (Steps 128 and 129). How it is wired:
 - Colours, fonts, weights and corner sizes: `@theme` in `src/index.css`.
 - Pills, field corners, focus outline: the un-layered "Design layer" block in `src/index.css`. A filled button that is really a big tile or list row opts out with `data-tile`.
-- New screens should use these classes directly: primary = `bg-teal-800 text-white` (becomes an ink-teal pill), secondary = `border border-slate-300 bg-white`, text greys `text-slate-600` / `dark:text-slate-400`.
+- `teal` = ink: `bg-teal-800` is `#0b0b0c`. In dark mode, filled teal buttons become light pills (`#f4f4f2`) with dark text, like the homepage.
+- Status colours (emerald / amber / rose) use the DESIGN.md 2.3 tints; progress bars use the blue-to-sand accent.
+- New screens should use these classes directly: primary = `bg-teal-800 text-white` (becomes a black pill), secondary = `border border-slate-300 bg-white`, text greys `text-slate-600` / `dark:text-slate-400`.
