@@ -32,7 +32,7 @@
 
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .bottle-float { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .bottle-float, .bottle-shadow { animation: none !important; } }
 body { margin: 0; background: var(--bg); color: var(--body); -webkit-font-smoothing: antialiased; }
 img { max-width: 100%; height: auto; display: block; }
 h1, h2, h3 { color: var(--ink); font-weight: 500; letter-spacing: -0.025em; margin: 0; }
@@ -116,8 +116,11 @@ main:focus { outline: none; }
 .shatter.is-animated .scroll-hint { opacity: 1; }
 .shatter.is-animated [data-reveal] { opacity: 0; }
 .shatter.is-animated .bottle-shadow { opacity: 0; }
+/* Settled bottle floats; its shadow on the ground shrinks and fades as it rises, so the lift reads clearly. */
 .shatter.is-settled .bottle-float { animation: float 6s ease-in-out infinite; }
-@keyframes float { 50% { transform: translateY(-10px) rotate(1.2deg); } }
+.shatter.is-settled .bottle-shadow { opacity: .85; animation: float-shadow 6s ease-in-out infinite; }
+@keyframes float { 50% { transform: translateY(-18px) rotate(1.6deg); } }
+@keyframes float-shadow { 50% { transform: scaleX(.78); opacity: .45; } }
 
 /* Notes under the hero */
 .hero-notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem 4rem; padding-block: clamp(2.5rem, 6vw, 4.5rem); border-bottom: 1px solid var(--line); }

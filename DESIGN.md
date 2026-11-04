@@ -15,7 +15,7 @@ Older rules (teal-led clinical palette, Plus Jakarta Sans) are replaced.
 - **Feel:** calm, precise, modern, quiet confidence. White space and type do the work, not colour.
 - **One sentence:** a monochrome page (near-black ink on white), one soft accent pair (sky blue + sand),
   black pill buttons, thin grey lines, generous space.
-- **Brand mark:** the owner's "Homeos" logo (`public/home/art/logo.webp`, dark mode `logo-dark.webp`).
+- **Brand mark:** the owner's "Homeos" logo as vector: `public/home/art/logo.svg`, dark mode `logo-dark.svg` (redrawn 2026-11-04 from the old `logo.webp`; word Poppins SemiBold, tagline Montserrat Regular, both SIL OFL, as outlines).
   Brand spelling Homeos vs HomeOS is still the owner's decision; until then text says "HomeOS".
 - **Never** show a "by Mediaxlab" label, "© Mediaxlab" or "| Mediaxlab" in titles, headers or footers (owner rule).
   The company name appears only where the law needs it: the operator sentences in Privacy, Terms and About.

@@ -31,8 +31,8 @@ export const Header: React.FC = () => {
       <div className="h-full px-3 sm:px-4 flex items-center gap-3">
         {/* Brand mark, same logo as the homepage header (DESIGN.md section 1). Width matches the wide sidebar. */}
         <a href="/home/" className="hidden sm:inline-flex items-center shrink-0 min-h-11 xl:w-[13.25rem]" aria-label="Homeos home page">
-          <img src="/home/art/logo.webp" alt="" width="250" height="80" className="h-6 w-auto dark:hidden" />
-          <img src="/home/art/logo-dark.webp" alt="" width="250" height="80" className="h-6 w-auto hidden dark:block" />
+          <img src="/home/art/logo.svg" alt="" width="250" height="80" className="h-6 w-auto dark:hidden" />
+          <img src="/home/art/logo-dark.svg" alt="" width="250" height="80" className="h-6 w-auto hidden dark:block" />
         </a>
 
         <button
