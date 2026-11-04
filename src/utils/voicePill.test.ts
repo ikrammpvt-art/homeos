@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampPosition, formatClock, isDrag, levelFromAverage } from './voicePill';
+import { clampCenter, clampPosition, formatClock, isDrag, isNear, islandHome, levelFromAverage } from './voicePill';
 
 describe('voicePill', () => {
   it('shows minutes and seconds', () => {
@@ -25,5 +25,18 @@ describe('voicePill', () => {
     expect(levelFromAverage(0)).toBe(0);
     expect(levelFromAverage(28)).toBe(0.5);
     expect(levelFromAverage(255)).toBe(1);
+  });
+
+  it('keeps the expanded island on screen, measured from its centre', () => {
+    const island = { width: 300, height: 48 }, screen = { width: 1000, height: 700 };
+    expect(clampCenter({ x: 0, y: 0 }, island, screen)).toEqual({ x: 162, y: 12 });
+    expect(clampCenter({ x: 990, y: 690 }, island, screen)).toEqual({ x: 838, y: 640 });
+  });
+
+  it('snaps home near the top centre only', () => {
+    const home = islandHome({ width: 1000, height: 700 });
+    expect(home).toEqual({ x: 500, y: 64 });
+    expect(isNear({ x: 540, y: 100 }, home)).toBe(true);
+    expect(isNear({ x: 700, y: 400 }, home)).toBe(false);
   });
 });

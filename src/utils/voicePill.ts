@@ -25,3 +25,21 @@ export const isDrag = (dx: number, dy: number, threshold = DRAG_THRESHOLD): bool
 
 /** Microphone loudness (average of the analyser's 0-255 bins) as 0..1 for the animations. */
 export const levelFromAverage = (avg: number): number => Math.min(1, Math.max(0, (avg - 6) / 44));
+
+/**
+ * Island position is its top-centre point, so it grows evenly to both sides when it expands.
+ * Keeps the widest (expanded) island fully on screen.
+ */
+export function clampCenter(pos: Point, island: Size, viewport: Size, margin = 12): Point {
+  const half = island.width / 2;
+  const minX = margin + half, maxX = Math.max(minX, viewport.width - margin - half);
+  const maxY = Math.max(margin, viewport.height - island.height - margin);
+  return { x: Math.min(Math.max(pos.x, minX), maxX), y: Math.min(Math.max(pos.y, margin), maxY) };
+}
+
+/** Home spot of the island: top centre, just under the 56 px top bar. */
+export const islandHome = (viewport: Size): Point => ({ x: viewport.width / 2, y: 64 });
+
+/** Dropped this close to home, the island snaps back into place. */
+export const SNAP_RADIUS = 90;
+export const isNear = (a: Point, b: Point, radius = SNAP_RADIUS): boolean => Math.hypot(a.x - b.x, a.y - b.y) <= radius;

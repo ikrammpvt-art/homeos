@@ -3,6 +3,7 @@ import { SyncBanner } from './components/SyncBanner';
 import { ClinicProvider, useClinic } from './context/ClinicContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { HelpDeskProvider, useHelpDesk } from './context/HelpDeskContext';
+import { VoiceSessionProvider, useVoiceSession } from './context/VoiceSessionContext';
 import { SecurityProvider } from './context/SecurityContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { Header } from './components/Header';
@@ -29,6 +30,7 @@ const AdminCodeGate = React.lazy(() => import('./components/AdminCodeGate').then
 const StaffAccessModal = React.lazy(() => import('./components/StaffAccessModal').then(m => ({ default: m.StaffAccessModal })));
 const GoogleSheetsCrmModal = React.lazy(() => import('./components/GoogleSheetsCrmModal').then(m => ({ default: m.GoogleSheetsCrmModal })));
 const HelpDeskModal = React.lazy(() => import('./components/HelpDeskModal').then(m => ({ default: m.HelpDeskModal })));
+const AiVoiceCaseTakingModal = React.lazy(() => import('./components/AiVoiceCaseTakingModal').then(m => ({ default: m.AiVoiceCaseTakingModal })));
 const WhatsAppDeskModal = React.lazy(() => import('./components/WhatsAppDeskModal').then(m => ({ default: m.WhatsAppDeskModal })));
 
 const DeskLoadingFallback: React.FC = () => (
@@ -55,6 +57,7 @@ const MainLayout: React.FC = () => {
     whatsAppTargetPatient
   } = useClinic();
   const helpDesk = useHelpDesk();
+  const voice = useVoiceSession();
   const { user, isLoading, isSuspended, needsActivation, needsClinicSetup, isReceptionist, isStaffModalOpen, setIsStaffModalOpen, isAdminPanelOpen } = useAuth();
 
   // Auto-steer receptionist to OPD Triage & Queue upon session activation
@@ -147,6 +150,8 @@ const MainLayout: React.FC = () => {
           <GoogleSheetsCrmModal isOpen={isSheetModalOpen} onClose={() => setIsSheetModalOpen(false)} />
         )}
         {helpDesk.isOpen && helpDesk.available && <HelpDeskModal />}
+        {/* Above every screen, so a recording and its floating pill survive moving around the app. */}
+        {voice.isOpen && <AiVoiceCaseTakingModal isOpen onClose={voice.close} />}
         {isWhatsAppOpen && (
           <WhatsAppDeskModal
             isOpen={isWhatsAppOpen}
@@ -166,7 +171,9 @@ export const App: React.FC = () => {
         <SecurityProvider>
           <ClinicProvider>
             <HelpDeskProvider>
-              <MainLayout />
+              <VoiceSessionProvider>
+                <MainLayout />
+              </VoiceSessionProvider>
             </HelpDeskProvider>
           </ClinicProvider>
         </SecurityProvider>

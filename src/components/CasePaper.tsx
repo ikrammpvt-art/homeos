@@ -7,7 +7,7 @@ import {
 import { PhysicalGeneralsModal } from './PhysicalGeneralsModal';
 import { LanguagesOfMindModal } from './LanguagesOfMindModal';
 import { PrescriptionPrintModal } from './PrescriptionPrintModal';
-import { AiVoiceCaseTakingModal } from './AiVoiceCaseTakingModal';
+import { useVoiceSession } from '../context/VoiceSessionContext';
 import { PatientTimelineTrajectory } from './PatientTimelineTrajectory';
 import { PatientPastHistoryModal } from './PatientPastHistoryModal';
 import { consultationFeeProblem } from '../utils/fees';
@@ -54,7 +54,7 @@ export const CasePaper: React.FC = () => {
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [printMode, setPrintMode] = useState<'P' | 'DR'>('P');
   const [timelineSyncNotice, setTimelineSyncNotice] = useState<string | null>(null);
-  const [isAiVoiceModalOpen, setIsAiVoiceModalOpen] = useState(false);
+  const voice = useVoiceSession();
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [saveToast, setSaveToast] = useState(false);
 
@@ -260,7 +260,7 @@ export const CasePaper: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => setIsAiVoiceModalOpen(true)}
+              onClick={voice.open}
               className="px-2.5 py-1 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-semibold text-xs rounded-md cursor-pointer flex items-center gap-1.5 transition-colors"
             >
               <Mic className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
@@ -859,7 +859,7 @@ export const CasePaper: React.FC = () => {
             </div>
             <button
               type="button"
-              onClick={() => setIsAiVoiceModalOpen(true)}
+              onClick={voice.open}
               className="px-2.5 py-1 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors shadow-2xs"
             >
               <Mic className="w-3.5 h-3.5" />
@@ -1262,11 +1262,6 @@ export const CasePaper: React.FC = () => {
         isOpen={isPrintModalOpen}
         onClose={() => setIsPrintModalOpen(false)}
         mode={printMode}
-      />
-
-      <AiVoiceCaseTakingModal
-        isOpen={isAiVoiceModalOpen}
-        onClose={() => setIsAiVoiceModalOpen(false)}
       />
 
       <PatientPastHistoryModal

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { 
   HindiCaseAnalysisResult,
@@ -30,6 +30,8 @@ import {
 } from 'lucide-react';
 import { VoiceRecordingPill, VoiceWave, type PillState } from './voice/VoiceRecordingPill';
 import { levelFromAverage, type Point } from '../utils/voicePill';
+import { useVoiceSession } from '../context/VoiceSessionContext';
+import { formatFullName } from '../utils/names';
 import { apiFetch } from '../services/apiClient';
 import { addRubricsToClipboard, rubricClipboardKey } from '../utils/rubricClipboard';
 
@@ -41,6 +43,12 @@ interface Props {
 export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const { 
     currentVisit, 
+    currentVisitId,
+    visits,
+    patients,
+    setCurrentVisitId,
+    setSelectedPatientId,
+    setActiveTab: setAppTab,
     selectedPatient,
     updateCurrentVisit, 
     updateCurrentVisitCaseHistory, 
@@ -70,6 +78,24 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const levelRef = useRef(0);
   const getLevel = useRef(() => levelRef.current).current;
   const headerDrag = useRef<Point | null>(null);
+
+  // A recording belongs to the visit that was open when this window was opened. The doctor may move
+  // around the app while it records, so results are written only once that same visit is open again.
+  // The case paper can show the newest visit without one being formally picked, so bind to the visit on screen.
+  const shownVisitId = currentVisitId || currentVisit?.id || null;
+  const [boundVisitId] = useState<string | null>(() => shownVisitId);
+  const boundVisit = visits.find(v => v.id === boundVisitId);
+  const boundPatient = patients.find(p => p.id === boundVisit?.patientId);
+  const boundName = boundPatient ? formatFullName(boundPatient, { withTitle: false }) : 'this patient';
+  const onBoundVisit = Boolean(boundVisitId) && shownVisitId === boundVisitId;
+  const [pendingApply, setPendingApply] = useState<null | 'all' | 'rubrics'>(null);
+  const goToBoundVisit = () => {
+    if (!boundVisit) return;
+    setSelectedPatientId(boundVisit.patientId);
+    setCurrentVisitId(boundVisit.id);
+    setAppTab('casepaper');
+  };
+  const { focusToken } = useVoiceSession();
 
   // Audio Capture Refs for Groq Whisper Large-v3 (Continuous 1-Hour MediaRecorder)
   const accumulatedTranscriptRef = useRef<string>(currentVisit?.caseHistory?.audioTranscript || '');
@@ -153,7 +179,54 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     if (isMinimized && !isRecording && !isAnalyzing && !isFinishing) { setIsMinimized(false); setPillFollow(null); }
   }, [isMinimized, isRecording, isAnalyzing, isFinishing]);
 
-  const minimize = (from: Point | null = null) => { setPillFollow(from); setIsMinimized(true); };
+  // Minimize from a button: the island grows out of the window's box. From a header drag: it follows the pointer.
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [morphFrom, setMorphFrom] = useState<DOMRect | null>(null);
+  const expandFrom = useRef<DOMRect | null>(null);
+  const minimize = (from: Point | null = null) => {
+    setMorphFrom(from ? null : panelRef.current?.getBoundingClientRect() || null);
+    setPillFollow(from);
+    setIsMinimized(true);
+  };
+  const expandWindow = (fromIsland: DOMRect | null) => {
+    expandFrom.current = fromIsland;
+    setPillFollow(null);
+    setIsMinimized(false);
+  };
+  // Opening from the island: the window grows out of it (skipped when motion is turned off).
+  useLayoutEffect(() => {
+    const el = panelRef.current, from = expandFrom.current;
+    expandFrom.current = null;
+    if (isMinimized || !el || !from || !el.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const to = el.getBoundingClientRect();
+    const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+    const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+    el.animate(
+      [
+        { transform: `translate(${dx}px, ${dy}px) scale(${from.width / to.width}, ${from.height / to.height})`, borderRadius: '999px', opacity: 0.4 },
+        { transform: 'none', borderRadius: '12px', opacity: 1 },
+      ],
+      { duration: 420, easing: 'cubic-bezier(.2,.9,.25,1.02)' },
+    );
+  }, [isMinimized]);
+
+  // "Voice Case Taking" pressed again while a session runs: show the window instead of the pill.
+  useEffect(() => { if (focusToken) { setIsMinimized(false); setPillFollow(null); } }, [focusToken]);
+
+  // Write results only into the visit this recording belongs to. Runs after a render, so it always
+  // uses that visit's latest data rather than what was on screen when the analysis started.
+  useEffect(() => {
+    if (!pendingApply || !analysisResult || !onBoundVisit) return;
+    // Saving needs the visit formally picked; the case paper may only be showing it as the newest one.
+    if (!currentVisitId && boundVisitId) { setCurrentVisitId(boundVisitId); return; }
+    if (pendingApply === 'all') {
+      applyAnalysisToCaseAndSheets(analysisResult, analysisResult.rawTranscript || analysisResult.reconstructedTranscript || transcript || '');
+    } else {
+      applyRubricsToCase(analysisResult);
+    }
+    setPendingApply(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingApply, analysisResult, onBoundVisit, currentVisitId]);
 
   // Hold the dark header and drag: the window turns into the pill under the pointer.
   const onHeaderPointerDown = (e: React.PointerEvent) => {
@@ -417,8 +490,8 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     setIsAnalyzing(false);
     setActiveTab('analysis');
 
-    // Auto-fill Case Paper, Repertory Desk clipboards, and 35-Column Google Sheets Totality
-    applyAnalysisToCaseAndSheets(finalResult, finalTranscript);
+    // Fill the case paper, but only for the visit this recording belongs to (see the effect above).
+    setPendingApply('all');
   };
 
   // Synchronize extracted totality to Case Paper, Repertory Desk Clipboards, and Google Sheets Single-Row 35-Column Totality
@@ -495,7 +568,12 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
 
   // Manual trigger button to apply rubrics to Repertory Desk
   const handleApplyAllRubricsToRepertoryAndCase = () => {
-    if (!analysisResult) return;
+    if (!analysisResult || !(analysisResult.extractedRubrics || []).length) return;
+    setPendingApply('rubrics');
+  };
+
+  const applyRubricsToCase = (result: HindiCaseAnalysisResult) => {
+    const analysisResult = result;
     const rubrics = analysisResult.extractedRubrics || [];
     if (rubrics.length === 0) return;
 
@@ -518,11 +596,8 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
 
   // Manual trigger button to auto-fill Case Paper & sync to sheets
   const handleAutoFillCasePaper = () => {
-    if (!analysisResult || !currentVisit) return;
-    applyAnalysisToCaseAndSheets(
-      analysisResult,
-      analysisResult.reconstructedTranscript || transcript || analysisResult.rawTranscript || ''
-    );
+    if (!analysisResult) return;
+    setPendingApply('all');
   };
 
   if (!isOpen) return null;
@@ -532,20 +607,22 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     return (
       <VoiceRecordingPill
         state={pillState}
+        patientName={boundName}
         seconds={recordingTime}
         getLevel={getLevel}
         followFrom={pillFollow}
         onPause={pauseRecording}
         onResume={resumeRecording}
         onStop={stopRecordingAndAnalyze}
-        onExpand={() => { setPillFollow(null); setIsMinimized(false); }}
+        morphFrom={morphFrom}
+        onExpand={expandWindow}
       />
     );
   }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 backdrop-blur-xs p-3 sm:p-5 overflow-y-auto animate-modal-backdrop">
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-6xl max-h-[94vh] flex flex-col overflow-hidden animate-modal-dialog">
+      <div ref={panelRef} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-6xl max-h-[94vh] flex flex-col overflow-hidden animate-modal-dialog">
         {/* Header Ribbon */}
         <div
           onPointerDown={onHeaderPointerDown}
@@ -566,7 +643,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                 </h2>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                {isRecording ? 'Recording. Drag this bar, or press Minimize, to keep working while it listens.' : 'Record up to 1 hour. It is written out and matched to repertory rubrics.'}
+                {`For ${boundName}. `}{isRecording ? 'Press Minimize, or drag this bar, to shrink it into the island and keep working anywhere.' : 'Record up to 1 hour. It is written out and matched to repertory rubrics.'}
               </p>
             </div>
           </div>
@@ -649,6 +726,21 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
 
         {/* Main Content Area */}
         <div className="p-6 overflow-y-auto flex-1 space-y-6 bg-slate-50/50 dark:bg-slate-950">
+          {pendingApply && !onBoundVisit && (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-4 py-3">
+              <p className="text-sm text-amber-900 dark:text-amber-200">
+                This recording is for <strong>{boundName}</strong>. Nothing has been added yet; it goes only into their case paper.
+              </p>
+              <button
+                type="button"
+                onClick={goToBoundVisit}
+                disabled={!boundVisit}
+                className="min-h-11 px-4 bg-teal-800 text-white text-sm font-medium cursor-pointer disabled:opacity-50"
+              >
+                Open their case paper and add it
+              </button>
+            </div>
+          )}
           {/* Clean Recording State UI */}
           {isRecording && (
             <div className="p-6 bg-slate-900 text-white rounded-2xl border border-teal-800/60 shadow-lg space-y-5 animate-in fade-in duration-200">
