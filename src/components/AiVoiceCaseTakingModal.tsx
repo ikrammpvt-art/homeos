@@ -25,8 +25,11 @@ import {
   BookOpen,
   Database,
   Languages,
-  Zap
+  Zap,
+  Minimize2
 } from 'lucide-react';
+import { VoiceRecordingPill, VoiceWave, type PillState } from './voice/VoiceRecordingPill';
+import { levelFromAverage, type Point } from '../utils/voicePill';
 import { apiFetch } from '../services/apiClient';
 import { addRubricsToClipboard, rubricClipboardKey } from '../utils/rubricClipboard';
 
@@ -59,6 +62,14 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const [appliedToast, setAppliedToast] = useState(false);
   const [rubricsAppliedToast, setRubricsAppliedToast] = useState(false);
   const [soundDetected, setSoundDetected] = useState(false);
+  // Minimised: the window shrinks to a floating pill so the doctor can keep using the case paper while recording.
+  const [isMinimized, setIsMinimized] = useState(false);
+  // Between Stop and the start of analysis the audio is still being packed; the pill shows "Analyzing" through it.
+  const [isFinishing, setIsFinishing] = useState(false);
+  const [pillFollow, setPillFollow] = useState<Point | null>(null);
+  const levelRef = useRef(0);
+  const getLevel = useRef(() => levelRef.current).current;
+  const headerDrag = useRef<Point | null>(null);
 
   // Audio Capture Refs for Groq Whisper Large-v3 (Continuous 1-Hour MediaRecorder)
   const accumulatedTranscriptRef = useRef<string>(currentVisit?.caseHistory?.audioTranscript || '');
@@ -126,6 +137,36 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
       }
     }
   }, [isOpen, currentVisit]);
+
+  useEffect(() => { if (!isOpen) { setIsMinimized(false); setPillFollow(null); } }, [isOpen]);
+
+  // Leaving the case paper while recording must switch the microphone off, not leave it running unseen.
+  useEffect(() => () => {
+    isRecordingRef.current = false;
+    if (timerRef.current) clearInterval(timerRef.current);
+    stopMediaStream();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // When analysis finishes (or nothing is recording any more), bring the full window back to show the result.
+  useEffect(() => {
+    if (isMinimized && !isRecording && !isAnalyzing && !isFinishing) { setIsMinimized(false); setPillFollow(null); }
+  }, [isMinimized, isRecording, isAnalyzing, isFinishing]);
+
+  const minimize = (from: Point | null = null) => { setPillFollow(from); setIsMinimized(true); };
+
+  // Hold the dark header and drag: the window turns into the pill under the pointer.
+  const onHeaderPointerDown = (e: React.PointerEvent) => {
+    if (!isRecording || (e.target as HTMLElement).closest('button')) return;
+    headerDrag.current = { x: e.clientX, y: e.clientY };
+  };
+  const onHeaderPointerMove = (e: React.PointerEvent) => {
+    const start = headerDrag.current;
+    if (!start) return;
+    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < 10) return;
+    headerDrag.current = null;
+    minimize({ x: e.clientX, y: e.clientY });
+  };
 
   // Start continuous 1-hour hardware audio capture via MediaRecorder (0% browser CPU)
   const startRecording = async () => {
@@ -198,6 +239,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
               sum += dataArray[i];
             }
             const avg = sum / dataArray.length;
+            levelRef.current = isPausedRef.current ? 0 : levelFromAverage(avg);
             setSoundDetected(avg > 10);
             animationFrameRef.current = requestAnimationFrame(checkVolume);
           };
@@ -247,6 +289,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
       timerRef.current = null;
     }
     setSoundDetected(false);
+    levelRef.current = 0;
   };
 
   const resumeRecording = () => {
@@ -271,6 +314,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   };
 
   const stopRecordingAndAnalyze = () => {
+    setIsFinishing(true);
     setIsRecording(false);
     setIsPaused(false);
     isRecordingRef.current = false;
@@ -293,6 +337,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
         if (existing) {
           handleAnalyzePayload({ transcript: existing, language });
         } else {
+          setIsFinishing(false);
           alert('No audio was captured. Please ensure your microphone is connected and allowed.');
         }
         return;
@@ -329,6 +374,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   // High-Speed Groq Whisper Large-v3 Scribe + Gemini Flash Repertory Engine
   const handleAnalyzePayload = async (payload: { audioBase64?: string; transcript?: string; mimeType?: string; language?: string }) => {
     setIsAnalyzing(true);
+    setIsFinishing(false);
     let finalResult: HindiCaseAnalysisResult | null = null;
     let finalTranscript = payload.transcript || '';
 
@@ -481,11 +527,34 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
 
   if (!isOpen) return null;
 
+  if (isMinimized && (isRecording || isAnalyzing || isFinishing)) {
+    const pillState: PillState = isAnalyzing || isFinishing ? 'analyzing' : isPaused ? 'paused' : soundDetected ? 'speaking' : 'listening';
+    return (
+      <VoiceRecordingPill
+        state={pillState}
+        seconds={recordingTime}
+        getLevel={getLevel}
+        followFrom={pillFollow}
+        onPause={pauseRecording}
+        onResume={resumeRecording}
+        onStop={stopRecordingAndAnalyze}
+        onExpand={() => { setPillFollow(null); setIsMinimized(false); }}
+      />
+    );
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 backdrop-blur-xs p-3 sm:p-5 overflow-y-auto animate-modal-backdrop">
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-6xl max-h-[94vh] flex flex-col overflow-hidden animate-modal-dialog">
         {/* Header Ribbon */}
-        <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between border-b border-slate-800">
+        <div
+          onPointerDown={onHeaderPointerDown}
+          onPointerMove={onHeaderPointerMove}
+          onPointerUp={() => { headerDrag.current = null; }}
+          style={isRecording ? { touchAction: 'none' } : undefined}
+          className={`bg-slate-900 text-white px-6 py-4 flex items-center justify-between border-b border-slate-800 ${isRecording ? 'cursor-grab active:cursor-grabbing select-none' : ''}`}
+          title={isRecording ? 'Drag to shrink into a floating pill' : undefined}
+        >
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-teal-800 flex items-center justify-center text-teal-100 font-bold shadow-xs">
               <Mic className="w-5 h-5" />
@@ -497,17 +566,32 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                 </h2>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                Groq Whisper Large-v3 Scribe, 1-hour consultations & Kentian repertory synthesis
+                {isRecording ? 'Recording. Drag this bar, or press Minimize, to keep working while it listens.' : 'Record up to 1 hour. It is written out and matched to repertory rubrics.'}
               </p>
             </div>
           </div>
 
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1">
+            {isRecording && (
+              <button
+                type="button"
+                onClick={() => minimize()}
+                className="h-10 px-3 flex items-center gap-2 rounded-full text-slate-200 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer text-xs font-medium"
+                aria-label="Minimize to a floating pill"
+              >
+                <Minimize2 className="w-4 h-4" aria-hidden="true" />
+                <span className="hidden sm:inline">Minimize</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={isRecording ? 'Close and stop recording' : 'Close'}
+              className="w-10 h-10 flex items-center justify-center rounded-full text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              <X className="w-5 h-5" aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         {/* Action & Control Bar */}
@@ -541,76 +625,18 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                 )}
               </div>
             ) : (
-              <div className="flex items-center gap-2">
-                {!isPaused ? (
-                  <button
-                    type="button"
-                    onClick={pauseRecording}
-                    className="px-3.5 py-2 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-medium cursor-pointer flex items-center gap-1.5 transition-colors"
-                  >
-                    <Pause className="w-3.5 h-3.5" />
-                    <span>Pause</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={resumeRecording}
-                    className="px-3.5 py-2 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-lg text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors"
-                  >
-                    <Play className="w-3.5 h-3.5" />
-                    <span>Resume</span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={stopRecordingAndAnalyze}
-                  className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer flex items-center gap-2 transition-colors border border-slate-800"
-                >
-                  <Sparkles className="w-4 h-4 text-teal-300" />
-                  <span>Stop & Analyze</span>
-                </button>
-              </div>
+              <span className="text-xs text-slate-600 dark:text-slate-400">Language the patient speaks</span>
             )}
-
-            {/* Timer */}
-            <div className="flex items-center gap-2.5 bg-white dark:bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs">
-              <Clock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-400" />
-              <span className="font-mono text-xs font-semibold text-slate-800 dark:text-slate-200">
-                {formatTime(recordingTime)} / 01:00:00 (1 Hr Max)
-              </span>
-              {isRecording && !isPaused && (
-                <span className="w-2 h-2 rounded-full bg-rose-600 animate-pulse"></span>
-              )}
-            </div>
-
-            {/* Technology Badge */}
-            <div className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-300 shadow-2xs">
-              <Zap className="w-3.5 h-3.5 text-amber-500" />
-              <span>⚡ Powered by Groq Whisper Large-v3 & Gemini Flash</span>
-            </div>
           </div>
 
           {/* Language Selector & Enhanced Microphone Status */}
           <div className="flex items-center gap-2.5">
-            {isRecording && !isPaused && (
-              <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs">
-                <Volume2 className={`w-3.5 h-3.5 transition-colors ${soundDetected ? 'text-teal-600 animate-pulse' : 'text-slate-400'}`} />
-                <div className="w-16 h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                  <div 
-                    className="h-full bg-teal-500 rounded-full transition-all duration-150"
-                    style={{ width: soundDetected ? '85%' : '20%' }}
-                  />
-                </div>
-                <span className="text-[10px] font-mono text-slate-500">{soundDetected ? 'Speaking' : 'Listening'}</span>
-              </div>
-            )}
-
             <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-xs">
               <Languages className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
               <select
                 value={language}
                 onChange={e => setLanguage(e.target.value as any)}
+                aria-label="Language the patient speaks"
                 className="bg-transparent font-medium text-slate-800 dark:text-slate-200 outline-hidden cursor-pointer"
               >
                 <option value="en-IN" className="bg-white dark:bg-slate-900">English (India / Hinglish)</option>
@@ -628,52 +654,32 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
             <div className="p-6 bg-slate-900 text-white rounded-2xl border border-teal-800/60 shadow-lg space-y-5 animate-in fade-in duration-200">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
                 <div className="flex items-center gap-3">
-                  <span className="relative flex h-3.5 w-3.5">
-                    <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${isPaused ? 'bg-amber-400' : 'bg-emerald-400'} opacity-75`}></span>
-                    <span className={`relative inline-flex rounded-full h-3.5 w-3.5 ${isPaused ? 'bg-amber-500' : 'bg-emerald-500'}`}></span>
+                  <span className="relative flex h-3.5 w-3.5" aria-hidden="true">
+                    {!isPaused && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60"></span>}
+                    <span className={`relative inline-flex rounded-full h-3.5 w-3.5 ${isPaused ? 'bg-amber-400' : 'bg-emerald-500'}`}></span>
                   </span>
                   <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-sm font-bold tracking-wide text-white">
-                        🟢 Clinical HD Audio Active — Speaking freely...
-                      </h3>
-                      {isPaused && (
-                        <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                          Paused
-                        </span>
-                      )}
-                    </div>
+                    <h3 className="text-sm font-semibold text-white" aria-live="polite">
+                      {isPaused ? 'Recording paused' : 'Recording the consultation'}
+                    </h3>
                     <p className="text-xs text-slate-400 mt-0.5">
-                      Continuous hardware audio buffer active. Speak naturally in Hindi, Marathi, or English.
+                      Speak naturally in Hindi, Marathi or English. Minimize to keep working on the case paper.
                     </p>
                   </div>
                 </div>
-
-                {/* Technology Badge */}
-                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-950/80 border border-teal-700/50 text-teal-300 text-xs font-semibold shadow-xs">
-                  <Zap className="w-3.5 h-3.5 text-amber-400" />
-                  <span>⚡ Powered by Groq Whisper Large-v3 & Gemini Flash</span>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => minimize()}
+                  className="h-10 px-4 flex items-center gap-2 rounded-full border border-slate-700 text-slate-200 hover:bg-slate-800 text-xs font-medium cursor-pointer transition-colors"
+                >
+                  <Minimize2 className="w-4 h-4" aria-hidden="true" />
+                  <span>Minimize</span>
+                </button>
               </div>
 
               {/* Pulsing Audio Waveform Animation & Sound Meter */}
               <div className="bg-slate-950/80 p-5 rounded-xl border border-slate-800 flex flex-col items-center justify-center space-y-4">
-                <div className="flex items-center justify-center gap-1.5 h-12">
-                  {[18, 30, 46, 32, 22, 38, 50, 26, 20, 42, 48, 24, 36, 50, 28, 20, 40, 44, 22, 32, 48, 26, 18, 22].map((height, i) => {
-                    const activeHeight = soundDetected && !isPaused ? `${height}px` : '6px';
-                    return (
-                      <div
-                        key={i}
-                        className={`w-1.5 rounded-full transition-all duration-150 ${
-                          isPaused 
-                            ? 'bg-amber-500/40' 
-                            : (soundDetected ? 'bg-gradient-to-t from-teal-500 to-emerald-400' : 'bg-slate-700')
-                        }`}
-                        style={{ height: activeHeight }}
-                      />
-                    );
-                  })}
-                </div>
+                <VoiceWave getLevel={getLevel} paused={isPaused} />
 
                 <div className="flex items-center gap-4 text-xs">
                   <div className="flex items-center gap-1.5 font-mono text-slate-300">
@@ -681,11 +687,11 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                     <span className="font-bold text-sm tracking-wider text-teal-200">
                       {formatTime(recordingTime)}
                     </span>
-                    <span className="text-slate-500">/ 01:00:00 (1 Hr Max)</span>
+                    <span className="text-slate-400">/ 1 hour max</span>
                   </div>
                   <span className="text-slate-600">•</span>
                   <span className="text-slate-400 text-xs">
-                    {soundDetected && !isPaused ? 'Voice detected (Streaming HD audio)' : (isPaused ? 'Consultation paused' : 'Listening for doctor & patient voice...')}
+                    {isPaused ? 'Paused' : soundDetected ? 'Voice heard' : 'Listening for the doctor and patient'}
                   </span>
                 </div>
               </div>

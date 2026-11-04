@@ -131,7 +131,8 @@ main:focus { outline: none; }
 /* Dashboard */
 .dash { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(2rem, 5vw, 4rem); padding-block: clamp(3rem, 8vw, 6rem); align-items: center; }
 .dash-visual { margin: 0; }
-.dash-visual figcaption { margin-top: .9rem; font-size: .8125rem; color: var(--muted); }
+/* Caption is a footer inside the window: same side padding as the queue rows, a line above it. */
+.dash-visual figcaption { margin: 0; padding: .8rem 1rem .9rem; border-top: 1px solid var(--line); background: var(--soft); font-size: .8125rem; color: var(--muted); }
 .dash-copy h2 { font-size: clamp(1.9rem, 3.6vw, 2.9rem); line-height: 1.1; max-width: 13em; }
 .dash-copy > p { margin: 1.25rem 0 1.75rem; max-width: 36rem; }
 .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .9rem; margin-top: 2.5rem; }

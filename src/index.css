@@ -142,6 +142,15 @@ html.dark { color-scheme: dark; }
 .vital-number::-webkit-outer-spin-button,
 .vital-number::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 
+/* Floating voice pill: the dashed ring turns while recording (faster while analyzing); dot and halo grow from the centre. */
+.voice-spin { transform-box: fill-box; transform-origin: center; animation: voice-spin 7s linear infinite; }
+.voice-spin-fast { animation-duration: 1.6s; }
+.voice-scale { transform-box: fill-box; transform-origin: center; }
+.voice-pill { animation: voice-pill-in 220ms var(--ease-out, ease-out) both; }
+@keyframes voice-spin { to { transform: rotate(360deg); } }
+@keyframes voice-pill-in { from { opacity: 0; transform: scale(.92) translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .voice-spin, .voice-pill { animation: none; } }
+
 /* View switcher above a screen: same side margins as the screen, the screen's own top padding gives the gap. */
 .app-subnav { padding-bottom: 0; }
 
