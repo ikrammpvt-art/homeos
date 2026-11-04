@@ -12,6 +12,9 @@ import { ClinicSetupScreen } from './components/ClinicSetupScreen';
 import { ActivationScreen } from './components/ActivationScreen';
 import { SuspendedScreen } from './components/SuspendedScreen';
 import { MobileNav } from './components/MobileNav';
+import { SectionTabs } from './components/shell/SectionTabs';
+import { useShellNav } from './components/shell/useShellNav';
+import { SECTION_LABEL, sectionOf } from './utils/shellNav';
 
 // Code-split heavy clinical workspaces to guarantee sub-second initial load speed
 const CasePaper = React.lazy(() => import('./components/CasePaper').then(m => ({ default: m.CasePaper })));
@@ -34,6 +37,12 @@ const DeskLoadingFallback: React.FC = () => (
     <span className="text-[11px] font-medium text-slate-400 tracking-wide">Loading workspace...</span>
   </div>
 );
+
+// The Register / Queue and Intake / All records switch at the top of a place.
+const ShellSubnav: React.FC = () => {
+  const { views, activeTab, setActiveTab } = useShellNav();
+  return <SectionTabs label={SECTION_LABEL[sectionOf(activeTab)]} views={views} activeTab={activeTab} onSelect={setActiveTab} />;
+};
 
 const MainLayout: React.FC = () => {
   const { 
@@ -113,14 +122,17 @@ const MainLayout: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans selection:bg-teal-800 dark:selection:bg-teal-700 selection:text-white transition-colors duration-150">
+    <div className="app-shell min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans selection:bg-teal-800 dark:selection:bg-teal-700 selection:text-white transition-colors duration-150">
       <Header />
       <SyncBanner />
-      <div className="flex flex-1 overflow-hidden">
-        <div className="no-print hidden md:block">
+      <div className="flex flex-1">
+        {/* Phones use the bottom tab bar; tablets and up get the sidebar, which stays in place while the page scrolls. */}
+        <div className="no-print hidden md:block shrink-0">
           <Sidebar />
         </div>
-        <main className="flex-1 overflow-y-auto min-h-[calc(100vh-65px)] pb-24 md:pb-8 bg-slate-50 dark:bg-slate-950">
+        {/* overflow-x-clip (not hidden) keeps sticky bars inside screens working; bottom padding clears the phone tab bar. */}
+        <main id="main" className="app-main flex-1 min-w-0 overflow-x-clip pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-8">
+          <ShellSubnav />
           <React.Suspense fallback={<DeskLoadingFallback />}>
             {renderActiveView()}
           </React.Suspense>

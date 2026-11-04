@@ -19,13 +19,14 @@ import { ExportDataModal } from './ExportDataModal';
 import { PatientAvatar } from './PatientAvatar';
 import { formatAgeShort } from '../utils/age';
 import { formatFullName } from '../utils/names';
-import { VITALS_RANGE, calcBmi, missingFields, validateVitals, vitalsSummary, type VitalsErrors, type VitalsField } from '../utils/vitals';
+import { VITALS_RANGE, allowNumberKey, calcBmi, isCleanNumber, liveVitalsErrors, missingFields, validateVitals, vitalsSummary, type VitalsErrors, type VitalsField } from '../utils/vitals';
+import { openVisitToday, todaysQueue } from '../utils/opdQueue';
 
 export const OpdDesk: React.FC = () => {
   const { 
     visits, 
     patients, 
-    currentVisit, 
+    currentVisitId,
     updateCurrentVisitVitals, 
     updateCurrentVisit,
     updateVisit,
@@ -41,7 +42,10 @@ export const OpdDesk: React.FC = () => {
   const [saveToast, setSaveToast] = useState(false);
   const [dispatchToast, setDispatchToast] = useState<string | null>(null);
 
-  const activeVisit = currentVisit || visits[0];
+  // Only the visit someone actually picked. Falling back to the newest visit showed a patient whose
+  // vitals could not be saved, so whatever was typed was silently lost.
+  const activeVisit = currentVisitId ? visits.find(v => v.id === currentVisitId) : undefined;
+  const queue = todaysQueue(visits);
   const activePatient = patients.find(p => p.id === activeVisit?.patientId);
 
   // Vitals are compulsory. After a failed Save or Proceed, `showErrors` is on and each wrong field
@@ -70,7 +74,8 @@ export const OpdDesk: React.FC = () => {
     refTo: '',
   };
 
-  const vitalErrors: VitalsErrors = showErrors ? validateVitals(vitals) : {};
+  // Before Save: only impossible numbers already typed. After a failed Save: every missing or wrong box.
+  const vitalErrors: VitalsErrors = showErrors ? validateVitals(vitals) : liveVitalsErrors(vitals);
   const errOf = (f: VitalsField) => vitalErrors[f];
   const card = (f: VitalsField | VitalsField[]) => {
     const bad = (Array.isArray(f) ? f : [f]).some(x => vitalErrors[x]);
@@ -78,16 +83,23 @@ export const OpdDesk: React.FC = () => {
       ? 'border-rose-600 dark:border-rose-500 ring-1 ring-rose-600/50'
       : 'border-slate-200/80 dark:border-slate-700/70 focus-within:border-teal-700 dark:focus-within:border-teal-500 focus-within:ring-2 focus-within:ring-teal-700/15'}`;
   };
-  const inputBase = 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border rounded-lg outline-hidden font-mono font-semibold text-sm';
+  const inputBase = 'vital-number bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border rounded-lg outline-hidden font-mono font-semibold text-sm';
   const inputCls = (f: VitalsField, extra = 'w-full px-2.5 py-1.5') =>
     `${extra} ${inputBase} ${errOf(f) ? 'border-rose-600 dark:border-rose-500' : 'border-slate-200 dark:border-slate-700'}`;
   const a11y = (f: VitalsField) => ({ id: `vit-${f}`, required: true, 'aria-required': true as const, 'aria-invalid': Boolean(errOf(f)), 'aria-describedby': errOf(f) ? `vit-${f}-error` : undefined });
   const Err: React.FC<{ f: VitalsField }> = ({ f }) => errOf(f)
     ? <p id={`vit-${f}-error`} className="mt-1.5 text-[11px] font-semibold text-rose-700 dark:text-rose-400">{errOf(f)}</p> : null;
-  // Number boxes take digits only (no e, +, -); height and weight also allow one decimal point.
-  const noJunkKeys = (e: React.KeyboardEvent<HTMLInputElement>, decimal = false) => {
-    if (['e', 'E', '+', '-'].includes(e.key) || (!decimal && e.key === '.')) e.preventDefault();
-  };
+  // Number boxes take digits only; height and weight also allow a decimal point. Letters, signs and
+  // messy pastes are refused, and the mouse wheel cannot nudge a value by accident.
+  const numberGuards = (decimal: boolean) => ({
+    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (!allowNumberKey(e.key, decimal, e.ctrlKey || e.metaKey || e.altKey)) e.preventDefault();
+    },
+    onPaste: (e: React.ClipboardEvent<HTMLInputElement>) => {
+      if (!isCleanNumber(e.clipboardData.getData('text'), decimal)) e.preventDefault();
+    },
+    onWheel: (e: React.WheelEvent<HTMLInputElement>) => e.currentTarget.blur(),
+  });
   const rangeProps = (f: keyof typeof VITALS_RANGE) => ({ min: VITALS_RANGE[f][0], max: VITALS_RANGE[f][1], inputMode: 'decimal' as const });
 
   const handleHeightChange = (val: string) => {
@@ -238,17 +250,32 @@ export const OpdDesk: React.FC = () => {
                       key={p.id}
                       type="button"
                       onClick={() => {
-                        createOpdVisit(p.id);
+                        // Already in today's queue: open that visit instead of making a second token.
+                        const open = openVisitToday(visits, p.id);
+                        if (open) {
+                          setCurrentVisitId(open.id);
+                          setSelectedPatientId(p.id);
+                        } else {
+                          createOpdVisit(p.id);
+                        }
                         setPatientSearch('');
                       }}
                       className="w-full p-2.5 text-left text-xs hover:bg-slate-50 dark:hover:bg-slate-800 border-b border-slate-100 dark:border-slate-800 flex justify-between cursor-pointer"
                     >
                       <span className="font-semibold text-slate-900 dark:text-slate-100">
-                        {p.title} {p.firstName} {p.surname}
+                        {formatFullName(p)}
                       </span>
-                      <span className="font-mono text-teal-800 dark:text-teal-400 text-[11px]">{p.prn}</span>
+                      <span className="flex items-center gap-2">
+                        {openVisitToday(visits, p.id) && <span className="text-[10px] font-semibold text-amber-800 dark:text-amber-300">In today's queue</span>}
+                        <span className="font-mono text-teal-800 dark:text-teal-400 text-[11px]">{p.prn}</span>
+                      </span>
                     </button>
                   ))}
+                </div>
+              )}
+              {patientSearch.trim() && filteredPatients.length === 0 && (
+                <div role="status" className="absolute top-full left-0 right-0 mt-1 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg shadow-2xl z-50 p-3 text-xs text-slate-600 dark:text-slate-300">
+                  No registered patient matches "{patientSearch.trim()}". To add someone new, press <strong>New visit</strong> at the top.
                 </div>
               )}
             </div>
@@ -257,18 +284,19 @@ export const OpdDesk: React.FC = () => {
               <div className="flex-1">
                 <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Token No.</label>
                 <div className="py-1.5 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-mono font-bold text-xs text-teal-900 dark:text-teal-300 rounded-md">
-                  {activeVisit?.opdNo || 'OPD-1'}
+                  {activeVisit?.opdNo || '—'}
                 </div>
               </div>
               <div className="flex-1">
                 <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Status</label>
                 <div className="py-1.5 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 rounded-md">
-                  {activeVisit?.status || 'Waiting'}
+                  {activeVisit?.status || '—'}
                 </div>
               </div>
             </div>
           </div>
 
+          {activeVisit ? (<>
           {/* Active Patient Dossier */}
           <div className="bg-slate-50/60 dark:bg-slate-800/40 p-4 rounded-lg border border-slate-200 dark:border-slate-700/60 flex flex-wrap items-center justify-between gap-4 text-xs transition-colors">
             <div className="flex items-center gap-3">
@@ -330,7 +358,7 @@ export const OpdDesk: React.FC = () => {
                   {...rangeProps('heightCm')}
                   {...a11y('heightCm')}
                   value={vitals.heightCm || ''}
-                  onKeyDown={e => noJunkKeys(e, true)}
+                  {...numberGuards(true)}
                   onChange={e => handleHeightChange(e.target.value)}
                   className={`${inputCls('heightCm', 'w-full px-2.5 py-1.5')}`}
                 />
@@ -349,7 +377,7 @@ export const OpdDesk: React.FC = () => {
                   {...rangeProps('weightKg')}
                   {...a11y('weightKg')}
                   value={vitals.weightKg || ''}
-                  onKeyDown={e => noJunkKeys(e, true)}
+                  {...numberGuards(true)}
                   onChange={e => handleWeightChange(e.target.value)}
                   className={`${inputCls('weightKg', 'w-full px-2.5 py-1.5')}`}
                 />
@@ -387,7 +415,7 @@ export const OpdDesk: React.FC = () => {
                   {...rangeProps('pulseBpm')}
                   {...a11y('pulseBpm')}
                   value={vitals.pulseBpm || ''}
-                  onKeyDown={e => noJunkKeys(e, false)}
+                  {...numberGuards(false)}
                   onChange={e => updateCurrentVisitVitals({ pulseBpm: e.target.value ? Number(e.target.value) : '' })}
                   className={`${inputCls('pulseBpm', 'w-full px-2.5 py-1.5')}`}
                 />
@@ -407,7 +435,7 @@ export const OpdDesk: React.FC = () => {
                     {...rangeProps('bpSys')}
                     {...a11y('bpSys')}
                     value={vitals.bpSys || ''}
-                    onKeyDown={e => noJunkKeys(e, false)}
+                    {...numberGuards(false)}
                     onChange={e => updateCurrentVisitVitals({ bpSys: e.target.value ? Number(e.target.value) : '' })}
                     className={`${inputCls('bpSys', 'w-full px-2 py-1.5')} text-center`}
                   />
@@ -418,7 +446,7 @@ export const OpdDesk: React.FC = () => {
                     {...rangeProps('bpDia')}
                     {...a11y('bpDia')}
                     value={vitals.bpDia || ''}
-                    onKeyDown={e => noJunkKeys(e, false)}
+                    {...numberGuards(false)}
                     onChange={e => updateCurrentVisitVitals({ bpDia: e.target.value ? Number(e.target.value) : '' })}
                     className={`${inputCls('bpDia', 'w-full px-2 py-1.5')} text-center`}
                   />
@@ -439,7 +467,7 @@ export const OpdDesk: React.FC = () => {
                   {...rangeProps('rrBpm')}
                   {...a11y('rrBpm')}
                   value={vitals.rrBpm || ''}
-                  onKeyDown={e => noJunkKeys(e, false)}
+                  {...numberGuards(false)}
                   onChange={e => updateCurrentVisitVitals({ rrBpm: e.target.value ? Number(e.target.value) : '' })}
                   className={`${inputCls('rrBpm', 'w-full px-2.5 py-1.5')}`}
                 />
@@ -458,7 +486,7 @@ export const OpdDesk: React.FC = () => {
                   {...rangeProps('spo2Pct')}
                   {...a11y('spo2Pct')}
                   value={vitals.spo2Pct || ''}
-                  onKeyDown={e => noJunkKeys(e, false)}
+                  {...numberGuards(false)}
                   onChange={e => updateCurrentVisitVitals({ spo2Pct: e.target.value ? Number(e.target.value) : '' })}
                   className={`${inputCls('spo2Pct', 'w-full px-2.5 py-1.5')}`}
                 />
@@ -477,7 +505,7 @@ export const OpdDesk: React.FC = () => {
                   {...rangeProps('bslR')}
                   {...a11y('bslR')}
                   value={vitals.bslR || ''}
-                  onKeyDown={e => noJunkKeys(e, false)}
+                  {...numberGuards(false)}
                   onChange={e => updateCurrentVisitVitals({ bslR: e.target.value ? Number(e.target.value) : '' })}
                   className={`${inputCls('bslR', 'w-full px-2.5 py-1.5')}`}
                 />
@@ -549,6 +577,14 @@ export const OpdDesk: React.FC = () => {
               )}
             </div>
           </div>
+          </>) : (
+            <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 px-4 py-8 text-center">
+              <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">Pick a patient to record vitals</p>
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                Search a registered patient above, or press {isDoctor ? 'Vitals' : 'Select'} on someone in today's queue. New patient? Press <strong>New visit</strong> at the top.
+              </p>
+            </div>
+          )}
         </div>
       </div>
 
@@ -557,7 +593,7 @@ export const OpdDesk: React.FC = () => {
         <div className="bg-slate-50 dark:bg-slate-800/80 px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Clock className="w-4 h-4 text-slate-600 dark:text-slate-400" />
-            <h3 className="font-bold text-slate-900 dark:text-slate-100 text-xs">Today's Patient Queue ({visits.length})</h3>
+            <h3 className="font-bold text-slate-900 dark:text-slate-100 text-xs">Today's Patient Queue ({queue.length})</h3>
           </div>
           <span className="text-[11px] text-slate-500 dark:text-slate-400">Active OPD Tracking</span>
         </div>
@@ -576,14 +612,14 @@ export const OpdDesk: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {visits.length === 0 ? (
+              {queue.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-slate-400 dark:text-slate-400 text-xs">
-                    No active patients in today's queue. Select a registered patient or click "New Patient Registration" to begin.
+                    No patients in today's queue yet. Search a registered patient above, or press "New visit" at the top to register someone new.
                   </td>
                 </tr>
               ) : (
-                visits.map(v => {
+                queue.map(v => {
                 const pat = patients.find(p => p.id === v.patientId);
                 const isSelected = v.id === activeVisit?.id;
 
@@ -639,12 +675,25 @@ export const OpdDesk: React.FC = () => {
                     </td>
                     <td className="py-2.5 px-3 text-right">
                       {isDoctor ? (
+                        <span className="inline-flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => {
                             setCurrentVisitId(v.id);
                             setSelectedPatientId(v.patientId);
-                            updateCurrentVisit({ status: 'In Consultation' });
+                          }}
+                          aria-label={`Record vitals for ${pat ? formatFullName(pat) : 'this patient'}`}
+                          className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-transparent dark:border-slate-700 rounded text-xs font-medium cursor-pointer transition-colors"
+                        >
+                          Vitals
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCurrentVisitId(v.id);
+                            setSelectedPatientId(v.patientId);
+                            // updateCurrentVisit would still point at the previous visit here, so name this one.
+                            if (v.status !== 'Completed') updateVisit(v.id, { status: 'In Consultation' });
                             setActiveTab('casepaper');
                           }}
                           className="px-2.5 py-1 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded text-xs font-semibold cursor-pointer inline-flex items-center gap-1 transition-colors"
@@ -652,6 +701,7 @@ export const OpdDesk: React.FC = () => {
                           <span>Consult</span>
                           <ArrowRight className="w-3 h-3" />
                         </button>
+                        </span>
                       ) : (
                         <button
                           type="button"

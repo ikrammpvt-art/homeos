@@ -321,7 +321,7 @@ export const DailyOpdSheet: React.FC = () => {
                     {rows.length === 0 ? (
                       <div className="space-y-1.5 py-4">
                         <p className="font-medium text-slate-600 dark:text-slate-300 text-xs">No consultations recorded yet in your clinic register.</p>
-                        <p className="text-[11px] text-slate-400 dark:text-slate-400">Use "New Patient Registration" in the sidebar to add your first patient.</p>
+                        <p className="text-[11px] text-slate-400 dark:text-slate-400">Press "New visit" at the top to register your first patient.</p>
                       </div>
                     ) : (
                       'No patients match your search criteria.'

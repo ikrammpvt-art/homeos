@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { hasStoredSession, shouldShowLanding } from './landingRedirect';
 
 const visit = (over: Partial<Parameters<typeof shouldShowLanding>[0]> = {}) =>
-  shouldShowLanding({ pathname: '/', search: '', hash: '', hasSession: false, ...over });
+  shouldShowLanding({ pathname: '/', search: '', hash: '', inApp: false, ...over });
 
 describe('shouldShowLanding', () => {
-  it('sends a signed-out visitor at the root to the landing page', () => {
+  it('sends anyone arriving at the root to the landing page', () => {
     expect(visit()).toBe(true);
   });
 
-  it('keeps signed-in people in the app', () => {
-    expect(visit({ hasSession: true })).toBe(false);
+  it('keeps a tab that already entered the app in the app on reload', () => {
+    expect(visit({ inApp: true })).toBe(false);
   });
 
   it('opens the sign-in screen when asked with ?signin', () => {

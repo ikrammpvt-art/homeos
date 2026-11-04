@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calcBmi, missingFields, validateVitals, vitalsSummary } from './vitals';
+import { allowNumberKey, calcBmi, isCleanNumber, liveVitalsErrors, missingFields, validateVitals, vitalsSummary } from './vitals';
 
 const good = { heightCm: 170, weightKg: 70, bmi: 24.2, pulseBpm: 78, bpSys: 120, bpDia: 80, rrBpm: 16, spo2Pct: 98, bslR: 110, caseBeforeTaking: 'Calm, no distress' } as const;
 
@@ -53,5 +53,38 @@ describe('vitals: validation', () => {
   it('summarises what needs attention, in screen order', () => {
     expect(vitalsSummary(validateVitals({ ...good, pulseBpm: '', caseBeforeTaking: '' }))).toBe('Complete all vitals before continuing. Needs attention: Pulse Rate, Before Case Taking.');
     expect(vitalsSummary({})).toBe('');
+  });
+});
+
+describe('vitals: number boxes', () => {
+  it('accepts digits and editing keys, and rejects letters', () => {
+    expect(allowNumberKey('7', false)).toBe(true);
+    expect(allowNumberKey('Backspace', false)).toBe(true);
+    expect(allowNumberKey('w', false)).toBe(false);
+    expect(allowNumberKey('e', true)).toBe(false);
+    expect(allowNumberKey('-', true)).toBe(false);
+    expect(allowNumberKey('a', false, true)).toBe(true);
+  });
+  it('allows a decimal point only where the field takes one', () => {
+    expect(allowNumberKey('.', true)).toBe(true);
+    expect(allowNumberKey('.', false)).toBe(false);
+  });
+  it('only lets clean numbers be pasted', () => {
+    expect(isCleanNumber(' 72.5 ', true)).toBe(true);
+    expect(isCleanNumber('72.5', false)).toBe(false);
+    expect(isCleanNumber('ddd3333', true)).toBe(false);
+    expect(isCleanNumber('1e3', true)).toBe(false);
+  });
+});
+
+describe('vitals: while typing', () => {
+  it('gives no BMI for an impossible height or weight', () => {
+    expect(calcBmi(1800, 70)).toBe('');
+    expect(calcBmi(170, 65333)).toBe('');
+  });
+  it('flags only boxes that already hold a wrong number', () => {
+    const live = liveVitalsErrors({ heightCm: 1800, weightKg: '', pulseBpm: 72 });
+    expect(Object.keys(live)).toEqual(['heightCm']);
+    expect(live.heightCm).toContain('between 30 and 250');
   });
 });

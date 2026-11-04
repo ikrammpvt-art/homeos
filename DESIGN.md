@@ -115,6 +115,17 @@ because the app needs warnings and destructive actions.
 
 ---
 
+## 4b. Glass and soft UI (owner request 2026-11-04, app only)
+
+The app (not the landing page) uses a soft glass look, from the owner's references (frosted pill, chrome "+" key, soft Confirm/Cancel pills, trash button with a pink ripple):
+- **Background:** very soft blue and sand glows (the accent colours) behind the app, on `#f5f5f2`.
+- **Top bar, sidebar, pop-up windows:** real frosted glass (`backdrop-filter: blur(22–24px) saturate(150–160%)`), white at about 60%.
+- **Cards and panels:** translucent white (88% to 70%), bright 1px top edge, faint outline, soft long shadow. No blur on cards, to keep scrolling smooth.
+- **Fields:** soft wells (white 82%, `#dcdcd7` border, tiny inner shadow); on focus: white, ink border, 4px blue glow.
+- **Buttons:** black pills get a glossy top shine; white bordered buttons become raised soft pills; red/delete buttons show a pink ripple on hover.
+- Text always sits on at least 70% white (or 72% dark), so readability does not depend on what is behind the glass.
+- Lives in the "Glass and soft UI" block of `src/index.css`.
+
 ## 5. Components
 
 ### Buttons
@@ -161,8 +172,20 @@ because the app needs warnings and destructive actions.
 - Track `--soft`, fill accent gradient, radius 8px, label on the left, number on the right (tabular).
 
 ### Navigation
-- Header: logo left, text links (`0.9375rem`, pill hover fill `--soft`), actions right
+- Public pages header: logo left, text links (`0.9375rem`, pill hover fill `--soft`), actions right
   (theme icon button + Sign in pill). Phones: menu icon button, links drop down.
+- **App shell (Step 138):** three places, Today / Patients / Repertory, plus the open patient while one is open.
+  Rules in `src/utils/shellNav.ts`; one hook (`components/shell/useShellNav.ts`) feeds every surface.
+  - Top bar (56px, all sizes): logo, search (⌘K / Ctrl K), light/dark icon button (same `homeos_theme` as the
+    homepage), one black pill "New visit". Nothing else. `html.dark` sets `color-scheme: dark` so scrollbars,
+    date pickers and dropdowns follow the theme.
+  - Phone (< 768px): bottom tab bar (places + More); More opens a bottom sheet with tools and settings.
+  - Tablet and small laptop (768 to 1279px): 84px icon rail, label under each icon.
+  - Wide (>= 1280px): 240px sidebar with labels; "Collapse sidebar" turns it into the rail (saved in the browser).
+  - Tools and settings (WhatsApp, Google Sheet, Staff, Admin, Help, Sign out) live only in the account
+    menu at the foot of the sidebar, or the More sheet on phones.
+  - A place with two screens shows a pill switch at the top: Today = Register | Queue & vitals,
+    Patients = Intake | All records.
 
 ---
 

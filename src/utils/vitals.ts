@@ -28,10 +28,11 @@ const VITALS_NOUN: Record<keyof typeof VITALS_RANGE, string> = {
   bpDia: 'lower blood pressure', rrBpm: 'respiratory rate', spo2Pct: 'SpO2 oxygen level', bslR: 'random blood sugar',
 };
 
-/** BMI to one decimal, or '' until both height and weight are real numbers. */
+/** BMI to one decimal, or '' until both height and weight are believable numbers (a slip like 1800 cm gives no BMI). */
 export function calcBmi(heightCm: number | '' | string, weightKg: number | '' | string): number | '' {
   const h = Number(heightCm), w = Number(weightKg);
   if (!Number.isFinite(h) || !Number.isFinite(w) || h <= 0 || w <= 0) return '';
+  if (h < VITALS_RANGE.heightCm[0] || h > VITALS_RANGE.heightCm[1] || w < VITALS_RANGE.weightKg[0] || w > VITALS_RANGE.weightKg[1]) return '';
   const m = h / 100;
   return Number((w / (m * m)).toFixed(1));
 }
@@ -64,6 +65,20 @@ export function validateVitals(v: Partial<Vitals> | null | undefined): VitalsErr
   return errors;
 }
 
+/**
+ * Messages to show while the person is still typing: only for boxes that already hold something wrong
+ * (an impossible number), never "Enter the ..." for boxes not reached yet.
+ */
+export function liveVitalsErrors(v: Partial<Vitals> | null | undefined): VitalsErrors {
+  const vit = v || {};
+  const all = validateVitals(vit);
+  const live: VitalsErrors = {};
+  for (const f of Object.keys(VITALS_RANGE) as (keyof typeof VITALS_RANGE)[]) {
+    if (all[f] && filled(vit[f])) live[f] = all[f];
+  }
+  return live;
+}
+
 /** Fields that are wrong, in on-screen order. */
 export const missingFields = (errors: VitalsErrors): VitalsField[] => VITALS_ORDER.filter(f => errors[f]);
 
@@ -72,4 +87,20 @@ export function vitalsSummary(errors: VitalsErrors): string {
   const names = missingFields(errors).map(f => VITALS_LABEL[f]);
   if (!names.length) return '';
   return `Complete all vitals before continuing. Needs attention: ${names.join(', ')}.`;
+}
+
+/**
+ * Keys a vitals number box accepts: digits, a decimal point where the field allows one, and editing or
+ * navigation keys (Backspace, arrows, Tab, shortcuts). Some browsers let letters into number boxes;
+ * this keeps "wwww" out everywhere.
+ */
+export function allowNumberKey(key: string, decimal: boolean, withShortcut = false): boolean {
+  if (withShortcut || key.length > 1) return true;
+  if (/^[0-9]$/.test(key)) return true;
+  return decimal && key === '.';
+}
+
+/** True when pasted text is a plain number this field can hold (no letters, signs or spaces). */
+export function isCleanNumber(text: string, decimal: boolean): boolean {
+  return (decimal ? /^\d+(\.\d+)?$/ : /^\d+$/).test(text.trim());
 }

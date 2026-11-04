@@ -34,6 +34,18 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && menuBtn?.getAttribute('aria-expanded') === 'true') { setMenu(false); menuBtn.focus(); }
 });
 
+// Someone with a saved HomeOS login sees "Open HomeOS" instead of "Sign in" (the button goes straight in).
+try {
+  const signedIn = Object.keys(localStorage).some((k) => /^sb-.+-auth-token$/.test(k) && localStorage.getItem(k));
+  if (signedIn) {
+    document.querySelectorAll('a[href="/?signin"]').forEach((a) => {
+      for (const node of a.childNodes) {
+        if (node.nodeType === 3 && node.textContent.trim() === 'Sign in') node.textContent = node.textContent.replace('Sign in', 'Open HomeOS');
+      }
+    });
+  }
+} catch {}
+
 // Smooth wheel scrolling (Lenis, vendored in /home/vendor). Touch keeps the phone's own scrolling.
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 let lenis = null;

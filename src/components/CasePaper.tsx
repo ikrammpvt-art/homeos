@@ -1149,7 +1149,7 @@ export const CasePaper: React.FC = () => {
       </div>
 
       {/* Sticky Floating Clinical Action Dock */}
-      <div className="sticky bottom-3 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-3 px-4 rounded-xl border border-slate-200/90 dark:border-slate-800/90 shadow-xl flex flex-wrap items-center justify-between gap-3 transition-all">
+      <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-3 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-3 px-4 rounded-xl border border-slate-200/90 dark:border-slate-800/90 shadow-xl flex flex-wrap items-center justify-between gap-3 transition-all">
         <div className="flex items-center gap-3 text-xs">
           {/* Print Copy Selector */}
           <div className="flex items-center gap-2 bg-slate-100/90 dark:bg-slate-800/90 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/80">
