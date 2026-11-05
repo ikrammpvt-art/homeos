@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { geminiModels } from '../server/geminiModels.js';
-import { buildFullTranscript, hasNonLatinLetters, isMeaningfulTranscript } from '../server/voiceTranscript.js';
+import { buildFullTranscript, buildNumberedTranscript, countWords, hasNonLatinLetters, isMeaningfulTranscript } from '../server/voiceTranscript.js';
 import { analyzeVoiceWithGemini } from '../server/aiVoiceSynthesizer.js';
 import { transcribeAudioWithGroq } from '../server/groqWhisperService.js';
 
@@ -57,19 +57,32 @@ if (audioPath) {
   console.log(transcript);
 }
 
-line('3 + 4. Full Transcript and case analysis (run side by side, as in the app)');
-const started = Date.now();
-const [full, result] = await Promise.all([
-  buildFullTranscript(transcript, { apiKey: process.env.GEMINI_API_KEY }),
-  analyzeVoiceWithGemini(null, transcript, process.env.GEMINI_API_KEY),
-]);
-console.log(`Both finished in ${((Date.now() - started) / 1000).toFixed(1)} s`);
+// Both ways of labelling the same text, so the doctor can compare them (VOICE_LABEL_MODE in the app).
+const timed = async (label, fn) => {
+  const t = Date.now();
+  const out = await fn();
+  console.log(`${label} finished in ${((Date.now() - t) / 1000).toFixed(1)} s`);
+  return out;
+};
+const seconds = ms => `${(ms / 1000).toFixed(1)} s`;
 
-line('3. Full Transcript');
-console.log(`Speaker labels: ${full.speakerLabels}`);
+line('3a. Full Transcript, "numbered" way (the app default: the words stay Whisper\'s own)');
+const full = await timed('Numbered', () => buildNumberedTranscript(transcript, { apiKey: process.env.GEMINI_API_KEY }));
+console.log(`Speaker labels: ${full.speakerLabels}; lines without a label: ${full.unlabelledLines ?? 0}; lines put into English letters: ${full.romanised ?? 0}`);
+console.log(`Words: Whisper ${countWords(transcript)}, transcript ${countWords(full.text)}`);
 console.log(full.text);
-if (full.speakerLabels !== 'all') fail(`speaker labels are "${full.speakerLabels}" (see the [Voice transcript] lines above for why)`);
+if (full.speakerLabels !== 'all') fail(`speaker labels are "${full.speakerLabels}" (see the [Voice speakers] lines above for why)`);
 if (hasNonLatinLetters(full.text)) fail('some text is still not in English letters');
+
+line('3b. Full Transcript, old "rewrite" way (for comparison only)');
+const old = await timed('Rewrite', () => buildFullTranscript(transcript, { apiKey: process.env.GEMINI_API_KEY }));
+console.log(`Speaker labels: ${old.speakerLabels}; words: ${countWords(old.text)}`);
+console.log(old.text);
+
+line('4. Case analysis on the numbered transcript (as in the app)');
+const analysisStarted = Date.now();
+const result = await analyzeVoiceWithGemini(null, full.text, process.env.GEMINI_API_KEY);
+console.log(`Analysis finished in ${seconds(Date.now() - analysisStarted)}`);
 
 line('4. Case Synthesis & Miasmatic Totality (what Apply Fill writes)');
 console.log(`Answered by: ${result.aiModelUsed}`);

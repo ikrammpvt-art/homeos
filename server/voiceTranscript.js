@@ -6,6 +6,11 @@
  * Whisper cannot tell voices apart, so the labels are worked out by Gemini from what
  * is said (the doctor asks, the patient answers). If Gemini is not reachable, or its
  * answer drops words, the raw lines are kept unlabelled: words are never lost.
+ *
+ * Two ways, chosen by VOICE_LABEL_MODE:
+ * - "numbered" (default): Gemini sees the whole conversation as numbered lines and answers
+ *   only who speaks each line. The words stay exactly as Whisper heard them.
+ * - "rewrite" (old way, kept for comparison): Gemini rewrites each 6000-character chunk with labels.
  */
 
 import { generateWithGemini, geminiModels } from './geminiModels.js';
@@ -16,6 +21,17 @@ const PARALLEL_CHUNKS = 4;
 const CHUNK_TIMEOUT_MS = 45000;
 // All pieces together must finish in this time (Cloud Run stops a request at 5 minutes); late pieces stay unlabelled.
 const TOTAL_BUDGET_MS = 120000;
+const LABEL_TIMEOUT_MS = 90000;
+const ROMAN_TIMEOUT_MS = 60000;
+const ROMAN_BATCH_CHARS = 4000;
+// Labelling needs reading, not reasoning; a small thinking budget keeps it quick.
+const LABEL_THINKING_BUDGET = 512;
+const SPEAKERS = { D: 'Doctor', P: 'Patient', A: 'Attendant' };
+
+/** 'numbered' unless VOICE_LABEL_MODE=rewrite. */
+export function voiceLabelMode(env = process.env) {
+  return String(env.VOICE_LABEL_MODE || '').trim().toLowerCase() === 'rewrite' ? 'rewrite' : 'numbered';
+}
 
 /** True when the transcript holds at least a few real letters, not just "." or silence. */
 export function isMeaningfulTranscript(text) {
@@ -166,4 +182,207 @@ export async function buildFullTranscript(rawText, {
     text: results.map(r => r.text).join('\n'),
     speakerLabels: labelledCount === results.length ? 'all' : (labelledCount > 0 ? 'some' : 'none'),
   };
+}
+
+// ---- "numbered" mode ----
+
+const wordKey = w => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+/** True when a romanised line has (about) the same number of words as the original and no script left. */
+export function lineWordsMatch(original, romanised) {
+  if (hasNonLatinLetters(romanised)) return false;
+  const a = countWords(original);
+  const b = countWords(romanised);
+  if (a === 0) return b === 0;
+  return Math.abs(a - b) <= Math.max(1, Math.round(a * 0.25));
+}
+
+export function buildRomanisePrompt(items) {
+  return `You are a medical transcription assistant for a homeopathy clinic in India.
+Each numbered line below is speech from one consultation, written in Devanagari or Urdu (Arabic) script.
+Rewrite every line in English letters (Roman script), word for word, as it sounds,
+e.g. "mujhe do din se sar mein dard hai". Do NOT translate. Do not add, drop or join words. Keep the numbers.
+Answer only with a JSON object: {"<number>": "<line in English letters>", ...}
+
+${items.map(it => `${it.n}: ${it.text}`).join('\n')}`;
+}
+
+/** Reads the romanised answer; only lines that pass the word check are used. */
+export function parseRomanised(text, items) {
+  let obj;
+  try {
+    const t = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+    obj = JSON.parse(t);
+  } catch {
+    return new Map();
+  }
+  const out = new Map();
+  for (const it of items) {
+    const v = obj && typeof obj === 'object' ? obj[String(it.n)] : undefined;
+    if (typeof v === 'string' && lineWordsMatch(it.text, v)) out.set(it.n, v.trim());
+  }
+  return out;
+}
+
+function batchByChars(items, maxChars) {
+  const batches = [];
+  let current = [];
+  let size = 0;
+  for (const it of items) {
+    if (current.length && size + it.text.length > maxChars) { batches.push(current); current = []; size = 0; }
+    current.push(it);
+    size += it.text.length;
+  }
+  if (current.length) batches.push(current);
+  return batches;
+}
+
+/** Lines in Devanagari/Urdu script are written in English letters; a line that fails the check stays as it was. */
+async function romaniseLines(lines, { apiKey, models, fetchImpl, deadlineAt }) {
+  const items = lines.map((text, i) => ({ n: i + 1, text })).filter(it => hasNonLatinLetters(it.text));
+  if (!items.length) return { lines, romanised: 0, kept: 0 };
+  const batches = batchByChars(items, ROMAN_BATCH_CHARS);
+  const result = lines.slice();
+  let romanised = 0;
+  let next = 0;
+  const worker = async () => {
+    while (next < batches.length) {
+      const batch = batches[next++];
+      let found = new Map();
+      await generateWithGemini({
+        apiKey, models, fetchImpl, deadlineAt, json: true,
+        timeoutMs: ROMAN_TIMEOUT_MS,
+        thinkingBudget: LABEL_THINKING_BUDGET,
+        prompt: buildRomanisePrompt(batch),
+        label: 'Voice romanise',
+        // Most lines must pass; the few that do not stay in their script and are shown as they are.
+        accept: text => { found = parseRomanised(text, batch); return found.size >= Math.ceil(batch.length * 0.8); },
+      });
+      for (const [n, v] of found) { result[n - 1] = v; romanised++; }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(PARALLEL_CHUNKS, batches.length) }, worker));
+  return { lines: result, romanised, kept: items.length - romanised };
+}
+
+export function buildNumberedSpeakerPrompt(lines) {
+  return `You are a medical transcription assistant for a homeopathy clinic in India.
+Below is the complete speech-to-text transcript of one doctor-patient consultation, one numbered line per
+piece of speech. It is Hindi, Hinglish, Marathi, Urdu or English. Read the whole conversation first.
+
+For every line, say who is speaking: D = Doctor, P = Patient, A = Attendant (a relative or companion).
+Decide from what is said and from the flow of the talk: the doctor asks questions and gives advice; the patient
+describes complaints; an attendant speaks about the patient.
+
+Answer with one line per transcript line and nothing else, in this exact form:
+1:D
+2:P
+If the speaker changes inside a line, give the first words where the new speaker starts, copied exactly:
+3:D>P:do hafte se
+Do not rewrite, translate or repeat the transcript. If you cannot tell, leave that line out.
+
+Transcript:
+${lines.map((l, i) => `${i + 1}: ${l}`).join('\n')}`;
+}
+
+/** "3:D>P:do hafte se" -> Map 3 -> { first: 'D', switches: [{ speaker: 'P', phrase: 'do hafte se' }] }. Bad lines are skipped. */
+export function parseSpeakerLabels(text, lineCount) {
+  const labels = new Map();
+  for (const raw of String(text || '').split('\n')) {
+    const m = raw.trim().replace(/^```\w*|```$/g, '').match(/^\[?(\d+)\]?\s*[:.)]?\s*(Doctor|Patient|Attendant|[DPA])\b\s*(.*)$/i);
+    if (!m) continue;
+    const n = Number(m[1]);
+    if (n < 1 || n > lineCount || labels.has(n)) continue;
+    const switches = [];
+    for (const part of m[3].split('>').slice(1)) {
+      const sw = part.match(/^\s*(Doctor|Patient|Attendant|[DPA])\s*:\s*["']?(.+?)["']?\s*$/i);
+      if (sw) switches.push({ speaker: sw[1][0].toUpperCase(), phrase: sw[2] });
+    }
+    labels.set(n, { first: m[2][0].toUpperCase(), switches });
+  }
+  return labels;
+}
+
+/** Cuts one line where each new speaker starts. A phrase that is not found is ignored (no guessing). */
+function splitLine(line, label) {
+  const words = line.split(/\s+/).filter(Boolean);
+  const keys = words.map(wordKey);
+  const turns = [];
+  let speaker = label.first;
+  let start = 0;
+  for (const sw of label.switches) {
+    const phrase = sw.phrase.split(/\s+/).map(wordKey).filter(Boolean);
+    if (!phrase.length) continue;
+    let at = -1;
+    for (let i = start + 1; i + phrase.length <= keys.length; i++) {
+      if (phrase.every((p, j) => keys[i + j] === p)) { at = i; break; }
+    }
+    if (at < 0) continue;
+    turns.push({ speaker, text: words.slice(start, at).join(' ') });
+    speaker = sw.speaker;
+    start = at;
+  }
+  turns.push({ speaker, text: words.slice(start).join(' ') });
+  return turns.filter(t => t.text);
+}
+
+/** Puts the labels on Whisper's own words; joins one speaker's back-to-back lines into one turn. */
+export function applySpeakerLabels(lines, labels) {
+  const turns = [];
+  lines.forEach((line, i) => {
+    const label = labels.get(i + 1);
+    const parts = label ? splitLine(line, label) : [{ speaker: null, text: line }];
+    for (const part of parts) {
+      const last = turns[turns.length - 1];
+      if (part.speaker && last && last.speaker === part.speaker) last.text += ' ' + part.text;
+      else turns.push({ ...part });
+    }
+  });
+  return turns.map(t => (t.speaker ? `${SPEAKERS[t.speaker]}: ${t.text}` : t.text)).join('\n');
+}
+
+/**
+ * "numbered" mode. Returns { text, speakerLabels, romanised, unlabelledLines }.
+ * The words of every line are Whisper's own; only non-Latin script is written in English letters.
+ */
+export async function buildNumberedTranscript(rawText, {
+  apiKey = process.env.GEMINI_API_KEY || '',
+  models = null,
+  fetchImpl = fetch,
+  budgetMs = TOTAL_BUDGET_MS,
+} = {}) {
+  const text = String(rawText || '').trim();
+  if (!isMeaningfulTranscript(text)) return { text, speakerLabels: 'none' };
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+  if (lines.every(l => SPEAKER_LINE.test(l))) return { text, speakerLabels: 'all' };
+  if (!apiKey || apiKey === 'OFFLINE') return { text, speakerLabels: 'none' };
+
+  const deadlineAt = Date.now() + budgetMs;
+  const modelList = models || await geminiModels({ apiKey, fetchImpl });
+  const roman = await romaniseLines(lines, { apiKey, models: modelList, fetchImpl, deadlineAt });
+
+  let labels = new Map();
+  await generateWithGemini({
+    apiKey, models: modelList, fetchImpl, deadlineAt,
+    timeoutMs: LABEL_TIMEOUT_MS,
+    thinkingBudget: LABEL_THINKING_BUDGET,
+    prompt: buildNumberedSpeakerPrompt(roman.lines),
+    label: 'Voice speakers',
+    // An answer that labels fewer than half the lines is treated as a failed answer.
+    accept: answer => { labels = parseSpeakerLabels(answer, roman.lines.length); return labels.size >= Math.ceil(roman.lines.length / 2); },
+  });
+  if (labels.size < Math.ceil(roman.lines.length / 2)) labels = new Map();
+
+  const unlabelledLines = roman.lines.length - labels.size;
+  return {
+    text: applySpeakerLabels(roman.lines, labels),
+    speakerLabels: labels.size === 0 ? 'none' : (unlabelledLines === 0 ? 'all' : 'some'),
+    romanised: roman.romanised,
+    unlabelledLines,
+  };
+}
+
+/** The Full Transcript in the mode set by VOICE_LABEL_MODE. */
+export function buildTranscript(rawText, options = {}) {
+  return voiceLabelMode(options.env) === 'rewrite' ? buildFullTranscript(rawText, options) : buildNumberedTranscript(rawText, options);
 }

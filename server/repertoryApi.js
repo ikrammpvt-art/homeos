@@ -12,7 +12,7 @@ import { handleSheetsApi, handleGoogleCallback } from './sheetsApi.js';
 import { runSheetsSyncOnce } from './sheetsWorker.js';
 import { analyzeVoiceConsultationDynamically, analyzeVoiceWithGemini } from './aiVoiceSynthesizer.js';
 import { transcribeAudioWithGroq } from './groqWhisperService.js';
-import { buildFullTranscript, isMeaningfulTranscript } from './voiceTranscript.js';
+import { buildTranscript, isMeaningfulTranscript, voiceLabelMode } from './voiceTranscript.js';
 import { 
   getWhatsAppConfig, 
   sendWhatsAppTextMessage, 
@@ -1097,7 +1097,9 @@ async function handleRequest(req, res, next) {
     // 12. Dynamic AI Voice Clinical Synthesis (Groq Whisper Large-v3 Scribe + Gemini Flash Repertory Engine)
     if (pathname === '/api/ai-voice-analyze' && req.method === 'POST') {
       try {
+        const timing = { started: Date.now() };
         const body = await readJsonBody(req, 60 * 1024 * 1024);
+        timing.upload = Date.now() - timing.started;
         let transcript = body.transcript || '';
 
         // If audioBase64 is provided, transcribe with Groq Whisper Large-v3
@@ -1110,6 +1112,7 @@ async function handleRequest(req, res, next) {
           transcript = await transcribeAudioWithGroq(audioBuffer, body.mimeType || 'audio/webm', body.language);
           console.log(`[AI Voice Groq] Transcription complete (${transcript.length} chars).`);
         }
+        timing.whisper = Date.now() - timing.started - timing.upload;
 
         // Silence or a stray "." must not be analysed into a made-up case.
         if (!isMeaningfulTranscript(transcript)) {
@@ -1121,11 +1124,19 @@ async function handleRequest(req, res, next) {
         // Only the server's own key is used; a key sent by the browser is ignored.
         const apiKey = process.env.GEMINI_API_KEY || '';
         const database = getDatabase();
-        // The speaker-labelled Full Transcript and the case analysis run side by side to save time.
-        const [full, result] = await Promise.all([
-          buildFullTranscript(transcript, { apiKey }),
-          analyzeVoiceWithGemini(database, transcript, apiKey),
-        ]);
+        // Speakers first, then the case analysis on the labelled text, so the analysis can tell
+        // the patient's own words from the doctor's questions.
+        const mode = voiceLabelMode();
+        let mark = Date.now();
+        // Cloud Run ends a request at 5 minutes: labels get what is left after Whisper, keeping 90 s for the analysis.
+        const labelBudgetMs = Math.max(30000, Math.min(120000, 280000 - (Date.now() - timing.started) - 90000));
+        const full = await buildTranscript(transcript, { apiKey, budgetMs: labelBudgetMs });
+        timing.labels = Date.now() - mark;
+        mark = Date.now();
+        const result = await analyzeVoiceWithGemini(database, full.text || transcript, apiKey);
+        timing.analysis = Date.now() - mark;
+        // Durations and counts only; never patient text.
+        console.log(`[AI Voice] mode=${mode} upload=${timing.upload}ms whisper=${timing.whisper}ms labels=${timing.labels}ms analysis=${timing.analysis}ms total=${Date.now() - timing.started}ms speakers=${full.speakerLabels} unlabelledLines=${full.unlabelledLines ?? '-'} romanised=${full.romanised ?? '-'}`);
         if (result) {
           result.rawTranscript = full.text;
           result.reconstructedTranscript = full.text;

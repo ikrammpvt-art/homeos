@@ -636,7 +636,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
           </div>
 
           <div className="flex items-center gap-1">
-            {isRecording && (
+            {(isRecording || isAnalyzing || isFinishing) && (
               <button
                 type="button"
                 onClick={() => minimize()}

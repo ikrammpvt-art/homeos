@@ -82,14 +82,18 @@ export async function geminiModels({ apiKey, fetchImpl = fetch, configured = (pr
 /**
  * Calls the models in turn until one gives a complete answer that `accept` likes.
  * An answer cut off by the token limit (finishReason MAX_TOKENS) counts as a failure.
+ * `thinkingBudget` (a number) limits the model's thinking tokens for simple jobs; a model that refuses
+ * the setting (HTTP 400) is asked once more without it.
  * Returns { text, model, finishReason } or null. Logs never contain patient text.
  */
 export async function generateWithGemini({
   apiKey, prompt, json = false, temperature = 0, timeoutMs = 45000, deadlineAt = Infinity,
-  accept = () => true, label = 'Gemini', fetchImpl = fetch, models = null,
+  accept = () => true, label = 'Gemini', fetchImpl = fetch, models = null, thinkingBudget = null,
 }) {
   const list = models || await geminiModels({ apiKey, fetchImpl });
-  for (const model of list) {
+  const attempts = list.map(model => ({ model, thinking: thinkingBudget }));
+  for (let i = 0; i < attempts.length; i++) {
+    const { model, thinking } = attempts[i];
     const remaining = deadlineAt - Date.now();
     if (remaining <= 1000) { console.warn(`[${label}]: time limit reached`); break; }
     const controller = new AbortController();
@@ -106,9 +110,15 @@ export async function generateWithGemini({
             temperature,
             maxOutputTokens: Math.min(WANTED_OUTPUT_TOKENS, model.outputTokenLimit || 8192),
             ...(json ? { responseMimeType: 'application/json' } : {}),
+            ...(Number.isFinite(thinking) ? { thinkingConfig: { thinkingBudget: thinking } } : {}),
           },
         }),
       });
+      if (!res.ok && res.status === 400 && Number.isFinite(thinking)) {
+        console.warn(`[${label}]: ${model.name} refused the thinking setting; asking again without it`);
+        attempts.splice(i + 1, 0, { model, thinking: null });
+        continue;
+      }
       if (!res.ok) {
         console.warn(`[${label}]: ${model.name} answered HTTP ${res.status}; trying the next model`);
         continue;

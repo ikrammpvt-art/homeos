@@ -365,6 +365,17 @@ function formatPhysicalGenerals(pg) {
   if (pg.stool) parts.push(`Stool: ${pg.stool}`);
   if (pg.urine) parts.push(`Urine: ${pg.urine}`);
   if (pg.sex) parts.push(`Thermals: ${pg.sex}`);
+  const m = pg.menstrual;
+  if (m && typeof m === 'object') {
+    const bits = [];
+    if (m.lmp) bits.push(`LMP ${m.lmp}`);
+    if (m.cycleLength) bits.push(`cycle ${m.cycleLength}`);
+    if (m.bleedingDuration) bits.push(`bleeding ${m.bleedingDuration}`);
+    if (m.flow) bits.push(`flow ${m.flow}`);
+    const gpal = ['gravida', 'para', 'abortions', 'living'].map((k, i) => (m[k] ? `${'GPAL'[i]}${m[k]}` : '')).filter(Boolean);
+    if (gpal.length) bits.push(gpal.join(' '));
+    if (bits.length) parts.push(`Menstrual/Obstetric: ${bits.join(', ')}`);
+  }
   return parts.join(' | ');
 }
 

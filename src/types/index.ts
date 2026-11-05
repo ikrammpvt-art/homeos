@@ -77,6 +77,17 @@ export interface SymptomEntry {
   symptom?: string;
 }
 
+export interface MenstrualHistory {
+  lmp?: string;
+  cycleLength?: string;
+  bleedingDuration?: string;
+  flow?: string;
+  gravida?: string;
+  para?: string;
+  abortions?: string;
+  living?: string;
+}
+
 export interface PhysicalGenerals {
   appetite: string;
   thirst: string;
@@ -88,6 +99,7 @@ export interface PhysicalGenerals {
   sleep: string;
   dream: string;
   sex: string;
+  menstrual?: MenstrualHistory;
 }
 
 export interface MindLanguages {

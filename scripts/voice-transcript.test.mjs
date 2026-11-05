@@ -249,3 +249,116 @@ test('whole chain with fake Groq + Gemini: Hinglish lines, labels, synthesis, no
     if (savedGroq === undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY = savedGroq;
   }
 });
+
+// ---- "numbered" speaker labels: Whisper's own words, Gemini only says who spoke ----
+import {
+  voiceLabelMode, lineWordsMatch, parseSpeakerLabels, applySpeakerLabels,
+  buildNumberedTranscript, buildNumberedSpeakerPrompt, buildTranscript,
+} from '../server/voiceTranscript.js';
+
+const oneModel = [{ name: 'm', outputTokenLimit: 8192 }];
+// Answers the romanise prompt with `roman`, the speaker prompt with `speakers`.
+const fakeGemini = ({ speakers, roman = '{}' }) => async (url, opts) => {
+  const prompt = JSON.parse(opts.body).contents[0].parts[0].text;
+  return geminiReply(/English letters \(Roman script\), word for word/.test(prompt) ? roman : speakers);
+};
+
+test('label mode is numbered unless set to rewrite', () => {
+  assert.equal(voiceLabelMode({}), 'numbered');
+  assert.equal(voiceLabelMode({ VOICE_LABEL_MODE: 'Rewrite' }), 'rewrite');
+  assert.equal(voiceLabelMode({ VOICE_LABEL_MODE: 'other' }), 'numbered');
+});
+
+test('speaker answer: plain, split, word labels and junk lines', () => {
+  const labels = parseSpeakerLabels('```\n1:D\n2: P\n3:D>P:do hafte se\n[4] Patient\nnonsense\n9:D\n2:D\n```', 4);
+  assert.deepEqual(labels.get(1), { first: 'D', switches: [] });
+  assert.deepEqual(labels.get(2), { first: 'P', switches: [] });
+  assert.deepEqual(labels.get(3), { first: 'D', switches: [{ speaker: 'P', phrase: 'do hafte se' }] });
+  assert.deepEqual(labels.get(4), { first: 'P', switches: [] });
+  assert.equal(labels.size, 4);
+});
+
+test('numbered prompt asks for labels only and shows every line', () => {
+  const p = buildNumberedSpeakerPrompt(['kya hua?', 'sar dard']);
+  assert.match(p, /Do not rewrite, translate or repeat/);
+  assert.match(p, /1: kya hua\?\n2: sar dard/);
+});
+
+test('every word stays exactly as Whisper wrote it, with labels and a split inside a line', async () => {
+  const raw = 'Batayiye, kya takleef hai?\nDo hafte se sar mein dard hai.\nNeend kaisi hai? Raat ko neend nahi aati.\nTheek hai.';
+  const out = await buildNumberedTranscript(raw, {
+    apiKey: 'test', models: oneModel,
+    fetchImpl: fakeGemini({ speakers: '1:D\n2:P\n3:D>P:Raat ko\n4:D' }),
+  });
+  assert.equal(out.speakerLabels, 'all');
+  assert.equal(out.text, 'Doctor: Batayiye, kya takleef hai?\nPatient: Do hafte se sar mein dard hai.\nDoctor: Neend kaisi hai?\nPatient: Raat ko neend nahi aati.\nDoctor: Theek hai.');
+  const words = t => t.replace(/^(Doctor|Patient|Attendant): /gm, '').split(/\s+/).filter(Boolean);
+  assert.deepEqual(words(out.text), words(raw));
+});
+
+test('a split phrase that is not in the line is ignored, not guessed', () => {
+  const text = applySpeakerLabels(['kya hua dard hai'], new Map([[1, { first: 'D', switches: [{ speaker: 'P', phrase: 'bukhar' }] }]]));
+  assert.equal(text, 'Doctor: kya hua dard hai');
+});
+
+test('a line Gemini did not label stays unlabelled', async () => {
+  const raw = 'kya hua?\nsar dard hai\nkab se?';
+  const out = await buildNumberedTranscript(raw, { apiKey: 'test', models: oneModel, fetchImpl: fakeGemini({ speakers: '1:D\n3:D' }) });
+  assert.equal(out.speakerLabels, 'some');
+  assert.equal(out.unlabelledLines, 1);
+  assert.equal(out.text, 'Doctor: kya hua?\nsar dard hai\nDoctor: kab se?');
+});
+
+test('an answer labelling under half the lines, or AI down, keeps the plain words', async () => {
+  const raw = 'kya hua?\nsar dard hai\nkab se?\ndo din se';
+  const few = await buildNumberedTranscript(raw, { apiKey: 'test', models: oneModel, fetchImpl: fakeGemini({ speakers: '1:D' }) });
+  assert.equal(few.speakerLabels, 'none');
+  assert.equal(few.text, raw);
+  const down = await buildNumberedTranscript(raw, { apiKey: 'test', models: oneModel, fetchImpl: async () => { throw new Error('offline'); } });
+  assert.equal(down.speakerLabels, 'none');
+  assert.equal(down.text, raw);
+  const noKey = await buildNumberedTranscript(raw, { apiKey: '', fetchImpl: async () => assert.fail('must not call out') });
+  assert.equal(noKey.text, raw);
+});
+
+test('romanised line must keep its word count and lose its script', () => {
+  assert.equal(lineWordsMatch('सर में दर्द है', 'sar mein dard hai'), true);
+  assert.equal(lineWordsMatch('सर में दर्द है', 'headache'), false);
+  assert.equal(lineWordsMatch('सर में दर्द है', 'sar में dard hai'), false);
+});
+
+test('Devanagari and Urdu lines are put in English letters; a bad one stays as it was', async () => {
+  const raw = 'Batayiye kya hua?\nसर में दर्द है\nسر میں درد ہے';
+  const out = await buildNumberedTranscript(raw, {
+    apiKey: 'test', models: oneModel,
+    fetchImpl: fakeGemini({ roman: '{"2": "sar mein dard hai", "3": "pain"}', speakers: '1:D\n2:P\n3:P' }),
+  });
+  assert.equal(out.romanised, 1);
+  assert.equal(out.text, 'Doctor: Batayiye kya hua?\nPatient: sar mein dard hai سر میں درد ہے');
+});
+
+test('buildTranscript uses the old rewrite way only when asked', async () => {
+  const raw = 'kya hua?\nsar dard hai';
+  const rewrite = await buildTranscript(raw, {
+    env: { VOICE_LABEL_MODE: 'rewrite' }, apiKey: 'test', models: oneModel,
+    fetchImpl: async () => geminiReply('Doctor: kya hua?\nPatient: sar dard hai'),
+  });
+  assert.equal(rewrite.text, 'Doctor: kya hua?\nPatient: sar dard hai');
+  const numbered = await buildTranscript(raw, { env: {}, apiKey: 'test', models: oneModel, fetchImpl: fakeGemini({ speakers: '1:D\n2:P' }) });
+  assert.equal(numbered.text, 'Doctor: kya hua?\nPatient: sar dard hai');
+});
+
+test('thinking limit is sent, and dropped once if the model refuses it', async () => {
+  const bodies = [];
+  const fetchImpl = async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    bodies.push(body);
+    if (body.generationConfig.thinkingConfig) return { ok: false, status: 400 };
+    return { ok: true, json: async () => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'ok' }] } }] }) };
+  };
+  const out = await generateWithGemini({ apiKey: 'k', prompt: 'p', fetchImpl, thinkingBudget: 512, models: oneModel });
+  assert.equal(out.text, 'ok');
+  assert.equal(bodies.length, 2);
+  assert.deepEqual(bodies[0].generationConfig.thinkingConfig, { thinkingBudget: 512 });
+  assert.equal(bodies[1].generationConfig.thinkingConfig, undefined);
+});
