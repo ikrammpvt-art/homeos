@@ -4,6 +4,7 @@ import { CalendarDays, Users, Layers, Stethoscope, MessageSquare, FileSpreadshee
 import { useClinic } from '../../context/ClinicContext';
 import { useAuth } from '../../context/AuthContext';
 import { useHelpDesk } from '../../context/HelpDeskContext';
+import { useVoiceSession } from '../../context/VoiceSessionContext';
 import { formatFullName } from '../../utils/names';
 import { SECTION_LABEL, primarySections, sectionOf, tabForSection, viewsFor, type AppTab, type ShellSection } from '../../utils/shellNav';
 
@@ -41,6 +42,7 @@ const lastTabs: Partial<Record<ShellSection, AppTab>> = {};
 export function useShellNav() {
   const { activeTab, setActiveTab, stats, visits, patients, currentVisitId, setIsWhatsAppOpen, setIsSheetModalOpen, doctorSheetUrl } = useClinic();
   const { user, isDoctor, isReceptionist, isOwner, isPlatformAdmin, logout, setIsStaffModalOpen, setIsAdminPanelOpen } = useAuth();
+  const voice = useVoiceSession();
   const helpDesk = useHelpDesk();
   const role = { isReceptionist };
 
@@ -89,7 +91,7 @@ export function useShellNav() {
   if (helpDesk.available) {
     actions.push({ id: 'help', label: 'Help desk', icon: LifeBuoy, count: helpDesk.unread || undefined, run: helpDesk.open });
   }
-  actions.push({ id: 'signout', label: 'Sign out', icon: LogOut, tone: 'danger', run: logout });
+  actions.push({ id: 'signout', label: 'Sign out', icon: LogOut, tone: 'danger', run: () => { if (voice.confirmLoseRecording('Signing out')) logout(); } });
 
   const startVisit = () => setActiveTab('patients');
 

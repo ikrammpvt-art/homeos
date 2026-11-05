@@ -50,11 +50,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     setSelectedPatientId,
     setActiveTab: setAppTab,
     selectedPatient,
-    updateCurrentVisit, 
-    updateCurrentVisitCaseHistory, 
-    updateCurrentVisitGenerals, 
-    updateCurrentVisitMind,
-    addPrescription,
+    updateVisit,
     addSymptom
   } = useClinic();
 
@@ -88,14 +84,14 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const boundPatient = patients.find(p => p.id === boundVisit?.patientId);
   const boundName = boundPatient ? formatFullName(boundPatient, { withTitle: false }) : 'this patient';
   const onBoundVisit = Boolean(boundVisitId) && shownVisitId === boundVisitId;
-  const [pendingApply, setPendingApply] = useState<null | 'all' | 'rubrics'>(null);
+  const [pendingApply, setPendingApply] = useState<null | 'transcript' | 'synthesis' | 'rubrics'>(null);
   const goToBoundVisit = () => {
     if (!boundVisit) return;
     setSelectedPatientId(boundVisit.patientId);
     setCurrentVisitId(boundVisit.id);
     setAppTab('casepaper');
   };
-  const { focusToken } = useVoiceSession();
+  const { focusToken, setBusy } = useVoiceSession();
 
   // Audio Capture Refs for Groq Whisper Large-v3 (Continuous 1-Hour MediaRecorder)
   const accumulatedTranscriptRef = useRef<string>(currentVisit?.caseHistory?.audioTranscript || '');
@@ -213,20 +209,30 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   // "Voice Case Taking" pressed again while a session runs: show the window instead of the pill.
   useEffect(() => { if (focusToken) { setIsMinimized(false); setPillFollow(null); } }, [focusToken]);
 
+  // Recording or analysing: leaving the page (Home, reload, sign out) would lose it, so the app asks first.
+  useEffect(() => { setBusy(isRecording || isFinishing || isAnalyzing); }, [isRecording, isFinishing, isAnalyzing, setBusy]);
+  useEffect(() => () => setBusy(false), [setBusy]);
+
   // Write results only into the visit this recording belongs to. Runs after a render, so it always
   // uses that visit's latest data rather than what was on screen when the analysis started.
+  // The transcript and the case synthesis are saved straight into that visit from any screen;
+  // rubrics go to the open case paper, so they wait until that visit is on screen.
   useEffect(() => {
-    if (!pendingApply || !analysisResult || !onBoundVisit) return;
+    if (!pendingApply || !analysisResult) return;
+    if (pendingApply === 'transcript' || pendingApply === 'synthesis') {
+      if (!boundVisit) return;
+      if (pendingApply === 'transcript') saveFullTranscript(analysisResult, boundVisit);
+      else applyCaseSynthesis(analysisResult, boundVisit);
+      setPendingApply(null);
+      return;
+    }
+    if (!onBoundVisit) return;
     // Saving needs the visit formally picked; the case paper may only be showing it as the newest one.
     if (!currentVisitId && boundVisitId) { setCurrentVisitId(boundVisitId); return; }
-    if (pendingApply === 'all') {
-      applyAnalysisToCaseAndSheets(analysisResult, analysisResult.rawTranscript || analysisResult.reconstructedTranscript || transcript || '');
-    } else {
-      applyRubricsToCase(analysisResult);
-    }
+    applyRubricsToCase(analysisResult);
     setPendingApply(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingApply, analysisResult, onBoundVisit, currentVisitId]);
+  }, [pendingApply, analysisResult, onBoundVisit, currentVisitId, boundVisit]);
 
   // Hold the dark header and drag: the window turns into the pill under the pointer.
   const onHeaderPointerDown = (e: React.PointerEvent) => {
@@ -276,7 +282,8 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
       supportedMimeTypeRef.current = mimeType || 'audio/webm';
 
       audioChunksRef.current = [];
-      const options = mimeType ? { mimeType } : undefined;
+      // 24 kbit/s is clear for speech and keeps an hour near 11 MB (the speech service takes up to 25 MB).
+      const options: MediaRecorderOptions = { audioBitsPerSecond: 24000, ...(mimeType ? { mimeType } : {}) };
       const mediaRecorder = new MediaRecorder(stream, options);
 
       mediaRecorder.ondataavailable = (event: BlobEvent) => {
@@ -416,6 +423,21 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
         return;
       }
 
+      // The speech service refuses files over 25 MB; say so now instead of after a long upload.
+      if (audioBlob.size > 25 * 1024 * 1024) {
+        setIsFinishing(false);
+        const keep = window.confirm(`This recording is ${(audioBlob.size / 1048576).toFixed(1)} MB, over the 25 MB the speech service accepts, so it cannot be written out. Download the audio file to keep it?`);
+        if (keep) {
+          const url = URL.createObjectURL(audioBlob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `consultation-${new Date().toISOString().slice(0, 16).replace(':', '')}.${mimeType.includes('mp4') ? 'm4a' : mimeType.includes('ogg') ? 'ogg' : 'webm'}`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 10000);
+        }
+        return;
+      }
+
       const reader = new FileReader();
       reader.readAsDataURL(audioBlob);
       reader.onloadend = () => {
@@ -460,13 +482,23 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
 
       if (resp.ok) {
         const data = await resp.json();
+        if (data.noSpeech) {
+          setIsAnalyzing(false);
+          alert('No speech was heard in the recording. Nothing was saved. Check the microphone and record again.');
+          return;
+        }
         if (data.success && data.result) {
           finalResult = data.result;
           finalTranscript = data.transcript || data.result.rawTranscript || finalTranscript;
         }
       } else {
-        const errText = await resp.text();
-        console.warn('Groq/Gemini AI Voice Analyze backend warning:', errText);
+        const data = await resp.json().catch(() => null);
+        if (data?.tooLarge) {
+          setIsAnalyzing(false);
+          alert(`${data.error} Nothing was saved. Please record shorter parts (under about 2 hours each).`);
+          return;
+        }
+        console.warn('AI voice analysis failed with HTTP', resp.status);
       }
     } catch (err) {
       console.warn('Backend AI analysis endpoint unavailable, using local synthesizer fallback', err);
@@ -479,89 +511,41 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
       return;
     }
 
-    if (!finalResult.reconstructedTranscript) {
-      finalResult.reconstructedTranscript = finalTranscript;
-    }
+    // The Full Transcript is kept in English letters: any Devanagari left (AI step unavailable) is transliterated.
+    if (containsDevanagari(finalTranscript)) finalTranscript = devanagariToEnglishAlphabet(finalTranscript);
+    finalResult.reconstructedTranscript = finalTranscript;
     finalResult.rawTranscript = finalTranscript;
 
     setTranscript(finalTranscript);
     accumulatedTranscriptRef.current = finalTranscript;
     setAnalysisResult(finalResult);
     setIsAnalyzing(false);
-    setActiveTab('analysis');
+    setActiveTab('transcript');
 
-    // Fill the case paper, but only for the visit this recording belongs to (see the effect above).
-    setPendingApply('all');
+    // Save the whole conversation into the Full Transcript box of the visit this recording belongs to
+    // (see the effect above). Nothing else on the case paper changes until the doctor presses Apply Fill.
+    setPendingApply('transcript');
   };
 
-  // Synchronize extracted totality to Case Paper, Repertory Desk Clipboards, and Google Sheets Single-Row 35-Column Totality
-  const applyAnalysisToCaseAndSheets = (result: HindiCaseAnalysisResult, rawOrReconstructedText: string) => {
-    if (!result) return;
-    const rubrics = result.extractedRubrics || [];
+  // The whole conversation, every line, goes into the visit's Full Transcript (Sheet column AF).
+  const saveFullTranscript = (result: HindiCaseAnalysisResult, visit: NonNullable<typeof boundVisit>) => {
+    const text = (result.rawTranscript || '').trim();
+    if (text) updateVisit(visit.id, { caseHistory: { ...visit.caseHistory, audioTranscript: text } });
+  };
 
-    // 1. Sync into the open patient's Repertory Desk clipboard
-    if (rubrics.length > 0) {
-      addRubricsToClipboard(rubricClipboardKey(selectedPatient?.clinicId, selectedPatient?.id), rubrics);
-
-      // Add top rubrics as symptoms in Case Paper
-      rubrics.slice(0, 8).forEach(rubric => {
-        addSymptom({
-          location: rubric.chapter || 'Constitutional',
-          sensation: rubric.rubric_name || rubric.full_path,
-          modalities: result.chiefComplaints?.modalities || 'Worse exertion/stress; better rest',
-          concomitant: result.chiefComplaints?.concomitant || '',
-          rubricName: rubric.full_path || rubric.rubric_name,
-          symptom: rubric.rubric_name || rubric.full_path,
-        });
-      });
+  // Apply Fill writes only "Case Synthesis & Miasmatic Totality". Every other field stays as the doctor left it.
+  const applyCaseSynthesis = (result: HindiCaseAnalysisResult, visit: NonNullable<typeof boundVisit>) => {
+    const synthesis = (result.caseSynthesis || '').trim();
+    if (!synthesis) return;
+    const existing = (visit.caseHistory?.summaryOfTheCase || '').trim();
+    if (existing && existing !== synthesis &&
+        !window.confirm('Case Synthesis & Miasmatic Totality already has text. Replace it with the AI synthesis?')) {
+      return;
     }
-
-    // 2. Update Chief Complaints & History
-    const fullTranscriptText = rawOrReconstructedText || result.reconstructedTranscript || result.rawTranscript || '';
-    updateCurrentVisitCaseHistory({
-      chiefComplaints: result.chiefComplaints 
-        ? `• [${result.chiefComplaints.location}]: ${result.chiefComplaints.sensation}\n  (घट-बढ़ / Modalities: ${result.chiefComplaints.modalities})\n  (सह-लक्षण / Concomitants: ${result.chiefComplaints.concomitant})`
-        : '',
-      associatedComplaints: result.englishSummary,
-      ongoingMedicine: result.caseHistory?.ongoingMedicine,
-      familyHistory: result.caseHistory?.familyHistory,
-      sexualAndSurgicalHistory: result.caseHistory?.sexualAndSurgicalHistory,
-      diseaseHistoryAndPattern: result.caseHistory?.diseaseHistoryAndPattern,
-      turningAndTriggeringPoints: result.caseHistory?.turningAndTriggeringPoints,
-      investigationDietAdvised: result.caseHistory?.investigationDietAdvised,
-      medicinePrescribedNotes: result.caseHistory?.medicinePrescribedNotes,
-      rubricAndGesture: result.caseHistory?.rubricAndGesture,
-      remediesAndReviewCase: result.caseHistory?.remediesAndReviewCase,
-      summaryOfTheCase: result.caseHistory?.summaryOfTheCase,
-      feesSpecialInstructionSos: result.caseHistory?.feesSpecialInstructionSos,
-      audioTranscript: fullTranscriptText.slice(0, 5000),
+    const text = (result.rawTranscript || '').trim();
+    updateVisit(visit.id, {
+      caseHistory: { ...visit.caseHistory, summaryOfTheCase: synthesis, ...(text ? { audioTranscript: text } : {}) },
     });
-
-    // 3. Update Physical Generals
-    if (result.physicalGenerals) {
-      updateCurrentVisitGenerals(result.physicalGenerals);
-    }
-
-    // 4. Update Mind Languages
-    if (result.mindLanguages) {
-      updateCurrentVisitMind(result.mindLanguages);
-    }
-
-    // 5. Preload Top Prescribed Remedy
-    if (result.topRemedies && result.topRemedies.length > 0) {
-      const best = result.topRemedies[0];
-      addPrescription({
-        medicineName: best.name,
-        potency: best.potency,
-        prescription: '4 globules in morning on empty stomach',
-        tips: 'Take dry on tongue, avoid raw onions/garlic 20m before & after',
-        days: 14,
-        yesGenericName: best.name,
-      });
-    }
-
-    // The Google Sheet row is written by the server from the saved visit.
-
     setAppliedToast(true);
     setTimeout(() => setAppliedToast(false), 3000);
   };
@@ -594,10 +578,13 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     setTimeout(() => setRubricsAppliedToast(false), 3000);
   };
 
-  // Manual trigger button to auto-fill Case Paper & sync to sheets
-  const handleAutoFillCasePaper = () => {
+  const handleApplyFill = () => {
     if (!analysisResult) return;
-    setPendingApply('all');
+    if (!(analysisResult.caseSynthesis || '').trim()) {
+      alert('The AI could not write a case synthesis for this consultation (the AI service was not reachable). Nothing was changed. Try Clear and record again, or write the synthesis yourself.');
+      return;
+    }
+    setPendingApply('synthesis');
   };
 
   if (!isOpen) return null;
@@ -726,7 +713,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
 
         {/* Main Content Area */}
         <div className="p-6 overflow-y-auto flex-1 space-y-6 bg-slate-50/50 dark:bg-slate-950">
-          {pendingApply && !onBoundVisit && (
+          {pendingApply && (pendingApply === 'rubrics' ? !onBoundVisit : !boundVisit) && (
             <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-4 py-3">
               <p className="text-sm text-amber-900 dark:text-amber-200">
                 This recording is for <strong>{boundName}</strong>. Nothing has been added yet; it goes only into their case paper.
@@ -901,7 +888,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                         : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                     }`}
                   >
-                    Consultation Summary (English Script)
+                    Case Synthesis
                   </button>
                   <button
                     onClick={() => setActiveTab('transcript')}
@@ -927,11 +914,12 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                     </button>
                   )}
                   <button
-                    onClick={handleAutoFillCasePaper}
+                    onClick={handleApplyFill}
+                    title="Fills only Case Synthesis & Miasmatic Totality. Other fields are not changed."
                     className="px-3.5 py-1.5 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer flex items-center gap-1.5 transition-colors"
                   >
                     <Check className="w-3.5 h-3.5" />
-                    <span>Auto-Fill Case Paper</span>
+                    <span>Apply Fill</span>
                   </button>
                 </div>
               </div>
@@ -1162,58 +1150,50 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
               {activeTab === 'summary' && (
                 <div className="p-5 bg-teal-50/40 dark:bg-teal-950/20 rounded-xl border border-teal-200 dark:border-teal-900/40 space-y-4">
                   <h4 className="text-sm font-bold text-teal-950 dark:text-teal-300">
-                    Clinical Consultation Summary (English Script)
+                    Case Synthesis & Miasmatic Totality
                   </h4>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    Apply Fill puts this text into that box on the case paper. No other field is changed.
+                  </p>
                   <div className="bg-white dark:bg-slate-900 p-4 rounded-lg border border-teal-200 dark:border-teal-900/40 text-sm leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-line">
-                    {analysisResult.hindiSummary}
+                    {(analysisResult.caseSynthesis || '').trim()
+                      || 'The AI service was not reachable, so no case synthesis was written. Nothing will be filled.'}
                   </div>
                 </div>
               )}
 
-              {/* Tab 4: Raw & Polished Transcript */}
+              {/* Tab 4: Full Transcript, every line in order with speaker labels */}
               {activeTab === 'transcript' && (
-                <div className="p-4 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-4">
-                  {analysisResult.reconstructedTranscript && (
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-teal-800 dark:text-teal-300 flex items-center gap-1.5">
-                          <Sparkles className="w-3.5 h-3.5" />
-                          <span>Gemini Polished Clinical Dialogue (Speech Reconstructed)</span>
-                        </span>
-                        <span className="text-[10px] font-mono bg-teal-100 dark:bg-teal-950/80 px-2 py-0.5 rounded text-teal-800 dark:text-teal-300">
-                          Phonetically Corrected
-                        </span>
-                      </div>
-                      <div className="bg-white dark:bg-slate-950 p-4 rounded-lg border border-teal-200 dark:border-teal-800/60 font-mono text-xs leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-line max-h-60 overflow-y-auto">
-                        {analysisResult.reconstructedTranscript}
-                      </div>
-                    </div>
+                <div className="p-4 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                      Full Transcript ({analysisResult.rawTranscript.length} characters)
+                    </span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Saved to the case paper's Voice Audio Transcript box
+                    </span>
+                  </div>
+                  {/[\u0590-\u08FF\u0900-\u0DFF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(analysisResult.rawTranscript) && (
+                    <p className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 rounded px-2.5 py-1.5">
+                      Some words are still in Urdu or another script: the AI could not convert that part to English letters. Check those lines.
+                    </p>
                   )}
-
-                  <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                        Raw Spoken Audio Transcript ({analysisResult.rawTranscript.length} characters)
-                      </span>
-                      {containsDevanagari(analysisResult.rawTranscript) && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const transliterated = devanagariToEnglishAlphabet(analysisResult.rawTranscript);
-                            setAnalysisResult({ ...analysisResult, rawTranscript: transliterated });
-                            setTranscript(transliterated);
-                            accumulatedTranscriptRef.current = transliterated;
-                          }}
-                          className="px-2.5 py-1 bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/60 dark:hover:bg-teal-900 border border-teal-300 dark:border-teal-800 text-teal-800 dark:text-teal-300 rounded text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <Languages className="w-3.5 h-3.5" />
-                          <span>Transliterate to English Alphabet</span>
-                        </button>
-                      )}
-                    </div>
-                    <div className="bg-white dark:bg-slate-950 p-4 rounded-lg border border-slate-200 dark:border-slate-800 font-mono text-xs leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-line max-h-60 overflow-y-auto">
-                      {analysisResult.rawTranscript}
-                    </div>
+                  {analysisResult.speakerLabels !== 'all' && (
+                    <p className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 rounded px-2.5 py-1.5">
+                      {analysisResult.speakerLabels === 'some'
+                        ? 'Some lines have no Doctor / Patient label: the AI could not label that part, so it is kept word for word.'
+                        : 'No Doctor / Patient labels: the AI could not be reached, so the words are kept exactly as heard.'}
+                    </p>
+                  )}
+                  <div className="bg-white dark:bg-slate-950 p-4 rounded-lg border border-slate-200 dark:border-slate-800 text-xs leading-relaxed text-slate-800 dark:text-slate-200 max-h-96 overflow-y-auto space-y-1.5">
+                    {analysisResult.rawTranscript.split('\n').filter(line => line.trim()).map((line, i) => {
+                      const m = line.match(/^(Doctor|Patient|Attendant)\s*:\s*(.*)$/i);
+                      return m ? (
+                        <p key={i}>
+                          <span className={`font-semibold ${m[1].toLowerCase() === 'doctor' ? 'text-teal-800 dark:text-teal-300' : 'text-slate-900 dark:text-white'}`}>{m[1]}:</span>{' '}{m[2]}
+                        </p>
+                      ) : <p key={i}>{line}</p>;
+                    })}
                   </div>
                 </div>
               )}
@@ -1257,7 +1237,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
 
           {appliedToast && (
             <span className="text-xs font-medium text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/80 border border-teal-200 dark:border-teal-800 px-3 py-1 rounded-lg">
-              ✓ Successfully applied to Case Paper
+              ✓ Case Synthesis & Miasmatic Totality filled
             </span>
           )}
 

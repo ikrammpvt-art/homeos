@@ -12,6 +12,7 @@ import { handleSheetsApi, handleGoogleCallback } from './sheetsApi.js';
 import { runSheetsSyncOnce } from './sheetsWorker.js';
 import { analyzeVoiceConsultationDynamically, analyzeVoiceWithGemini } from './aiVoiceSynthesizer.js';
 import { transcribeAudioWithGroq } from './groqWhisperService.js';
+import { buildFullTranscript, isMeaningfulTranscript } from './voiceTranscript.js';
 import { 
   getWhatsAppConfig, 
   sendWhatsAppTextMessage, 
@@ -1110,20 +1111,40 @@ async function handleRequest(req, res, next) {
           console.log(`[AI Voice Groq] Transcription complete (${transcript.length} chars).`);
         }
 
-        const apiKey = body.geminiApiKey || process.env.GEMINI_API_KEY || '';
+        // Silence or a stray "." must not be analysed into a made-up case.
+        if (!isMeaningfulTranscript(transcript)) {
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ success: false, noSpeech: true, error: 'No speech was heard in the recording.' }));
+          return;
+        }
+
+        // Only the server's own key is used; a key sent by the browser is ignored.
+        const apiKey = process.env.GEMINI_API_KEY || '';
         const database = getDatabase();
-        const result = await analyzeVoiceWithGemini(database, transcript, apiKey);
+        // The speaker-labelled Full Transcript and the case analysis run side by side to save time.
+        const [full, result] = await Promise.all([
+          buildFullTranscript(transcript, { apiKey }),
+          analyzeVoiceWithGemini(database, transcript, apiKey),
+        ]);
         if (result) {
-          result.rawTranscript = transcript;
+          result.rawTranscript = full.text;
+          result.reconstructedTranscript = full.text;
+          result.speakerLabels = full.speakerLabels;
         }
 
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ success: true, result, transcript }));
+        res.end(JSON.stringify({ success: true, result, transcript: full.text }));
       } catch (err) {
         console.error('[AI Voice Analyze Error]:', err.message);
-        res.statusCode = 500;
+        const tooLarge = err.code === 'AUDIO_TOO_LARGE';
+        res.statusCode = tooLarge ? 413 : 500;
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ success: false, error: err.message || 'Failed to analyze consultation' }));
+        // Plain messages only: provider error bodies are logged above, not sent to the browser.
+        res.end(JSON.stringify({
+          success: false,
+          tooLarge,
+          error: tooLarge ? err.message : 'The speech service or the AI could not process this recording.',
+        }));
       }
       return;
     }

@@ -234,6 +234,14 @@ textarea {
   border-color: rgba(255, 255, 255, 0.07);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 14px 34px -22px rgba(0, 0, 0, 0.7);
 }
+/* The search window's input sits inside its own bordered field (which shows the focus ring), so the general field style is switched off for it. */
+input.cmdk-input {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: none;
+  padding: 0;
+}
 /* Pop-up windows get real blur behind them. */
 [role="dialog"] > div[class~="bg-white"],
 [role="dialog"][class~="bg-white"] {

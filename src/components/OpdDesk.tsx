@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { prnMatches } from '../utils/prn';
-import { hpIdMatches } from '../utils/patientId';
+import { findPatients } from '../utils/patientSearch';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
 import { 
@@ -161,15 +160,8 @@ export const OpdDesk: React.FC = () => {
     return { label: 'High', color: 'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-400 border-rose-200 dark:border-rose-800/60' };
   };
 
-  const filteredPatients = patientSearch.trim()
-    ? patients.filter(
-        p =>
-          prnMatches(p.prn, patientSearch) ||
-          hpIdMatches(p.hpId, patientSearch) ||
-          `${p.firstName} ${p.surname}`.toLowerCase().includes(patientSearch.toLowerCase()) ||
-          p.phone.includes(patientSearch)
-      )
-    : [];
+  // Spelling mistakes allowed; best match first (exact PRN on top).
+  const filteredPatients = findPatients(patients, patientSearch, 30).map(h => h.patient);
 
   return (
     <div className="app-page space-y-4">

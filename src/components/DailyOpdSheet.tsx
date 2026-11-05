@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { fuzzyFilter } from '../utils/fuzzySearch';
+import { normalizePrn } from '../utils/prn';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
 import { DeleteVisitDialog } from './DeleteVisitDialog';
@@ -65,18 +67,17 @@ export const DailyOpdSheet: React.FC = () => {
   });
 
   // Filter rows
-  const filteredRows = rows.filter(row => {
-    const matchesSearch = 
-      row.name.toLowerCase().includes(search.toLowerCase()) ||
-      row.phone.includes(search) ||
-      row.prn.toLowerCase().includes(search.toLowerCase()) ||
-      row.medicine.toLowerCase().includes(search.toLowerCase());
-
-    const matchesStatus = statusFilter === 'All' || row.status === statusFilter;
-    const matchesDate = selectedDate === 'All' || row.date === selectedDate;
-
-    return matchesSearch && matchesStatus && matchesDate;
-  });
+  // Status and date filter first; then the search, with spelling mistakes allowed (best match first).
+  const filteredRows = fuzzyFilter(
+    rows.filter(row => (statusFilter === 'All' || row.status === statusFilter) && (selectedDate === 'All' || row.date === selectedDate)),
+    search,
+    row => [
+      { key: 'name', text: row.name },
+      { key: 'prn', text: `${row.prn} ${normalizePrn(row.prn)}` },
+      { key: 'phone', text: row.phone, phone: true, weight: 0.9 },
+      { key: 'medicine', text: row.medicine, weight: 0.7 },
+    ],
+  );
 
   const uniqueDates = Array.from(new Set(rows.map(r => r.date).filter(Boolean)));
   const totalCompleted = rows.filter(r => r.status === 'Completed').length;

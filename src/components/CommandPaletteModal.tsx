@@ -1,363 +1,366 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { prnMatches, prnIsExact } from '../utils/prn';
-import { hpIdMatches } from '../utils/patientId';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useClinic } from '../context/ClinicContext';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
-import { 
-  Search, 
-  Stethoscope, 
-  Users, 
-  ClipboardList, 
-  Layers, 
-  FileSpreadsheet, 
-  Database, 
-  Moon, 
-  Sun, 
-  UserPlus, 
-  FileDown, 
-  CornerDownLeft,
-  X
-} from 'lucide-react';
+import { useDialogFocus } from '../hooks/useDialogFocus';
+import { Search, Stethoscope, Users, ClipboardList, Layers, FileSpreadsheet, Database, Moon, Sun, UserPlus, FileText, X } from 'lucide-react';
 import { formatAgeShort } from '../utils/age';
 import { formatFullName } from '../utils/names';
+import { buildSearchIndex, normalize, searchIndex, wordMatchesQuery } from '../utils/fuzzySearch';
+import { findPatients, visitSearchIndex } from '../utils/patientSearch';
+import { earlierVisits } from '../utils/visitHistory';
+import { visitDay } from '../utils/opdQueue';
+import type { Patient } from '../types';
 
 interface CommandPaletteModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
+type Group = 'Recent patients' | 'Patients' | 'Found in visits' | 'Go to';
+
 interface PaletteItem {
   id: string;
+  group: Group;
   title: string;
   subtitle?: string;
-  category: string;
+  /** Why it matched, when it was not the title ("phone", "PRN"). */
+  reason?: string;
   icon: React.ComponentType<{ className?: string }>;
   action: () => void;
 }
 
+interface Command {
+  id: string;
+  title: string;
+  keywords: string;
+  icon: PaletteItem['icon'];
+  run: () => void;
+  doctorOnly?: boolean;
+}
+
+const REASON: Record<string, string> = { phone: 'phone', city: 'city', occupation: 'occupation', email: 'email' };
+const VISIT_REASON: Record<string, string> = {
+  complaint: 'complaint', associated: 'complaint', synthesis: 'case synthesis', remedy: 'remedy', rubric: 'rubric', notes: 'notes',
+};
+
+/** A short piece of text around the first word that matched, for the visit rows. */
+function snippet(text: string, query: string): string {
+  const parts = String(text || '').replace(/\s+/g, ' ').trim().split(' ');
+  const at = parts.findIndex(w => wordMatchesQuery(w, query));
+  if (at < 0) return '';
+  const from = Math.max(0, at - 4);
+  const piece = parts.slice(from, at + 8).join(' ');
+  return `${from > 0 ? '…' : ''}${piece}${at + 8 < parts.length ? '…' : ''}`;
+}
+
+/** The title with the matching words in bold and underlined. */
+const Highlighted: React.FC<{ text: string; query: string }> = ({ text, query }) => {
+  if (!query.trim()) return <>{text}</>;
+  return (
+    <>
+      {text.split(/(\s+)/).map((part, i) =>
+        part.trim() && wordMatchesQuery(part, query)
+          ? <mark key={i} className="bg-transparent text-inherit font-semibold underline decoration-[#debea0] decoration-2 underline-offset-2">{part}</mark>
+          : <React.Fragment key={i}>{part}</React.Fragment>,
+      )}
+    </>
+  );
+};
+
 export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({ isOpen, onClose }) => {
-  const { 
-    patients, 
-    visits, 
-    setSelectedPatientId, 
-    setCurrentVisitId, 
-    setActiveTab 
-  } = useClinic();
+  const { patients, visits, activeTab, setSelectedPatientId, setCurrentVisitId, setActiveTab } = useClinic();
   const { isDark, toggleTheme } = useTheme();
-  const { isDoctor, isReceptionist } = useAuth();
+  const { isReceptionist } = useAuth();
 
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const backdropDown = useRef(false);
+  const keyboardMoved = useRef(false);
+  // Focus moves in on open, Tab stays inside, Escape closes from anywhere, focus returns to the opener.
+  const boxRef = useDialogFocus<HTMLDivElement>(isOpen, onClose);
+  const deferredQuery = useDeferredValue(query);
+  const q = deferredQuery.trim();
 
-  // Auto-focus on open
   useEffect(() => {
-    if (isOpen) {
-      setQuery('');
-      setSelectedIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 40);
-    }
+    if (!isOpen) return;
+    setQuery('');
+    setSelectedIndex(0);
+    // The page behind must not scroll while the window is open.
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = previous; };
   }, [isOpen]);
 
-  // Global Esc listener is handled, plus internal keyboard navigation
-  const q = query.trim().toLowerCase();
+  // A screen change from anywhere else (a shortcut, the voice window) closes the search.
+  const openedOnTab = useRef(activeTab);
+  useEffect(() => { if (isOpen) openedOnTab.current = activeTab; }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (isOpen && activeTab !== openedOnTab.current) onClose(); }, [activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 1. Navigation items
-  const navItems: PaletteItem[] = [
-    {
-      id: 'casepaper',
-      title: 'Consultation Desk',
-      category: 'Navigation',
-      icon: Stethoscope,
-      action: () => {
-        setActiveTab('casepaper');
-        onClose();
-      }
-    },
-    {
-      id: 'opd',
-      title: 'OPD Queue & Intake',
-      category: 'Navigation',
-      icon: ClipboardList,
-      action: () => {
-        setActiveTab('opd');
-        onClose();
-      }
-    },
-    {
-      id: 'patients',
-      title: 'Patient Directory & Registration',
-      category: 'Navigation',
-      icon: Users,
-      action: () => {
-        setActiveTab('patients');
-        onClose();
-      }
-    },
-    {
-      id: 'repertory',
-      title: 'Radar Repertory Engine',
-      category: 'Navigation',
-      icon: Layers,
-      action: () => {
-        setActiveTab('repertory');
-        onClose();
-      }
-    },
-    {
-      id: 'sheet',
-      title: 'Daily OPD Register',
-      category: 'Navigation',
-      icon: FileSpreadsheet,
-      action: () => {
-        setActiveTab('sheet');
-        onClose();
-      }
-    },
-    {
-      id: 'masterdata',
-      title: 'Master Client Data & Excel Export',
-      category: 'Navigation',
-      icon: Database,
-      action: () => {
-        setActiveTab('masterdata');
-        onClose();
-      }
-    },
-  ].filter(item => !(isReceptionist && (item.id === 'casepaper' || item.id === 'repertory' || item.id === 'sheet')));
+  // Indexes are built once per data change, not on every keystroke (the patient one lives in findPatients).
+  // Receptionists never see clinical text, so visits are not indexed for them at all.
+  const visitIndex = useMemo(() => visitSearchIndex(visits, isReceptionist), [visits, isReceptionist]);
 
-  // 2. Action items
-  const actionItems: PaletteItem[] = [
-    {
-      id: 'new_patient',
-      title: 'Register New Patient (Intake)',
-      category: 'Actions',
-      icon: UserPlus,
-      action: () => {
-        setActiveTab('patients');
-        onClose();
-      }
-    },
-    {
-      id: 'export_data',
-      title: 'Export OPD & Patient Records to Excel',
-      category: 'Actions',
-      icon: FileDown,
-      action: () => {
-        setActiveTab('masterdata');
-        onClose();
-      }
-    },
-    {
-      id: 'toggle_theme',
-      title: isDark ? 'Switch to Day Mode' : 'Switch to Evening Clinic Eye-Comfort Mode',
-      category: 'Preferences',
-      icon: isDark ? Sun : Moon,
-      action: () => {
-        toggleTheme();
-        onClose();
-      }
-    }
-  ];
+  const patientById = useMemo(() => new Map(patients.map(p => [p.id, p])), [patients]);
+  const today = visitDay();
 
-  // 3. Matched Patients
-  const matchedPatients: PaletteItem[] = q
-    ? patients
-        .filter(p => 
-          prnMatches(p.prn, q) ||
-          hpIdMatches(p.hpId, q) ||
-          `${p.firstName} ${p.middleName || ''} ${p.surname}`.toLowerCase().includes(q) ||
-          p.phone.includes(q)
-        )
-        .sort((a, b) => Number(prnIsExact(b.prn, q)) - Number(prnIsExact(a.prn, q)))
-        .slice(0, 5)
-        .map(p => ({
-          id: `patient_${p.id}`,
-          title: formatFullName({ title: p.title, firstName: p.firstName, surname: p.surname }),
-          subtitle: [`PRN: ${p.prn}`, formatAgeShort(p), p.phone].filter(Boolean).join(' • '),
-          category: 'Patients',
-          icon: Users,
-          action: () => {
-            setSelectedPatientId(p.id);
-            const patVisits = visits.filter(v => v.patientId === p.id);
-            if (patVisits.length > 0) {
-              setCurrentVisitId(patVisits[0].id);
-            }
-            if (isReceptionist) {
-              setActiveTab('opd');
-            } else {
-              setActiveTab('casepaper');
-            }
-            onClose();
-          }
-        }))
-    : [];
-
-  const filteredNav = navItems.filter(item => 
-    !q || item.title.toLowerCase().includes(q)
-  );
-
-  const filteredActions = actionItems.filter(item => 
-    !q || item.title.toLowerCase().includes(q)
-  );
-
-  // Consolidated items list for keyboard navigation
-  const allItems: PaletteItem[] = [
-    ...matchedPatients,
-    ...filteredNav,
-    ...filteredActions
-  ];
-
-  // Handle arrow keys and Enter
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setSelectedIndex(prev => (prev + 1 < allItems.length ? prev + 1 : 0));
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setSelectedIndex(prev => (prev - 1 >= 0 ? prev - 1 : allItems.length - 1));
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      if (allItems[selectedIndex]) {
-        allItems[selectedIndex].action();
-      }
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      onClose();
-    }
+  const openPatient = (p: Patient) => {
+    setSelectedPatientId(p.id);
+    // Open the newest visit, not whichever happens to be first in the list.
+    const latest = earlierVisits(visits, p.id)[0];
+    if (latest) setCurrentVisitId(latest.id);
+    setActiveTab(isReceptionist ? 'opd' : 'casepaper');
+    onClose();
   };
 
-  // Scroll active item into view
-  useEffect(() => {
-    if (listRef.current) {
-      const activeEl = listRef.current.querySelector('[data-selected="true"]');
-      if (activeEl) {
-        activeEl.scrollIntoView({ block: 'nearest' });
+  const patientRow = (p: Patient, group: Group, reason?: string): PaletteItem => ({
+    id: `patient_${p.id}`,
+    group,
+    title: formatFullName({ title: p.title, firstName: p.firstName, middleName: p.middleName, surname: p.surname }),
+    subtitle: [`PRN ${p.prn}`, formatAgeShort(p), p.phone].filter(Boolean).join(' · '),
+    reason,
+    icon: Users,
+    action: () => openPatient(p),
+  });
+
+  const go = (tab: Parameters<typeof setActiveTab>[0]) => () => { setActiveTab(tab); onClose(); };
+  const commands: Command[] = [
+    { id: 'casepaper', title: 'Consultation', keywords: 'case paper consult doctor visit desk rx prescription print medicine', icon: Stethoscope, run: go('casepaper'), doctorOnly: true },
+    { id: 'sheet', title: 'Today: Register', keywords: 'daily opd register sheet list today', icon: FileSpreadsheet, run: go('sheet'), doctorOnly: true },
+    { id: 'opd', title: 'Today: Queue & vitals', keywords: 'opd queue waiting vitals token bp weight', icon: ClipboardList, run: go('opd') },
+    { id: 'patients', title: 'Patients: Intake', keywords: 'patients register registration intake follow up form', icon: Users, run: go('patients') },
+    { id: 'new_patient', title: 'Register a new patient', keywords: 'new add register patient intake form22', icon: UserPlus, run: go('patients') },
+    { id: 'masterdata', title: 'Patients: All records', keywords: 'all records master data export excel csv download', icon: Database, run: go('masterdata'), doctorOnly: true },
+    { id: 'repertory', title: 'Repertory', keywords: 'repertory rubric radar remedy kent boericke materia medica', icon: Layers, run: go('repertory'), doctorOnly: true },
+    {
+      id: 'theme', title: isDark ? 'Switch to light mode' : 'Switch to dark mode', keywords: 'theme dark night light day mode colour color',
+      icon: isDark ? Sun : Moon, run: () => { toggleTheme(); onClose(); },
+    },
+  ].filter(c => !(isReceptionist && c.doctorOnly));
+  const commandIndex = useMemo(
+    () => buildSearchIndex(commands, c => [{ key: 'title', text: c.title }, { key: 'keywords', text: c.keywords, weight: 0.8 }]),
+    // Titles only change with the theme and role.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isDark, isReceptionist],
+  );
+  const commandRow = (c: Command): PaletteItem => ({ id: c.id, group: 'Go to', title: c.title, icon: c.icon, action: c.run });
+
+  const items: PaletteItem[] = useMemo(() => {
+    if (!q) {
+      // Nothing typed: the patients seen most recently (today's first), then every screen.
+      const seen = new Set<string>();
+      const recent: PaletteItem[] = [];
+      for (const v of [...visits].sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.time).localeCompare(String(a.time)))) {
+        const p = patientById.get(v.patientId);
+        if (!p || seen.has(p.id)) continue;
+        seen.add(p.id);
+        recent.push(patientRow(p, 'Recent patients', v.date === today ? 'today' : undefined));
+        if (recent.length === 5) break;
+      }
+      return [...recent, ...commands.map(commandRow)];
+    }
+
+    // Patients: name / phone / city with spelling mistakes allowed, exact PRN and Patient ID on top.
+    const patientRows = findPatients(patients, q, 8)
+      .map(h => patientRow(h.patient, 'Patients', h.field === 'name' ? undefined : (REASON[h.field] || h.field)));
+
+    // Visits (doctors only): where a complaint, remedy or note was written.
+    const visitRows: PaletteItem[] = [];
+    if (visitIndex && normalize(q).length >= 3) {
+      for (const hit of searchIndex(visitIndex, q, 6)) {
+        const v = hit.item;
+        const p = patientById.get(v.patientId);
+        if (!p) continue;
+        const field = hit.matchedFields[0];
+        const sources: Record<string, string | undefined> = {
+          complaint: v.caseHistory?.chiefComplaints, associated: v.caseHistory?.associatedComplaints,
+          synthesis: v.caseHistory?.summaryOfTheCase, notes: v.doctorNotes,
+          remedy: (v.prescriptions || []).map(r => `${r.medicineName} ${r.potency}`).join(', '),
+          rubric: (v.symptoms || []).map(s => s.rubricName || s.symptom).join(', '),
+        };
+        const source = sources[field] || '';
+        visitRows.push({
+          id: `visit_${v.id}`,
+          group: 'Found in visits',
+          title: formatFullName({ firstName: p.firstName, middleName: p.middleName, surname: p.surname }),
+          subtitle: [`Visit ${v.visitNo || ''}`.trim(), v.date, snippet(source, q)].filter(Boolean).join(' · '),
+          reason: VISIT_REASON[field],
+          icon: FileText,
+          action: () => {
+            setSelectedPatientId(p.id);
+            setCurrentVisitId(v.id);
+            setActiveTab('casepaper');
+            onClose();
+          },
+        });
       }
     }
-  }, [selectedIndex]);
+
+    const commandRows = searchIndex(commandIndex, q, 4).map(h => commandRow(h.item));
+    return [...patientRows, ...visitRows, ...commandRows];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, visitIndex, commandIndex, patients, visits, patientById, isReceptionist, isDark]);
+
+  useEffect(() => { setSelectedIndex(0); }, [q]);
+  const active = Math.min(selectedIndex, Math.max(0, items.length - 1));
+
+  // Keep the keyboard choice in view; the mouse never scrolls the list by itself.
+  useEffect(() => {
+    if (!keyboardMoved.current) return;
+    keyboardMoved.current = false;
+    listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [active]);
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (items.length === 0) return;
+    const move = (to: number) => { e.preventDefault(); keyboardMoved.current = true; setSelectedIndex(to); };
+    if (e.key === 'ArrowDown') move(active + 1 < items.length ? active + 1 : 0);
+    else if (e.key === 'ArrowUp') move(active > 0 ? active - 1 : items.length - 1);
+    else if (e.key === 'Home' && e.ctrlKey) move(0);
+    else if (e.key === 'End' && e.ctrlKey) move(items.length - 1);
+    else if (e.key === 'Enter' && e.target === inputRef.current) { e.preventDefault(); items[active]?.action(); }
+  };
 
   if (!isOpen) return null;
 
-  return (
-    <div 
-      className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 px-4 bg-slate-900/40 backdrop-blur-xs animate-modal-backdrop"
-      onClick={e => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+  const optionId = (i: number) => `cmdk-option-${i}`;
+  let lastGroup: Group | null = null;
+
+  return createPortal(
+    <div
+      className="no-print fixed inset-0 z-[70] flex items-stretch md:items-start justify-center md:pt-[12vh] md:px-4 bg-[#0b0b0c]/35 animate-modal-backdrop"
+      // Closes only when the press both starts and ends on the backdrop, so dragging a text selection out does not close it.
+      onPointerDown={e => { backdropDown.current = e.target === e.currentTarget; }}
+      onPointerUp={e => { if (backdropDown.current && e.target === e.currentTarget) onClose(); backdropDown.current = false; }}
     >
-      <div 
-        className="w-full max-w-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col animate-modal-dialog"
-        onKeyDown={handleKeyDown}
+      <div
+        ref={boxRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Search patients and screens"
+        tabIndex={-1}
+        onKeyDown={onKeyDown}
+        className="w-full md:max-w-xl h-full md:h-auto md:max-h-[76vh] flex flex-col overflow-hidden bg-white dark:bg-[#0c0c0d] md:rounded-2xl border-0 md:border border-[#e2e2df] dark:border-[#2a2a2d] shadow-[0_1px_0_rgba(0,0,0,.02),0_24px_60px_-30px_rgba(12,40,44,.35)] animate-modal-dialog outline-none"
       >
-        {/* Search Input Bar */}
-        <div className="relative flex items-center px-4 py-3.5 border-b border-slate-100 dark:border-slate-800">
-          <Search className="w-5 h-5 text-teal-700 dark:text-teal-400 shrink-0 mr-3" />
-          <input
-            ref={inputRef}
-            type="text"
-            placeholder="Type a patient name, PRN, or clinical command..."
-            value={query}
-            onChange={e => {
-              setQuery(e.target.value);
-              setSelectedIndex(0);
-            }}
-            className="flex-1 bg-transparent text-sm font-medium text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 outline-none"
-          />
-          {query ? (
-            <button
-              type="button"
-              onClick={() => {
-                setQuery('');
-                inputRef.current?.focus();
-              }}
-              className="p-1 rounded-md text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          ) : (
-            <kbd className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-mono text-slate-400 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 rounded border border-slate-200 dark:border-slate-700">
-              ESC to exit
-            </kbd>
-          )}
+        <div className="flex items-center gap-2 p-3 border-b border-[#e2e2df] dark:border-[#2a2a2d]">
+          <label className="flex flex-1 min-w-0 items-center gap-2.5 min-h-11 px-3 rounded-xl border border-[#dcdcd7] dark:border-[#2a2a2d] bg-white dark:bg-[#161618] focus-within:border-[#0b0b0c] dark:focus-within:border-[#f4f4f2] focus-within:shadow-[0_0_0_4px_rgba(169,198,217,0.45)]">
+            <Search className="w-[18px] h-[18px] shrink-0 text-[#5e5e66] dark:text-[#a4a4ab]" aria-hidden="true" />
+            <span className="sr-only">Search</span>
+            <input
+              ref={inputRef}
+              type="text"
+              enterKeyHint="search"
+              role="combobox"
+              aria-expanded={items.length > 0}
+              aria-controls="cmdk-list"
+              aria-activedescendant={items.length ? optionId(active) : undefined}
+              aria-autocomplete="list"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="Name, phone, PRN, complaint or screen"
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+              className="cmdk-input flex-1 min-w-0 bg-transparent text-base text-[#0b0b0c] dark:text-[#f4f4f2] placeholder:text-[#5e5e66] dark:placeholder:text-[#a4a4ab]"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => { setQuery(''); inputRef.current?.focus(); }}
+                className="shrink-0 min-h-9 px-2.5 rounded-full text-[0.8125rem] text-[#5e5e66] dark:text-[#a4a4ab] hover:text-[#0b0b0c] dark:hover:text-[#f4f4f2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b0b0c] dark:focus-visible:outline-[#f4f4f2]"
+              >
+                Clear
+              </button>
+            )}
+          </label>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close search"
+            className="shrink-0 w-11 h-11 rounded-full grid place-items-center border border-[#e2e2df] dark:border-[#2a2a2d] text-[#0b0b0c] dark:text-[#f4f4f2] hover:bg-[#f3f3f1] dark:hover:bg-[#161618] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b0b0c] dark:focus-visible:outline-[#f4f4f2]"
+          >
+            <X className="w-[18px] h-[18px]" aria-hidden="true" />
+          </button>
         </div>
 
-        {/* Results List */}
-        <div 
-          ref={listRef}
-          className="max-h-[380px] overflow-y-auto p-2 space-y-1 select-none"
-        >
-          {allItems.length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-400 dark:text-slate-400">
-              No matching clinical commands or patient records found for <span className="font-semibold text-slate-600 dark:text-slate-300">"{query}"</span>.
+        <div ref={listRef} id="cmdk-list" role="listbox" aria-label="Results" className="flex-1 overflow-y-auto overscroll-contain p-2">
+          {items.length === 0 ? (
+            <div className="px-4 py-10 text-center space-y-3">
+              <p className="text-[0.9375rem] text-[#0b0b0c] dark:text-[#f4f4f2]">
+                {q ? <>Nothing matches “{query.trim()}”.</> : 'No patients yet.'}
+              </p>
+              <p className="text-[0.8125rem] text-[#5e5e66] dark:text-[#a4a4ab]">
+                {q ? 'Check the spelling, or search by phone number or PRN.' : 'Patients appear here once they are registered.'}
+              </p>
+              <button
+                type="button"
+                onClick={go('patients')}
+                className="pill-dark inline-flex items-center gap-2 min-h-11 px-5 rounded-full bg-[#0b0b0c] text-white dark:bg-[#f4f4f2] dark:text-[#0b0b0c] text-[0.875rem] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b0b0c]"
+              >
+                <UserPlus className="w-4 h-4" aria-hidden="true" />
+                Register a new patient
+              </button>
             </div>
           ) : (
-            allItems.map((item, idx) => {
+            items.map((item, idx) => {
               const Icon = item.icon;
-              const isSelected = idx === selectedIndex;
-
+              const selected = idx === active;
+              const header = item.group !== lastGroup ? item.group : null;
+              lastGroup = item.group;
               return (
-                <div
-                  key={item.id}
-                  data-selected={isSelected}
-                  onClick={() => item.action()}
-                  onMouseEnter={() => setSelectedIndex(idx)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl cursor-pointer transition-all ${
-                    isSelected
-                      ? 'bg-teal-700/10 dark:bg-teal-400/15 text-teal-950 dark:text-teal-200 shadow-2xs font-semibold'
-                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                      isSelected
-                        ? 'bg-teal-800 text-white dark:bg-teal-600'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                <React.Fragment key={item.id}>
+                  {header && (
+                    <div role="presentation" className="px-3 pt-3 pb-1.5 text-[0.75rem] font-semibold tracking-[.04em] uppercase text-[#5e5e66] dark:text-[#a4a4ab]">
+                      {header}
+                    </div>
+                  )}
+                  <div
+                    id={optionId(idx)}
+                    role="option"
+                    aria-selected={selected}
+                    onClick={() => item.action()}
+                    onPointerMove={() => { if (!selected) setSelectedIndex(idx); }}
+                    className={`flex items-center gap-3 min-h-12 px-3 py-2 rounded-xl cursor-pointer ${
+                      selected ? 'bg-[#f3f3f1] dark:bg-[#1c1c1f]' : ''
+                    }`}
+                  >
+                    <span className={`w-8 h-8 rounded-[10px] grid place-items-center shrink-0 ${
+                      selected ? 'bg-[#0b0b0c] text-white dark:bg-[#f4f4f2] dark:text-[#0b0b0c]' : 'bg-[#f3f3f1] dark:bg-[#161618] text-[#3d3d42] dark:text-[#c9c9cc]'
                     }`}>
-                      <Icon className="w-4 h-4" />
-                    </div>
-                    <div className="truncate text-left">
-                      <div className="text-xs truncate">{item.title}</div>
-                      {item.subtitle ? (
-                        <div className="text-[11px] text-slate-400 dark:text-slate-400 truncate font-mono">
-                          {item.subtitle}
-                        </div>
-                      ) : null}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0 ml-3">
-                    <span className="text-[10px] font-medium text-slate-400 dark:text-slate-400 uppercase tracking-wider">
-                      {item.category}
+                      <Icon className="w-4 h-4" aria-hidden="true" />
                     </span>
-                    {isSelected && (
-                      <CornerDownLeft className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[0.9375rem] text-[#0b0b0c] dark:text-[#f4f4f2]">
+                        <Highlighted text={item.title} query={q} />
+                      </span>
+                      {item.subtitle && (
+                        <span className="block truncate text-[0.8125rem] text-[#5e5e66] dark:text-[#a4a4ab] tabular-nums">
+                          <Highlighted text={item.subtitle} query={q} />
+                        </span>
+                      )}
+                    </span>
+                    {item.reason && (
+                      <span className="shrink-0 px-2 py-0.5 rounded-full border border-[#e2e2df] dark:border-[#2a2a2d] text-[0.6875rem] text-[#5e5e66] dark:text-[#a4a4ab]">
+                        {item.reason}
+                      </span>
                     )}
                   </div>
-                </div>
+                </React.Fragment>
               );
             })
           )}
         </div>
 
-        {/* Footer Shortcut Bar */}
-        <div className="px-4 py-2 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-400 dark:text-slate-400">
-          <div className="flex items-center gap-3">
-            <span className="flex items-center gap-1">
-              <kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono text-[10px]">↑</kbd>
-              <kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono text-[10px]">↓</kbd>
-              <span>Navigate</span>
-            </span>
-            <span className="flex items-center gap-1">
-              <kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono text-[10px]">↵</kbd>
-              <span>Select</span>
-            </span>
-          </div>
-          <span className="font-mono text-[10px]">HomeoOS Spotlight</span>
+        <div className="hidden md:flex items-center gap-4 px-4 py-2.5 border-t border-[#e2e2df] dark:border-[#2a2a2d] text-[0.75rem] text-[#5e5e66] dark:text-[#a4a4ab]">
+          <span><kbd className="font-mono">↑</kbd> <kbd className="font-mono">↓</kbd> move</span>
+          <span><kbd className="font-mono">Enter</kbd> open</span>
+          <span><kbd className="font-mono">Esc</kbd> close</span>
+          <span className="ml-auto">Spelling mistakes are fine</span>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

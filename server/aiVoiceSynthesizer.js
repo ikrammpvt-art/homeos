@@ -1,8 +1,10 @@
 /**
  * Advanced Dynamic Homeopathic AI Voice Consultation Synthesizer
  * Connects speech transcripts to the 178,000 Kent/Boericke Master Repertory Database
- * Integrates Google Gemini Flash with robust 5-second timeout and 100% offline fallback.
+ * Uses Google Gemini (models picked in geminiModels.js), with an offline fallback.
  */
+
+import { generateWithGemini } from './geminiModels.js';
 
 export function extractClinicalFeatures(transcript) {
   const text = (transcript || '').toLowerCase();
@@ -559,6 +561,8 @@ export function analyzeVoiceConsultationDynamically(database, transcript) {
   return {
     rawTranscript: transcript,
     aiModelUsed: 'Kent Repertory Dynamic NLP (Offline Fallback)',
+    // Keyword matching cannot write a faithful case synthesis, so none is offered.
+    caseSynthesis: '',
     hindiSummary: consultationSummary,
     englishSummary,
     chiefComplaints: {
@@ -611,7 +615,7 @@ export function analyzeVoiceConsultationDynamically(database, transcript) {
 /**
  * Advanced Gemini Flash Clinical AI Consultation Analyzer
  * Supports conversational Hindi, Marathi, and Hinglish dialogue parsing.
- * Enforces a strict 5-second timeout with candidate model fallback and 100% offline fallback.
+ * Tries the available Gemini models in turn within a 90-second budget, then falls back to offline matching.
  */
 export async function analyzeVoiceWithGemini(database, transcript, apiKey) {
   const geminiKey = apiKey !== undefined && apiKey !== null && apiKey !== ''
@@ -622,38 +626,25 @@ export async function analyzeVoiceWithGemini(database, transcript, apiKey) {
     return analyzeVoiceConsultationDynamically(database, transcript);
   }
 
-  // Model chain: Read configured GEMINI_MODEL with graceful fallback to available Google Gemini Flash models
-  const configuredModel = (process.env.GEMINI_MODEL || 'gemini-1.5-flash').trim();
-  const candidateModels = [
-    configuredModel,
-    'gemini-3.8-flash',
-    'gemini-flash-latest',
-    'gemini-2.5-flash-lite'
-  ].filter((v, i, a) => a.indexOf(v) === i);
-
-  // Strict 5-second timeout budget across the entire Gemini call
-  const GEMINI_TIMEOUT_MS = 5000;
-  const abortController = new AbortController();
-  let timedOut = false;
-  const timeoutId = setTimeout(() => {
-    timedOut = true;
-    abortController.abort(new Error(`Gemini voice synthesis timed out after ${GEMINI_TIMEOUT_MS}ms`));
-  }, GEMINI_TIMEOUT_MS);
+  // The whole analysis (all model attempts) must finish inside this budget; after it the offline fallback answers.
+  const deadlineAt = Date.now() + 90000;
 
   try {
     const prompt = `You are a Master Classical Homeopath and Repertory AI Expert.
 Analyze this patient-doctor clinical consultation transcript (spoken in Hindi, Marathi, or Hinglish):
 """
-${transcript.slice(0, 30000)}
+${transcript.slice(0, 120000)}
 """
 
 CRITICAL INSTRUCTIONS:
 1. SPEECH RECONSTRUCTION & PHONETIC POLISHING: The input transcript was recorded live in a busy clinic and may contain rapid speech phonetic artifacts, spoken abbreviations, and colloquial Hinglish phrasing. First, reconstruct the accurate clinical dialogue, correcting any garbled words phonetically. Second, extract the authentic homeopathic totality and repertory rubrics.
 2. Translate conversational nuances accurately (e.g. throat pain right-to-left, ineffectual stool urging, trembling ascending stairs, weeping from reprimands, father accountability trauma).
 3. OUTPUT EVERY FIELD AND VALUE STRICTLY IN THE ENGLISH ALPHABET (LATIN CHARACTERS A-Z, a-z). DO NOT USE DEVANAGARI SCRIPT.
-4. Keep text concise (1-2 sentences per field).
-5. Return ONLY a strict, valid JSON object matching this schema:
+4. NEVER INVENT. Use only what was actually said in the transcript. If something was not discussed, leave that field as an empty string "". Do not fill in "normal" or typical values.
+5. Keep the other fields concise (1-2 sentences). "caseSynthesis" is the exception: read the WHOLE consultation and write it in full (see the schema).
+6. Return ONLY a strict, valid JSON object matching this schema:
 {
+  "caseSynthesis": "A detailed, structured clinical case synthesis in professional English, built only from what was said in the whole consultation. Use these headings, each on its own line, and leave out any heading with nothing said: Presenting complaints (each with location, sensation, onset, duration, modalities < and >, concomitants); Past and medical history; Family history; Current medicines; Physical generals (appetite, thirst, cravings, aversions, stool, urine, sweat, sleep, dreams, thermal state); Mind and emotions (feelings, fears, stress, emotional concerns); Causation, triggers and turning points; Clinical observations; Totality and miasmatic assessment (the most characteristic symptoms, and the dominant miasm only if the symptoms support it). Write lines as '- ' bullets. No remedy names and no advice that the doctor did not give.",
   "reconstructedTranscript": "Phonetically corrected, accurate clinical dialogue in English alphabet resolving rapid speech artifacts and colloquial Hinglish phrasing.",
   "englishSummary": "Concise 2-sentence clinical synthesis of totality.",
   "consultationSummary": "Concise 2-sentence patient case summary.",
@@ -697,7 +688,7 @@ CRITICAL INSTRUCTIONS:
     "rubricAndGesture": "Key rubrics and observed gestures",
     "remediesAndReviewCase": "Differential review of top 3 remedies",
     "summaryOfTheCase": "Master totality summary and miasmatic assessment",
-    "feesSpecialInstructionSos": "Fees: ₹600. SOS instructions."
+    "feesSpecialInstructionSos": "Fees or SOS instructions the doctor stated"
   },
   "rubricQueries": [
     { "q": "1 to 3 keywords in English with asterisks, e.g. pain* right* left*", "chapter": "Throat" },
@@ -716,61 +707,28 @@ CRITICAL INSTRUCTIONS:
   ]
 }`;
 
-    let res = null;
-    let successfulModel = null;
+    // A complete answer that parses as JSON is required; a cut-off or broken one moves on to the next model.
+    const cleanOf = text => {
+      const t = String(text || '').trim();
+      return t.startsWith('```') ? t.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim() : t;
+    };
+    const answer = await generateWithGemini({
+      apiKey: geminiKey,
+      prompt,
+      json: true,
+      temperature: 0.1,
+      timeoutMs: 60000,
+      deadlineAt,
+      label: 'Voice analysis',
+      accept: text => { try { JSON.parse(cleanOf(text)); return true; } catch { return false; } },
+    });
 
-    // Iterate through candidate models within the 5-second deadline
-    for (const model of candidateModels) {
-      if (abortController.signal.aborted || timedOut) break;
-
-      try {
-        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: abortController.signal,
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: {
-              responseMimeType: 'application/json',
-              temperature: 0.1,
-              maxOutputTokens: 2500
-            }
-          })
-        });
-
-        if (response.ok) {
-          res = response;
-          successfulModel = model;
-          break;
-        } else {
-          console.warn(`[Gemini Voice Synthesizer]: Model ${model} returned HTTP ${response.status} (${response.statusText}), trying next candidate...`);
-        }
-      } catch (fetchErr) {
-        if (fetchErr.name === 'AbortError' || abortController.signal.aborted || timedOut) {
-          console.warn(`[Gemini Voice Synthesizer]: 5-second timeout reached, aborting candidate loop`);
-          break;
-        }
-        console.warn(`[Gemini Voice Synthesizer]: Model ${model} request error: ${fetchErr.message}`);
-      }
-    }
-
-    clearTimeout(timeoutId);
-
-    if (!res || !res.ok) {
-      console.warn(`[Gemini Voice Synthesizer]: Online synthesis unavailable or timed out; activating Kent Repertory Dynamic NLP fallback`);
+    if (!answer) {
+      console.warn('[Voice analysis]: no Gemini model gave a usable answer; using the offline fallback');
       return analyzeVoiceConsultationDynamically(database, transcript);
     }
-
-    const data = await res.json();
-    const rawContent = data.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!rawContent) {
-      return analyzeVoiceConsultationDynamically(database, transcript);
-    }
-
-    let cleanJson = rawContent.trim();
-    if (cleanJson.startsWith('```')) {
-      cleanJson = cleanJson.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
-    }
+    const successfulModel = answer.model;
+    const cleanJson = cleanOf(answer.text);
 
     let parsed;
     try {
@@ -792,7 +750,7 @@ CRITICAL INSTRUCTIONS:
     const rubricIds = matchedRubrics.map(r => r.id);
     const calculatedRemedies = calculateRepertoryRemedies(database, rubricIds);
 
-    const aiModelLabel = `Google Gemini Flash AI (${successfulModel || 'gemini-3.8-flash'})`;
+    const aiModelLabel = `Google Gemini (${successfulModel})`;
 
     // Process Gemini remedies into strict schema
     const geminiRemediesList = Array.isArray(parsed.geminiRemedies)
@@ -847,55 +805,55 @@ CRITICAL INSTRUCTIONS:
       rawTranscript: transcript,
       reconstructedTranscript: String(parsed.reconstructedTranscript || transcript).trim(),
       aiModelUsed: aiModelLabel,
+      caseSynthesis: String(parsed.caseSynthesis || '').trim(),
       hindiSummary: String(parsed.consultationSummary || parsed.englishSummary || 'Consultation totality synthesized.').trim(),
       englishSummary: String(parsed.englishSummary || parsed.consultationSummary || 'Clinical totality synthesized.').trim(),
       chiefComplaints: {
-        location: String(parsed.chiefComplaints?.location || 'Constitutional & General').trim(),
-        sensation: String(parsed.chiefComplaints?.sensation || 'Subacute constitutional disharmony').trim(),
-        modalities: String(parsed.chiefComplaints?.modalities || 'Better rest and warmth; worse fatigue and emotional stress').trim(),
-        concomitant: String(parsed.chiefComplaints?.concomitant || 'Mental preoccupation with health').trim()
+        location: String(parsed.chiefComplaints?.location || '').trim(),
+        sensation: String(parsed.chiefComplaints?.sensation || '').trim(),
+        modalities: String(parsed.chiefComplaints?.modalities || '').trim(),
+        concomitant: String(parsed.chiefComplaints?.concomitant || '').trim()
       },
       physicalGenerals: {
-        appetite: String(parsed.physicalGenerals?.appetite || 'Normal hunger, meals taken in haste').trim(),
-        thirst: String(parsed.physicalGenerals?.thirst || 'Moderate thirst').trim(),
-        craving: String(parsed.physicalGenerals?.craving || 'Warm foods and sweets').trim(),
-        aversion: String(parsed.physicalGenerals?.aversion || 'Cold chilled foods').trim(),
-        urine: String(parsed.physicalGenerals?.urine || 'Normal pale amber').trim(),
-        stool: String(parsed.physicalGenerals?.stool || 'Normal regular').trim(),
-        perspiration: String(parsed.physicalGenerals?.perspiration || 'Moderate under exertion').trim(),
-        sleep: String(parsed.physicalGenerals?.sleep || 'Normal, occasional restlessness').trim(),
-        dream: String(parsed.physicalGenerals?.dream || 'Anxious dreams regarding daily routine').trim(),
-        sex: String(parsed.physicalGenerals?.sex || 'Ambithermal').trim()
+        appetite: String(parsed.physicalGenerals?.appetite || '').trim(),
+        thirst: String(parsed.physicalGenerals?.thirst || '').trim(),
+        craving: String(parsed.physicalGenerals?.craving || '').trim(),
+        aversion: String(parsed.physicalGenerals?.aversion || '').trim(),
+        urine: String(parsed.physicalGenerals?.urine || '').trim(),
+        stool: String(parsed.physicalGenerals?.stool || '').trim(),
+        perspiration: String(parsed.physicalGenerals?.perspiration || '').trim(),
+        sleep: String(parsed.physicalGenerals?.sleep || '').trim(),
+        dream: String(parsed.physicalGenerals?.dream || '').trim(),
+        sex: String(parsed.physicalGenerals?.sex || '').trim()
       },
       mindLanguages: {
-        howAndWhy: String(parsed.mindLanguages?.howAndWhy || 'Analytically searches for root causes of physical symptoms').trim(),
-        listening: String(parsed.mindLanguages?.listening || 'Attentive, emotionally receptive to supportive communication').trim(),
-        speaking: String(parsed.mindLanguages?.speaking || 'Clear, sincere, emotionally resonant').trim(),
-        understanding: String(parsed.mindLanguages?.understanding || 'Good cognitive grasp of disease dynamics').trim(),
-        watching: String(parsed.mindLanguages?.watching || 'Alert, observant during clinical interaction').trim(),
-        analysis: String(parsed.mindLanguages?.analysis || 'Continuously monitors body sensations and relates them to stress').trim(),
-        smell: String(parsed.mindLanguages?.smell || 'Normal').trim(),
-        taste: String(parsed.mindLanguages?.taste || 'Normal, preference for warm appetizing meals').trim(),
-        feeling: String(parsed.mindLanguages?.feeling || 'Desires emotional security, validation, and peace of mind').trim()
+        howAndWhy: String(parsed.mindLanguages?.howAndWhy || '').trim(),
+        listening: String(parsed.mindLanguages?.listening || '').trim(),
+        speaking: String(parsed.mindLanguages?.speaking || '').trim(),
+        understanding: String(parsed.mindLanguages?.understanding || '').trim(),
+        watching: String(parsed.mindLanguages?.watching || '').trim(),
+        analysis: String(parsed.mindLanguages?.analysis || '').trim(),
+        smell: String(parsed.mindLanguages?.smell || '').trim(),
+        taste: String(parsed.mindLanguages?.taste || '').trim(),
+        feeling: String(parsed.mindLanguages?.feeling || '').trim()
       },
       caseHistory: {
-        ongoingMedicine: String(parsed.caseHistory?.ongoingMedicine || 'None ongoing; occasional symptomatic treatments').trim(),
-        familyHistory: String(parsed.caseHistory?.familyHistory || 'Hereditary tendency to metabolic complaints').trim(),
-        sexualAndSurgicalHistory: String(parsed.caseHistory?.sexualAndSurgicalHistory || 'No major surgical history reported').trim(),
-        diseaseHistoryAndPattern: String(parsed.caseHistory?.diseaseHistoryAndPattern || 'Gradual onset with subacute periodic exacerbations').trim(),
-        turningAndTriggeringPoints: String(parsed.caseHistory?.turningAndTriggeringPoints || 'Heightened mental pressure and altered lifestyle schedule').trim(),
-        investigationDietAdvised: String(parsed.caseHistory?.investigationDietAdvised || 'Advised balanced warm meals, avoid cold refrigerated items').trim(),
+        ongoingMedicine: String(parsed.caseHistory?.ongoingMedicine || '').trim(),
+        familyHistory: String(parsed.caseHistory?.familyHistory || '').trim(),
+        sexualAndSurgicalHistory: String(parsed.caseHistory?.sexualAndSurgicalHistory || '').trim(),
+        diseaseHistoryAndPattern: String(parsed.caseHistory?.diseaseHistoryAndPattern || '').trim(),
+        turningAndTriggeringPoints: String(parsed.caseHistory?.turningAndTriggeringPoints || '').trim(),
+        investigationDietAdvised: String(parsed.caseHistory?.investigationDietAdvised || '').trim(),
         medicinePrescribedNotes: String(parsed.caseHistory?.medicinePrescribedNotes || (finalTopRemedies[0] ? `${finalTopRemedies[0].name} ${finalTopRemedies[0].potency} indicated by keynote totality` : 'Prescribe constitutional simillimum')).trim(),
         rubricAndGesture: String(parsed.caseHistory?.rubricAndGesture || (finalExtractedRubrics.map(r => r.full_path).slice(0, 8).join('; '))).trim(),
         remediesAndReviewCase: String(parsed.caseHistory?.remediesAndReviewCase || (finalTopRemedies.map((r, i) => `#${i + 1} ${r.name} (${r.potency})`).join(' | '))).trim(),
         summaryOfTheCase: String(parsed.caseHistory?.summaryOfTheCase || `Totality of symptoms synthesized. Simillimum: ${finalTopRemedies[0]?.name || 'Constitutional'}.`).trim(),
-        feesSpecialInstructionSos: String(parsed.caseHistory?.feesSpecialInstructionSos || 'Fees: ₹600. SOS: Take 4 globules of indicated remedy dry on tongue.').trim()
+        feesSpecialInstructionSos: String(parsed.caseHistory?.feesSpecialInstructionSos || '').trim()
       },
       extractedRubrics: finalExtractedRubrics,
       topRemedies: finalTopRemedies
     };
   } catch (err) {
-    clearTimeout(timeoutId);
     console.error('[Gemini Analysis Exception]:', err.message);
     return analyzeVoiceConsultationDynamically(database, transcript);
   }

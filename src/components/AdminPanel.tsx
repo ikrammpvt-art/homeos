@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useVoiceSession } from '../context/VoiceSessionContext';
 import {
   fetchAdminClinics, fetchAdminMembers, fetchAdminAudit, fetchAdminSheets,
   fetchAdminPins, fetchAdminPeople, issueAdminPin,
@@ -35,6 +36,7 @@ const ROLE_LABEL: Record<string, string> = { owner: 'Owner', doctor: 'Doctor', r
  */
 export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
   const { setIsAdminPanelOpen, logout, sessionEmail } = useAuth();
+  const voice = useVoiceSession();
   const [tab, setTab] = useState<'clinics' | 'sheets' | 'people' | 'person' | 'pins' | 'admins' | 'patients' | 'helpdesk' | 'audit' | 'log'>('clinics');
   const [sheetRows, setSheetRows] = useState<AdminSheetRow[] | null>(null);
   const [personQuery, setPersonQuery] = useState('');
@@ -218,7 +220,7 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
               Back to clinic
             </button>
           )}
-          <button type="button" onClick={logout} className="min-h-11 px-3 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700">
+          <button type="button" onClick={() => { if (voice.confirmLoseRecording('Signing out')) logout(); }} className="min-h-11 px-3 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700">
             Sign out
           </button>
         </div>

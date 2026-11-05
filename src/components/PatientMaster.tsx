@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { prnMatches, normalizePrn } from '../utils/prn';
-import { hpIdMatches } from '../utils/patientId';
+import { normalizePrn } from '../utils/prn';
+import { findPatients } from '../utils/patientSearch';
+import { earlierVisits } from '../utils/visitHistory';
 import { FIELD_ORDER, cleanAddress, cleanName, cleanPhone, indianMobile, validatePatientForm, type PatientField } from '../utils/patientForm';
 import { ageFromDob, formatAge, formatAgeShort } from '../utils/age';
 import { formatFullName, titleForGender } from '../utils/names';
@@ -487,19 +488,12 @@ export const PatientMaster: React.FC = () => {
   };
 
   // Follow-up search matching
-  const matchingFollowUpPatients = followUpSearch.trim()
-    ? patients.filter(p =>
-        prnMatches(p.prn, followUpSearch) ||
-        hpIdMatches(p.hpId, followUpSearch) ||
-        `${p.firstName} ${p.middleName || ''} ${p.surname}`.toLowerCase().includes(followUpSearch.toLowerCase()) ||
-        p.phone.includes(followUpSearch)
-      )
-    : [];
+  // Spelling mistakes allowed; best match first (exact PRN on top).
+  const matchingFollowUpPatients = findPatients(patients, followUpSearch, 30).map(h => h.patient);
 
   // When patient is selected for follow-up, get previous visit vitals
-  const selectedPatientVisits = selectedFollowUpPatient
-    ? visits.filter(v => v.patientId === selectedFollowUpPatient.id)
-    : [];
+  // Newest first, so "latest" really is the last visit and not whichever came first in the list.
+  const selectedPatientVisits = selectedFollowUpPatient ? earlierVisits(visits, selectedFollowUpPatient.id) : [];
   const latestPastVisit = selectedPatientVisits[0];
 
   const handleSelectFollowUpPatient = (p: Patient) => {

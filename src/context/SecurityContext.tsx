@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { useAuth } from './AuthContext';
 import { apiFetch } from '../services/apiClient';
+import { VOICE_ACTIVITY_EVENT } from '../components/voice/VoiceLayer';
 
 interface SecurityContextType {
   idleTimeoutMinutes: number;
@@ -34,7 +35,8 @@ export const SecurityProvider: React.FC<{ children: ReactNode }> = ({ children }
     setSecondsRemaining(limit);
 
     const reset = () => { remaining = limit; };
-    const events = ['mousemove', 'keydown', 'touchstart', 'scroll', 'click'];
+    // A running voice recording counts as activity (it pings every 30 s), so a long hands-free consultation is not cut off.
+    const events = ['mousemove', 'keydown', 'touchstart', 'scroll', 'click', VOICE_ACTIVITY_EVENT];
     events.forEach(evt => window.addEventListener(evt, reset, { passive: true }));
 
     const interval = setInterval(() => {

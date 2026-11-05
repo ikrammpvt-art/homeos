@@ -402,10 +402,17 @@ function whenText(visit, notes) {
   return formatDateTimeIST(visit?.created_at);
 }
 
+// Google Sheets rejects a whole update if any cell is over 50,000 characters (a long voice
+// transcript can be). The full text stays in HomeoOS; the cell gets the start and a note.
+export const SHEET_CELL_LIMIT = 50000;
+const CUT_NOTE = '\n[... cut here: the full text is in HomeoOS]';
+export const capCell = text =>
+  text.length <= SHEET_CELL_LIMIT ? text : text.slice(0, SHEET_CELL_LIMIT - CUT_NOTE.length) + CUT_NOTE;
+
 const fillRow = (values, existing) =>
   values.map((value, i) => {
-    if (!isBlank(value)) return String(value).trim();
-    if (existing && !isBlank(existing[i])) return String(existing[i]).trim();
+    if (!isBlank(value)) return capCell(String(value).trim());
+    if (existing && !isBlank(existing[i])) return capCell(String(existing[i]).trim());
     return '';
   });
 

@@ -13,6 +13,10 @@ export interface ExtractedRubricItem {
 export interface HindiCaseAnalysisResult {
   rawTranscript: string;
   reconstructedTranscript?: string;
+  /** Detailed clinical synthesis from the whole consultation; empty when the AI could not write one. */
+  caseSynthesis?: string;
+  /** Whether the Full Transcript has Doctor / Patient labels on every line, some lines, or none. */
+  speakerLabels?: 'all' | 'some' | 'none';
   hindiSummary: string;
   englishSummary: string;
   chiefComplaints: {
