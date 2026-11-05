@@ -63,6 +63,10 @@ interface ClinicContextType {
   syncStatus: SyncStatus;
   syncError: string;
   retrySync: () => void;
+  /** Goes up each time a save round finishes. */
+  savedTick: number;
+  /** True once this visit and its patient are in the database exactly as shown. */
+  isVisitSaved: (visitId: string) => boolean;
   doctorSheetUrl: string | null;
   setDoctorSheetUrl: (url: string | null) => void;
   isSheetModalOpen: boolean;
@@ -146,7 +150,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   }, [user?.clinicCode]);
 
   // Patients, visits and certificates live in Supabase; this hook loads them and saves changed rows.
-  const { status: syncStatus, error: syncError, isLoaded: isServerLoaded, retry: retrySync, removeVisit } = useClinicSync({
+  const { status: syncStatus, error: syncError, isLoaded: isServerLoaded, retry: retrySync, removeVisit, savedTick, isVisitSaved } = useClinicSync({
     clinicId,
     clinicCode: activeClinicCode,
     patients,
@@ -567,6 +571,8 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         syncStatus,
         syncError,
         retrySync,
+        savedTick,
+        isVisitSaved,
         doctorSheetUrl,
         setDoctorSheetUrl,
         isSheetModalOpen,

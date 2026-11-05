@@ -12,7 +12,8 @@ import {
   CheckCircle2,
   Stethoscope,
   FileSpreadsheet,
-  Eye
+  Eye,
+  AlertTriangle
 } from 'lucide-react';
 import { ExportDataModal } from './ExportDataModal';
 import { PatientAvatar } from './PatientAvatar';
@@ -33,13 +34,37 @@ export const OpdDesk: React.FC = () => {
     setCurrentVisitId, 
     setSelectedPatientId,
     setActiveTab, 
+    syncStatus,
+    syncError,
+    retrySync,
+    savedTick,
+    isVisitSaved,
   } = useClinic();
   const { user, isDoctor, isReceptionist } = useAuth();
 
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [patientSearch, setPatientSearch] = useState('');
   const [saveToast, setSaveToast] = useState(false);
-  const [dispatchToast, setDispatchToast] = useState<string | null>(null);
+  // The front desk's "sent to the doctor" message follows the database: it says Saving until the visit is
+  // stored, and only then says Sent. A failed save is shown here too, with a Retry.
+  const [dispatch, setDispatch] = useState<{ visitId: string; label: string; phase: 'saving' | 'sent' | 'failed' } | null>(null);
+
+  useEffect(() => {
+    if (!dispatch || dispatch.phase !== 'saving') return;
+    if (isVisitSaved(dispatch.visitId)) setDispatch({ ...dispatch, phase: 'sent' });
+    else if (syncStatus === 'error') setDispatch({ ...dispatch, phase: 'failed' });
+  }, [dispatch, savedTick, syncStatus, visits, patients, isVisitSaved]);
+
+  useEffect(() => {
+    if (dispatch?.phase === 'saving') {
+      const t = setTimeout(() => setDispatch(d => (d && d.phase === 'saving' ? { ...d, phase: 'failed' } : d)), 20000);
+      return () => clearTimeout(t);
+    }
+    if (dispatch?.phase === 'sent') {
+      const t = setTimeout(() => setDispatch(null), 4000);
+      return () => clearTimeout(t);
+    }
+  }, [dispatch]);
 
   // Only the visit someone actually picked. Falling back to the newest visit showed a patient whose
   // vitals could not be saved, so whatever was typed was silently lost.
@@ -146,8 +171,7 @@ export const OpdDesk: React.FC = () => {
         const patName = activePatient 
           ? formatFullName({ title: activePatient.title, firstName: activePatient.firstName, surname: activePatient.surname })
           : 'Patient';
-        setDispatchToast(`Token #${activeVisit?.opdNo || '1'} (${patName}) sent to Doctor queue.`);
-        setTimeout(() => setDispatchToast(null), 4000);
+        if (activeVisit) setDispatch({ visitId: activeVisit.id, label: `Token #${activeVisit.opdNo || '1'} (${patName})`, phase: 'saving' });
       }
     }
   };
@@ -166,19 +190,39 @@ export const OpdDesk: React.FC = () => {
   return (
     <div className="app-page space-y-4">
       {/* Notifications */}
-      {dispatchToast && (
-        <div className="animate-toast bg-teal-900 dark:bg-teal-800 text-white px-4 py-2.5 rounded-lg shadow-sm flex items-center justify-between text-xs font-medium">
+      {dispatch && (
+        <div
+          role={dispatch.phase === 'failed' ? 'alert' : 'status'}
+          className={`animate-toast text-white px-4 py-2.5 rounded-lg shadow-sm flex items-center justify-between gap-3 text-xs font-medium ${dispatch.phase === 'failed' ? 'bg-rose-800 dark:bg-rose-800' : 'bg-teal-900 dark:bg-teal-800'}`}
+        >
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>{dispatchToast}</span>
+            {dispatch.phase === 'failed'
+              ? <AlertTriangle className="w-4 h-4 text-rose-200 shrink-0" />
+              : <CheckCircle2 className={`w-4 h-4 shrink-0 ${dispatch.phase === 'sent' ? 'text-emerald-400' : 'text-slate-300'}`} />}
+            <span>
+              {dispatch.phase === 'saving' && `${dispatch.label}: saving, the doctor will see it once it is saved.`}
+              {dispatch.phase === 'sent' && `${dispatch.label} sent to Doctor queue.`}
+              {dispatch.phase === 'failed' && `${dispatch.label} is not saved yet, so the doctor cannot see it.${syncError ? ` (${syncError})` : ''} Keep this tab open.`}
+            </span>
           </div>
-          <button
-            type="button"
-            onClick={() => setDispatchToast(null)}
-            className="text-slate-300 hover:text-white px-2 py-0.5 rounded cursor-pointer"
-          >
-            Dismiss
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            {dispatch.phase === 'failed' && (
+              <button
+                type="button"
+                onClick={() => { retrySync(); setDispatch({ ...dispatch, phase: 'saving' }); }}
+                className="text-white font-bold px-2 py-0.5 rounded cursor-pointer"
+              >
+                Retry
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setDispatch(null)}
+              className="text-slate-300 hover:text-white px-2 py-0.5 rounded cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
         </div>
       )}
 

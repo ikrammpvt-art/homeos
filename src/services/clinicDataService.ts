@@ -1,5 +1,6 @@
 import { supabase } from './supabaseClient';
 import type { Patient, OpdVisit, CertificateRecord } from '../types';
+import { newestUpdate } from '../utils/clinicMerge';
 import {
   patientToRow, rowToPatient, visitToRow, rowToVisit, certToRow, rowToCert, formatOpdNo, isUuid, newId,
   type PatientRow, type VisitRow, type CertificateRow,
@@ -50,7 +51,47 @@ export async function loadClinicData(clinicId: string, clinicCode: string) {
   const prnById = new Map(patients.map(p => [p.id, p.prn]));
   const visits = visitRows.map(r => rowToVisit(r, prnById.get(r.patient_id) || '', clinicCode));
   const certificates = certRows.map(rowToCert);
-  return { patients, visits, certificates };
+  // Where the live check starts: the newest change the database has already shown us.
+  const cursor = newestUpdate(newestUpdate('', patientRows), visitRows);
+  return { patients, visits, certificates, cursor };
+}
+
+/**
+ * Patients and visits another device added or changed since `sinceIso` (empty = everything), oldest
+ * change first. Visits whose patient is neither in `knownPatientIds` nor in this batch bring that
+ * patient along, so a new queue entry never arrives without its patient. Certificates are not checked.
+ */
+export async function loadClinicChanges(clinicId: string, clinicCode: string, sinceIso: string, knownPatientIds: ReadonlySet<string>) {
+  const changed = async <T,>(table: string): Promise<T[]> => {
+    const out: T[] = [];
+    for (let from = 0; ; from += PAGE) {
+      let q = db().from(table).select('*').eq('clinic_id', clinicId);
+      if (sinceIso) q = q.gte('updated_at', sinceIso);
+      const { data, error } = await q.order('updated_at', { ascending: true }).order('id').range(from, from + PAGE - 1);
+      if (error) throw new Error(`${table}: ${error.message}`);
+      out.push(...((data || []) as T[]));
+      if (!data || data.length < PAGE) break;
+    }
+    return out;
+  };
+  const [patientRows, visitRows] = await Promise.all([changed<PatientRow>('patients'), changed<VisitRow>('visits')]);
+
+  const have = new Set([...knownPatientIds, ...patientRows.map(p => p.id)]);
+  const missing = [...new Set(visitRows.map(v => v.patient_id).filter(id => !have.has(id)))];
+  for (let i = 0; i < missing.length; i += 100) {
+    const { data, error } = await db().from('patients').select('*').eq('clinic_id', clinicId).in('id', missing.slice(i, i + 100));
+    if (error) throw new Error(`patients: ${error.message}`);
+    patientRows.push(...((data || []) as PatientRow[]));
+  }
+
+  const patients = patientRows.map(r => rowToPatient(r, clinicCode));
+  const prnById = new Map(patients.map(p => [p.id, p.prn]));
+  return {
+    patients,
+    visitRows,
+    prnById,
+    cursor: newestUpdate(newestUpdate('', patientRows), visitRows),
+  };
 }
 
 // ---------- writing ----------

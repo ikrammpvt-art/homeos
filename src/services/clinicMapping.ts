@@ -11,6 +11,8 @@ export interface PatientRow {
   prn: string;
   /** Read-only: the database makes the HomeOS Patient ID. It is never sent when saving. */
   hp_id?: string;
+  /** Read-only: when the database last changed the row (used by the live check). */
+  updated_at?: string;
   data: Record<string, unknown>;
 }
 
@@ -26,6 +28,8 @@ export interface VisitRow {
   case_history: Record<string, unknown>;
   prescriptions: Record<string, unknown>;
   notes: Record<string, unknown>;
+  /** Read-only: when the database last changed the row (used by the live check). */
+  updated_at?: string;
 }
 
 export interface CertificateRow {
