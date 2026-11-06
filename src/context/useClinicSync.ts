@@ -17,6 +17,7 @@ import {
   rowToVisit,
 } from '../services/clinicDataService';
 import { mergeRows, newestUpdate, stepBack } from '../utils/clinicMerge';
+import { afterCheck, initialSchedule, nextPollDelay, resetToFast, type CheckOutcome, type ScheduleState } from '../utils/pollSchedule';
 import { nudgeSheetSync } from '../services/googleSheetsSyncService';
 
 export type SyncStatus = 'idle' | 'loading' | 'saved' | 'saving' | 'error';
@@ -34,9 +35,9 @@ interface Args {
 
 const SAVE_DELAY_MS = 1200;
 const RETRY_DELAY_MS = 8000;
-// How often a visible tab asks the database what other devices changed, and how far back each ask looks
-// (rows committed a moment late are still found; getting a row twice does nothing).
-const POLL_MS = 10000;
+// How far back each live check looks (rows committed a moment late are still found; getting a row twice does
+// nothing). How OFTEN a visible tab asks is decided by utils/pollSchedule.ts: fast after activity, slower when
+// quiet, slower again when the database answers slowly or fails.
 const POLL_OVERLAP_MS = 5000;
 
 /**
@@ -224,18 +225,21 @@ export function useClinicSync(a: Args) {
 
   /**
    * Live check: fetches patients and visits that another device added or changed, and merges them in.
-   * Rows with unsaved edits here are left alone. Failures are silent; the next tick simply tries again.
+   * Rows with unsaved edits here are left alone. Failures are silent; the schedule simply backs off and
+   * tries again. Returns what happened and how long the database requests took, for the schedule.
    */
-  const poll = useCallback(async () => {
+  const poll = useCallback(async (): Promise<{ outcome: CheckOutcome; ms: number }> => {
     const myClinic = clinicId;
-    if (!myClinic || loadedFor.current !== myClinic || polling.current || flushing.current) return;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    if (!myClinic || loadedFor.current !== myClinic || polling.current || flushing.current) return { outcome: 'skipped', ms: 0 };
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return { outcome: 'skipped', ms: 0 };
     polling.current = true;
     const seq = loadSeq.current;
+    const startedAt = performance.now();
     try {
       const known = new Set(latest.current.patients.map(p => p.id));
       const res = await loadClinicChanges(myClinic, clinicCode, stepBack(cursor.current, POLL_OVERLAP_MS), known);
-      if (loadedFor.current !== myClinic || loadSeq.current !== seq) return;
+      const ms = performance.now() - startedAt;
+      if (loadedFor.current !== myClinic || loadSeq.current !== seq) return { outcome: 'skipped', ms };
 
       const prnById = new Map(latest.current.patients.map(p => [p.id, p.prn]));
       for (const [id, prn] of res.prnById) prnById.set(id, prn);
@@ -244,6 +248,11 @@ export function useClinicSync(a: Args) {
       // The merge only reads this copy and the rows it is given, so running it again gives the same answer.
       const snapshot = new Map(saved.current);
       const skip = new Set([...deleting.current, ...removed.current]);
+      // "Changed" = a returned row differs from what the database last showed us. Rows that only came back
+      // because of the look-back window are equal, so they count as quiet.
+      const changed =
+        res.patients.some(p => snapshot.get(p.id) !== patientKey(p)) ||
+        remoteVisits.some(v => !skip.has(v.id) && snapshot.get(v.id) !== visitKey(v));
       setPatients(prev => {
         const out = mergeRows(prev, res.patients, patientKey, snapshot);
         for (const a of out.applied) saved.current.set(a.id, a.key);
@@ -255,29 +264,74 @@ export function useClinicSync(a: Args) {
         return out.rows;
       });
       cursor.current = newestUpdate(cursor.current, [{ updated_at: res.cursor }]);
+      return { outcome: changed ? 'changed' : 'quiet', ms };
     } catch {
       // Silent on purpose: this is a background refresh, not a save.
+      return { outcome: 'failed', ms: performance.now() - startedAt };
     } finally {
       polling.current = false;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clinicId, clinicCode]);
 
-  // Ask every few seconds while the tab is on screen, and at once when the doctor comes back to it.
+  // The schedule: a visible tab checks again after a wait chosen from what the last checks found and how fast
+  // the database answered (see utils/pollSchedule.ts). Each wait starts after the previous check finished, so
+  // checks never pile up. A hidden tab sends nothing and checks at once when it comes back.
+  const schedule = useRef<ScheduleState>(initialSchedule());
+  const boostRef = useRef<() => void>(() => undefined);
   useEffect(() => {
     if (!clinicId || !isLoaded) return;
-    const tick = () => {
-      if (document.visibilityState === 'visible') void poll();
+    let stopped = false;
+    let waiting: ReturnType<typeof setTimeout> | null = null;
+    schedule.current = initialSchedule();
+    const visible = () => document.visibilityState === 'visible';
+    const clear = () => {
+      if (waiting) clearTimeout(waiting);
+      waiting = null;
     };
-    const timerId = setInterval(tick, POLL_MS);
-    document.addEventListener('visibilitychange', tick);
-    window.addEventListener('focus', tick);
+    const planNext = () => {
+      clear();
+      if (stopped || !visible()) return;
+      waiting = setTimeout(() => void run(), nextPollDelay(schedule.current));
+    };
+    const run = async () => {
+      waiting = null;
+      if (stopped || !visible()) return;
+      const { outcome, ms } = await poll();
+      if (stopped) return;
+      schedule.current = afterCheck(schedule.current, outcome, ms);
+      planNext();
+    };
+    // Back to the fastest pace; with `now`, also check straight away (tab shown, network back).
+    const wake = (now: boolean) => {
+      schedule.current = resetToFast(schedule.current);
+      if (!visible()) return clear();
+      if (now) {
+        clear();
+        void run();
+      } else if (!polling.current) planNext();
+    };
+    boostRef.current = () => wake(false);
+    const onVisibility = () => (visible() ? wake(true) : clear());
+    const onFocus = () => wake(true);
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('online', onFocus);
+    planNext();
     return () => {
-      clearInterval(timerId);
-      document.removeEventListener('visibilitychange', tick);
-      window.removeEventListener('focus', tick);
+      stopped = true;
+      clear();
+      boostRef.current = () => undefined;
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('online', onFocus);
     };
   }, [clinicId, isLoaded, poll]);
+
+  // A save finished here: this clinic is busy right now, so go back to the fastest pace.
+  useEffect(() => {
+    if (savedTick > 0) boostRef.current();
+  }, [savedTick]);
 
   /** True once this visit (and its patient) are in the database exactly as shown on screen. */
   const isVisitSaved = useCallback((visitId: string) => {

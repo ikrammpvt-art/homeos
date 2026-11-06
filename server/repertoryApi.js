@@ -11,7 +11,7 @@ import { getAuditLogs, appendAuditLog } from './auditService.js';
 import { handleSheetsApi, handleGoogleCallback } from './sheetsApi.js';
 import { runSheetsSyncOnce } from './sheetsWorker.js';
 import { analyzeVoiceConsultationDynamically, analyzeVoiceWithGemini } from './aiVoiceSynthesizer.js';
-import { transcribeAudioWithGroq } from './groqWhisperService.js';
+import { transcribeAudioDetailed } from './groqWhisperService.js';
 import { buildTranscript, isMeaningfulTranscript, voiceLabelMode } from './voiceTranscript.js';
 import { 
   getWhatsAppConfig, 
@@ -1094,6 +1094,19 @@ async function handleRequest(req, res, next) {
       }
     }
 
+    // 11b. Which parts of the voice chain are switched on (yes/no only, never a key). Same role rule as the voice route.
+    if (pathname === '/api/ai-voice/status' && req.method === 'GET') {
+      res.setHeader('Content-Type', 'application/json');
+      const gemini = (process.env.GEMINI_API_KEY || '').trim();
+      res.end(JSON.stringify({
+        success: true,
+        groqKeySet: !!(process.env.GROQ_API_KEY || '').trim(),
+        geminiKeySet: !!gemini && gemini !== 'OFFLINE',
+        labelMode: voiceLabelMode(),
+      }));
+      return;
+    }
+
     // 12. Dynamic AI Voice Clinical Synthesis (Groq Whisper Large-v3 Scribe + Gemini Flash Repertory Engine)
     if (pathname === '/api/ai-voice-analyze' && req.method === 'POST') {
       try {
@@ -1101,6 +1114,7 @@ async function handleRequest(req, res, next) {
         const body = await readJsonBody(req, 60 * 1024 * 1024);
         timing.upload = Date.now() - timing.started;
         let transcript = body.transcript || '';
+        let whisperInfo = { detectedLanguage: '-', retriedAsHindi: false };
 
         // If audioBase64 is provided, transcribe with Groq Whisper Large-v3
         if (body.audioBase64) {
@@ -1109,8 +1123,10 @@ async function handleRequest(req, res, next) {
           const audioBuffer = Buffer.from(cleanBase64, 'base64');
           const magicBytes = audioBuffer.slice(0, 4).toString('hex');
           console.log(`[AI Voice Groq] Transcribing ${audioBuffer.length} bytes (magic: ${magicBytes}) with Groq Whisper Large-v3 (${body.language || 'auto'})...`);
-          transcript = await transcribeAudioWithGroq(audioBuffer, body.mimeType || 'audio/webm', body.language);
-          console.log(`[AI Voice Groq] Transcription complete (${transcript.length} chars).`);
+          const heard = await transcribeAudioDetailed(audioBuffer, body.mimeType || 'audio/webm', body.language);
+          transcript = heard.text;
+          whisperInfo = { detectedLanguage: heard.detectedLanguage || '-', retriedAsHindi: heard.retriedAsHindi };
+          console.log(`[AI Voice Groq] Transcription complete (${transcript.length} chars, whisper language=${whisperInfo.detectedLanguage}, hindiSecondPass=${whisperInfo.retriedAsHindi}).`);
         }
         timing.whisper = Date.now() - timing.started - timing.upload;
 
@@ -1135,16 +1151,24 @@ async function handleRequest(req, res, next) {
         mark = Date.now();
         const result = await analyzeVoiceWithGemini(database, full.text || transcript, apiKey);
         timing.analysis = Date.now() - mark;
+        // Why the AI part did or did not help, so the screen can say the real reason instead of guessing.
+        const keySet = !!apiKey && apiKey !== 'OFFLINE';
+        const aiStatus = !keySet
+          ? 'no-key'
+          : (/offline/i.test(String(result?.aiModelUsed || '')) || full.speakerLabels === 'none' ? 'failed' : 'ok');
         // Durations and counts only; never patient text.
-        console.log(`[AI Voice] mode=${mode} upload=${timing.upload}ms whisper=${timing.whisper}ms labels=${timing.labels}ms analysis=${timing.analysis}ms total=${Date.now() - timing.started}ms speakers=${full.speakerLabels} unlabelledLines=${full.unlabelledLines ?? '-'} romanised=${full.romanised ?? '-'}`);
+        console.log(`[AI Voice] mode=${mode} upload=${timing.upload}ms whisper=${timing.whisper}ms labels=${timing.labels}ms analysis=${timing.analysis}ms total=${Date.now() - timing.started}ms aiStatus=${aiStatus} speakers=${full.speakerLabels} unlabelledLines=${full.unlabelledLines ?? '-'} romanised=${full.romanised ?? '-'}`);
         if (result) {
           result.rawTranscript = full.text;
           result.reconstructedTranscript = full.text;
           result.speakerLabels = full.speakerLabels;
+          result.aiStatus = aiStatus;
+          result.whisperLanguage = whisperInfo.detectedLanguage;
+          result.hindiSecondPass = whisperInfo.retriedAsHindi;
         }
 
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ success: true, result, transcript: full.text }));
+        res.end(JSON.stringify({ success: true, result, transcript: full.text, aiStatus }));
       } catch (err) {
         console.error('[AI Voice Analyze Error]:', err.message);
         const tooLarge = err.code === 'AUDIO_TOO_LARGE';

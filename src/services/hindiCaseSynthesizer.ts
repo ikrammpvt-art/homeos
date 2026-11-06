@@ -17,6 +17,11 @@ export interface HindiCaseAnalysisResult {
   caseSynthesis?: string;
   /** Whether the Full Transcript has Doctor / Patient labels on every line, some lines, or none. */
   speakerLabels?: 'all' | 'some' | 'none';
+  /** Why the AI part did or did not help: ok, the server has no AI key, or the AI call failed. */
+  aiStatus?: 'ok' | 'no-key' | 'failed';
+  /** Language the speech service reported, and whether the audio was sent a second time as Hindi. */
+  whisperLanguage?: string;
+  hindiSecondPass?: boolean;
   hindiSummary: string;
   englishSummary: string;
   chiefComplaints: {

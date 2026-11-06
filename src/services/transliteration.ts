@@ -182,6 +182,15 @@ const CONSONANTS: Record<string, string> = {
   'ड़': 'd', 'ढ़': 'dh', 'फ़': 'f', 'ज़': 'z', 'क़': 'q', 'ख़': 'kh', 'ग़': 'gh'
 };
 
+// Letters with a dot below (ज़ फ़ ...) in their one-character form, and how a plain letter + nukta joins into them.
+const NUKTA_JOINED: Record<string, string> = {
+  '\u0915': '\u0958', '\u0916': '\u0959', '\u0917': '\u095A', '\u091C': '\u095B',
+  '\u0921': '\u095C', '\u0922': '\u095D', '\u092B': '\u095E',
+};
+const NUKTA_SOUNDS: Record<string, string> = {
+  '\u0958': 'q', '\u0959': 'kh', '\u095A': 'gh', '\u095B': 'z', '\u095C': 'd', '\u095D': 'dh', '\u095E': 'f',
+};
+
 const DIGITS: Record<string, string> = {
   '०': '0', '१': '1', '२': '2', '३': '3', '४': '4',
   '५': '5', '६': '6', '७': '7', '८': '8', '९': '9',
@@ -195,12 +204,15 @@ const DIGITS: Record<string, string> = {
 export function devanagariToEnglishAlphabet(input: string): string {
   if (!input || !containsDevanagari(input)) return input;
 
-  let text = input;
+  // Speech recognition writes a dotted letter as plain letter + nukta (ज + ़). Join them first, otherwise the
+  // dot is left behind on a Latin letter ("j़id").
+  let text = input.replace(/([\u0915\u0916\u0917\u091C\u0921\u0922\u092B])\u093C/g, (_m, base: string) => NUKTA_JOINED[base]);
 
-  // 1. First pass: Replace high-frequency clinical & conversational words with natural Hinglish phonetics
+  // 1. First pass: Replace high-frequency clinical & conversational words with natural Hinglish phonetics.
+  // They are written in lower case like the rest of the sentence; capitals are added at sentence starts below.
   for (const [hiWord, enWord] of Object.entries(COMMON_CLINICAL_WORDS)) {
     if (text.includes(hiWord)) {
-      text = text.replaceAll(hiWord, enWord);
+      text = text.replaceAll(hiWord, enWord === 'Dr.' ? enWord : enWord.toLowerCase());
     }
   }
 
@@ -212,8 +224,8 @@ export function devanagariToEnglishAlphabet(input: string): string {
 
     if (VOWELS[ch]) {
       result += VOWELS[ch];
-    } else if (CONSONANTS[ch]) {
-      const c = CONSONANTS[ch];
+    } else if (CONSONANTS[ch] || NUKTA_SOUNDS[ch]) {
+      const c = CONSONANTS[ch] ?? NUKTA_SOUNDS[ch];
       if (next === '्') {
         // Halant: suppress inherent vowel
         result += c;
@@ -237,9 +249,10 @@ export function devanagariToEnglishAlphabet(input: string): string {
     }
   }
 
-  // 3. Clean up formatting
+  // 3. Clean up formatting, then a capital letter at the start of each sentence or line.
   return result
-    .replace(/\s+/g, ' ')
+    .replace(/[^\S\n]+/g, ' ')
     .replace(/\s([.,!?;:])/g, '$1')
-    .trim();
+    .trim()
+    .replace(/(^|[.?!]\s+|\n)(\p{Ll})/gu, (_m, lead: string, letter: string) => lead + letter.toUpperCase());
 }

@@ -39,14 +39,53 @@ export function isMeaningfulTranscript(text) {
   return !!letters && letters.length >= 3;
 }
 
-/** Whisper segments → one line per segment. Drops segments Whisper itself marks as silence. */
+// Whisper's own signs that a segment is invented: it repeats itself in a loop (compression ratio above 2.4)
+// or it is a stock phrase it likes to write over silence.
+const LOOP_COMPRESSION_RATIO = 2.4;
+const STOCK_SILENCE_PHRASE = /^(thank you( very much)?|thanks for watching|thank you for watching|please subscribe|bye|you|subtitles? by .*|धन्यवाद|शुक्रिया|شکریہ)[.!\s]*$/iu;
+const REPEAT_LIMIT = 4;
+
+const sameLine = (a, b) => a.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '') === b.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+/** A line repeated 4 or more times in a row (a Whisper loop) is kept once. Shorter repeats are real speech and stay. */
+export function collapseRepeats(lines) {
+  const out = [];
+  let i = 0;
+  while (i < lines.length) {
+    let j = i + 1;
+    while (j < lines.length && sameLine(lines[j], lines[i])) j++;
+    if (j - i >= REPEAT_LIMIT) out.push(lines[i]);
+    else out.push(...lines.slice(i, j));
+    i = j;
+  }
+  return out;
+}
+
+/** True when Whisper's own numbers say this segment was not really spoken. */
+export function isInventedSegment(s) {
+  const noSpeech = Number(s?.no_speech_prob);
+  if (noSpeech > 0.6 && Number(s?.avg_logprob) < -1) return true;
+  if (Number(s?.compression_ratio) > LOOP_COMPRESSION_RATIO) return true;
+  return noSpeech > 0.5 && STOCK_SILENCE_PHRASE.test(String(s?.text || '').trim());
+}
+
+/** Whisper segments → one line per segment. Drops segments Whisper itself marks as silence or as a loop. */
 export function segmentsToText(segments, fallbackText = '') {
   if (!Array.isArray(segments) || segments.length === 0) return String(fallbackText || '').trim();
-  return segments
-    .filter(s => !(Number(s?.no_speech_prob) > 0.6 && Number(s?.avg_logprob) < -1))
-    .map(s => String(s?.text || '').trim())
-    .filter(Boolean)
-    .join('\n');
+  return collapseRepeats(
+    segments
+      .filter(s => !isInventedSegment(s))
+      .map(s => String(s?.text || '').trim())
+      .filter(Boolean),
+  ).join('\n');
+}
+
+/** Share (0 to 1) of the letters that are in Arabic / Urdu script. */
+export function arabicScriptShare(text) {
+  const all = String(text || '').match(/\p{L}/gu);
+  if (!all || !all.length) return 0;
+  const arabic = String(text).match(/[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/g);
+  return (arabic ? arabic.length : 0) / all.length;
 }
 
 /** True when letters from a non-Latin script (Devanagari, Urdu/Arabic, Gurmukhi, ...) are left. */

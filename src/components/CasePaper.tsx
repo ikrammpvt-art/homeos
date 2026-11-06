@@ -948,7 +948,7 @@ export const CasePaper: React.FC = () => {
 
         {/* Quick Add Medicine Bar */}
         <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-lg border border-slate-200 dark:border-slate-700 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end text-xs transition-colors">
-          <div className="sm:col-span-3">
+          <div className="sm:col-span-4 xl:col-span-2">
             <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Remedy Name</label>
             <input
               type="text"
@@ -964,7 +964,7 @@ export const CasePaper: React.FC = () => {
             </datalist>
           </div>
 
-          <div className="sm:col-span-2">
+          <div className="sm:col-span-3 xl:col-span-2">
             <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Potency</label>
             <select
               value={rxPotency}
@@ -994,7 +994,7 @@ export const CasePaper: React.FC = () => {
             </div>
           </div>
 
-          <div className="sm:col-span-3">
+          <div className="sm:col-span-5 xl:col-span-3 min-w-0">
             <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Prescription / Dosage</label>
             <input
               type="text"
@@ -1021,7 +1021,7 @@ export const CasePaper: React.FC = () => {
             </div>
           </div>
 
-          <div className="sm:col-span-2">
+          <div className="sm:col-span-5 xl:col-span-2 min-w-0">
             <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Regimen / Instructions</label>
             <input
               type="text"
@@ -1046,7 +1046,7 @@ export const CasePaper: React.FC = () => {
             </div>
           </div>
 
-          <div className="sm:col-span-1">
+          <div className="sm:col-span-5 xl:col-span-2 min-w-0">
             <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Days</label>
             <input
               type="number"
@@ -1055,7 +1055,7 @@ export const CasePaper: React.FC = () => {
               className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 font-mono font-semibold focus:border-teal-700 dark:focus:border-teal-500 outline-hidden text-center"
             />
             {/* Quick Duration Chips */}
-            <div className="flex items-center justify-between gap-1 mt-1.5">
+            <div className="flex flex-wrap items-center gap-1 mt-1.5">
               {[3, 7, 14, 21].map(days => (
                 <button
                   key={days}
@@ -1073,11 +1073,11 @@ export const CasePaper: React.FC = () => {
             </div>
           </div>
 
-          <div className="sm:col-span-1">
+          <div className="sm:col-span-2 xl:col-span-1 min-w-0">
             <button
               type="button"
               onClick={handleAddPrescription}
-              className="w-full py-2 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 active:scale-[0.97] text-white rounded-lg text-xs font-bold cursor-pointer transition-all shadow-xs"
+              className="w-full whitespace-nowrap py-2 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 active:scale-[0.97] text-white rounded-lg text-xs font-bold cursor-pointer transition-all shadow-xs"
             >
               Add Rx
             </button>

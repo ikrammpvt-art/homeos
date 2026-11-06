@@ -362,3 +362,113 @@ test('thinking limit is sent, and dropped once if the model refuses it', async (
   assert.deepEqual(bodies[0].generationConfig.thinkingConfig, { thinkingBudget: 512 });
   assert.equal(bodies[1].generationConfig.thinkingConfig, undefined);
 });
+
+// ---- Urdu script self-heal, Groq retries, invented-segment filters ----
+import { transcribeAudioDetailed, looksLikeUrdu } from '../server/groqWhisperService.js';
+import { arabicScriptShare, collapseRepeats, isInventedSegment } from '../server/voiceTranscript.js';
+
+const seg = (text, extra = {}) => ({ text, no_speech_prob: 0.01, avg_logprob: -0.2, ...extra });
+const answer = (language, texts) => ({ ok: true, status: 200, json: async () => ({ language, text: texts.join(' '), segments: texts.map(t => seg(t)) }) });
+const failure = status => ({ ok: false, status, text: async () => 'provider detail', json: async () => ({}) });
+const URDU_LINE = 'بھائی میرا سر ضد دے رہا ہے';
+const ROMAN_LINE = 'bhai mera sar zid de raha hai';
+
+async function withGroqKey(fn) {
+  const saved = process.env.GROQ_API_KEY;
+  process.env.GROQ_API_KEY = 'test-groq';
+  try { return await fn(); } finally { if (saved === undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY = saved; }
+}
+const noWait = { waits: [0, 0], sleepImpl: async () => {} };
+// Plays the given answers in order and remembers what was asked.
+const scripted = answers => {
+  const asked = [];
+  const fetchImpl = async (_url, opts) => {
+    asked.push({ language: opts.body.get('language'), prompt: opts.body.get('prompt') });
+    return answers[Math.min(asked.length - 1, answers.length - 1)];
+  };
+  return { asked, fetchImpl };
+};
+
+test('Arabic-script share and Urdu detection', () => {
+  assert.equal(arabicScriptShare(ROMAN_LINE), 0);
+  assert.ok(arabicScriptShare(URDU_LINE) > 0.9);
+  assert.equal(arabicScriptShare('सर दर्द'), 0, 'Devanagari is not Arabic script');
+  assert.equal(looksLikeUrdu('urdu', ROMAN_LINE), true, 'the reported language counts even if the text looks fine');
+  assert.equal(looksLikeUrdu('Hindi', URDU_LINE), true, 'the script counts even if the language says Hindi');
+  assert.equal(looksLikeUrdu('english', 'Doctor sahab sar dard hai'), false);
+  assert.equal(looksLikeUrdu('hindi', 'सर दर्द है'), false);
+});
+
+test('Hindi heard as Urdu is sent again once as Hindi with the English-letters hint', async () => withGroqKey(async () => {
+  const { asked, fetchImpl } = scripted([answer('urdu', [URDU_LINE]), answer('hindi', [ROMAN_LINE])]);
+  const out = await transcribeAudioDetailed(Buffer.from('a'), 'audio/webm', 'en-IN', { fetchImpl, ...noWait });
+  assert.equal(asked.length, 2);
+  assert.equal(asked[0].language, null);
+  assert.equal(asked[1].language, 'hi');
+  assert.match(asked[1].prompt, /takleef/);
+  assert.equal(out.text, ROMAN_LINE);
+  assert.equal(out.retriedAsHindi, true);
+  assert.equal(out.detectedLanguage, 'urdu');
+}));
+
+test('if the Hindi second pass is still Urdu, or fails, the first answer is kept', async () => withGroqKey(async () => {
+  let r = scripted([answer('urdu', [URDU_LINE]), answer('urdu', [URDU_LINE, URDU_LINE])]);
+  let out = await transcribeAudioDetailed(Buffer.from('a'), 'audio/webm', 'en-IN', { fetchImpl: r.fetchImpl, ...noWait });
+  assert.equal(r.asked.length, 2);
+  assert.equal(out.retriedAsHindi, false);
+  assert.equal(out.text, URDU_LINE);
+  r = scripted([answer('urdu', [URDU_LINE]), failure(400)]);
+  out = await transcribeAudioDetailed(Buffer.from('a'), 'audio/webm', 'en-IN', { fetchImpl: r.fetchImpl, ...noWait });
+  assert.equal(out.text, URDU_LINE);
+  assert.equal(out.retriedAsHindi, false);
+}));
+
+test('English or Hindi-script answers are not sent again; Hindi and Marathi modes force their language', async () => withGroqKey(async () => {
+  let r = scripted([answer('english', ['Doctor sahab, I have a headache.'])]);
+  await transcribeAudioDetailed(Buffer.from('a'), 'audio/webm', 'en-IN', { fetchImpl: r.fetchImpl, ...noWait });
+  assert.equal(r.asked.length, 1);
+  r = scripted([answer('hindi', ['मुझे सर दर्द है'])]);
+  await transcribeAudioDetailed(Buffer.from('a'), 'audio/webm', 'en-IN', { fetchImpl: r.fetchImpl, ...noWait });
+  assert.equal(r.asked.length, 1, 'Devanagari is handled by the converter, not by asking again');
+  r = scripted([answer('urdu', [URDU_LINE])]);
+  await transcribeAudioDetailed(Buffer.from('a'), 'audio/webm', 'hi-IN', { fetchImpl: r.fetchImpl, ...noWait });
+  assert.deepEqual(r.asked, [{ language: 'hi', prompt: null }], 'Hindi mode is already forced: one call, no hint');
+  r = scripted([answer('marathi', ['मला डोकेदुखी आहे'])]);
+  await transcribeAudioDetailed(Buffer.from('a'), 'audio/webm', 'mr-IN', { fetchImpl: r.fetchImpl, ...noWait });
+  assert.deepEqual(r.asked, [{ language: 'mr', prompt: null }]);
+}));
+
+test('Groq busy (429) or broken (5xx, network) is tried again; a real error is not', async () => withGroqKey(async () => {
+  let r = scripted([failure(429), failure(503), answer('hindi', [ROMAN_LINE])]);
+  let out = await transcribeAudioDetailed(Buffer.from('a'), 'audio/webm', 'en-IN', { fetchImpl: r.fetchImpl, ...noWait });
+  assert.equal(r.asked.length, 3);
+  assert.equal(out.text, ROMAN_LINE);
+
+  let calls = 0;
+  out = await transcribeAudioDetailed(Buffer.from('a'), 'audio/webm', 'en-IN', {
+    fetchImpl: async () => { if (calls++ === 0) throw new Error('socket hang up'); return answer('hindi', [ROMAN_LINE]); }, ...noWait,
+  });
+  assert.equal(calls, 2);
+  assert.equal(out.text, ROMAN_LINE);
+
+  r = scripted([failure(429)]);
+  await assert.rejects(() => transcribeAudioDetailed(Buffer.from('a'), 'audio/webm', 'en-IN', { fetchImpl: r.fetchImpl, ...noWait }), /HTTP 429/);
+  assert.equal(r.asked.length, 3, 'one try plus two retries, then it gives up');
+
+  r = scripted([failure(400)]);
+  await assert.rejects(() => transcribeAudioDetailed(Buffer.from('a'), 'audio/webm', 'en-IN', { fetchImpl: r.fetchImpl, ...noWait }), /HTTP 400/);
+  assert.equal(r.asked.length, 1, 'a rejected request would fail the same way again');
+}));
+
+test('invented segments: loops, stock phrases over near-silence and long repeats are dropped; real speech stays', () => {
+  assert.equal(isInventedSegment(seg('Sar mein dard hai', { compression_ratio: 1.4 })), false);
+  assert.equal(isInventedSegment(seg('dard dard dard dard dard dard', { compression_ratio: 3.1 })), true);
+  assert.equal(isInventedSegment(seg('Thank you.', { no_speech_prob: 0.7, avg_logprob: -0.5 })), true);
+  assert.equal(isInventedSegment(seg('Thank you.', { no_speech_prob: 0.05 })), false, 'a clearly spoken "thank you" stays');
+  assert.equal(isInventedSegment(seg('Dhanyavaad doctor sahab', { no_speech_prob: 0.7 })), false, 'only whole stock phrases');
+
+  assert.deepEqual(collapseRepeats(['a', 'b', 'b', 'b', 'c']), ['a', 'b', 'b', 'b', 'c'], 'three in a row is real speech');
+  assert.deepEqual(collapseRepeats(['a', 'Haan.', 'haan', 'HAAN', 'haan!', 'c']), ['a', 'Haan.', 'c'], 'four or more in a row is a loop');
+  const text = segmentsToText([seg('Namaste'), ...Array.from({ length: 8 }, () => seg('Aap ka naam?', { compression_ratio: 1.2 })), seg('Ramesh')]);
+  assert.equal(text, 'Namaste\nAap ka naam?\nRamesh');
+});

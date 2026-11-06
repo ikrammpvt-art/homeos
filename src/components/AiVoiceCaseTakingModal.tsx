@@ -33,6 +33,7 @@ import { levelFromAverage, type Point } from '../utils/voicePill';
 import { useVoiceSession } from '../context/VoiceSessionContext';
 import { formatFullName } from '../utils/names';
 import { apiFetch } from '../services/apiClient';
+import { hasArabicScript, MAX_UPLOAD_AUDIO_BYTES } from '../utils/voiceScript';
 import { addRubricsToClipboard, rubricClipboardKey } from '../utils/rubricClipboard';
 
 interface Props {
@@ -98,6 +99,9 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
+  // The last recording that could not be analysed, kept so it can be sent again without recording again.
+  const retryAudioRef = useRef<{ blob: Blob; mimeType: string; language: string } | null>(null);
+  const [canRetry, setCanRetry] = useState(false);
   const supportedMimeTypeRef = useRef<string>('audio/webm');
   const audioContextRef = useRef<AudioContext | null>(null);
   const animationFrameRef = useRef<number | null>(null);
@@ -247,6 +251,15 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     minimize({ x: e.clientX, y: e.clientY });
   };
 
+  // One second of recording. The 1-hour stop is called here, not inside a state updater, because React may run
+  // an updater twice and the stop must happen exactly once.
+  const tickSecond = () => {
+    const next = recordingTimeRef.current + 1;
+    recordingTimeRef.current = next;
+    setRecordingTime(next);
+    if (next >= 3600) stopRecordingAndAnalyze();
+  };
+
   // Start continuous 1-hour hardware audio capture via MediaRecorder (0% browser CPU)
   const startRecording = async () => {
     try {
@@ -337,17 +350,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
       recordingTimeRef.current = 0;
 
       if (timerRef.current) clearInterval(timerRef.current);
-      timerRef.current = setInterval(() => {
-        setRecordingTime(prev => {
-          const next = prev + 1;
-          recordingTimeRef.current = next;
-          // 1 Hour Cap (3,600 seconds)
-          if (next >= 3600) {
-            stopRecordingAndAnalyze();
-          }
-          return next;
-        });
-      }, 1000);
+      timerRef.current = setInterval(tickSecond, 1000);
     } catch (err: any) {
       console.error('[Voice Engine] Microphone hardware access failed:', err);
       if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
@@ -381,16 +384,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
       } catch (e) {}
     }
     if (timerRef.current) clearInterval(timerRef.current);
-    timerRef.current = setInterval(() => {
-      setRecordingTime(prev => {
-        const next = prev + 1;
-        recordingTimeRef.current = next;
-        if (next >= 3600) {
-          stopRecordingAndAnalyze();
-        }
-        return next;
-      });
-    }, 1000);
+    timerRef.current = setInterval(tickSecond, 1000);
   };
 
   const stopRecordingAndAnalyze = () => {
@@ -423,10 +417,11 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
         return;
       }
 
-      // The speech service refuses files over 25 MB; say so now instead of after a long upload.
-      if (audioBlob.size > 25 * 1024 * 1024) {
+      // The server takes the audio as base64 (a third bigger) and Cloud Run refuses requests over 32 MiB, so
+      // the limit is checked here with a clear message instead of failing after a long upload.
+      if (audioBlob.size > MAX_UPLOAD_AUDIO_BYTES) {
         setIsFinishing(false);
-        const keep = window.confirm(`This recording is ${(audioBlob.size / 1048576).toFixed(1)} MB, over the 25 MB the speech service accepts, so it cannot be written out. Download the audio file to keep it?`);
+        const keep = window.confirm(`This recording is ${(audioBlob.size / 1048576).toFixed(1)} MB, over the ${MAX_UPLOAD_AUDIO_BYTES / 1048576} MB that can be sent to be written out. Download the audio file to keep it?`);
         if (keep) {
           const url = URL.createObjectURL(audioBlob);
           const a = document.createElement('a');
@@ -438,16 +433,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
         return;
       }
 
-      const reader = new FileReader();
-      reader.readAsDataURL(audioBlob);
-      reader.onloadend = () => {
-        const base64Audio = reader.result as string;
-        handleAnalyzePayload({
-          audioBase64: base64Audio,
-          mimeType: mimeType.split(';')[0] || 'audio/webm',
-          language
-        });
-      };
+      sendAudio(audioBlob, mimeType, language);
     };
 
     const recorder = mediaRecorderRef.current;
@@ -464,6 +450,28 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     } else {
       finishAndAnalyze();
     }
+  };
+
+  // Reads the recording and sends it. The recording is kept until it has been analysed, so a failed try can be repeated.
+  const sendAudio = (audioBlob: Blob, mimeType: string, lang: string) => {
+    retryAudioRef.current = { blob: audioBlob, mimeType, language: lang };
+    setCanRetry(false);
+    const reader = new FileReader();
+    reader.readAsDataURL(audioBlob);
+    reader.onloadend = () => {
+      handleAnalyzePayload({
+        audioBase64: reader.result as string,
+        mimeType: mimeType.split(';')[0] || 'audio/webm',
+        language: lang,
+      });
+    };
+  };
+
+  const retryLastRecording = () => {
+    const kept = retryAudioRef.current;
+    if (!kept) return;
+    setIsFinishing(true);
+    sendAudio(kept.blob, kept.mimeType, language);
   };
 
   // High-Speed Groq Whisper Large-v3 Scribe + Gemini Flash Repertory Engine
@@ -484,6 +492,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
         const data = await resp.json();
         if (data.noSpeech) {
           setIsAnalyzing(false);
+          retryAudioRef.current = null;
           alert('No speech was heard in the recording. Nothing was saved. Check the microphone and record again.');
           return;
         }
@@ -495,6 +504,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
         const data = await resp.json().catch(() => null);
         if (data?.tooLarge) {
           setIsAnalyzing(false);
+          retryAudioRef.current = null;
           alert(`${data.error} Nothing was saved. Please record shorter parts (under about 2 hours each).`);
           return;
         }
@@ -507,9 +517,12 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     // No made-up fallback: if the server could not analyse the consultation, say so and stop.
     if (!finalResult) {
       setIsAnalyzing(false);
-      alert('The AI analysis could not be completed. Nothing was added to the case paper. Check your connection and try again.');
+      setCanRetry(!!retryAudioRef.current);
+      alert(`The AI analysis could not be completed. Nothing was added to the case paper.${retryAudioRef.current ? ' Your recording is still here: press "Try again with the same recording".' : ' Check your connection and try again.'}`);
       return;
     }
+    retryAudioRef.current = null;
+    setCanRetry(false);
 
     // The Full Transcript is kept in English letters: any Devanagari left (AI step unavailable) is transliterated.
     if (containsDevanagari(finalTranscript)) finalTranscript = devanagariToEnglishAlphabet(finalTranscript);
@@ -672,6 +685,17 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                   <Mic className="w-4 h-4 text-teal-200" />
                   <span>Start Voice Recording</span>
                 </button>
+                {canRetry && !isAnalyzing && (
+                  <button
+                    type="button"
+                    onClick={retryLastRecording}
+                    className="px-3 py-2 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-teal-700 text-teal-800 dark:text-teal-300 rounded-lg text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-colors"
+                    title="Send the recording that could not be analysed again"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Try again with the same recording</span>
+                  </button>
+                )}
                 {Boolean(transcript || accumulatedTranscriptRef.current) && (
                   <button
                     type="button"
@@ -679,6 +703,8 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                       accumulatedTranscriptRef.current = '';
                       setTranscript('');
                       setAnalysisResult(null);
+                      retryAudioRef.current = null;
+                      setCanRetry(false);
                     }}
                     className="px-3 py-2 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 rounded-lg text-xs font-medium cursor-pointer flex items-center gap-1.5 transition-colors"
                     title="Clear transcript for fresh consultation"
@@ -1173,16 +1199,22 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                       Saved to the case paper's Voice Audio Transcript box
                     </span>
                   </div>
-                  {/[\u0590-\u08FF\u0900-\u0DFF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(analysisResult.rawTranscript) && (
+                  {hasArabicScript(analysisResult.rawTranscript) && (
                     <p className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 rounded px-2.5 py-1.5">
-                      Some words are still in Urdu or another script: the AI could not convert that part to English letters. Check those lines.
+                      {analysisResult.aiStatus === 'ok'
+                        ? 'Some words are still in Urdu script: the AI could not convert that part to English letters. Check those lines.'
+                        : 'Some words are in Urdu script because the speech was heard as Urdu and the AI was not available to convert it. Record again with the language set to Hindi, or check those lines.'}
                     </p>
                   )}
                   {analysisResult.speakerLabels !== 'all' && (
                     <p className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 rounded px-2.5 py-1.5">
                       {analysisResult.speakerLabels === 'some'
                         ? 'Some lines have no Doctor / Patient label: the AI could not label that part, so it is kept word for word.'
-                        : 'No Doctor / Patient labels: the AI could not be reached, so the words are kept exactly as heard.'}
+                        : analysisResult.aiStatus === 'no-key'
+                          ? 'No Doctor / Patient labels: the AI key is not set on the server, so the words are kept exactly as heard. Ask the clinic owner to switch the AI on.'
+                          : analysisResult.aiStatus === 'failed'
+                            ? 'No Doctor / Patient labels: the AI did not answer in time or its answer was refused, so the words are kept exactly as heard.'
+                            : 'No Doctor / Patient labels: the words are kept exactly as heard.'}
                     </p>
                   )}
                   <div className="bg-white dark:bg-slate-950 p-4 rounded-lg border border-slate-200 dark:border-slate-800 text-xs leading-relaxed text-slate-800 dark:text-slate-200 max-h-96 overflow-y-auto space-y-1.5">

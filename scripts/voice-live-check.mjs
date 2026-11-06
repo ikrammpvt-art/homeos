@@ -10,9 +10,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { geminiModels } from '../server/geminiModels.js';
-import { buildFullTranscript, buildNumberedTranscript, countWords, hasNonLatinLetters, isMeaningfulTranscript } from '../server/voiceTranscript.js';
+import { arabicScriptShare, buildFullTranscript, buildNumberedTranscript, countWords, hasNonLatinLetters, isMeaningfulTranscript } from '../server/voiceTranscript.js';
 import { analyzeVoiceWithGemini } from '../server/aiVoiceSynthesizer.js';
-import { transcribeAudioWithGroq } from '../server/groqWhisperService.js';
+import { transcribeAudioDetailed } from '../server/groqWhisperService.js';
 
 // A made-up consultation as Whisper often returns it: mixed Devanagari and English, no speaker labels.
 const SAMPLE = [
@@ -48,10 +48,16 @@ if (audioPath) {
   const ext = path.extname(audioPath).toLowerCase();
   const mime = ext === '.mp4' || ext === '.m4a' ? 'audio/mp4' : ext === '.ogg' ? 'audio/ogg' : ext === '.wav' ? 'audio/wav' : 'audio/webm';
   const started = Date.now();
-  transcript = await transcribeAudioWithGroq(audio, mime, 'en-IN');
+  // Same call the app makes in "English (India / Hinglish)" mode. Use a short HINDI test recording to prove the Urdu fix.
+  const heard = await transcribeAudioDetailed(audio, mime, 'en-IN');
+  transcript = heard.text;
   console.log(`${(audio.length / 1048576).toFixed(1)} MB written out in ${((Date.now() - started) / 1000).toFixed(1)} s, ${transcript.length} characters:`);
+  console.log(`Language Whisper reported: ${heard.detectedLanguage || '(none)'}; sent again as Hindi: ${heard.retriedAsHindi ? 'yes' : 'no'}`);
   console.log(transcript);
   if (!isMeaningfulTranscript(transcript)) fail('no speech found in the file');
+  const urduShare = arabicScriptShare(transcript);
+  console.log(`Urdu-script share of the letters: ${(urduShare * 100).toFixed(0)}%`);
+  if (urduShare >= 0.3) fail('the speech still came back in Urdu script even after the Hindi second pass: send this output to the developer');
 } else {
   line('2. Groq skipped (no audio file given); using the built-in sample text');
   console.log(transcript);
