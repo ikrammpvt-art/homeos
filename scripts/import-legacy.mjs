@@ -4,6 +4,11 @@
 //   npx -p node@22 node --experimental-strip-types scripts/import-legacy.mjs <file.json> --clinic PEACE --dry-run
 //   npx -p node@22 node --experimental-strip-types scripts/import-legacy.mjs <file.json> --clinic PEACE --owner-email doctor@example.com
 //
+// Add --update to also bring over CHANGES: a record that already exists is overwritten from the old file, but
+// only if it really differs (unchanged records are not touched). Use it while the old app is still the one the
+// doctor works in (one-way old -> new). Never use it after the doctor has started working in the new app: it
+// would overwrite his new edits. Without --update, existing records are never changed. Nothing is ever deleted.
+//
 // A real import needs --owner-email: the email the clinic was registered with in the old app. The import
 // only runs if an OWNER of that clinic in Supabase has exactly that email AND Supabase has confirmed it
 // (the person entered a code sent to that inbox, or signed in with Google). Otherwise it stops and
@@ -26,6 +31,7 @@ const file = args.find((a, i) => !a.startsWith('--') && !valueFlags.has(args[i -
 const clinicCode = (args[args.indexOf('--clinic') + 1] || '').toUpperCase();
 const ownerEmailArg = args.includes('--owner-email') ? String(args[args.indexOf('--owner-email') + 1] || '').trim().toLowerCase() : '';
 const dryRun = args.includes('--dry-run');
+const update = args.includes('--update');
 
 const { SUPABASE_A_URL: URL_, SUPABASE_A_SECRET_KEY: SECRET } = process.env;
 if (!file || !clinicCode || clinicCode.startsWith('--') || !URL_ || !SECRET) {
@@ -95,28 +101,37 @@ if (!dryRun && !ownerOk) {
   process.exit(1);
 }
 
-async function existingIds(table) {
-  const ids = new Set();
+const COLS = {
+  patients: 'id, prn, data',
+  visits: 'id, visit_no, opd_no, date, status, vitals, case_history, prescriptions, notes',
+  certificates: 'id, patient_id, data',
+};
+async function existingRows(table) {
+  const rows = new Map();
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await db.from(table).select('id').eq('clinic_id', clinicId).range(from, from + 999);
+    const { data, error } = await db.from(table).select(COLS[table]).eq('clinic_id', clinicId).order('id').range(from, from + 999);
     if (error) throw new Error(`${table}: ${error.message}`);
-    data.forEach(r => ids.add(r.id));
+    data.forEach(r => rows.set(r.id, r));
     if (data.length < 1000) break;
   }
-  return ids;
+  return rows;
 }
+// Same content regardless of key order (the database returns JSON keys in its own order).
+const stable = v => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x)) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x);
+const differs = (row, cur, skip = []) => Object.keys(row).some(k => k !== 'clinic_id' && !skip.includes(k) && row[k] !== undefined && stable(row[k] ?? null) !== stable(cur[k] ?? null));
 
 const report = {
-  patients: { read: legacy.patients.length, skippedTest: 0, skippedBad: 0, alreadyThere: 0, toInsert: 0, duplicatePrn: 0 },
-  visits: { read: legacy.visits.length, skippedNoPatient: 0, alreadyThere: 0, toInsert: 0 },
-  certificates: { read: legacy.certificates.length, skippedBad: 0, alreadyThere: 0, toInsert: 0 },
+  patients: { read: legacy.patients.length, skippedTest: 0, skippedBad: 0, alreadyThere: 0, changedInOld: 0, toUpdate: 0, toInsert: 0, duplicatePrn: 0 },
+  visits: { read: legacy.visits.length, skippedNoPatient: 0, alreadyThere: 0, changedInOld: 0, toUpdate: 0, toInsert: 0 },
+  certificates: { read: legacy.certificates.length, skippedBad: 0, alreadyThere: 0, changedInOld: 0, toUpdate: 0, toInsert: 0 },
 };
 
 const have = {
-  patients: await existingIds('patients'),
-  visits: await existingIds('visits'),
-  certificates: await existingIds('certificates'),
+  patients: await existingRows('patients'),
+  visits: await existingRows('visits'),
+  certificates: await existingRows('certificates'),
 };
+const updates = { patients: [], visits: [], certificates: [] }; // rows that already exist but changed in the old file
 
 // ---- patients ----
 const patientIdMap = new Map(); // old id -> new id
@@ -127,8 +142,16 @@ for (const p of legacy.patients) {
   if (!p.id) { report.patients.skippedBad++; continue; }
   const id = uuidv5(`${clinicId}:patient:${p.id}`);
   patientIdMap.set(String(p.id), id);
-  if (have.patients.has(id)) { report.patients.alreadyThere++; continue; }
   let prn = String(p.prn || '').trim();
+  if (have.patients.has(id)) {
+    const row = patientToRow({ ...p, id, prn }, clinicId);
+    if (prn) seenPrn.add(prn.toLowerCase());
+    if (differs(row, have.patients.get(id))) {
+      report.patients.changedInOld++;
+      if (update) { updates.patients.push(row); report.patients.toUpdate++; continue; }
+    }
+    report.patients.alreadyThere++; continue;
+  }
   if (prn && seenPrn.has(prn.toLowerCase())) { report.patients.duplicatePrn++; prn = ''; } // database gives the next free one
   if (prn) seenPrn.add(prn.toLowerCase());
   patientRows.push(patientToRow({ ...p, id, prn }, clinicId));
@@ -142,7 +165,6 @@ for (const v of legacy.visits) {
   const patientId = patientIdMap.get(String(v?.patientId));
   if (!v?.id || !patientId) { report.visits.skippedNoPatient++; continue; }
   const id = uuidv5(`${clinicId}:visit:${v.id}`);
-  if (have.visits.has(id)) { report.visits.alreadyThere++; continue; }
   const safe = {
     symptoms: [], prescriptions: [], vitals: {}, caseHistory: {}, physicalGenerals: {}, mindLanguages: {}, functionalMatrix: {},
     prescriptionLanguage: 'English', followUpDate: '', doctorNotes: '', feesCharged: 0, time: '', status: 'Completed', date: '',
@@ -152,6 +174,15 @@ for (const v of legacy.visits) {
   const key = `${patientId}:${row.visit_no}`;
   if (!Number.isInteger(row.visit_no) || row.visit_no < 1 || visitNoSeen.has(key)) row.visit_no = null; // database numbers it
   else visitNoSeen.add(key);
+  if (have.visits.has(id)) {
+    const cur = have.visits.get(id);
+    for (const k of ['visit_no', 'opd_no']) if (row[k] == null) delete row[k]; // keep the number the database already has
+    if (differs(row, cur)) {
+      report.visits.changedInOld++;
+      if (update) { updates.visits.push(row); report.visits.toUpdate++; continue; }
+    }
+    report.visits.alreadyThere++; continue;
+  }
   visitRows.push(row);
   report.visits.toInsert++;
 }
@@ -161,8 +192,15 @@ const certRows = [];
 for (const c of legacy.certificates) {
   if (!c?.id) { report.certificates.skippedBad++; continue; }
   const id = uuidv5(`${clinicId}:certificate:${c.id}`);
-  if (have.certificates.has(id)) { report.certificates.alreadyThere++; continue; }
-  certRows.push(certToRow({ ...c, id, patientId: patientIdMap.get(String(c.patientId)) || '' }, clinicId));
+  const row = certToRow({ ...c, id, patientId: patientIdMap.get(String(c.patientId)) || '' }, clinicId);
+  if (have.certificates.has(id)) {
+    if (differs(row, have.certificates.get(id))) {
+      report.certificates.changedInOld++;
+      if (update) { updates.certificates.push(row); report.certificates.toUpdate++; continue; }
+    }
+    report.certificates.alreadyThere++; continue;
+  }
+  certRows.push(row);
   report.certificates.toInsert++;
 }
 
@@ -179,12 +217,19 @@ if (!dryRun) {
   await insertAll('patients', patientRows);
   await insertAll('visits', visitRows);
   await insertAll('certificates', certRows);
+  // Changes to records that already exist (only with --update, only rows that really differ).
+  for (const table of ['patients', 'visits', 'certificates']) {
+    for (const { id, clinic_id, ...fields } of updates[table]) {
+      const { error } = await db.from(table).update(fields).eq('id', id).eq('clinic_id', clinicId);
+      if (error) throw new Error(`${table} update: ${error.message}`);
+    }
+  }
 
   const count = async t => (await db.from(t).select('id', { count: 'exact', head: true }).eq('clinic_id', clinicId)).count;
   const expect = {
-    patients: report.patients.alreadyThere + report.patients.toInsert,
-    visits: report.visits.alreadyThere + report.visits.toInsert,
-    certificates: report.certificates.alreadyThere + report.certificates.toInsert,
+    patients: report.patients.alreadyThere + report.patients.toInsert + report.patients.toUpdate,
+    visits: report.visits.alreadyThere + report.visits.toInsert + report.visits.toUpdate,
+    certificates: report.certificates.alreadyThere + report.certificates.toInsert + report.certificates.toUpdate,
   };
   let ok = true;
   for (const t of ['patients', 'visits', 'certificates']) {

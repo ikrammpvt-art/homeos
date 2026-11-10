@@ -8,7 +8,9 @@
 //   3. The real import with the right email puts in every patient and visit, keeping the old PRNs.
 //   4. The owner, signed in the normal way, sees exactly all of it; a stranger in another clinic sees none.
 //   5. Running the import again adds nothing (safe to repeat).
-//   6. After the import a new patient gets the next free PRN, never one already used.
+//   6. Changes made in the old app later: without --update they are not applied (new records still are); with --update
+//      only the changed records are overwritten, untouched ones are not written at all, and a repeat changes nothing.
+//   7. After the import a new patient gets the next free PRN, never one already used.
 // With a file argument it uses that real file (so the real data is checked too); without one it makes fake people.
 import { createClient } from '@supabase/supabase-js';
 import { spawnSync } from 'node:child_process';
@@ -192,6 +194,44 @@ async function main() {
   check('second import exits OK', r.code === 0, r.out.slice(-300));
   check('second import added no patients', (await countRows(admin, 'patients', clinicMain)) === expectPatients);
   check('second import added no visits', (await countRows(admin, 'visits', clinicMain)) === expectVisits);
+  console.log('\nThe doctor keeps working in the old app: a later change, and a later copy');
+  const p1 = goodPatients[0];
+  const v1o = goodVisits.find(v => String(v.patientId) === String(p1.id));
+  const untouched = goodPatients[1];
+  const maxPrn = Math.max(...goodPatients.map(p => parseInt(String(p.prn).replace(/\D/g, ''), 10)).filter(Number.isFinite));
+  const newPatient = { id: `old-new-${tag}`, prn: String(maxPrn + 1).padStart(4, '0'), title: 'Mrs.', firstName: 'Later', middleName: '', surname: 'Arrival', gender: 'Female', age: 40, ageUnit: 'Years', phone: '9000000001', registeredDate: '2026-11-10', registeredTime: '09:00' };
+  const newVisit = { id: `old-newvis-${tag}`, patientId: newPatient.id, prn: newPatient.prn, visitNo: 1, date: '2026-11-10', time: '09:10', status: 'Completed', symptoms: [], prescriptions: [], vitals: {}, feesCharged: 300 };
+  const changed = JSON.parse(JSON.stringify(legacy));
+  changed.patients.find(p => String(p.id) === String(p1.id)).phone = '9111111111';
+  changed.visits.find(v => v.id === v1o.id).doctorNotes = `changed-in-old-${tag}`;
+  changed.patients.push(newPatient);
+  changed.visits.push(newVisit);
+  fs.writeFileSync(dataFile, JSON.stringify(changed), { mode: 0o600 });
+
+  const rowOf = async id => (await admin.from('patients').select('id, updated_at, data').eq('clinic_id', clinicMain).eq('prn', id).single()).data;
+  const untouchedBefore = await rowOf(untouched.prn);
+  const phoneBefore = (await rowOf(p1.prn)).data.phone;
+
+  r = runImport(codeMain, ['--owner-email', owner.email]);
+  check('without --update the import still exits OK', r.code === 0, r.out.slice(-300));
+  check('without --update the new patient and visit are added', (await countRows(admin, 'patients', clinicMain)) === expectPatients + 1 && (await countRows(admin, 'visits', clinicMain)) === expectVisits + 1);
+  check('without --update the changed phone is NOT overwritten', (await rowOf(p1.prn)).data.phone === phoneBefore);
+
+  r = runImport(codeMain, ['--owner-email', owner.email, '--update']);
+  check('with --update the import exits OK', r.code === 0, r.out.split('\n').filter(l => /rror|Stopped|violat|update/.test(l)).slice(-3).join(' / '));
+  const after = await rowOf(p1.prn);
+  check('with --update the changed phone is now the new one', after.data.phone === '9111111111', `got ${after.data.phone}`);
+  const visitAfter = (await admin.from('visits').select('notes').eq('clinic_id', clinicMain).eq('patient_id', after.id).order('visit_no')).data;
+  check('with --update the changed visit note is now the new one', visitAfter.some(v => JSON.stringify(v.notes).includes(`changed-in-old-${tag}`)));
+  const untouchedAfter = await rowOf(untouched.prn);
+  check('a patient that did not change was not written at all', untouchedAfter.updated_at === untouchedBefore.updated_at);
+  check('counts are unchanged by --update (no duplicates)', (await countRows(admin, 'patients', clinicMain)) === expectPatients + 1 && (await countRows(admin, 'visits', clinicMain)) === expectVisits + 1);
+  check('the owner sees the updated phone when signed in', (await owner.client.from('patients').select('data').eq('clinic_id', clinicMain).eq('prn', p1.prn).single()).data?.data?.phone === '9111111111');
+  const a1 = (await rowOf(p1.prn)).updated_at;
+  r = runImport(codeMain, ['--owner-email', owner.email, '--update']);
+  check('repeating --update changes nothing', r.code === 0 && (await rowOf(p1.prn)).updated_at === a1);
+  check('stranger still sees 0 after the update', (await countRows(stranger.client, 'patients', clinicMain)) === 0);
+
   const np = await owner.client.from('patients').insert({ clinic_id: clinicMain, data: { firstName: 'New', surname: 'Patient' } }).select('prn').single();
   check('a new patient gets a PRN', !np.error && !!np.data?.prn, np.error?.message || '');
   check('new PRN is not one of the imported PRNs', !oldPrns.has(String(np.data?.prn).trim().toLowerCase()), `got ${np.data?.prn}`);
