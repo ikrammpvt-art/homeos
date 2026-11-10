@@ -2,6 +2,7 @@ import React from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { X, Check, HeartPulse } from 'lucide-react';
 import type { MenstrualHistory, PhysicalGenerals } from '../types';
+import { MenstrualHistorySection } from './MenstrualHistorySection';
 
 interface Props {
   isOpen: boolean;
@@ -11,44 +12,6 @@ interface Props {
 type TextKey = Exclude<keyof PhysicalGenerals, 'menstrual'>;
 
 const NOTHING_SPECIFIC = 'Nothing Specific';
-
-const CYCLE_OPTIONS = ['28 days', '30 days', '35 days', 'Irregular'];
-const BLEEDING_OPTIONS = ['3 days', '5 days', '7 days', 'Other'];
-const FLOW_OPTIONS = ['Scanty', 'Normal', 'Heavy'];
-const GPAL: { key: 'gravida' | 'para' | 'abortions' | 'living'; letter: string; label: string }[] = [
-  { key: 'gravida', letter: 'G', label: 'Gravida (pregnancies)' },
-  { key: 'para', letter: 'P', label: 'Para (births)' },
-  { key: 'abortions', letter: 'A', label: 'Abortions' },
-  { key: 'living', letter: 'L', label: 'Living children' },
-];
-
-const RadioGroup: React.FC<{
-  label: string;
-  name: string;
-  options: string[];
-  value?: string;
-  onChange: (v: string) => void;
-}> = ({ label, name, options, value, onChange }) => (
-  <fieldset className="space-y-1.5">
-    <legend className="text-xs text-slate-500 dark:text-slate-400 mb-1">{label}</legend>
-    {options.map(opt => {
-      const checked = value === opt;
-      return (
-        <label key={opt} className="flex items-center gap-2 text-xs text-slate-800 dark:text-slate-200 cursor-pointer w-fit">
-          <input
-            type="radio"
-            name={name}
-            checked={checked}
-            onChange={() => onChange(opt)}
-            onClick={() => checked && onChange('')}
-            className="w-4 h-4 accent-slate-900 dark:accent-slate-100 cursor-pointer"
-          />
-          {opt}
-        </label>
-      );
-    })}
-  </fieldset>
-);
 
 export const PhysicalGeneralsModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const { currentVisit, selectedPatient, updateCurrentVisitGenerals } = useClinic();
@@ -65,7 +28,6 @@ export const PhysicalGeneralsModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const updateMenstrual = (patch: Partial<MenstrualHistory>) => {
     updateCurrentVisitGenerals({ menstrual: { ...menstrual, ...patch } });
   };
-  const showMenstrual = selectedPatient?.gender !== 'Male';
 
   const pickSuggestion = (key: TextKey, sug: string) => {
     if (sug === NOTHING_SPECIFIC) {
@@ -190,50 +152,7 @@ export const PhysicalGeneralsModal: React.FC<Props> = ({ isOpen, onClose }) => {
               </div>
             ))}
           </div>
-          {showMenstrual && (
-            <section
-              aria-label="Menstrual and obstetric history"
-              className="bg-white dark:bg-slate-900 p-4 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs space-y-4"
-            >
-              <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200">Menstrual & Obstetric History</h4>
-              <div className="space-y-1">
-                <label htmlFor="pg-lmp" className="text-xs text-slate-500 dark:text-slate-400">LMP (Last Menstrual Period)</label>
-                <input
-                  id="pg-lmp"
-                  type="date"
-                  value={menstrual.lmp || ''}
-                  max={new Date().toISOString().slice(0, 10)}
-                  onChange={e => updateMenstrual({ lmp: e.target.value })}
-                  className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 font-medium focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700 outline-hidden"
-                />
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <RadioGroup label="Cycle length" name="pg-cycle" options={CYCLE_OPTIONS} value={menstrual.cycleLength} onChange={v => updateMenstrual({ cycleLength: v })} />
-                <RadioGroup label="Bleeding duration" name="pg-bleeding" options={BLEEDING_OPTIONS} value={menstrual.bleedingDuration} onChange={v => updateMenstrual({ bleedingDuration: v })} />
-              </div>
-              <RadioGroup label="Menstrual flow" name="pg-flow" options={FLOW_OPTIONS} value={menstrual.flow} onChange={v => updateMenstrual({ flow: v })} />
-              <div className="border-t border-slate-200 dark:border-slate-800 pt-3 space-y-2">
-                <h5 className="text-sm font-semibold text-slate-800 dark:text-slate-200">Obstetric History (GPAL)</h5>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {GPAL.map(g => (
-                    <div key={g.key} className="space-y-1">
-                      <label htmlFor={`pg-${g.key}`} title={g.label} className="text-xs text-slate-500 dark:text-slate-400">{g.letter}</label>
-                      <input
-                        id={`pg-${g.key}`}
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={2}
-                        placeholder="0"
-                        value={menstrual[g.key] || ''}
-                        onChange={e => updateMenstrual({ [g.key]: e.target.value.replace(/\D/g, '') })}
-                        className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 font-medium focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700 outline-hidden"
-                      />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </section>
-          )}
+          <MenstrualHistorySection value={generals.menstrual} onChange={updateMenstrual} isMale={selectedPatient?.gender === 'Male'} />
         </div>
 
         {/* Footer */}

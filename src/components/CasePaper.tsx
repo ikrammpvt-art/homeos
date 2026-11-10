@@ -5,6 +5,7 @@ import {
   COMMON_POTENCIES 
 } from '../data/mockData';
 import { PhysicalGeneralsModal } from './PhysicalGeneralsModal';
+import { MenstrualSummary } from './MenstrualSummary';
 import { LanguagesOfMindModal } from './LanguagesOfMindModal';
 import { PrescriptionPrintModal } from './PrescriptionPrintModal';
 import { useVoiceSession } from '../context/VoiceSessionContext';
@@ -717,6 +718,7 @@ export const CasePaper: React.FC = () => {
               <Layers className="w-3.5 h-3.5" />
               <span>Radar Repertory ↗</span>
             </button>
+            <MenstrualSummary value={currentVisit?.physicalGenerals?.menstrual} className="basis-full" />
           </div>
         </div>
 

@@ -78,9 +78,15 @@ export interface SymptomEntry {
 }
 
 export interface MenstrualHistory {
+  /** Doctor marked the whole section as not applicable; typed values are kept but not shown. */
+  notApplicable?: boolean;
   lmp?: string;
   cycleLength?: string;
+  /** Free text, used when cycleLength is 'Other'. */
+  cycleLengthOther?: string;
   bleedingDuration?: string;
+  /** Free text, used when bleedingDuration is 'Other'. */
+  bleedingDurationOther?: string;
   flow?: string;
   gravida?: string;
   para?: string;

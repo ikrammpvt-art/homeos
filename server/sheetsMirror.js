@@ -352,6 +352,33 @@ function fullAddress(p = {}) {
   return join([p.houseNo, p.streetBuilding, p.villageArea, p.city, p.state, p.country], ', ') || cell(p.address);
 }
 
+// Same wording rules as src/utils/menstrual.ts (menstrualSummary); 'Other' shows the typed text.
+export function formatMenstrual(m) {
+  if (!m || typeof m !== 'object') return '';
+  if (m.notApplicable) return 'Not applicable';
+  const pick = (choice, other) => {
+    const c = String(choice ?? '').trim();
+    return c === 'Other' ? String(other ?? '').trim() || 'Other' : c;
+  };
+  const bits = [];
+  const lmp = String(m.lmp ?? '').trim();
+  if (lmp) bits.push(`LMP ${lmp}`);
+  const cycle = pick(m.cycleLength, m.cycleLengthOther);
+  if (cycle) bits.push(`cycle ${cycle}`);
+  const bleeding = pick(m.bleedingDuration, m.bleedingDurationOther);
+  if (bleeding) bits.push(`bleeding ${bleeding}`);
+  const flow = String(m.flow ?? '').trim();
+  if (flow) bits.push(`flow ${flow}`);
+  const gpal = ['gravida', 'para', 'abortions', 'living']
+    .map((k, i) => {
+      const v = String(m[k] ?? '').trim();
+      return v ? `${'GPAL'[i]}${v}` : '';
+    })
+    .filter(Boolean);
+  if (gpal.length) bits.push(gpal.join(' '));
+  return bits.join(', ');
+}
+
 function formatPhysicalGenerals(pg) {
   if (!pg || typeof pg !== 'object') return '';
   const parts = [];
@@ -365,17 +392,8 @@ function formatPhysicalGenerals(pg) {
   if (pg.stool) parts.push(`Stool: ${pg.stool}`);
   if (pg.urine) parts.push(`Urine: ${pg.urine}`);
   if (pg.sex) parts.push(`Thermals: ${pg.sex}`);
-  const m = pg.menstrual;
-  if (m && typeof m === 'object') {
-    const bits = [];
-    if (m.lmp) bits.push(`LMP ${m.lmp}`);
-    if (m.cycleLength) bits.push(`cycle ${m.cycleLength}`);
-    if (m.bleedingDuration) bits.push(`bleeding ${m.bleedingDuration}`);
-    if (m.flow) bits.push(`flow ${m.flow}`);
-    const gpal = ['gravida', 'para', 'abortions', 'living'].map((k, i) => (m[k] ? `${'GPAL'[i]}${m[k]}` : '')).filter(Boolean);
-    if (gpal.length) bits.push(gpal.join(' '));
-    if (bits.length) parts.push(`Menstrual/Obstetric: ${bits.join(', ')}`);
-  }
+  const text = formatMenstrual(pg.menstrual);
+  if (text) parts.push(`Menstrual/Obstetric: ${text}`);
   return parts.join(' | ');
 }
 

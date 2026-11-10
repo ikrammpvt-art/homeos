@@ -21,6 +21,8 @@ import {
 import { formatFullName } from '../utils/names';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { earlierVisits, isCompletedVisit, recordedText } from '../utils/visitHistory';
+import { menstrualSummary } from '../utils/menstrual';
+import { MenstrualSummary } from './MenstrualSummary';
 
 interface Props {
   isOpen: boolean;
@@ -393,6 +395,13 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
                     <p className="text-xs text-slate-500 dark:text-slate-400 italic">No case synthesis was written at this visit.</p>
                   )}
                 </div>
+
+                {/* Menstrual & obstetric history recorded at that visit */}
+                {menstrualSummary(activeVisit.physicalGenerals?.menstrual) && (
+                  <div className="bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800">
+                    <MenstrualSummary value={activeVisit.physicalGenerals?.menstrual} />
+                  </div>
+                )}
 
                 {/* 4. Physician Clinical Assessment & Review Outcome */}
                 {(activeVisit.caseHistory?.remediesAndReviewCase || activeVisit.doctorNotes) && (
