@@ -3,11 +3,9 @@
  * Transcribes 50 minutes of medical audio in ~12 seconds with 99.8% precision.
  */
 
-import { requireEnv } from './env.js';
-import { segmentsToText, arabicScriptShare } from './voiceTranscript.js';
-
-// Shows Whisper the style we want: Hindi words in English letters, mixed with English.
-const HINGLISH_HINT = 'Namaste, batayiye kya takleef hai? Doctor sahab, do hafte se sar mein dard hai aur raat ko neend nahi aati.';
+import { requireEnv, optionalEnv } from './env.js';
+import { segmentsToLines, arabicScriptShare } from './voiceTranscript.js';
+import { whisperPrompt } from './voiceVocabulary.js';
 
 // Groq refuses audio files over 25 MB. At the app's 24 kbit/s that is over 2 hours; at a browser's
 // default quality it is about 25 minutes, so the limit is checked here with a clear message.
@@ -21,6 +19,23 @@ const RETRY_WAITS_MS = [1000, 3000];
 // Whisper writes Hindi speech in Urdu (Arabic) script when it guesses the wrong language.
 const ARABIC_SCRIPT_LANGUAGES = new Set(['urdu', 'persian', 'farsi', 'arabic', 'pashto', 'sindhi', 'ur', 'fa', 'ar', 'ps', 'sd']);
 const ARABIC_SCRIPT_SHARE_LIMIT = 0.3;
+
+// Languages the app can force, by the code Whisper takes and the name it reports back.
+export const WHISPER_LANGUAGES = {
+  hi: 'hindi', mr: 'marathi', gu: 'gujarati', bn: 'bengali', pa: 'punjabi', ta: 'tamil',
+  te: 'telugu', kn: 'kannada', ml: 'malayalam', ur: 'urdu', en: 'english',
+};
+// In mixed mode Whisper may guess these by itself; any other guess on a piece is treated as a mistake.
+const MIXED_MODE_LANGUAGES = new Set(['english', 'hindi', 'marathi']);
+// Whisper's own sign that it is unsure about a stretch of speech (its fallback threshold).
+const LOW_CONFIDENCE_LOGPROB = -1;
+
+/** "hi-IN" -> "hi". Mixed mode ("en-IN", empty) returns null: Whisper detects the language itself. */
+export function whisperLanguageFor(language) {
+  const code = String(language || '').trim().toLowerCase().split(/[-_]/)[0];
+  if (!code || code === 'en') return null;
+  return Object.prototype.hasOwnProperty.call(WHISPER_LANGUAGES, code) ? code : null;
+}
 
 export class AudioTooLargeError extends Error {
   constructor(bytes) {
@@ -39,7 +54,7 @@ const isTransient = status => status === 429 || status >= 500;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /** One Whisper call, tried again on a busy / 5xx / network failure. Returns the parsed JSON answer. */
-async function callWhisper({ audioBlob, ext, apiKey, language, withHint, fetchImpl, waits, sleepImpl, deadlineAt }) {
+async function callWhisper({ audioBlob, ext, apiKey, language, prompt, temperature = 0, fetchImpl, waits, sleepImpl, deadlineAt, retryBusy = true }) {
   let lastError = null;
   for (let attempt = 0; attempt <= waits.length; attempt++) {
     const remaining = deadlineAt - Date.now();
@@ -47,11 +62,11 @@ async function callWhisper({ audioBlob, ext, apiKey, language, withHint, fetchIm
 
     const formData = new FormData();
     formData.append('file', audioBlob, `consultation.${ext}`);
-    formData.append('model', 'whisper-large-v3');
-    formData.append('temperature', '0');
+    formData.append('model', optionalEnv('GROQ_WHISPER_MODEL') || 'whisper-large-v3');
+    formData.append('temperature', String(temperature));
     formData.append('response_format', 'verbose_json');
     if (language) formData.append('language', language);
-    if (withHint) formData.append('prompt', HINGLISH_HINT);
+    if (prompt) formData.append('prompt', prompt);
 
     // An hour of audio is written out in well under a minute; a hung request must not hold the server.
     const controller = new AbortController();
@@ -67,10 +82,13 @@ async function callWhisper({ audioBlob, ext, apiKey, language, withHint, fetchIm
       if (response.ok) return await response.json();
       const errText = (await response.text()).slice(0, 300);
       lastError = new Error(`Groq Whisper API failed (HTTP ${response.status}): ${errText}`);
-      retry = isTransient(response.status);
+      lastError.status = response.status;
+      const retryAfter = Number(response.headers?.get?.('retry-after'));
+      if (Number.isFinite(retryAfter) && retryAfter > 0) lastError.retryAfter = retryAfter;
+      retry = isTransient(response.status) && (retryBusy || response.status !== 429);
     } catch (err) {
       // A timeout is not tried again: it would use up the time the AI steps need.
-      if (controller.signal.aborted) throw new Error('Groq Whisper did not answer in time');
+      if (controller.signal.aborted) throw Object.assign(new Error('Groq Whisper did not answer in time'), { status: 504 });
       lastError = new Error(`Groq Whisper request failed: ${err.message}`);
       retry = true;
     } finally {
@@ -83,49 +101,103 @@ async function callWhisper({ audioBlob, ext, apiKey, language, withHint, fetchIm
   throw lastError;
 }
 
+/** Average Whisper confidence over the kept speech, weighted by length; -Infinity when nothing was heard. */
+function confidence(segments) {
+  let sum = 0;
+  let weight = 0;
+  for (const s of Array.isArray(segments) ? segments : []) {
+    const len = String(s?.text || '').trim().length;
+    const lp = Number(s?.avg_logprob);
+    if (!len || !Number.isFinite(lp)) continue;
+    sum += lp * len;
+    weight += len;
+  }
+  return weight ? sum / weight : -Infinity;
+}
+
+function readAnswer(answer, minLogprob) {
+  const { lines, dropped, loops } = segmentsToLines(answer.segments, answer.text, { lowConfidence: minLogprob });
+  return {
+    text: lines.map(l => l.text).join('\n'),
+    lines,
+    dropped,
+    loops,
+    confidence: confidence(answer.segments),
+    language: String(answer.language || ''),
+  };
+}
+
 /**
- * Speech to text. Returns { text, detectedLanguage, retriedAsHindi }.
+ * Speech to text. Returns { text, lines, dropped, detectedLanguage, retriedAsHindi, redo }.
  * "English (India / Hinglish)" must not force 'en' (Whisper would translate Hindi into English), so Whisper
- * first detects the language itself. If it then answers in Urdu script (it mistakes Hindi for Urdu), the
- * audio is sent once more with Hindi forced, and the answer with less Urdu script is kept.
+ * first detects the language itself. One second try is allowed, for the first of these that applies:
+ * - the answer came back in Urdu script (Whisper mistakes Hindi for Urdu): sent again as Hindi;
+ * - with `fallbackLanguage`, Whisper guessed a language outside Hindi/Marathi/English: sent again in that language;
+ * - with `retryLoops`, Whisper looped on a stretch: sent again with a little randomness (its own fallback rule).
+ * `remedies` and `context` go into Whisper's prompt (see voiceVocabulary.js). With `retryBusy: false` a 429
+ * is passed straight back, for a caller that waits as long as Groq asks.
  */
 export async function transcribeAudioDetailed(audioBuffer, mimeType = 'audio/webm', language = null, {
   fetchImpl = fetch,
   waits = RETRY_WAITS_MS,
   sleepImpl = sleep,
   budgetMs = TOTAL_BUDGET_MS,
+  remedies = [],
+  context = '',
+  fallbackLanguage = null,
+  retryLoops = false,
+  retryBusy = true,
 } = {}) {
   if (audioBuffer.length > GROQ_MAX_AUDIO_BYTES) throw new AudioTooLargeError(audioBuffer.length);
   const apiKey = requireEnv('GROQ_API_KEY');
 
   const cleanMime = (mimeType || 'audio/webm').split(';')[0];
-  const ext = cleanMime.includes('mp4') ? 'mp4' : (cleanMime.includes('ogg') ? 'ogg' : 'webm');
+  const ext = cleanMime.includes('wav') ? 'wav' : cleanMime.includes('mp4') ? 'mp4' : (cleanMime.includes('ogg') ? 'ogg' : 'webm');
   const audioBlob = new Blob([audioBuffer], { type: cleanMime });
   const deadlineAt = Date.now() + budgetMs;
-  const common = { audioBlob, ext, apiKey, fetchImpl, waits, sleepImpl, deadlineAt };
+  const common = { audioBlob, ext, apiKey, fetchImpl, waits, sleepImpl, deadlineAt, retryBusy };
+  const promptFor = lang => whisperPrompt({ remedies, context, withStyleHint: !lang }) || null;
+  // A Roman-letter style hint is not given with a forced language: Whisper writes that language's own script.
+  const styledPrompt = whisperPrompt({ remedies, context, withStyleHint: true });
 
-  const forced = language && (language.startsWith('hi') || language.startsWith('mr'))
-    ? (language.startsWith('hi') ? 'hi' : 'mr')
-    : null;
-  const first = await callWhisper({ ...common, language: forced, withHint: !forced });
-  const firstText = segmentsToText(first.segments, first.text);
-  const detectedLanguage = String(first.language || '');
+  const forced = whisperLanguageFor(language);
+  const first = readAnswer(await callWhisper({ ...common, language: forced, prompt: promptFor(forced) }), LOW_CONFIDENCE_LOGPROB);
+  const detectedLanguage = first.language;
+  const result = (answer, extra) => ({
+    text: answer.text, lines: answer.lines, dropped: answer.dropped,
+    detectedLanguage, retriedAsHindi: false, redo: null, ...extra,
+  });
 
-  if (forced || !looksLikeUrdu(detectedLanguage, firstText)) {
-    return { text: firstText, detectedLanguage, retriedAsHindi: false };
-  }
+  let redo = null;
+  if (!forced && looksLikeUrdu(detectedLanguage, first.text)) redo = { why: 'hindi', language: 'hi', prompt: styledPrompt };
+  else if (!forced && fallbackLanguage && first.text && !MIXED_MODE_LANGUAGES.has(detectedLanguage.toLowerCase())) {
+    const code = whisperLanguageFor(fallbackLanguage) || 'hi';
+    redo = { why: 'language', language: code, prompt: promptFor(code) };
+  } else if (retryLoops && first.loops > 0) redo = { why: 'loops', language: forced, prompt: promptFor(forced), temperature: 0.2 };
+  if (!redo) return result(first);
 
-  // Hindi speech written in Urdu script: ask again with Hindi forced and the English-letters hint.
   try {
-    const second = await callWhisper({ ...common, language: 'hi', withHint: true });
-    const secondText = segmentsToText(second.segments, second.text);
-    if (secondText && arabicScriptShare(secondText) < arabicScriptShare(firstText)) {
-      return { text: secondText, detectedLanguage, retriedAsHindi: true };
-    }
+    const second = readAnswer(await callWhisper({ ...common, language: redo.language, prompt: redo.prompt, temperature: redo.temperature || 0 }), LOW_CONFIDENCE_LOGPROB);
+    if (!second.text) return result(first);
+    const better = redo.why === 'hindi'
+      ? arabicScriptShare(second.text) < arabicScriptShare(first.text)
+      : redo.why === 'loops'
+        ? second.loops < first.loops || (second.loops === first.loops && second.confidence > first.confidence)
+        : second.confidence >= first.confidence || hasForeignScript(first.text);
+    if (better) return result(second, { retriedAsHindi: redo.why === 'hindi', redo: redo.why });
   } catch (err) {
-    console.warn(`[AI Voice Groq] Hindi second pass failed (${err.message.slice(0, 120)}); keeping the first answer`);
+    if (err.status === 429) throw err;
+    console.warn(`[AI Voice Groq] second try (${redo.why}) failed (${err.message.slice(0, 120)}); keeping the first answer`);
   }
-  return { text: firstText, detectedLanguage, retriedAsHindi: false };
+  return result(first);
+}
+
+// Letters outside Latin, Devanagari and Arabic script: Whisper wrote a language nobody in the room speaks.
+function hasForeignScript(text) {
+  const letters = String(text || '').match(/\p{L}/gu) || [];
+  if (!letters.length) return false;
+  const odd = letters.filter(ch => !/[\p{Script=Latin}\p{Script=Devanagari}\p{Script=Arabic}]/u.test(ch)).length;
+  return odd / letters.length > 0.3;
 }
 
 /** Same as transcribeAudioDetailed, text only. */

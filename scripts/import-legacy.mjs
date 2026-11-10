@@ -2,7 +2,12 @@
 //
 //   set -a; . ./.env; set +a
 //   npx -p node@22 node --experimental-strip-types scripts/import-legacy.mjs <file.json> --clinic PEACE --dry-run
-//   npx -p node@22 node --experimental-strip-types scripts/import-legacy.mjs <file.json> --clinic PEACE
+//   npx -p node@22 node --experimental-strip-types scripts/import-legacy.mjs <file.json> --clinic PEACE --owner-email doctor@example.com
+//
+// A real import needs --owner-email: the email the clinic was registered with in the old app. The import
+// only runs if an OWNER of that clinic in Supabase has exactly that email AND Supabase has confirmed it
+// (the person entered a code sent to that inbox, or signed in with Google). Otherwise it stops and
+// writes nothing, so old data can never land in a stranger's clinic. A dry run checks it too when given.
 //
 // The file looks like data/clinic_data.json: { "patients": [...], "visits": [...], "certificates": [...] }.
 // The clinic must already exist (its owner signs up and creates it first).
@@ -16,13 +21,19 @@ import { createClient } from '@supabase/supabase-js';
 import { patientToRow, visitToRow, certToRow } from '../src/services/clinicMapping.ts';
 
 const args = process.argv.slice(2);
-const file = args.find(a => !a.startsWith('--'));
+const valueFlags = new Set(['--clinic', '--owner-email']);
+const file = args.find((a, i) => !a.startsWith('--') && !valueFlags.has(args[i - 1]));
 const clinicCode = (args[args.indexOf('--clinic') + 1] || '').toUpperCase();
+const ownerEmailArg = args.includes('--owner-email') ? String(args[args.indexOf('--owner-email') + 1] || '').trim().toLowerCase() : '';
 const dryRun = args.includes('--dry-run');
 
 const { SUPABASE_A_URL: URL_, SUPABASE_A_SECRET_KEY: SECRET } = process.env;
 if (!file || !clinicCode || clinicCode.startsWith('--') || !URL_ || !SECRET) {
-  console.error('Usage: import-legacy.mjs <file.json> --clinic CODE [--dry-run]   (needs SUPABASE_A_URL and SUPABASE_A_SECRET_KEY in the environment)');
+  console.error('Usage: import-legacy.mjs <file.json> --clinic CODE --owner-email EMAIL [--dry-run]   (needs SUPABASE_A_URL and SUPABASE_A_SECRET_KEY in the environment)');
+  process.exit(1);
+}
+if (!dryRun && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(ownerEmailArg)) {
+  console.error('A real import needs --owner-email EMAIL (the clinic owner email from the old app). Nothing was written.');
   process.exit(1);
 }
 
@@ -59,6 +70,30 @@ if (ce || !clinic) {
   process.exit(1);
 }
 const clinicId = clinic.id;
+
+// ---- owner check: the data only goes to the clinic whose confirmed owner has the old owner email ----
+const mask = e => String(e).replace(/^(.).*(@.*)$/, '$1***$2');
+let ownerOk = false;
+if (ownerEmailArg) {
+  const { data: owners, error: oe } = await db.from('clinic_members').select('user_id').eq('clinic_id', clinicId).eq('role', 'owner');
+  if (oe) { console.error(`Could not read the clinic owners: ${oe.message}`); process.exit(1); }
+  let seen = 0;
+  for (const o of owners || []) {
+    const { data } = await db.auth.admin.getUserById(o.user_id);
+    const u = data?.user;
+    if (!u?.email) continue;
+    seen++;
+    const same = u.email.toLowerCase() === ownerEmailArg;
+    const confirmed = !!u.email_confirmed_at;
+    console.log(`Owner check: Supabase owner ${mask(u.email)} vs expected ${mask(ownerEmailArg)} -> ${same ? 'same email' : 'DIFFERENT email'}, ${confirmed ? 'confirmed' : 'NOT confirmed'}`);
+    if (same && confirmed) ownerOk = true;
+  }
+  if (!seen) console.log(`Owner check: clinic ${clinicCode} has no owner yet. The doctor must sign up and create it first.`);
+}
+if (!dryRun && !ownerOk) {
+  console.error('Stopped: no confirmed owner of this clinic has the expected email. Nothing was written.');
+  process.exit(1);
+}
 
 async function existingIds(table) {
   const ids = new Set();

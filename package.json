@@ -30,7 +30,7 @@
     "worker-check": "node scripts/worker-check.mjs",
     "sheets-deletions-check": "node --test scripts/sheets-deletions.test.mjs",
     "menstrual-check": "node --test scripts/menstrual-sheet.test.mjs",
-    "voice-check": "node --test scripts/voice-transcript.test.mjs scripts/voice-route.test.mjs",
+    "voice-check": "node --test scripts/voice-transcript.test.mjs scripts/voice-route.test.mjs scripts/voice-chunk.test.mjs",
     "delete-visit-db-check": "node scripts/delete-visit-db-check.mjs",
     "helpdesk-db-check": "node scripts/helpdesk-db-check.mjs"
   },

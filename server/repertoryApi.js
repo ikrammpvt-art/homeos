@@ -12,6 +12,8 @@ import { handleSheetsApi, handleGoogleCallback } from './sheetsApi.js';
 import { runSheetsSyncOnce } from './sheetsWorker.js';
 import { analyzeVoiceConsultationDynamically, analyzeVoiceWithGemini } from './aiVoiceSynthesizer.js';
 import { transcribeAudioDetailed } from './groqWhisperService.js';
+import { transcribeChunk, MAX_CHUNK_BODY_BYTES } from './voiceChunkApi.js';
+import { loadRemedyVocabulary } from './voiceVocabulary.js';
 import { buildTranscript, isMeaningfulTranscript, voiceLabelMode } from './voiceTranscript.js';
 import { 
   getWhatsAppConfig, 
@@ -1107,6 +1109,24 @@ async function handleRequest(req, res, next) {
       return;
     }
 
+    // 11c. One piece of a consultation, written out while recording continues (see voiceChunkApi.js).
+    if (pathname === '/api/ai-voice/chunk' && req.method === 'POST') {
+      res.setHeader('Content-Type', 'application/json');
+      let body;
+      try {
+        body = await readJsonBody(req, MAX_CHUNK_BODY_BYTES);
+      } catch (err) {
+        res.statusCode = /too large/i.test(err.message) ? 413 : 400;
+        res.end(JSON.stringify({ success: false, tooLarge: res.statusCode === 413, error: 'The audio piece could not be read.' }));
+        return;
+      }
+      const { status, payload } = await transcribeChunk(body, { database: getDatabase() });
+      res.statusCode = status;
+      if (payload.retryAfter) res.setHeader('Retry-After', String(payload.retryAfter));
+      res.end(JSON.stringify(payload));
+      return;
+    }
+
     // 12. Dynamic AI Voice Clinical Synthesis (Groq Whisper Large-v3 Scribe + Gemini Flash Repertory Engine)
     if (pathname === '/api/ai-voice-analyze' && req.method === 'POST') {
       try {
@@ -1123,7 +1143,7 @@ async function handleRequest(req, res, next) {
           const audioBuffer = Buffer.from(cleanBase64, 'base64');
           const magicBytes = audioBuffer.slice(0, 4).toString('hex');
           console.log(`[AI Voice Groq] Transcribing ${audioBuffer.length} bytes (magic: ${magicBytes}) with Groq Whisper Large-v3 (${body.language || 'auto'})...`);
-          const heard = await transcribeAudioDetailed(audioBuffer, body.mimeType || 'audio/webm', body.language);
+          const heard = await transcribeAudioDetailed(audioBuffer, body.mimeType || 'audio/webm', body.language, { remedies: loadRemedyVocabulary(getDatabase()) });
           transcript = heard.text;
           whisperInfo = { detectedLanguage: heard.detectedLanguage || '-', retriedAsHindi: heard.retriedAsHindi };
           console.log(`[AI Voice Groq] Transcription complete (${transcript.length} chars, whisper language=${whisperInfo.detectedLanguage}, hindiSecondPass=${whisperInfo.retriedAsHindi}).`);

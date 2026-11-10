@@ -4,6 +4,7 @@ import { UserRole, AuthUser } from '../types';
 import { apiUrl } from '../services/apiClient';
 import { supabase, isSupabaseConfigured, setActiveClinicCode, setIsPlatformAdmin, setActiveUserName } from '../services/supabaseClient';
 import { clearAllRubricClipboards } from '../utils/rubricClipboard';
+import { clearAllVoiceRecordings } from '../services/voiceRecordingStore';
 
 type MembershipRole = 'owner' | 'doctor' | 'receptionist';
 
@@ -176,6 +177,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         setProfile(null);
         setIsLoading(false);
         clearAllRubricClipboards(); // signed out, expired or banned: leave nothing of the last patient behind
+        void clearAllVoiceRecordings();
       }
     });
     return () => sub.subscription.unsubscribe();
@@ -376,6 +378,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setActiveClinicCode('');
     setIsPlatformAdmin(false);
     clearAllRubricClipboards();
+    void clearAllVoiceRecordings();
     supabase?.auth.signOut();
   }, []);
 

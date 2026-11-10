@@ -69,15 +69,42 @@ export function isInventedSegment(s) {
   return noSpeech > 0.5 && STOCK_SILENCE_PHRASE.test(String(s?.text || '').trim());
 }
 
-/** Whisper segments → one line per segment. Drops segments Whisper itself marks as silence or as a loop. */
+/**
+ * Whisper segments -> lines { text, unsure }, plus how many were dropped as silence or loops.
+ * `unsure` marks a kept line whose confidence is below `lowConfidence` (Whisper's avg_logprob).
+ */
+export function segmentsToLines(segments, fallbackText = '', { lowConfidence = -Infinity } = {}) {
+  if (!Array.isArray(segments) || segments.length === 0) {
+    const text = String(fallbackText || '').trim();
+    return { lines: text ? [{ text, unsure: false }] : [], dropped: 0, loops: 0 };
+  }
+  let loops = 0;
+  const kept = [];
+  for (const s of segments) {
+    if (isInventedSegment(s)) {
+      if (Number(s?.compression_ratio) > LOOP_COMPRESSION_RATIO) loops++;
+      continue;
+    }
+    const text = String(s?.text || '').trim();
+    if (text) kept.push({ text, unsure: Number(s?.avg_logprob) < lowConfidence });
+  }
+  const texts = collapseRepeats(kept.map(k => k.text));
+  // collapseRepeats keeps lines in order, so walk both lists to carry the flags over.
+  const lines = [];
+  let j = 0;
+  for (const text of texts) {
+    while (j < kept.length && kept[j].text !== text) j++;
+    lines.push({ text, unsure: j < kept.length ? kept[j].unsure : false });
+    j++;
+  }
+  const collapsed = kept.length - texts.length;
+  if (collapsed > 0) loops++;
+  return { lines, dropped: segments.length - kept.length + collapsed, loops };
+}
+
+/** Whisper segments -> one line per segment. Drops segments Whisper itself marks as silence or as a loop. */
 export function segmentsToText(segments, fallbackText = '') {
-  if (!Array.isArray(segments) || segments.length === 0) return String(fallbackText || '').trim();
-  return collapseRepeats(
-    segments
-      .filter(s => !isInventedSegment(s))
-      .map(s => String(s?.text || '').trim())
-      .filter(Boolean),
-  ).join('\n');
+  return segmentsToLines(segments, fallbackText).lines.map(l => l.text).join('\n');
 }
 
 /** Share (0 to 1) of the letters that are in Arabic / Urdu script. */
@@ -137,12 +164,13 @@ export function chunkTranscript(text, maxChars = CHUNK_CHARS) {
 export function buildSpeakerPrompt(chunk, part, total) {
   return `You are a medical transcription assistant for a homeopathy clinic in India.
 Below is part ${part} of ${total} of a speech-to-text transcript of one doctor-patient consultation.
-The speech is Hindi, Hinglish, Marathi, Urdu or English. Some of it may be written in Devanagari or in
-Urdu (Arabic) script, because speech recognition sometimes mistakes Hindi for Urdu.
+The speech is an Indian language (Hindi, Marathi, Gujarati, Bengali, Punjabi, Tamil, Telugu, Kannada, Malayalam
+or Urdu), English, or a mix. Some of it may be written in an Indian script or in Urdu (Arabic) script,
+because speech recognition sometimes mistakes Hindi for Urdu.
 
 Rewrite it as a dialogue, following these rules exactly:
 1. Keep EVERY word that was spoken, in the same order. Do not summarise, shorten, skip, merge away or add anything.
-2. Write everything in English letters (Roman script), including any Devanagari or Urdu script. Write Hindi, Marathi or Urdu words as they sound,
+2. Write everything in English letters (Roman script), including any Indian or Urdu script. Write Indian-language words as they sound,
    e.g. "mujhe do din se sar mein dard hai". Do NOT translate them into English. English words stay English.
 3. Start each speaker turn on a new line with "Doctor: ", "Patient: " or "Attendant: " (a relative or companion).
    Decide from what is said: the doctor asks questions and gives advice; the patient describes complaints.
@@ -238,7 +266,8 @@ export function lineWordsMatch(original, romanised) {
 
 export function buildRomanisePrompt(items) {
   return `You are a medical transcription assistant for a homeopathy clinic in India.
-Each numbered line below is speech from one consultation, written in Devanagari or Urdu (Arabic) script.
+Each numbered line below is speech from one consultation, written in an Indian script (Devanagari, Gujarati,
+Bengali, Gurmukhi, Tamil, Telugu, Kannada, Malayalam) or in Urdu (Arabic) script.
 Rewrite every line in English letters (Roman script), word for word, as it sounds,
 e.g. "mujhe do din se sar mein dard hai". Do NOT translate. Do not add, drop or join words. Keep the numbers.
 Answer only with a JSON object: {"<number>": "<line in English letters>", ...}
@@ -307,7 +336,9 @@ async function romaniseLines(lines, { apiKey, models, fetchImpl, deadlineAt }) {
 export function buildNumberedSpeakerPrompt(lines) {
   return `You are a medical transcription assistant for a homeopathy clinic in India.
 Below is the complete speech-to-text transcript of one doctor-patient consultation, one numbered line per
-piece of speech. It is Hindi, Hinglish, Marathi, Urdu or English. Read the whole conversation first.
+piece of speech. It is an Indian language (such as Hindi, Marathi, Gujarati, Bengali, Punjabi, Tamil, Telugu,
+Kannada, Malayalam or Urdu), English, or a mix. Read the whole conversation first.
+A line ending in "(?)" was hard to hear; label it like any other line.
 
 For every line, say who is speaking: D = Doctor, P = Patient, A = Attendant (a relative or companion).
 Decide from what is said and from the flow of the talk: the doctor asks questions and gives advice; the patient

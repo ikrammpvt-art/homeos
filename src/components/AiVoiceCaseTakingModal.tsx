@@ -25,7 +25,6 @@ import {
   BookOpen,
   Database,
   Languages,
-  Zap,
   Minimize2
 } from 'lucide-react';
 import { VoiceRecordingPill, VoiceWave, type PillState } from './voice/VoiceRecordingPill';
@@ -35,6 +34,10 @@ import { formatFullName } from '../utils/names';
 import { apiFetch } from '../services/apiClient';
 import { hasArabicScript, MAX_UPLOAD_AUDIO_BYTES } from '../utils/voiceScript';
 import { addRubricsToClipboard, rubricClipboardKey } from '../utils/rubricClipboard';
+import { ChunkedVoiceRecorder, chunkedRecordingSupported, type FinishResult, type RecorderUpdate } from '../services/chunkedVoiceRecorder';
+import { deleteSession, listSessions, type SavedSession } from '../services/voiceRecordingStore';
+import { levelFromRms } from '../utils/voicePieces';
+import { VOICE_LANGUAGES } from '../utils/voiceLanguages';
 
 interface Props {
   isOpen: boolean;
@@ -55,7 +58,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     addSymptom
   } = useClinic();
 
-  const [language, setLanguage] = useState<'en-IN' | 'hi-IN' | 'mr-IN'>('en-IN');
+  const [language, setLanguage] = useState<string>('en-IN');
   const [isRecording, setIsRecording] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0); // in seconds, up to 3600 (1 hr)
@@ -109,9 +112,21 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const isRecordingRef = useRef(false);
   const isPausedRef = useRef(false);
   const recordingTimeRef = useRef(0);
+  // The piece recorder (see chunkedVoiceRecorder.ts). Null while the older one-file recorder is in use.
+  const chunkedRef = useRef<ChunkedVoiceRecorder | null>(null);
+  const [pieces, setPieces] = useState<RecorderUpdate | null>(null);
+  const [micLost, setMicLost] = useState(false);
+  const [savedRecording, setSavedRecording] = useState<SavedSession | null>(null);
+  const [heardNote, setHeardNote] = useState<{ unsure: number; dropped: number } | null>(null);
 
   // Helper to release hardware microphone stream and audio context cleanly
   const stopMediaStream = () => {
+    // Closing the window mid-recording keeps the pieces on this device; reopening offers to finish them.
+    if (chunkedRef.current) {
+      chunkedRef.current.hold();
+      chunkedRef.current = null;
+      setPieces(null);
+    }
     if (animationFrameRef.current) {
       cancelAnimationFrame(animationFrameRef.current);
       animationFrameRef.current = null;
@@ -257,22 +272,87 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     const next = recordingTimeRef.current + 1;
     recordingTimeRef.current = next;
     setRecordingTime(next);
+    chunkedRef.current?.setSeconds(next);
     if (next >= 3600) stopRecordingAndAnalyze();
   };
 
-  // Start continuous 1-hour hardware audio capture via MediaRecorder (0% browser CPU)
+  const beginRecordingState = () => {
+    setIsRecording(true);
+    setIsPaused(false);
+    setMicLost(false);
+    setHeardNote(null);
+    isRecordingRef.current = true;
+    isPausedRef.current = false;
+    setRecordingTime(0);
+    recordingTimeRef.current = 0;
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = setInterval(tickSecond, 1000);
+  };
+
+  const onPiecesUpdate = (update: RecorderUpdate) => {
+    setPieces(update);
+    setLiveInterimText(update.text);
+    if (update.micLost && isRecordingRef.current && !isPausedRef.current) {
+      setMicLost(true);
+      setIsPaused(true);
+      isPausedRef.current = true;
+      if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
+      setSoundDetected(false);
+      levelRef.current = 0;
+    }
+  };
+
+  const onRmsLevel = (value: number) => {
+    levelRef.current = isPausedRef.current ? 0 : levelFromRms(value);
+    setSoundDetected(!isPausedRef.current && value > 0.01);
+  };
+
+  // Records in pieces that are written out during the consultation; the one-file recorder is the fallback.
   const startRecording = async () => {
+    if (chunkedRef.current) {
+      alert('An earlier recording is still being written out. Wait for it, or press Clear, before starting a new one.');
+      return;
+    }
+    if (chunkedRecordingSupported()) {
+      const recorder = new ChunkedVoiceRecorder({ language, visitId: boundVisitId, onUpdate: onPiecesUpdate, onLevel: onRmsLevel });
+      try {
+        await recorder.start();
+        chunkedRef.current = recorder;
+        setPieces(null);
+        setLiveInterimText('');
+        setSavedRecording(null);
+        beginRecordingState();
+        return;
+      } catch (err: any) {
+        if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
+          alert('Microphone access was denied. Please allow microphone permissions in your browser or system settings to record consultations.');
+          return;
+        }
+        if (err?.name === 'NotFoundError' || err?.name === 'NotReadableError') {
+          alert('No working microphone was found. Connect one (or close other apps using it) and try again.');
+          return;
+        }
+        console.warn('[Voice Engine] piece recorder could not start, using the one-file recorder:', err);
+      }
+    }
+    await startMediaRecorder();
+  };
+
+  // Older recorder: one compressed file, sent after Stop. Used only where the piece recorder cannot run.
+  const startMediaRecorder = async () => {
     try {
       if (!navigator?.mediaDevices?.getUserMedia) {
         alert('Microphone recording is not supported in this browser.');
         return;
       }
 
+      // Call-style filters cut the quieter speaker in a consulting room, so they stay off.
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true
+          channelCount: 1,
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false
         }
       });
       mediaStreamRef.current = stream;
@@ -342,15 +422,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
         console.warn('[Voice Engine] AudioContext analyser note:', audioErr);
       }
 
-      setIsRecording(true);
-      setIsPaused(false);
-      isRecordingRef.current = true;
-      isPausedRef.current = false;
-      setRecordingTime(0);
-      recordingTimeRef.current = 0;
-
-      if (timerRef.current) clearInterval(timerRef.current);
-      timerRef.current = setInterval(tickSecond, 1000);
+      beginRecordingState();
     } catch (err: any) {
       console.error('[Voice Engine] Microphone hardware access failed:', err);
       if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
@@ -362,6 +434,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const pauseRecording = () => {
     setIsPaused(true);
     isPausedRef.current = true;
+    chunkedRef.current?.pause();
     if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
       try {
         mediaRecorderRef.current.pause();
@@ -375,7 +448,15 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     levelRef.current = 0;
   };
 
-  const resumeRecording = () => {
+  const resumeRecording = async () => {
+    if (chunkedRef.current) {
+      const ok = await chunkedRef.current.resume();
+      if (!ok) {
+        alert('The microphone is still not available. Connect it and press Resume again, or press Stop to write out what was recorded.');
+        return;
+      }
+      setMicLost(false);
+    }
     setIsPaused(false);
     isPausedRef.current = false;
     if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'paused') {
@@ -398,6 +479,13 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
       timerRef.current = null;
     }
     setSoundDetected(false);
+    setMicLost(false);
+
+    const chunked = chunkedRef.current;
+    if (chunked) {
+      void finishChunked(chunked, () => chunked.stop());
+      return;
+    }
 
     const finishAndAnalyze = () => {
       stopMediaStream();
@@ -468,14 +556,84 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   };
 
   const retryLastRecording = () => {
+    const chunked = chunkedRef.current;
+    if (chunked) {
+      setCanRetry(false);
+      void finishChunked(chunked, () => chunked.retryFailed());
+      return;
+    }
     const kept = retryAudioRef.current;
     if (!kept) return;
     setIsFinishing(true);
     sendAudio(kept.blob, kept.mimeType, language);
   };
 
+  // Waits for the pieces, then sends the written-out text for speaker labels and the case analysis.
+  const finishChunked = async (recorder: ChunkedVoiceRecorder, run: () => Promise<FinishResult>) => {
+    setIsFinishing(true);
+    const r = await run();
+    if (chunkedRef.current !== recorder) return;
+    if (r.ok) {
+      setHeardNote({ unsure: r.unsure, dropped: r.dropped });
+      const outcome = await handleAnalyzePayload({ transcript: r.text, language });
+      if (outcome !== 'failed') {
+        await recorder.discard();
+        if (chunkedRef.current === recorder) chunkedRef.current = null;
+        setPieces(null);
+      }
+      return;
+    }
+    setIsFinishing(false);
+    if (r.reason === 'nothing-heard') {
+      await recorder.discard();
+      chunkedRef.current = null;
+      setPieces(null);
+      alert('No speech was heard in the recording. Nothing was saved. Check the microphone and record again.');
+      return;
+    }
+    setCanRetry(true);
+    if (r.reason === 'held') return;
+    alert(r.reason === 'not-set-up'
+      ? 'The speech service is not set up on the server, so nothing could be written out. The recording is saved on this computer for 3 days. Ask the clinic owner to set it up, then press "Try again with the same recording".'
+      : `${r.failed} of ${r.total} parts of the recording could not be written out. The recording is saved on this computer: press "Try again with the same recording".`);
+  };
+
+  // "Finish later" while waiting for the internet: stop sending, keep the pieces for the next time.
+  const finishLater = () => {
+    chunkedRef.current?.hold();
+    setIsFinishing(false);
+    setCanRetry(true);
+  };
+
+  // A recording for this visit that was saved on this device but never finished (closed window, reload, crash).
+  useEffect(() => {
+    if (!isOpen || chunkedRef.current || !boundVisitId) return;
+    let alive = true;
+    listSessions().then(list => {
+      if (alive && !chunkedRef.current) setSavedRecording(list.find(sess => sess.visitId === boundVisitId) || null);
+    });
+    return () => { alive = false; };
+  }, [isOpen, boundVisitId]);
+
+  const finishSavedRecording = async () => {
+    const saved = savedRecording;
+    if (!saved || chunkedRef.current) return;
+    setSavedRecording(null);
+    setLanguage(saved.language);
+    const recorder = await ChunkedVoiceRecorder.resume(saved, { language: saved.language, visitId: boundVisitId, onUpdate: onPiecesUpdate });
+    chunkedRef.current = recorder;
+    void finishChunked(recorder, () => recorder.retryFailed());
+  };
+
+  const deleteSavedRecording = async () => {
+    const saved = savedRecording;
+    if (!saved || !window.confirm('Delete the saved recording? It cannot be written out afterwards.')) return;
+    await deleteSession(saved.id);
+    setSavedRecording(null);
+  };
+
   // High-Speed Groq Whisper Large-v3 Scribe + Gemini Flash Repertory Engine
-  const handleAnalyzePayload = async (payload: { audioBase64?: string; transcript?: string; mimeType?: string; language?: string }) => {
+  const handleAnalyzePayload = async (payload: { audioBase64?: string; transcript?: string; mimeType?: string; language?: string }): Promise<'ok' | 'no-speech' | 'failed'> => {
     setIsAnalyzing(true);
     setIsFinishing(false);
     let finalResult: HindiCaseAnalysisResult | null = null;
@@ -494,7 +652,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
           setIsAnalyzing(false);
           retryAudioRef.current = null;
           alert('No speech was heard in the recording. Nothing was saved. Check the microphone and record again.');
-          return;
+          return 'no-speech';
         }
         if (data.success && data.result) {
           finalResult = data.result;
@@ -506,7 +664,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
           setIsAnalyzing(false);
           retryAudioRef.current = null;
           alert(`${data.error} Nothing was saved. Please record shorter parts (under about 2 hours each).`);
-          return;
+          return 'failed';
         }
         console.warn('AI voice analysis failed with HTTP', resp.status);
       }
@@ -517,9 +675,10 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     // No made-up fallback: if the server could not analyse the consultation, say so and stop.
     if (!finalResult) {
       setIsAnalyzing(false);
-      setCanRetry(!!retryAudioRef.current);
-      alert(`The AI analysis could not be completed. Nothing was added to the case paper.${retryAudioRef.current ? ' Your recording is still here: press "Try again with the same recording".' : ' Check your connection and try again.'}`);
-      return;
+      const kept = !!retryAudioRef.current || !!chunkedRef.current;
+      setCanRetry(kept);
+      alert(`The AI analysis could not be completed. Nothing was added to the case paper.${kept ? ' Your recording is still here: press "Try again with the same recording".' : ' Check your connection and try again.'}`);
+      return 'failed';
     }
     retryAudioRef.current = null;
     setCanRetry(false);
@@ -538,6 +697,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     // Save the whole conversation into the Full Transcript box of the visit this recording belongs to
     // (see the effect above). Nothing else on the case paper changes until the doctor presses Apply Fill.
     setPendingApply('transcript');
+    return 'ok';
   };
 
   // The whole conversation, every line, goes into the visit's Full Transcript (Sheet column AF).
@@ -696,7 +856,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                     <span>Try again with the same recording</span>
                   </button>
                 )}
-                {Boolean(transcript || accumulatedTranscriptRef.current) && (
+                {Boolean(transcript || accumulatedTranscriptRef.current || canRetry) && (
                   <button
                     type="button"
                     onClick={() => {
@@ -705,6 +865,11 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                       setAnalysisResult(null);
                       retryAudioRef.current = null;
                       setCanRetry(false);
+                      setHeardNote(null);
+                      const chunked = chunkedRef.current;
+                      chunkedRef.current = null;
+                      setPieces(null);
+                      void chunked?.discard();
                     }}
                     className="px-3 py-2 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 rounded-lg text-xs font-medium cursor-pointer flex items-center gap-1.5 transition-colors"
                     title="Clear transcript for fresh consultation"
@@ -725,13 +890,15 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
               <Languages className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
               <select
                 value={language}
-                onChange={e => setLanguage(e.target.value as any)}
+                onChange={e => setLanguage(e.target.value)}
+                disabled={isRecording || isFinishing || isAnalyzing}
                 aria-label="Language the patient speaks"
-                className="bg-transparent font-medium text-slate-800 dark:text-slate-200 outline-hidden cursor-pointer"
+                title="Pick one language if the patient speaks only that; it is more accurate than Mixed. Always written in English letters."
+                className="bg-transparent font-medium text-slate-800 dark:text-slate-200 outline-hidden cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
               >
-                <option value="en-IN" className="bg-white dark:bg-slate-900">English (India / Hinglish)</option>
-                <option value="hi-IN" className="bg-white dark:bg-slate-900">हिंदी (Hindi Speech to English Script)</option>
-                <option value="mr-IN" className="bg-white dark:bg-slate-900">मराठी (Marathi Speech to English Script)</option>
+                {VOICE_LANGUAGES.map(l => (
+                  <option key={l.value} value={l.value} className="bg-white dark:bg-slate-900">{l.label}</option>
+                ))}
               </select>
             </div>
           </div>
@@ -739,6 +906,29 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
 
         {/* Main Content Area */}
         <div className="p-6 overflow-y-auto flex-1 space-y-6 bg-slate-50/50 dark:bg-slate-950">
+          {savedRecording && !isRecording && !isFinishing && !isAnalyzing && (
+            <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-4 py-3">
+              <p className="text-sm text-amber-900 dark:text-amber-200">
+                A recording of {formatTime(savedRecording.seconds)} from {new Date(savedRecording.startedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} was not finished. It is saved on this computer.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => void finishSavedRecording()}
+                  className="min-h-11 px-4 bg-teal-800 text-white text-sm font-medium cursor-pointer"
+                >
+                  Write it out now
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void deleteSavedRecording()}
+                  className="min-h-11 px-4 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-sm font-medium cursor-pointer"
+                >
+                  Delete it
+                </button>
+              </div>
+            </div>
+          )}
           {pendingApply && (pendingApply === 'rubrics' ? !onBoundVisit : !boundVisit) && (
             <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-4 py-3">
               <p className="text-sm text-amber-900 dark:text-amber-200">
@@ -801,6 +991,30 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                 </div>
               </div>
 
+              {micLost && (
+                <p role="alert" className="text-sm text-amber-100 bg-amber-900/50 border border-amber-700 rounded-lg px-3 py-2">
+                  The microphone was disconnected. What was recorded so far is saved. Connect it again and press Resume Consultation.
+                </p>
+              )}
+
+              {chunkedRef.current && (
+                <div className="bg-slate-950/60 rounded-xl border border-slate-800 p-4 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-slate-200">Written so far</span>
+                    <span className="text-slate-400" aria-live="polite">
+                      {!pieces || pieces.total === 0
+                        ? 'The first part is written out after about 20 seconds of talk'
+                        : `${pieces.done} of ${pieces.total} parts written${pieces.heldBy === 'network' ? ', waiting for the internet' : pieces.heldBy === 'busy' ? ', speech service busy, trying again' : ''}${pieces.failed ? `, ${pieces.failed} to try again` : ''}`}
+                    </span>
+                  </div>
+                  {liveInterimText ? (
+                    <p className="text-xs leading-relaxed text-slate-300 max-h-28 overflow-y-auto whitespace-pre-line">
+                      {liveInterimText.split('\n').slice(-6).join('\n')}
+                    </p>
+                  ) : null}
+                </div>
+              )}
+
               {/* Action Buttons inside Recording Console */}
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                 <div className="flex items-center gap-2">
@@ -838,26 +1052,34 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
           )}
 
           {/* Analysis Processing Indicator */}
-          {isAnalyzing && (
-            <div className="p-10 text-center bg-teal-50/50 dark:bg-slate-900 rounded-2xl border border-teal-200 dark:border-teal-800/60 space-y-4 shadow-sm animate-in fade-in duration-200">
-              <div className="relative inline-flex items-center justify-center">
-                <div className="w-16 h-16 rounded-full bg-teal-100 dark:bg-teal-950/80 flex items-center justify-center">
-                  <Sparkles className="w-8 h-8 text-teal-600 dark:text-teal-400 animate-spin" />
-                </div>
-                <Zap className="w-5 h-5 text-amber-500 absolute -bottom-1 -right-1" />
-              </div>
-              <div className="space-y-1.5 max-w-lg mx-auto">
-                <h3 className="text-base font-extrabold text-teal-950 dark:text-teal-200">
-                  Groq Whisper transcribing consultation audio... Matching 178,000 Kent rubrics with Gemini Flash...
-                </h3>
-                <p className="text-xs text-teal-700 dark:text-teal-400">
-                  Transcribing consultation audio at 216x real-time speed & synthesizing homeopathic totality.
-                </p>
-              </div>
-              <div className="flex items-center justify-center gap-2 text-[11px] font-mono text-slate-500">
-                <span className="w-2 h-2 rounded-full bg-teal-500 animate-pulse"></span>
-                <span>Processing audio buffer & 178k Kent/Boericke database...</span>
-              </div>
+          {(isAnalyzing || isFinishing) && !isRecording && (
+            <div role="status" aria-live="polite" className="p-8 text-center bg-teal-50/50 dark:bg-slate-900 rounded-2xl border border-teal-200 dark:border-teal-800/60 space-y-3">
+              <div className="mx-auto w-10 h-10 rounded-full border-4 border-teal-200 dark:border-teal-900 border-t-teal-700 dark:border-t-teal-400 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+              <h3 className="text-base font-semibold text-teal-950 dark:text-teal-200">
+                {isAnalyzing
+                  ? 'Labelling who spoke and reading the case'
+                  : pieces && pieces.total > 0
+                    ? `Writing out the last parts: ${pieces.done} of ${pieces.total} done`
+                    : 'Preparing the recording'}
+              </h3>
+              <p className="text-xs text-teal-800 dark:text-teal-300 max-w-lg mx-auto">
+                {isAnalyzing
+                  ? 'Usually under a minute. The words stay exactly as heard; the AI only adds Doctor / Patient labels and the case notes.'
+                  : pieces?.heldBy === 'network'
+                    ? 'No internet right now. The recording is saved on this computer and is sent as soon as the connection is back.'
+                    : pieces?.heldBy === 'busy'
+                      ? 'The free speech service is busy. The parts are kept and sent again in a moment.'
+                      : 'Each part is written out as soon as it arrives.'}
+              </p>
+              {isFinishing && chunkedRef.current && pieces?.heldBy === 'network' && (
+                <button
+                  type="button"
+                  onClick={finishLater}
+                  className="min-h-11 px-4 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-sm font-medium cursor-pointer"
+                >
+                  Finish later
+                </button>
+              )}
             </div>
           )}
 
@@ -1206,6 +1428,12 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                         : 'Some words are in Urdu script because the speech was heard as Urdu and the AI was not available to convert it. Record again with the language set to Hindi, or check those lines.'}
                     </p>
                   )}
+                  {heardNote && (heardNote.unsure > 0 || heardNote.dropped > 0) && (
+                    <p className="text-[11px] text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded px-2.5 py-1.5">
+                      {heardNote.unsure > 0 ? `${heardNote.unsure} ${heardNote.unsure === 1 ? 'line is' : 'lines are'} marked (?) because the speech was hard to hear: check ${heardNote.unsure === 1 ? 'it' : 'them'}. ` : ''}
+                      {heardNote.dropped > 0 ? `${heardNote.dropped} ${heardNote.dropped === 1 ? 'stretch' : 'stretches'} of silence or repeated noise ${heardNote.dropped === 1 ? 'was' : 'were'} left out.` : ''}
+                    </p>
+                  )}
                   {analysisResult.speakerLabels !== 'all' && (
                     <p className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 rounded px-2.5 py-1.5">
                       {analysisResult.speakerLabels === 'some'
@@ -1233,7 +1461,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
           )}
 
           {/* Empty State when modal just opened */}
-          {!analysisResult && !isAnalyzing && !isRecording && (
+          {!analysisResult && !isAnalyzing && !isFinishing && !isRecording && (
             <div className="p-10 text-center bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 space-y-3">
               <div className="w-12 h-12 rounded-lg bg-teal-50 dark:bg-teal-950/80 text-teal-800 dark:text-teal-400 mx-auto flex items-center justify-center">
                 <Mic className="w-6 h-6" />

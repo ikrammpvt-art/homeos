@@ -270,6 +270,8 @@ export function rateLimit(key, limit, windowMs = 60 * 1000) {
 /** Requests per minute for one signed-in user on a route. Costly or sensitive routes get less. */
 export function limitFor(pathname, method) {
   if (pathname === '/api/ai-voice-analyze') return { name: 'ai', limit: 20 };
+  // One piece about every 25 s while recording, plus a burst when saved pieces are sent after a lost connection.
+  if (pathname === '/api/ai-voice/chunk') return { name: 'ai-chunk', limit: 90 };
   if (pathname === '/api/access/activate') return { name: 'activate', limit: 10 };
   if (pathname.startsWith('/api/admin/pins') && method !== 'GET') return { name: 'admin-pins', limit: 20 };
   if ((pathname === '/api/admin/people/remove' || pathname === '/api/admin/clinics/wipe') && method !== 'GET') return { name: 'admin-destroy', limit: 5 };
