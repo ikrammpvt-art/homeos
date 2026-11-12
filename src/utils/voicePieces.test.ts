@@ -20,6 +20,11 @@ describe('voice pieces', () => {
     expect(contextBefore([piece(0, ['pehle'])], 0)).toBe('');
   });
 
+  it('lines Whisper was unsure about are not passed on as context', () => {
+    const ctx = contextBefore([piece(0, ['mera naam Ikram hai', 'mre mra mim hr', 'neend nahi aati'], 'hindi', [1])], 1);
+    expect(ctx).toBe('mera naam Ikram hai neend nahi aati');
+  });
+
   it('main language counts Indian languages by words and ignores English', () => {
     expect(mainLanguage([piece(0, ['I have fever since two days'], 'english'), piece(1, ['mala tap aahe'], 'marathi')])).toBe('mr');
     expect(mainLanguage([piece(0, ['ek do'], 'hindi'), piece(1, ['mala tap aahe khup divas'], 'marathi')])).toBe('mr');

@@ -6,54 +6,119 @@
 
 export const SPEECH_SAMPLE_RATE = 16000;
 
-/** Averages the input over each output sample's span, which also filters out sound Whisper cannot use. */
+// The low-pass filter in front of the rate change. Whisper hears up to 8 kHz (half of 16 kHz); anything above
+// that must be removed first or it folds back into the speech band (an "s" at 12 kHz would land at 4 kHz).
+// Cut-off 7.6 kHz, 24 output samples (1.5 ms) of filter on each side, Blackman window: about -70 dB above 8.5 kHz.
+const CUTOFF_SHARE = 0.95;
+const HALF_WIDTH_OUT = 24;
+
+/** One whole block at once: same filter as `Resampler`, used by tests and one-off conversions. */
 export function downsample(input: Float32Array, fromRate: number, toRate = SPEECH_SAMPLE_RATE): Float32Array {
-  if (fromRate === toRate) return input.slice();
-  if (fromRate < toRate) throw new Error(`Cannot raise ${fromRate} Hz to ${toRate} Hz`);
-  const ratio = fromRate / toRate;
-  const out = new Float32Array(Math.floor(input.length / ratio));
-  for (let i = 0; i < out.length; i++) {
-    const start = Math.floor(i * ratio);
-    const end = Math.min(input.length, Math.floor((i + 1) * ratio));
-    let sum = 0;
-    for (let j = start; j < end; j++) sum += input[j];
-    out[i] = end > start ? sum / (end - start) : 0;
-  }
+  const r = new Resampler(fromRate, toRate);
+  const head = r.push(input);
+  const tail = r.flush();
+  const out = new Float32Array(head.length + tail.length);
+  out.set(head);
+  out.set(tail, head.length);
   return out;
 }
 
 /**
- * Feeds microphone blocks of any rate through the same averaging as `downsample`, carrying the
- * leftover input and the fractional position over, so blocks join without lost or doubled samples.
+ * Microphone rate (44.1 / 48 kHz) to 16 kHz with a proper low-pass filter (windowed sinc), block by block.
+ * Each output sample is a weighted sum of the input around its exact position, so blocks join without lost
+ * or doubled samples and the result does not depend on how the browser sized the blocks. Positions are kept
+ * as whole numbers (output n sits at n * fromRate / toRate input samples), so the weights repeat in a fixed
+ * pattern (1 set for 48 kHz, 160 for 44.1 kHz) and are worked out once.
+ * Output trails the input by 1.5 ms; `flush()` gives that last bit at the end.
  */
 export class Resampler {
-  private rest = new Float32Array(0);
-  private pos = 0;
-  private readonly ratio: number;
+  private readonly fromRate: number;
+  private readonly toRate: number;
+  private readonly half: number;
+  private readonly cutoff: number;
+  private readonly weights = new Map<number, Float32Array>();
+  private buf: Float32Array;
+  /** Input index of buf[0]; starts before 0 so the first outputs see silence on their left. */
+  private bufStart: number;
+  private outIndex = 0;
+  private seen = 0;
+
   constructor(fromRate: number, toRate = SPEECH_SAMPLE_RATE) {
     if (fromRate < toRate) throw new Error(`Cannot raise ${fromRate} Hz to ${toRate} Hz`);
-    this.ratio = fromRate / toRate;
+    this.fromRate = Math.round(fromRate);
+    this.toRate = Math.round(toRate);
+    this.half = Math.ceil((HALF_WIDTH_OUT * this.fromRate) / this.toRate);
+    this.cutoff = (CUTOFF_SHARE * this.toRate) / 2 / this.fromRate;
+    this.buf = new Float32Array(this.half + 1);
+    this.bufStart = -(this.half + 1);
   }
 
   push(block: Float32Array): Float32Array {
-    const joined = new Float32Array(this.rest.length + block.length);
-    joined.set(this.rest);
-    joined.set(block, this.rest.length);
-    const out = new Float32Array(Math.max(0, Math.floor((joined.length - this.pos) / this.ratio)));
-    let i = this.pos;
-    let n = 0;
-    while (n < out.length && i + this.ratio <= joined.length) {
-      const start = Math.floor(i);
-      const end = Math.max(start + 1, Math.floor(i + this.ratio));
-      let sum = 0;
-      for (let j = start; j < end; j++) sum += joined[j];
-      out[n++] = sum / (end - start);
-      i += this.ratio;
+    if (this.fromRate === this.toRate) return block.slice();
+    this.seen += block.length;
+    this.append(block);
+    const bufEnd = this.bufStart + this.buf.length;
+    return this.produce(base => base + this.half < bufEnd);
+  }
+
+  /** The outputs still held back at the end of the recording (input after the end counts as silence). */
+  flush(): Float32Array {
+    if (this.fromRate === this.toRate) return new Float32Array(0);
+    this.append(new Float32Array(this.half + 2));
+    return this.produce((_base, num) => num < this.seen * this.toRate);
+  }
+
+  private append(block: Float32Array) {
+    const joined = new Float32Array(this.buf.length + block.length);
+    joined.set(this.buf);
+    joined.set(block, this.buf.length);
+    this.buf = joined;
+  }
+
+  /** Filter weights for an output that sits `phase / toRate` of a sample after a whole input sample. */
+  private weightsFor(phase: number): Float32Array {
+    const cached = this.weights.get(phase);
+    if (cached) return cached;
+    const frac = phase / this.toRate;
+    const first = -this.half + (phase > 0 ? 1 : 0);
+    const w = new Float32Array(this.half - first + 1);
+    let sum = 0;
+    for (let j = 0; j < w.length; j++) {
+      const x = Math.abs(first + j - frac);
+      const a = 2 * Math.PI * this.cutoff * x;
+      const sinc = x === 0 ? 1 : Math.sin(a) / a;
+      const win = 0.42 + 0.5 * Math.cos((Math.PI * x) / this.half) + 0.08 * Math.cos((2 * Math.PI * x) / this.half);
+      w[j] = sinc * Math.max(0, win);
+      sum += w[j];
     }
-    const consumed = Math.floor(i);
-    this.rest = joined.slice(consumed);
-    this.pos = i - consumed;
-    return n === out.length ? out : out.slice(0, n);
+    for (let j = 0; j < w.length; j++) w[j] /= sum;
+    // Odd rates could need thousands of sets; past 1000 they are worked out each time instead of kept.
+    if (this.weights.size < 1000) this.weights.set(phase, w);
+    return w;
+  }
+
+  /** Outputs samples while `more(base, position * toRate)` says the input for them is there. */
+  private produce(more: (base: number, num: number) => boolean): Float32Array {
+    const out: number[] = [];
+    for (;;) {
+      const num = this.outIndex * this.fromRate;
+      const base = Math.floor(num / this.toRate);
+      if (!more(base, num)) break;
+      const phase = num - base * this.toRate;
+      const w = this.weightsFor(phase);
+      const from = base - this.half + (phase > 0 ? 1 : 0) - this.bufStart;
+      let sum = 0;
+      for (let j = 0; j < w.length; j++) sum += this.buf[from + j] * w[j];
+      out.push(sum);
+      this.outIndex++;
+    }
+    const nextBase = Math.floor((this.outIndex * this.fromRate) / this.toRate);
+    const keepFrom = nextBase - this.half;
+    if (keepFrom > this.bufStart) {
+      this.buf = this.buf.slice(keepFrom - this.bufStart);
+      this.bufStart = keepFrom;
+    }
+    return Float32Array.from(out);
   }
 }
 
@@ -64,16 +129,36 @@ export function rms(samples: Float32Array, start = 0, end = samples.length): num
   return end > start ? Math.sqrt(sum / (end - start)) : 0;
 }
 
+// A knock on the table or a cough is a few milliseconds louder than any speech. The loudest 0.05% of
+// samples are left out when the gain is worked out (they are clipped instead), so one click cannot keep
+// the whole piece quiet.
+const PEAK_IGNORE_SHARE = 0.0005;
+const PEAK_BINS = 2048;
+
+/** The level only PEAK_IGNORE_SHARE of the samples go above (the plain peak for short pieces). */
+function robustPeak(samples: Float32Array): number {
+  const counts = new Uint32Array(PEAK_BINS);
+  let peak = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const a = Math.min(1, Math.abs(samples[i]));
+    if (a > peak) peak = a;
+    counts[Math.min(PEAK_BINS - 1, Math.floor(a * PEAK_BINS))]++;
+  }
+  let allowed = Math.floor(samples.length * PEAK_IGNORE_SHARE);
+  if (allowed === 0) return peak;
+  for (let b = PEAK_BINS - 1; b > 0; b--) {
+    if (counts[b] > allowed) return Math.min(peak, (b + 1) / PEAK_BINS);
+    allowed -= counts[b];
+  }
+  return peak;
+}
+
 /**
- * Sets a piece's loudest sound at 90%: a quiet patient is brought up, a clipping piece is turned down.
+ * Sets a piece's loud speech at 90%: a quiet patient is brought up, a clipping piece is turned down.
  * The gain is capped at 8x so room noise in a nearly silent piece is not blown up.
  */
 export function normalizePeak(samples: Float32Array, target = 0.9, maxGain = 8): Float32Array {
-  let peak = 0;
-  for (let i = 0; i < samples.length; i++) {
-    const a = Math.abs(samples[i]);
-    if (a > peak) peak = a;
-  }
+  const peak = robustPeak(samples);
   if (peak === 0) return samples.slice();
   const gain = Math.min(maxGain, target / peak);
   const out = new Float32Array(samples.length);

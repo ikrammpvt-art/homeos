@@ -291,7 +291,8 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
 
   const onPiecesUpdate = (update: RecorderUpdate) => {
     setPieces(update);
-    setLiveInterimText(update.text);
+    // Hindi and Marathi arrive in Devanagari (Whisper is most accurate that way); shown in English letters like the final transcript.
+    setLiveInterimText(containsDevanagari(update.text) ? devanagariToEnglishAlphabet(update.text) : update.text);
     if (update.micLost && isRecordingRef.current && !isPausedRef.current) {
       setMicLost(true);
       setIsPaused(true);

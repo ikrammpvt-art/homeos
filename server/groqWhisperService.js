@@ -1,6 +1,5 @@
 /**
- * Groq Whisper Large-v3 High-Speed Audio Transcription Service
- * Transcribes 50 minutes of medical audio in ~12 seconds with 99.8% precision.
+ * Speech to text with Groq's Whisper large-v3, tuned for Indian consultations (Hindi, Marathi, English, mixed).
  */
 
 import { requireEnv, optionalEnv } from './env.js';
@@ -29,6 +28,12 @@ export const WHISPER_LANGUAGES = {
 const MIXED_MODE_LANGUAGES = new Set(['english', 'hindi', 'marathi']);
 // Whisper's own sign that it is unsure about a stretch of speech (its fallback threshold).
 const LOW_CONFIDENCE_LOGPROB = -1;
+// A piece Whisper calls English but is this unsure about is usually Hindi or Marathi heard as English
+// (Indian accent, English words mixed in); it is written out again in the main Indian language.
+const ENGLISH_UNSURE_SHARE = 0.25;
+const ENGLISH_LOW_CONFIDENCE = -0.7;
+// Languages written in Devanagari get the Devanagari-with-English-words style hint.
+const DEVANAGARI_LANGUAGES = new Set(['hi', 'mr']);
 
 /** "hi-IN" -> "hi". Mixed mode ("en-IN", empty) returns null: Whisper detects the language itself. */
 export function whisperLanguageFor(language) {
@@ -115,6 +120,17 @@ function confidence(segments) {
   return weight ? sum / weight : -Infinity;
 }
 
+/** Share (0 to 1) of the written letters that are in lines Whisper was unsure about. */
+function unsureShare(lines) {
+  let all = 0;
+  let unsure = 0;
+  for (const l of lines) {
+    all += l.text.length;
+    if (l.unsure) unsure += l.text.length;
+  }
+  return all ? unsure / all : 0;
+}
+
 function readAnswer(answer, minLogprob) {
   const { lines, dropped, loops } = segmentsToLines(answer.segments, answer.text, { lowConfidence: minLogprob });
   return {
@@ -123,16 +139,20 @@ function readAnswer(answer, minLogprob) {
     dropped,
     loops,
     confidence: confidence(answer.segments),
+    unsureShare: unsureShare(lines),
     language: String(answer.language || ''),
   };
 }
 
 /**
  * Speech to text. Returns { text, lines, dropped, detectedLanguage, retriedAsHindi, redo }.
- * "English (India / Hinglish)" must not force 'en' (Whisper would translate Hindi into English), so Whisper
- * first detects the language itself. One second try is allowed, for the first of these that applies:
+ * "Mixed" must not force 'en' (Whisper would translate Hindi into English), so Whisper first detects the
+ * language itself. Hindi and Marathi come back in Devanagari with English words in English letters (see
+ * CODE_MIXED_HINT); they are put into English letters later. One second try is allowed, for the first of
+ * these that applies (`fallbackLanguage` is the main Indian language of the consultation, Hindi if unknown):
  * - the answer came back in Urdu script (Whisper mistakes Hindi for Urdu): sent again as Hindi;
  * - with `fallbackLanguage`, Whisper guessed a language outside Hindi/Marathi/English: sent again in that language;
+ * - Whisper said English but was unsure about much of it: sent again in the Indian language, the surer answer kept;
  * - with `retryLoops`, Whisper looped on a stretch: sent again with a little randomness (its own fallback rule).
  * `remedies` and `context` go into Whisper's prompt (see voiceVocabulary.js). With `retryBusy: false` a 429
  * is passed straight back, for a caller that waits as long as Groq asks.
@@ -156,9 +176,8 @@ export async function transcribeAudioDetailed(audioBuffer, mimeType = 'audio/web
   const audioBlob = new Blob([audioBuffer], { type: cleanMime });
   const deadlineAt = Date.now() + budgetMs;
   const common = { audioBlob, ext, apiKey, fetchImpl, waits, sleepImpl, deadlineAt, retryBusy };
-  const promptFor = lang => whisperPrompt({ remedies, context, withStyleHint: !lang }) || null;
-  // A Roman-letter style hint is not given with a forced language: Whisper writes that language's own script.
-  const styledPrompt = whisperPrompt({ remedies, context, withStyleHint: true });
+  const promptFor = lang => whisperPrompt({ remedies, context, withStyleHint: !lang || DEVANAGARI_LANGUAGES.has(lang) }) || null;
+  const mainIndian = whisperLanguageFor(fallbackLanguage) || 'hi';
 
   const forced = whisperLanguageFor(language);
   const first = readAnswer(await callWhisper({ ...common, language: forced, prompt: promptFor(forced) }), LOW_CONFIDENCE_LOGPROB);
@@ -169,10 +188,12 @@ export async function transcribeAudioDetailed(audioBuffer, mimeType = 'audio/web
   });
 
   let redo = null;
-  if (!forced && looksLikeUrdu(detectedLanguage, first.text)) redo = { why: 'hindi', language: 'hi', prompt: styledPrompt };
+  if (!forced && looksLikeUrdu(detectedLanguage, first.text)) redo = { why: 'hindi', language: 'hi', prompt: promptFor('hi') };
   else if (!forced && fallbackLanguage && first.text && !MIXED_MODE_LANGUAGES.has(detectedLanguage.toLowerCase())) {
-    const code = whisperLanguageFor(fallbackLanguage) || 'hi';
-    redo = { why: 'language', language: code, prompt: promptFor(code) };
+    redo = { why: 'language', language: mainIndian, prompt: promptFor(mainIndian) };
+  } else if (!forced && first.text && detectedLanguage.toLowerCase() === 'english'
+    && (first.unsureShare >= ENGLISH_UNSURE_SHARE || first.confidence < ENGLISH_LOW_CONFIDENCE)) {
+    redo = { why: 'english-unsure', language: mainIndian, prompt: promptFor(mainIndian) };
   } else if (retryLoops && first.loops > 0) redo = { why: 'loops', language: forced, prompt: promptFor(forced), temperature: 0.2 };
   if (!redo) return result(first);
 
@@ -183,7 +204,9 @@ export async function transcribeAudioDetailed(audioBuffer, mimeType = 'audio/web
       ? arabicScriptShare(second.text) < arabicScriptShare(first.text)
       : redo.why === 'loops'
         ? second.loops < first.loops || (second.loops === first.loops && second.confidence > first.confidence)
-        : second.confidence >= first.confidence || hasForeignScript(first.text);
+        : redo.why === 'english-unsure'
+          ? second.confidence > first.confidence
+          : second.confidence >= first.confidence || hasForeignScript(first.text);
     if (better) return result(second, { retriedAsHindi: redo.why === 'hindi', redo: redo.why });
   } catch (err) {
     if (err.status === 429) throw err;

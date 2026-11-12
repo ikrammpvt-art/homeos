@@ -3,15 +3,28 @@
  * and a careful fix for remedy names it mishears.
  */
 
-// Shows Whisper the style we want: Hindi words in English letters, mixed with English.
-export const HINGLISH_HINT = 'Namaste, batayiye kya takleef hai? Doctor sahab, do hafte se sar mein dard hai aur raat ko neend nahi aati.';
+// Shows Whisper the style we want: Hindi / Marathi in Devanagari, English words in English letters, as
+// people really mix them. Whisper learned Hindi from Devanagari text; asked for Hindi in English letters it
+// guesses spellings sound by sound ("mre mra mim ikram hr") and gets most words wrong. The Devanagari is put
+// into English letters afterwards (Gemini, or the transliterator in the browser), so the case paper still
+// reads in English letters.
+export const CODE_MIXED_HINT = 'नमस्ते डॉक्टर, दो हफ्ते से सिर में दर्द है और acidity की problem है।';
 
-// Whisper reads only the last 224 prompt tokens. About 20 remedy names, the style hint and 220 characters
-// of English-letter context fit; Indian scripts cost several tokens a letter, so such context is cut shorter.
-const PROMPT_MAX_CHARS = 700;
-const CONTEXT_MAX_CHARS = 220;
-const CONTEXT_MAX_CHARS_INDIC = 80;
+// Whisper reads only the last 224 prompt tokens, and a longer prompt can be refused. Token use is estimated
+// on the safe side: about 3.5 English letters per token, up to 1.5 tokens for each Indian-script letter.
+const PROMPT_MAX_TOKENS = 190;
+const CONTEXT_MAX_TOKENS = 90;
 const PROMPT_REMEDIES = 20;
+
+export function estimateWhisperTokens(text) {
+  let latin = 0;
+  let other = 0;
+  for (const ch of String(text || '')) {
+    if (ch.codePointAt(0) <= 0x024f) latin++;
+    else other++;
+  }
+  return Math.ceil(latin / 3.5 + other * 1.5);
+}
 
 let cache = null;
 
@@ -41,22 +54,37 @@ export function spokenName(name) {
   return twoWord.test(words[0]) ? `${words[0]} ${words[1]}` : words[0];
 }
 
-const tailOf = (text, max) => (text.length > max ? text.slice(text.length - max).replace(/^\S*\s/, '') : text);
+/** The end of `text` that fits in `maxTokens`, starting at a whole word. */
+function tailWithin(text, maxTokens) {
+  if (estimateWhisperTokens(text) <= maxTokens) return text;
+  const words = text.split(' ');
+  const kept = [];
+  let used = 0;
+  for (let i = words.length - 1; i >= 0; i--) {
+    const cost = estimateWhisperTokens(`${words[i]} `);
+    if (used + cost > maxTokens) break;
+    kept.unshift(words[i]);
+    used += cost;
+  }
+  return kept.join(' ');
+}
 
 /**
  * The prompt for one piece of audio: the style hint, the most used remedies, and the end of what was
- * said just before (Whisper uses it to keep spelling and language the same across pieces).
+ * said just before (Whisper uses it to keep spelling and language the same across pieces). The context
+ * goes last because Whisper pays most attention to the words nearest the audio.
  */
 export function whisperPrompt({ remedies = [], context = '', withStyleHint = true } = {}) {
   const raw = String(context || '').replace(/\s+/g, ' ').trim();
-  const tail = tailOf(raw, /[^\u0000-\u024F]/.test(raw) ? CONTEXT_MAX_CHARS_INDIC : CONTEXT_MAX_CHARS);
-  const head = withStyleHint ? HINGLISH_HINT : '';
-  let room = PROMPT_MAX_CHARS - head.length - tail.length - 40;
+  const head = withStyleHint ? CODE_MIXED_HINT : '';
+  const tail = tailWithin(raw, Math.min(CONTEXT_MAX_TOKENS, PROMPT_MAX_TOKENS - estimateWhisperTokens(head)));
+  let room = PROMPT_MAX_TOKENS - estimateWhisperTokens(head) - estimateWhisperTokens(tail) - 12;
   const names = [];
   for (const name of new Set(remedies.slice(0, PROMPT_REMEDIES).map(spokenName).filter(Boolean))) {
-    if (room - name.length - 2 < 0) break;
+    const cost = estimateWhisperTokens(`${name}, `);
+    if (room - cost < 0) break;
     names.push(name);
-    room -= name.length + 2;
+    room -= cost;
   }
   const parts = [head, names.length ? `Remedies: ${names.join(', ')}. Potency 30, 200, 1M.` : '', tail];
   return parts.filter(Boolean).join(' ');

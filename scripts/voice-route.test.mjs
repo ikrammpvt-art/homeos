@@ -95,7 +95,7 @@ const ROMAN = 'bhai mera sar zid de raha hai meri tabiyat achhi nahi hai';
 
 test.beforeEach(() => { resetGeminiModelCache(); resetRateLimits?.(); delete process.env.GEMINI_API_KEY; });
 
-test('Hindi heard as Urdu: the audio is sent again as Hindi and the English-letters answer is saved', async () => {
+test('Hindi heard as Urdu: the audio is sent again as Hindi with the Devanagari style hint', async () => {
   const calls = installFakes({ whisper: [
     { language: 'urdu', text: URDU, segments: segs([URDU]) },
     { language: 'hindi', text: ROMAN, segments: segs([ROMAN]) },
@@ -105,7 +105,7 @@ test('Hindi heard as Urdu: the audio is sent again as Hindi and the English-lett
   assert.equal(calls.groq.length, 2);
   assert.equal(calls.groq[0].language, null, 'first try lets Whisper detect (pure English visits stay English)');
   assert.equal(calls.groq[1].language, 'hi');
-  assert.match(calls.groq[1].prompt, /takleef/);
+  assert.match(calls.groq[1].prompt, /acidity की problem/);
   assert.equal(body.transcript, ROMAN);
   assert.equal(body.result.hindiSecondPass, true);
   assert.equal(body.result.whisperLanguage, 'urdu');

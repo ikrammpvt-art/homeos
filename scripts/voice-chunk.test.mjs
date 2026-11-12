@@ -14,7 +14,7 @@ delete process.env.GEMINI_API_KEY;
 const { handleRepertoryApi, getDatabase } = await import('../server/repertoryApi.js');
 const { resetRateLimits } = await import('../server/authGate.js');
 const { transcribeAudioDetailed, whisperLanguageFor } = await import('../server/groqWhisperService.js');
-const { whisperPrompt, spokenName, buildRemedyIndex, correctRemedyNames, loadRemedyVocabulary } = await import('../server/voiceVocabulary.js');
+const { whisperPrompt, estimateWhisperTokens, CODE_MIXED_HINT, spokenName, buildRemedyIndex, correctRemedyNames, loadRemedyVocabulary } = await import('../server/voiceVocabulary.js');
 const { segmentsToLines } = await import('../server/voiceTranscript.js');
 
 const realFetch = globalThis.fetch;
@@ -96,11 +96,16 @@ test('the repertory gives the vocabulary: most used remedies first, spoken short
 test('the Whisper prompt holds the style hint, remedy names and the end of the last piece, and stays short', () => {
   const remedies = loadRemedyVocabulary(getDatabase());
   const prompt = whisperPrompt({ remedies, context: 'x'.repeat(50) + ' ' + Array.from({ length: 100 }, (_, i) => `w${i}`).join(' ') });
-  assert.match(prompt, /takleef/);
+  assert.ok(prompt.startsWith(CODE_MIXED_HINT), 'Devanagari with English words, not Hindi in English letters');
   assert.match(prompt, /Pulsatilla/);
   assert.match(prompt, /w99$/);
-  assert.ok(prompt.length <= 700);
-  assert.doesNotMatch(whisperPrompt({ remedies, withStyleHint: false }), /takleef/);
+  assert.ok(estimateWhisperTokens(prompt) <= 190, 'stays under Whisper\'s 224-token prompt limit');
+  const hindiContext = 'मेरे सिर में बहुत दर्द हो रहा है और कमर में भी थोड़ा left side से दर्द है, समझ नहीं आ रहा मैं क्या करूँ';
+  const withHindi = whisperPrompt({ remedies, context: hindiContext });
+  assert.ok(estimateWhisperTokens(withHindi) <= 190);
+  assert.match(withHindi, /क्या करूँ$/, 'the newest words are kept');
+  assert.match(withHindi, /Phosphorus/, 'some remedies still fit');
+  assert.doesNotMatch(whisperPrompt({ remedies, withStyleHint: false }), /दर्द/);
   assert.equal(whisperPrompt({ withStyleHint: false }), '');
 });
 

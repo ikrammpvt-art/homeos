@@ -32,10 +32,13 @@ export function joinPieces(pieces: WrittenPiece[]): string {
     .join('\n');
 }
 
-/** The end of what was said before piece `index`, given to Whisper so spelling and language carry on. */
+/**
+ * The end of what was said before piece `index`, given to Whisper so spelling and language carry on.
+ * Lines Whisper was unsure about are left out: a misheard line in the prompt makes the next piece copy its mistakes.
+ */
 export function contextBefore(pieces: WrittenPiece[], index: number): string {
   const before = pieces.filter(p => p.index < index).sort((a, b) => a.index - b.index);
-  const text = before.flatMap(p => p.lines.map(l => l.text.trim())).join(' ').replace(/\s+/g, ' ').trim();
+  const text = before.flatMap(p => p.lines.filter(l => !l.unsure).map(l => l.text.trim())).join(' ').replace(/\s+/g, ' ').trim();
   if (text.length <= CONTEXT_CHARS) return text;
   return text.slice(text.length - CONTEXT_CHARS).replace(/^\S*\s/, '');
 }

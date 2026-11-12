@@ -232,7 +232,8 @@ test('whole chain with fake Groq + Gemini: Hinglish lines, labels, synthesis, no
     const raw = await transcribeAudioWithGroq(Buffer.from('fake-audio'), 'audio/webm', 'en-IN');
     assert.equal(raw.split('\n').length, 2);
     assert.equal(groqForm.get('language'), null, 'Hinglish must not force English (that translates)');
-    assert.match(groqForm.get('prompt'), /takleef/);
+    assert.match(groqForm.get('prompt'), /सिर में दर्द है/, 'mixed mode asks for Devanagari with English words, not Hindi in English letters');
+    assert.doesNotMatch(groqForm.get('prompt'), /takleef/);
     assert.equal(groqForm.get('response_format'), 'verbose_json');
     const [full, result] = await Promise.all([
       buildFullTranscript(raw, { apiKey: 'g' }),
@@ -399,13 +400,13 @@ test('Arabic-script share and Urdu detection', () => {
   assert.equal(looksLikeUrdu('hindi', 'सर दर्द है'), false);
 });
 
-test('Hindi heard as Urdu is sent again once as Hindi with the English-letters hint', async () => withGroqKey(async () => {
+test('Hindi heard as Urdu is sent again once as Hindi with the Devanagari style hint', async () => withGroqKey(async () => {
   const { asked, fetchImpl } = scripted([answer('urdu', [URDU_LINE]), answer('hindi', [ROMAN_LINE])]);
   const out = await transcribeAudioDetailed(Buffer.from('a'), 'audio/webm', 'en-IN', { fetchImpl, ...noWait });
   assert.equal(asked.length, 2);
   assert.equal(asked[0].language, null);
   assert.equal(asked[1].language, 'hi');
-  assert.match(asked[1].prompt, /takleef/);
+  assert.match(asked[1].prompt, /acidity की problem/);
   assert.equal(out.text, ROMAN_LINE);
   assert.equal(out.retriedAsHindi, true);
   assert.equal(out.detectedLanguage, 'urdu');
@@ -432,10 +433,52 @@ test('English or Hindi-script answers are not sent again; Hindi and Marathi mode
   assert.equal(r.asked.length, 1, 'Devanagari is handled by the converter, not by asking again');
   r = scripted([answer('urdu', [URDU_LINE])]);
   await transcribeAudioDetailed(Buffer.from('a'), 'audio/webm', 'hi-IN', { fetchImpl: r.fetchImpl, ...noWait });
-  assert.deepEqual(r.asked, [{ language: 'hi', prompt: null }], 'Hindi mode is already forced: one call, no hint');
+  assert.equal(r.asked.length, 1, 'Hindi mode is already forced: one call');
+  assert.equal(r.asked[0].language, 'hi');
+  assert.match(r.asked[0].prompt, /acidity की problem/, 'Hindi gets the Devanagari style hint so English words stay in English letters');
   r = scripted([answer('marathi', ['मला डोकेदुखी आहे'])]);
   await transcribeAudioDetailed(Buffer.from('a'), 'audio/webm', 'mr-IN', { fetchImpl: r.fetchImpl, ...noWait });
-  assert.deepEqual(r.asked, [{ language: 'mr', prompt: null }]);
+  assert.equal(r.asked.length, 1);
+  assert.equal(r.asked[0].language, 'mr');
+  r = scripted([answer('gujarati', ['મને માથું દુખે છે'])]);
+  await transcribeAudioDetailed(Buffer.from('a'), 'audio/webm', 'gu-IN', { fetchImpl: r.fetchImpl, ...noWait });
+  assert.deepEqual(r.asked, [{ language: 'gu', prompt: null }], 'other scripts get no Devanagari hint');
+}));
+
+// Whisper's own confidence per segment: the screenshot case was 5 of 7 lines below -1.
+const unsureAnswer = (language, texts, logprob) => ({ ok: true, status: 200, json: async () => ({
+  language, text: texts.join(' '), segments: texts.map(t => seg(t, { avg_logprob: logprob })),
+}) });
+
+test('Hindi heard as unsure English is written out again in Hindi, and the surer answer is kept', async () => withGroqKey(async () => {
+  const garbled = ['mre mra mim ikram hr mre seer dhort dheyro hr', 'kham dharat bhi dhro a thodna left se'];
+  const hindi = ['मेरा नाम इकराम है, मेरे सिर में दर्द हो रहा है', 'कमर में भी दर्द हो रहा है थोड़ा left side से'];
+  let r = scripted([unsureAnswer('english', garbled, -1.3), unsureAnswer('hindi', hindi, -0.35)]);
+  let out = await transcribeAudioDetailed(Buffer.from('a'), 'audio/wav', 'en-IN', { fetchImpl: r.fetchImpl, ...noWait });
+  assert.equal(r.asked.length, 2);
+  assert.equal(r.asked[0].language, null, 'first the language is detected');
+  assert.equal(r.asked[1].language, 'hi');
+  assert.equal(out.redo, 'english-unsure');
+  assert.equal(out.text, hindi.join('\n'));
+
+  r = scripted([unsureAnswer('english', garbled, -1.3), unsureAnswer('marathi', ['मला डोकेदुखी आहे'], -0.4)]);
+  out = await transcribeAudioDetailed(Buffer.from('a'), 'audio/wav', 'en-IN', { fetchImpl: r.fetchImpl, fallbackLanguage: 'mr', ...noWait });
+  assert.equal(r.asked[1].language, 'mr', 'the main language of the consultation is used');
+
+  r = scripted([unsureAnswer('english', ['so the pain is there'], -0.8), unsureAnswer('hindi', ['सो द पेन इस देयर'], -0.9)]);
+  out = await transcribeAudioDetailed(Buffer.from('a'), 'audio/wav', 'en-IN', { fetchImpl: r.fetchImpl, ...noWait });
+  assert.equal(r.asked.length, 2);
+  assert.equal(out.text, 'so the pain is there', 'the Hindi answer was less sure: the English one stays');
+  assert.equal(out.redo, null);
+}));
+
+test('confident English is not sent again, and a forced language is never second-guessed', async () => withGroqKey(async () => {
+  let r = scripted([unsureAnswer('english', ['that means I cannot sleep during night'], -0.3)]);
+  await transcribeAudioDetailed(Buffer.from('a'), 'audio/wav', 'en-IN', { fetchImpl: r.fetchImpl, ...noWait });
+  assert.equal(r.asked.length, 1);
+  r = scripted([unsureAnswer('english', ['mre mra mim'], -1.4)]);
+  await transcribeAudioDetailed(Buffer.from('a'), 'audio/wav', 'hi-IN', { fetchImpl: r.fetchImpl, ...noWait });
+  assert.equal(r.asked.length, 1);
 }));
 
 test('Groq busy (429) or broken (5xx, network) is tried again; a real error is not', async () => withGroqKey(async () => {
