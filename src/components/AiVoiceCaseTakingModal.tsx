@@ -33,6 +33,7 @@ import { useVoiceSession } from '../context/VoiceSessionContext';
 import { formatFullName } from '../utils/names';
 import { apiFetch } from '../services/apiClient';
 import { hasArabicScript, MAX_UPLOAD_AUDIO_BYTES } from '../utils/voiceScript';
+import { explainAiProblems } from '../utils/voiceAiProblems';
 import { addRubricsToClipboard, rubricClipboardKey } from '../utils/rubricClipboard';
 import { ChunkedVoiceRecorder, chunkedRecordingSupported, type FinishResult, type RecorderUpdate } from '../services/chunkedVoiceRecorder';
 import { deleteSession, listSessions, type SavedSession } from '../services/voiceRecordingStore';
@@ -1087,7 +1088,16 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
           {/* Analysis View Tabs */}
           {analysisResult && !isAnalyzing && (
             <div className="space-y-4">
-              {analysisResult.aiModelUsed && (
+              {analysisResult.aiModelUsed && /offline/i.test(analysisResult.aiModelUsed) && (
+                <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 rounded-xl px-4 py-2 text-xs text-amber-900 dark:text-amber-200">
+                  <span className="font-bold">The AI analysis did not run.</span>{' '}
+                  The rubrics and remedies below come from simple keyword matching, not from the AI.{' '}
+                  {analysisResult.aiStatus === 'no-key'
+                    ? 'The AI key is not set on the server.'
+                    : `Reason: ${explainAiProblems(analysisResult.aiProblems) || 'the AI did not give a usable answer.'}`}
+                </div>
+              )}
+              {analysisResult.aiModelUsed && !/offline/i.test(analysisResult.aiModelUsed) && (
                 <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-xl px-4 py-2 flex flex-wrap items-center justify-between text-xs text-emerald-950 dark:text-emerald-200 gap-2">
                   <div className="flex items-center gap-2">
                     <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -1442,7 +1452,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                         : analysisResult.aiStatus === 'no-key'
                           ? 'No Doctor / Patient labels: the AI key is not set on the server, so the words are kept exactly as heard. Ask the clinic owner to switch the AI on.'
                           : analysisResult.aiStatus === 'failed'
-                            ? 'No Doctor / Patient labels: the AI did not answer in time or its answer was refused, so the words are kept exactly as heard.'
+                            ? `No Doctor / Patient labels, so the words are kept exactly as heard. Reason: ${explainAiProblems(analysisResult.aiProblems) || 'the AI did not answer in time or its answer was refused.'}`
                             : 'No Doctor / Patient labels: the words are kept exactly as heard.'}
                     </p>
                   )}

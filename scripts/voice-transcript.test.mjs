@@ -515,3 +515,21 @@ test('invented segments: loops, stock phrases over near-silence and long repeats
   const text = segmentsToText([seg('Namaste'), ...Array.from({ length: 8 }, () => seg('Aap ka naam?', { compression_ratio: 1.2 })), seg('Ramesh')]);
   assert.equal(text, 'Namaste\nAap ka naam?\nRamesh');
 });
+
+test('Gemini failures are collected as short reasons for the screen, never with patient text', async () => {
+  const problems = [];
+  const replies = [
+    { ok: false, status: 429, json: async () => ({}) },
+    { ok: true, json: async () => ({ promptFeedback: { blockReason: 'SAFETY' } }) },
+    { ok: true, json: async () => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'not json' }] } }] }) },
+  ];
+  let i = 0;
+  const out = await generateWithGemini({
+    apiKey: 'k', prompt: 'mera sir dard', problems,
+    models: [{ name: 'a' }, { name: 'b' }, { name: 'c' }],
+    fetchImpl: async () => replies[i++],
+    accept: text => { try { JSON.parse(text); return true; } catch { return false; } },
+  });
+  assert.equal(out, null);
+  assert.deepEqual(problems, ['http-429', 'blocked-SAFETY', 'bad-answer']);
+});

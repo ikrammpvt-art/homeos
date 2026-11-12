@@ -19,6 +19,8 @@ export interface HindiCaseAnalysisResult {
   speakerLabels?: 'all' | 'some' | 'none';
   /** Why the AI part did or did not help: ok, the server has no AI key, or the AI call failed. */
   aiStatus?: 'ok' | 'no-key' | 'failed';
+  /** Short reasons the AI tries failed ("http-429", "timeout", ...); see utils/voiceAiProblems.ts. */
+  aiProblems?: string[];
   /** Language the speech service reported, and whether the audio was sent a second time as Hindi. */
   whisperLanguage?: string;
   hindiSecondPass?: boolean;

@@ -27,6 +27,13 @@ export interface ChunkerOptions {
 const FRAME_MS = 20;
 const HANGOVER_MS = 200;
 const MIN_SPEECH_LEVEL = 0.0025;
+// The room's quietest level over the last 2 seconds (speech always has small gaps, so this finds the fan or
+// hiss under it). A frame 1.6x above that is someone talking quietly, even when it is below the speech
+// threshold: it is kept, never shortened away. Without this a patient sitting back from the laptop in a room
+// with a fan was cut out completely before Whisper heard them.
+const FLOOR_WINDOW_FRAMES = 100;
+const FAINT_SPEECH_RATIO = 1.6;
+const FAINT_SPEECH_MIN = 0.0003;
 export const MIN_SPEECH_SECONDS = 0.4;
 
 export class VoiceChunker {
@@ -44,6 +51,7 @@ export class VoiceChunker {
   private speechFlags: boolean[] = [];
   private tail: Float32Array[] = [];
   private noise: number | null = null;
+  private recent: number[] = [];
   private silenceRun = 0;
   private hangover = 0;
   private framesSeen = 0;
@@ -105,7 +113,11 @@ export class VoiceChunker {
     else this.noise = energy < noise ? noise * 0.7 + energy * 0.3 : noise * 0.995 + energy * 0.005;
     if (loud) this.hangover = this.hangoverFrames;
     else if (this.hangover > 0) this.hangover--;
-    const speech = loud || this.hangover > 0;
+    this.recent.push(energy);
+    if (this.recent.length > FLOOR_WINDOW_FRAMES) this.recent.shift();
+    const floor = Math.min(...this.recent);
+    const faint = energy > FAINT_SPEECH_MIN && energy > floor * FAINT_SPEECH_RATIO;
+    const speech = loud || this.hangover > 0 || faint;
 
     if (speech) {
       if (this.tail.length) {

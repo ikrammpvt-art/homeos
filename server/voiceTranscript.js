@@ -306,7 +306,7 @@ function batchByChars(items, maxChars) {
 }
 
 /** Lines in Devanagari/Urdu script are written in English letters; a line that fails the check stays as it was. */
-async function romaniseLines(lines, { apiKey, models, fetchImpl, deadlineAt }) {
+async function romaniseLines(lines, { apiKey, models, fetchImpl, deadlineAt, problems }) {
   const items = lines.map((text, i) => ({ n: i + 1, text })).filter(it => hasNonLatinLetters(it.text));
   if (!items.length) return { lines, romanised: 0, kept: 0 };
   const batches = batchByChars(items, ROMAN_BATCH_CHARS);
@@ -318,7 +318,7 @@ async function romaniseLines(lines, { apiKey, models, fetchImpl, deadlineAt }) {
       const batch = batches[next++];
       let found = new Map();
       await generateWithGemini({
-        apiKey, models, fetchImpl, deadlineAt, json: true,
+        apiKey, models, fetchImpl, deadlineAt, json: true, problems,
         timeoutMs: ROMAN_TIMEOUT_MS,
         thinkingBudget: LABEL_THINKING_BUDGET,
         prompt: buildRomanisePrompt(batch),
@@ -412,7 +412,8 @@ export function applySpeakerLabels(lines, labels) {
 }
 
 /**
- * "numbered" mode. Returns { text, speakerLabels, romanised, unlabelledLines }.
+ * "numbered" mode. Returns { text, speakerLabels, romanised, unlabelledLines, problems }.
+ * `problems` lists why Gemini tries failed (see generateWithGemini), for the screen.
  * The words of every line are Whisper's own; only non-Latin script is written in English letters.
  */
 export async function buildNumberedTranscript(rawText, {
@@ -428,12 +429,13 @@ export async function buildNumberedTranscript(rawText, {
   if (!apiKey || apiKey === 'OFFLINE') return { text, speakerLabels: 'none' };
 
   const deadlineAt = Date.now() + budgetMs;
+  const problems = [];
   const modelList = models || await geminiModels({ apiKey, fetchImpl });
-  const roman = await romaniseLines(lines, { apiKey, models: modelList, fetchImpl, deadlineAt });
+  const roman = await romaniseLines(lines, { apiKey, models: modelList, fetchImpl, deadlineAt, problems });
 
   let labels = new Map();
   await generateWithGemini({
-    apiKey, models: modelList, fetchImpl, deadlineAt,
+    apiKey, models: modelList, fetchImpl, deadlineAt, problems,
     timeoutMs: LABEL_TIMEOUT_MS,
     thinkingBudget: LABEL_THINKING_BUDGET,
     prompt: buildNumberedSpeakerPrompt(roman.lines),
@@ -449,6 +451,7 @@ export async function buildNumberedTranscript(rawText, {
     speakerLabels: labels.size === 0 ? 'none' : (unlabelledLines === 0 ? 'all' : 'some'),
     romanised: roman.romanised,
     unlabelledLines,
+    problems,
   };
 }
 

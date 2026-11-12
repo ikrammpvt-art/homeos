@@ -85,17 +85,20 @@ export async function geminiModels({ apiKey, fetchImpl = fetch, configured = (pr
  * `thinkingBudget` (a number) limits the model's thinking tokens for simple jobs; a model that refuses
  * the setting (HTTP 400) is asked once more without it.
  * Returns { text, model, finishReason } or null. Logs never contain patient text.
+ * `problems` (an array) collects one short reason per failed try ("timeout", "http-429", "blocked-SAFETY",
+ * "cut-off", "empty-STOP", "bad-answer", "network", "no-time"), so the screen can say why the AI did not help.
  */
 export async function generateWithGemini({
   apiKey, prompt, json = false, temperature = 0, timeoutMs = 45000, deadlineAt = Infinity,
-  accept = () => true, label = 'Gemini', fetchImpl = fetch, models = null, thinkingBudget = null,
+  accept = () => true, label = 'Gemini', fetchImpl = fetch, models = null, thinkingBudget = null, problems = null,
 }) {
+  const note = reason => { if (Array.isArray(problems)) problems.push(reason); };
   const list = models || await geminiModels({ apiKey, fetchImpl });
   const attempts = list.map(model => ({ model, thinking: thinkingBudget }));
   for (let i = 0; i < attempts.length; i++) {
     const { model, thinking } = attempts[i];
     const remaining = deadlineAt - Date.now();
-    if (remaining <= 1000) { console.warn(`[${label}]: time limit reached`); break; }
+    if (remaining <= 1000) { console.warn(`[${label}]: time limit reached`); note('no-time'); break; }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), Math.min(timeoutMs, remaining));
     const started = Date.now();
@@ -121,28 +124,39 @@ export async function generateWithGemini({
       }
       if (!res.ok) {
         console.warn(`[${label}]: ${model.name} answered HTTP ${res.status}; trying the next model`);
+        note(`http-${res.status}`);
         continue;
       }
       const data = await res.json();
+      const blockReason = data?.promptFeedback?.blockReason;
+      if (blockReason) {
+        console.warn(`[${label}]: ${model.name} blocked the request (${blockReason}); trying the next model`);
+        note(`blocked-${blockReason}`);
+        continue;
+      }
       const candidate = data?.candidates?.[0];
       const finishReason = candidate?.finishReason || 'UNKNOWN';
-      const text = (candidate?.content?.parts || []).map(p => p?.text || '').join('');
+      const text = (candidate?.content?.parts || []).filter(p => !p?.thought).map(p => p?.text || '').join('');
       if (finishReason === 'MAX_TOKENS') {
         console.warn(`[${label}]: ${model.name} was cut off by the token limit; trying the next model`);
+        note('cut-off');
         continue;
       }
       if (!text.trim()) {
         console.warn(`[${label}]: ${model.name} gave an empty answer (${finishReason}); trying the next model`);
+        note(['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'RECITATION'].includes(finishReason) ? `blocked-${finishReason}` : `empty-${finishReason}`);
         continue;
       }
       if (!accept(text)) {
         console.warn(`[${label}]: ${model.name} answer failed the check; trying the next model`);
+        note('bad-answer');
         continue;
       }
       console.log(`[${label}]: ${model.name} answered in ${Date.now() - started} ms (${finishReason})`);
       return { text, model: model.name, finishReason };
     } catch (err) {
       console.warn(`[${label}]: ${model.name} failed: ${controller.signal.aborted ? 'timed out' : err.message}`);
+      note(controller.signal.aborted ? 'timeout' : 'network');
     } finally {
       clearTimeout(timer);
     }

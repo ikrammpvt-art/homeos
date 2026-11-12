@@ -615,9 +615,10 @@ export function analyzeVoiceConsultationDynamically(database, transcript) {
 /**
  * Advanced Gemini Flash Clinical AI Consultation Analyzer
  * Supports conversational Hindi, Marathi, and Hinglish dialogue parsing.
- * Tries the available Gemini models in turn within a 90-second budget, then falls back to offline matching.
+ * Tries the available Gemini models in turn within `budgetMs` (90 s unless the route has more time left),
+ * then falls back to offline matching. Failed tries are added to `problems` (see generateWithGemini).
  */
-export async function analyzeVoiceWithGemini(database, transcript, apiKey) {
+export async function analyzeVoiceWithGemini(database, transcript, apiKey, { budgetMs = 90000, problems = null } = {}) {
   const geminiKey = apiKey !== undefined && apiKey !== null && apiKey !== ''
     ? apiKey
     : (apiKey === '' ? '' : (process.env.GEMINI_API_KEY || ''));
@@ -627,7 +628,7 @@ export async function analyzeVoiceWithGemini(database, transcript, apiKey) {
   }
 
   // The whole analysis (all model attempts) must finish inside this budget; after it the offline fallback answers.
-  const deadlineAt = Date.now() + 90000;
+  const deadlineAt = Date.now() + budgetMs;
 
   try {
     const prompt = `You are a Master Classical Homeopath and Repertory AI Expert.
@@ -717,8 +718,10 @@ CRITICAL INSTRUCTIONS:
       prompt,
       json: true,
       temperature: 0.1,
-      timeoutMs: 60000,
+      // One slow model must leave time for the next one to try.
+      timeoutMs: Math.max(60000, Math.round(budgetMs * 0.6)),
       deadlineAt,
+      problems,
       label: 'Voice analysis',
       accept: text => { try { JSON.parse(cleanOf(text)); return true; } catch { return false; } },
     });

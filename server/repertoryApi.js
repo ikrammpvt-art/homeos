@@ -1169,20 +1169,27 @@ async function handleRequest(req, res, next) {
         const full = await buildTranscript(transcript, { apiKey, budgetMs: labelBudgetMs });
         timing.labels = Date.now() - mark;
         mark = Date.now();
-        const result = await analyzeVoiceWithGemini(database, full.text || transcript, apiKey);
+        // A transcript sent from the pieces skipped Whisper here, so the analysis may use the time that is left
+        // (up to 4 minutes; Cloud Run stops the request at 5).
+        const analysisBudgetMs = Math.max(90000, Math.min(240000, 285000 - (Date.now() - timing.started)));
+        const analysisProblems = [];
+        const result = await analyzeVoiceWithGemini(database, full.text || transcript, apiKey, { budgetMs: analysisBudgetMs, problems: analysisProblems });
         timing.analysis = Date.now() - mark;
+        // Short reasons only (for example "http-429", "timeout"); never patient text.
+        const aiProblems = [...new Set([...(full.problems || []), ...analysisProblems])].slice(0, 8);
         // Why the AI part did or did not help, so the screen can say the real reason instead of guessing.
         const keySet = !!apiKey && apiKey !== 'OFFLINE';
         const aiStatus = !keySet
           ? 'no-key'
           : (/offline/i.test(String(result?.aiModelUsed || '')) || full.speakerLabels === 'none' ? 'failed' : 'ok');
         // Durations and counts only; never patient text.
-        console.log(`[AI Voice] mode=${mode} upload=${timing.upload}ms whisper=${timing.whisper}ms labels=${timing.labels}ms analysis=${timing.analysis}ms total=${Date.now() - timing.started}ms aiStatus=${aiStatus} speakers=${full.speakerLabels} unlabelledLines=${full.unlabelledLines ?? '-'} romanised=${full.romanised ?? '-'}`);
+        console.log(`[AI Voice] mode=${mode} upload=${timing.upload}ms whisper=${timing.whisper}ms labels=${timing.labels}ms analysis=${timing.analysis}ms total=${Date.now() - timing.started}ms aiStatus=${aiStatus} speakers=${full.speakerLabels} unlabelledLines=${full.unlabelledLines ?? '-'} romanised=${full.romanised ?? '-'} aiProblems=${aiProblems.join(',') || '-'}`);
         if (result) {
           result.rawTranscript = full.text;
           result.reconstructedTranscript = full.text;
           result.speakerLabels = full.speakerLabels;
           result.aiStatus = aiStatus;
+          result.aiProblems = aiProblems;
           result.whisperLanguage = whisperInfo.detectedLanguage;
           result.hindiSecondPass = whisperInfo.retriedAsHindi;
         }
