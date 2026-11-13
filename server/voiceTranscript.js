@@ -13,7 +13,7 @@
  * - "rewrite" (old way, kept for comparison): Gemini rewrites each 6000-character chunk with labels.
  */
 
-import { generateWithGemini, geminiModels } from './geminiModels.js';
+import { generateWithGemini, geminiModels, geminiApiKey } from './geminiModels.js';
 
 const SPEAKER_LINE = /^(Doctor|Patient|Attendant)\s*:/i;
 const CHUNK_CHARS = 6000;
@@ -219,7 +219,7 @@ async function labelChunk(chunk, part, total, { apiKey, models, fetchImpl, timeo
  * Text that already has speaker labels (an earlier saved transcript) is returned as it is.
  */
 export async function buildFullTranscript(rawText, {
-  apiKey = process.env.GEMINI_API_KEY || '',
+  apiKey = geminiApiKey(),
   models = null,
   fetchImpl = fetch,
   timeoutMs = CHUNK_TIMEOUT_MS,
@@ -417,7 +417,7 @@ export function applySpeakerLabels(lines, labels) {
  * The words of every line are Whisper's own; only non-Latin script is written in English letters.
  */
 export async function buildNumberedTranscript(rawText, {
-  apiKey = process.env.GEMINI_API_KEY || '',
+  apiKey = geminiApiKey(),
   models = null,
   fetchImpl = fetch,
   budgetMs = TOTAL_BUDGET_MS,

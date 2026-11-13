@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { getClinics, loadClinicDataSync, saveClinicData } from './clinicDataService.js';
+import { geminiApiKey } from './geminiModels.js';
 
 const WHATSAPP_API_URL = 'https://graph.facebook.com/v21.0';
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -347,7 +348,7 @@ Your Objectives:
 `;
 
   // Use Gemini API to synthesize the response
-  const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
+  const GEMINI_API_KEY = geminiApiKey();
   if (!GEMINI_API_KEY) {
     return `Namaste ${patientName} ji, aapka health update note kar liya gaya hai aur ${cleanDoc} ke clinical paper me update kar diya gaya hai. Kya takleef thande ya garm mausam me badhti hai, aur pyas kaisi hai? Dr. sahab jald hi review karenge.`;
   }
@@ -360,9 +361,10 @@ Your Objectives:
 
   for (const model of candidateModels) {
     try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_API_KEY}`, {
+      // Key in a header, never in the URL: URLs end up in logs and error messages.
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_API_KEY },
         body: JSON.stringify({
           contents: [{ role: 'user', parts: [{ text: systemPrompt }] }],
           generationConfig: { maxOutputTokens: 250, temperature: 0.4 }

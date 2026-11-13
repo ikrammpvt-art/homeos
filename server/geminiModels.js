@@ -17,6 +17,43 @@ export const FALLBACK_MODELS = [
 ];
 
 let cache = { key: '', at: 0, models: null };
+
+/** The server's Gemini key, without the stray spaces or line break a copy-paste can leave on it. */
+export function geminiApiKey(env = process.env) {
+  return String(env.GEMINI_API_KEY || '').trim();
+}
+
+/**
+ * Google's own short reason for a refused call, read from the error body: "SERVICE_DISABLED" (Gemini API not
+ * switched on in the key's project), "API_KEY_INVALID", "API_KEY_HTTP_REFERRER_BLOCKED" (key limited to
+ * websites), "API_KEY_SERVICE_BLOCKED", "API_KEY_IP_ADDRESS_BLOCKED", or "KEY_LEAKED" (Google switched the
+ * key off because it was found in public). Only these codes leave this function, never the message text.
+ */
+export async function googleErrorReason(res) {
+  let body = null;
+  try { body = await res.json(); } catch { return ''; }
+  const err = body?.error || {};
+  if (/leaked/i.test(String(err.message || ''))) return 'KEY_LEAKED';
+  const info = (Array.isArray(err.details) ? err.details : []).find(d => typeof d?.reason === 'string');
+  const reason = String(info?.reason || err.status || '');
+  return /^[A-Z_]{3,60}$/.test(reason) ? reason : '';
+}
+
+/** One cheap call (the model list) that says whether Google accepts the key: { ok, status, reason }. */
+export async function checkGeminiKey({ apiKey = geminiApiKey(), fetchImpl = fetch } = {}) {
+  if (!apiKey || apiKey === 'OFFLINE') return { ok: false, status: 0, reason: 'NO_KEY' };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetchImpl(`${API}/models?pageSize=5`, { headers: { 'x-goog-api-key': apiKey }, signal: controller.signal });
+    if (res.ok) return { ok: true, status: res.status, reason: '' };
+    return { ok: false, status: res.status, reason: await googleErrorReason(res) };
+  } catch {
+    return { ok: false, status: 0, reason: controller.signal.aborted ? 'TIMEOUT' : 'NETWORK' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
 export function resetGeminiModelCache() { cache = { key: '', at: 0, models: null }; }
 
 const versionOf = name => {
@@ -123,8 +160,11 @@ export async function generateWithGemini({
         continue;
       }
       if (!res.ok) {
-        console.warn(`[${label}]: ${model.name} answered HTTP ${res.status}; trying the next model`);
-        note(`http-${res.status}`);
+        const reason = await googleErrorReason(res);
+        console.warn(`[${label}]: ${model.name} answered HTTP ${res.status}${reason ? ` (${reason})` : ''}; trying the next model`);
+        note(reason ? `http-${res.status}:${reason}` : `http-${res.status}`);
+        // A refused key is refused by every model: asking the others only wastes the time.
+        if (res.status === 401 || res.status === 403 || /^API_KEY_|KEY_LEAKED/.test(reason)) break;
         continue;
       }
       const data = await res.json();

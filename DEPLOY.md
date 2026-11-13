@@ -63,7 +63,8 @@ Secret Manager is Google's locked cupboard for passwords. The server reads from 
    ```
    printf %s "THE-VALUE" | gcloud secrets create SUPABASE_A_SECRET_KEY --data-file=-
    ```
-   Repeat for: `SUPABASE_A_PUBLISHABLE_KEY`, `GOOGLE_SERVICE_ACCOUNT_JSON` (the new key, base64 as in `.env`), `CRON_SECRET` (make a long random one: `openssl rand -hex 24`), `GROQ_API_KEY`, `GEMINI_API_KEY`.
+   Repeat for: `SUPABASE_A_PUBLISHABLE_KEY`, `GOOGLE_SERVICE_ACCOUNT_JSON` (the new key, base64 as in `.env`), `CRON_SECRET` (make a long random one: `openssl rand -hex 24`), `GROQ_API_KEY`, `GEMINI_API_KEY`, and optionally `LEMONFOX_API_KEY` (the paid backup speech service, used only when Groq fails).
+   `GEMINI_MODEL` is not a secret: `deploy.sh` sets it (default `gemini-2.5-flash`).
    Use **new** Groq, Gemini and Google keys here, not the old leaked ones (Part 10 revokes the old ones).
 5. Let the server read them: in Google Cloud, IAM, give the Cloud Run service account the role **Secret Manager Secret Accessor**. (If `deploy` says it cannot read a secret, this is why.)
 

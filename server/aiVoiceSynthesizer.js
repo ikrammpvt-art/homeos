@@ -4,7 +4,7 @@
  * Uses Google Gemini (models picked in geminiModels.js), with an offline fallback.
  */
 
-import { generateWithGemini } from './geminiModels.js';
+import { generateWithGemini, geminiApiKey } from './geminiModels.js';
 
 export function extractClinicalFeatures(transcript) {
   const text = (transcript || '').toLowerCase();
@@ -621,7 +621,7 @@ export function analyzeVoiceConsultationDynamically(database, transcript) {
 export async function analyzeVoiceWithGemini(database, transcript, apiKey, { budgetMs = 90000, problems = null } = {}) {
   const geminiKey = apiKey !== undefined && apiKey !== null && apiKey !== ''
     ? apiKey
-    : (apiKey === '' ? '' : (process.env.GEMINI_API_KEY || ''));
+    : (apiKey === '' ? '' : geminiApiKey());
 
   if (!geminiKey || geminiKey === 'OFFLINE' || !transcript || transcript.trim().length === 0) {
     return analyzeVoiceConsultationDynamically(database, transcript);

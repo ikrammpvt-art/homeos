@@ -11,10 +11,11 @@ import { getAuditLogs, appendAuditLog } from './auditService.js';
 import { handleSheetsApi, handleGoogleCallback } from './sheetsApi.js';
 import { runSheetsSyncOnce } from './sheetsWorker.js';
 import { analyzeVoiceConsultationDynamically, analyzeVoiceWithGemini } from './aiVoiceSynthesizer.js';
-import { transcribeAudioDetailed } from './groqWhisperService.js';
+import { transcribeAudioDetailed, speechServicesSet } from './groqWhisperService.js';
 import { transcribeChunk, MAX_CHUNK_BODY_BYTES } from './voiceChunkApi.js';
 import { loadRemedyVocabulary } from './voiceVocabulary.js';
 import { buildTranscript, isMeaningfulTranscript, voiceLabelMode } from './voiceTranscript.js';
+import { checkGeminiKey, geminiApiKey } from './geminiModels.js';
 import { 
   getWhatsAppConfig, 
   sendWhatsAppTextMessage, 
@@ -1099,12 +1100,16 @@ async function handleRequest(req, res, next) {
     // 11b. Which parts of the voice chain are switched on (yes/no only, never a key). Same role rule as the voice route.
     if (pathname === '/api/ai-voice/status' && req.method === 'GET') {
       res.setHeader('Content-Type', 'application/json');
-      const gemini = (process.env.GEMINI_API_KEY || '').trim();
+      const gemini = geminiApiKey();
+      // ?check=1 asks Google once whether it accepts the key (status code and Google's short reason only).
+      const geminiCheck = url.searchParams.get('check') === '1' ? await checkGeminiKey({ apiKey: gemini }) : undefined;
       res.end(JSON.stringify({
         success: true,
-        groqKeySet: !!(process.env.GROQ_API_KEY || '').trim(),
+        groqKeySet: speechServicesSet().groq,
+        lemonfoxKeySet: speechServicesSet().lemonfox,
         geminiKeySet: !!gemini && gemini !== 'OFFLINE',
         labelMode: voiceLabelMode(),
+        ...(geminiCheck ? { geminiCheck } : {}),
       }));
       return;
     }
@@ -1158,7 +1163,7 @@ async function handleRequest(req, res, next) {
         }
 
         // Only the server's own key is used; a key sent by the browser is ignored.
-        const apiKey = process.env.GEMINI_API_KEY || '';
+        const apiKey = geminiApiKey();
         const database = getDatabase();
         // Speakers first, then the case analysis on the labelled text, so the analysis can tell
         // the patient's own words from the doctor's questions.

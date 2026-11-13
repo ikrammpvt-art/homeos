@@ -36,6 +36,28 @@ describe('devanagariToEnglishAlphabet', () => {
   });
 });
 
+describe('devanagariToEnglishAlphabet: how people really spell Hindi', () => {
+  it('drops the silent "a" Hindi does not say', () => {
+    expect(devanagariToEnglishAlphabet('करते')).toBe('Karte');
+    expect(devanagariToEnglishAlphabet('लड़का')).toBe('Ladka');
+    expect(devanagariToEnglishAlphabet('समझना')).toBe('Samajhna');
+    expect(devanagariToEnglishAlphabet('कमरा')).toBe('Kamra');
+    expect(devanagariToEnglishAlphabet('कमर')).toBe('Kamar');
+    expect(devanagariToEnglishAlphabet('प्रकार')).toBe('Prakar');
+  });
+
+  it('reads the screenshot sentences naturally, with English words in English', () => {
+    expect(devanagariToEnglishAlphabet('मेरे पीरियड्स जितने पेन हो रहे हैं')).toBe('Mere periods jitne pain ho rahe hain');
+    expect(devanagariToEnglishAlphabet('दो हफ्ते से सिर में दर्द है')).toBe('Do hafte se sir mein dard hai');
+    expect(devanagariToEnglishAlphabet('बीपी बढ़ा हुआ है')).toMatch(/^BP /);
+    expect(devanagariToEnglishAlphabet('गलती')).toBe('Galti');
+  });
+
+  it('changes whole words only', () => {
+    expect(devanagariToEnglishAlphabet('कमर में दर्द')).toBe('Kamar mein dard');
+  });
+});
+
 describe('voice script helpers', () => {
   it('notices Urdu / Arabic script but not Devanagari or English', () => {
     expect(hasArabicScript('بھائی میرا سر')).toBe(true);

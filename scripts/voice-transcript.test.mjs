@@ -374,11 +374,18 @@ const failure = status => ({ ok: false, status, text: async () => 'provider deta
 const URDU_LINE = 'بھائی میرا سر ضد دے رہا ہے';
 const ROMAN_LINE = 'bhai mera sar zid de raha hai';
 
-async function withGroqKey(fn) {
-  const saved = process.env.GROQ_API_KEY;
-  process.env.GROQ_API_KEY = 'test-groq';
-  try { return await fn(); } finally { if (saved === undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY = saved; }
+// Sets the speech keys for one test (undefined = not set) and puts the real ones back afterwards.
+async function withSpeechKeys(keys, fn) {
+  const saved = { GROQ_API_KEY: process.env.GROQ_API_KEY, LEMONFOX_API_KEY: process.env.LEMONFOX_API_KEY };
+  const put = values => {
+    for (const [name, value] of Object.entries(values)) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
+  };
+  put({ GROQ_API_KEY: undefined, LEMONFOX_API_KEY: undefined, ...keys });
+  try { return await fn(); } finally { put(saved); }
 }
+const withGroqKey = fn => withSpeechKeys({ GROQ_API_KEY: 'test-groq' }, fn);
 const noWait = { waits: [0, 0], sleepImpl: async () => {} };
 // Plays the given answers in order and remembers what was asked.
 const scripted = answers => {
@@ -532,4 +539,88 @@ test('Gemini failures are collected as short reasons for the screen, never with 
   });
   assert.equal(out, null);
   assert.deepEqual(problems, ['http-429', 'blocked-SAFETY', 'bad-answer']);
+});
+
+test('a refused Gemini key: Google\'s short reason is kept, the other models are not tried, the key test reports it', async () => {
+  const { googleErrorReason, checkGeminiKey } = await import('../server/geminiModels.js');
+  const refused = (status, error) => ({ ok: false, status, json: async () => ({ error }) });
+  assert.equal(await googleErrorReason(refused(403, { status: 'PERMISSION_DENIED', message: 'x', details: [{ reason: 'SERVICE_DISABLED' }] })), 'SERVICE_DISABLED');
+  assert.equal(await googleErrorReason(refused(403, { status: 'PERMISSION_DENIED', message: 'Your API key was reported as leaked.' })), 'KEY_LEAKED');
+  assert.equal(await googleErrorReason(refused(400, { status: 'INVALID_ARGUMENT', details: [{ reason: 'API_KEY_INVALID' }] })), 'API_KEY_INVALID');
+  assert.equal(await googleErrorReason(refused(403, { status: 'PERMISSION_DENIED', details: [{ reason: 'patient said <b>x</b>' }] })), '', 'only plain codes leave');
+
+  const problems = [];
+  let calls = 0;
+  const out = await generateWithGemini({
+    apiKey: 'k', prompt: 'p', problems, models: [{ name: 'a' }, { name: 'b' }, { name: 'c' }],
+    fetchImpl: async () => { calls++; return refused(403, { details: [{ reason: 'API_KEY_HTTP_REFERRER_BLOCKED' }] }); },
+  });
+  assert.equal(out, null);
+  assert.equal(calls, 1, 'every model would refuse the same key');
+  assert.deepEqual(problems, ['http-403:API_KEY_HTTP_REFERRER_BLOCKED']);
+
+  assert.deepEqual(await checkGeminiKey({ apiKey: 'k', fetchImpl: async () => ({ ok: true, status: 200 }) }), { ok: true, status: 200, reason: '' });
+  assert.deepEqual(await checkGeminiKey({ apiKey: 'k', fetchImpl: async () => refused(403, { details: [{ reason: 'SERVICE_DISABLED' }] }) }), { ok: false, status: 403, reason: 'SERVICE_DISABLED' });
+  assert.deepEqual(await checkGeminiKey({ apiKey: '' }), { ok: false, status: 0, reason: 'NO_KEY' });
+});
+
+// ---- Lemonfox as the backup speech service ----
+const GROQ_URL = 'https://api.groq.com/openai/v1/audio/transcriptions';
+const LEMONFOX_URL = 'https://api.lemonfox.ai/v1/audio/transcriptions';
+// Answers by service, and remembers which service was asked with which key and model.
+const byService = ({ groq, lemonfox }) => {
+  const asked = [];
+  const fetchImpl = async (url, opts) => {
+    asked.push({ url, auth: opts.headers.Authorization, model: opts.body.get('model'), prompt: opts.body.get('prompt') });
+    return url === GROQ_URL ? groq : lemonfox;
+  };
+  return { asked, fetchImpl };
+};
+const bothKeys = { GROQ_API_KEY: 'test-groq', LEMONFOX_API_KEY: 'test-lemonfox' };
+
+test('Groq out of free minutes or refusing its key: the piece goes to Lemonfox', async () => withSpeechKeys(bothKeys, async () => {
+  for (const status of [429, 401, 503]) {
+    const r = byService({ groq: failure(status), lemonfox: answer('hindi', ['सिर में दर्द है']) });
+    const out = await transcribeAudioDetailed(Buffer.from('a'), 'audio/wav', 'hi-IN', { fetchImpl: r.fetchImpl, ...noWait, retryBusy: false });
+    assert.equal(out.text, 'सिर में दर्द है');
+    assert.equal(out.service, 'lemonfox');
+    const lemon = r.asked.find(a => a.url === LEMONFOX_URL);
+    assert.equal(lemon.auth, 'Bearer test-lemonfox', 'each service gets its own key');
+    assert.equal(lemon.model, null, 'Lemonfox picks its own model');
+    assert.equal(lemon.prompt, null, 'a prompt makes Lemonfox drop the end of a piece');
+  }
+}));
+
+test('Groq answering normally never touches Lemonfox', async () => withSpeechKeys(bothKeys, async () => {
+  const r = byService({ groq: answer('hindi', ['सिर में दर्द है']), lemonfox: failure(500) });
+  const out = await transcribeAudioDetailed(Buffer.from('a'), 'audio/wav', 'hi-IN', { fetchImpl: r.fetchImpl, ...noWait });
+  assert.equal(out.service, 'groq');
+  assert.deepEqual(r.asked.map(a => a.url), [GROQ_URL]);
+  assert.equal(r.asked[0].model, 'whisper-large-v3');
+}));
+
+test('audio Groq cannot read is not sent to Lemonfox', async () => withSpeechKeys(bothKeys, async () => {
+  const r = byService({ groq: failure(400), lemonfox: answer('hindi', ['x']) });
+  await assert.rejects(() => transcribeAudioDetailed(Buffer.from('a'), 'audio/wav', 'hi-IN', { fetchImpl: r.fetchImpl, ...noWait }), err => err.status === 400);
+  assert.deepEqual(r.asked.map(a => a.url), [GROQ_URL]);
+}));
+
+test('when Lemonfox fails too, Groq\'s "busy" is what the browser sees, so the piece is kept and sent again', async () => withSpeechKeys(bothKeys, async () => {
+  const r = byService({ groq: failure(429), lemonfox: failure(401) });
+  await assert.rejects(
+    () => transcribeAudioDetailed(Buffer.from('a'), 'audio/wav', 'hi-IN', { fetchImpl: r.fetchImpl, ...noWait, retryBusy: false }),
+    err => err.status === 429 && /Groq/.test(err.message),
+  );
+}));
+
+test('only a Lemonfox key: Lemonfox is used; no key at all: "not set up"', async () => {
+  await withSpeechKeys({ LEMONFOX_API_KEY: 'test-lemonfox' }, async () => {
+    const r = byService({ groq: failure(500), lemonfox: answer('hindi', ['ठीक है']) });
+    const out = await transcribeAudioDetailed(Buffer.from('a'), 'audio/wav', 'hi-IN', { fetchImpl: r.fetchImpl, ...noWait });
+    assert.equal(out.service, 'lemonfox');
+    assert.deepEqual(r.asked.map(a => a.url), [LEMONFOX_URL]);
+  });
+  await withSpeechKeys({ LEMONFOX_API_KEY: '  ' }, async () => {
+    await assert.rejects(() => transcribeAudioDetailed(Buffer.from('a'), 'audio/wav', 'hi-IN', { fetchImpl: async () => failure(500), ...noWait }), /Missing required environment variable: GROQ_API_KEY/);
+  });
 });

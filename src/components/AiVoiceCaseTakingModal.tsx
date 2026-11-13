@@ -33,7 +33,7 @@ import { useVoiceSession } from '../context/VoiceSessionContext';
 import { formatFullName } from '../utils/names';
 import { apiFetch } from '../services/apiClient';
 import { hasArabicScript, MAX_UPLOAD_AUDIO_BYTES } from '../utils/voiceScript';
-import { explainAiProblems } from '../utils/voiceAiProblems';
+import { explainAiProblems, explainKeyCheck } from '../utils/voiceAiProblems';
 import { addRubricsToClipboard, rubricClipboardKey } from '../utils/rubricClipboard';
 import { ChunkedVoiceRecorder, chunkedRecordingSupported, type FinishResult, type RecorderUpdate } from '../services/chunkedVoiceRecorder';
 import { deleteSession, listSessions, type SavedSession } from '../services/voiceRecordingStore';
@@ -106,6 +106,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   // The last recording that could not be analysed, kept so it can be sent again without recording again.
   const retryAudioRef = useRef<{ blob: Blob; mimeType: string; language: string } | null>(null);
   const [canRetry, setCanRetry] = useState(false);
+  const [keyCheck, setKeyCheck] = useState<{ running: boolean; text: string } | null>(null);
   const supportedMimeTypeRef = useRef<string>('audio/webm');
   const audioContextRef = useRef<AudioContext | null>(null);
   const animationFrameRef = useRef<number | null>(null);
@@ -634,6 +635,18 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     setSavedRecording(null);
   };
 
+  // Asks the server to try the Gemini key once, so a fixed key can be confirmed without recording again.
+  const testAiKey = async () => {
+    setKeyCheck({ running: true, text: 'Testing the AI key...' });
+    try {
+      const resp = await apiFetch('/api/ai-voice/status?check=1');
+      const data = await resp.json().catch(() => null);
+      setKeyCheck({ running: false, text: resp.ok ? explainKeyCheck(data?.geminiCheck) : `The test could not run (HTTP ${resp.status}).` });
+    } catch {
+      setKeyCheck({ running: false, text: 'The test could not reach the server. Check the connection.' });
+    }
+  };
+
   // High-Speed Groq Whisper Large-v3 Scribe + Gemini Flash Repertory Engine
   const handleAnalyzePayload = async (payload: { audioBase64?: string; transcript?: string; mimeType?: string; language?: string }): Promise<'ok' | 'no-speech' | 'failed'> => {
     setIsAnalyzing(true);
@@ -1095,6 +1108,17 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                   {analysisResult.aiStatus === 'no-key'
                     ? 'The AI key is not set on the server.'
                     : `Reason: ${explainAiProblems(analysisResult.aiProblems) || 'the AI did not give a usable answer.'}`}
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={testAiKey}
+                      disabled={keyCheck?.running}
+                      className="px-2.5 py-1 rounded-md border border-amber-300 dark:border-amber-800 bg-white dark:bg-amber-950 font-medium hover:bg-amber-100 dark:hover:bg-amber-900 disabled:opacity-60 cursor-pointer"
+                    >
+                      Test the AI key
+                    </button>
+                    {keyCheck && <span role="status">{keyCheck.text}</span>}
+                  </div>
                 </div>
               )}
               {analysisResult.aiModelUsed && !/offline/i.test(analysisResult.aiModelUsed) && (

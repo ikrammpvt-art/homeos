@@ -169,12 +169,16 @@ test('voice status route: yes/no only, never a key, doctors only', async () => {
   installFakes({ whisper: [] });
   let r = await call('GET', '/api/ai-voice/status');
   assert.equal(r.status, 200);
-  assert.deepEqual(Object.keys(r.body).sort(), ['geminiKeySet', 'groqKeySet', 'labelMode', 'success']);
+  assert.deepEqual(Object.keys(r.body).sort(), ['geminiKeySet', 'groqKeySet', 'labelMode', 'lemonfoxKeySet', 'success']);
   assert.equal(r.body.groqKeySet, true);
   assert.equal(r.body.geminiKeySet, false);
   process.env.GEMINI_API_KEY = 'super-secret-gemini-value';
+  const savedLemonfox = process.env.LEMONFOX_API_KEY;
+  process.env.LEMONFOX_API_KEY = 'super-secret-lemonfox-value';
   r = await call('GET', '/api/ai-voice/status');
+  if (savedLemonfox === undefined) delete process.env.LEMONFOX_API_KEY; else process.env.LEMONFOX_API_KEY = savedLemonfox;
   assert.equal(r.body.geminiKeySet, true);
+  assert.equal(r.body.lemonfoxKeySet, true);
   assert.ok(!/super-secret/.test(r.raw) && !/fake-groq/.test(r.raw));
   const blocked = await call('GET', '/api/ai-voice/status', null, 'reception');
   assert.equal(blocked.status, 403, 'front desk accounts cannot use the voice routes');

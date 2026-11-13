@@ -3,6 +3,7 @@
 //
 //   export GEMINI_API_KEY="$(gcloud secrets versions access latest --secret=GEMINI_API_KEY)"
 //   export GROQ_API_KEY="$(gcloud secrets versions access latest --secret=GROQ_API_KEY)"
+//   export LEMONFOX_API_KEY="$(gcloud secrets versions access latest --secret=LEMONFOX_API_KEY)"   # the backup, optional
 //   node scripts/voice-live-check.mjs                    # text only: Gemini steps on a sample consultation
 //   node scripts/voice-live-check.mjs my-recording.webm  # also sends your own audio file through Groq
 //
@@ -42,8 +43,8 @@ for (const m of models) console.log(`- ${m.name} (answers up to ${m.outputTokenL
 let transcript = SAMPLE;
 const audioPath = process.argv[2];
 if (audioPath) {
-  line('2. Groq Whisper: speech to text');
-  if (!process.env.GROQ_API_KEY) { fail('GROQ_API_KEY is not set'); process.exit(1); }
+  line('2. Whisper (Groq, Lemonfox as backup): speech to text');
+  if (!process.env.GROQ_API_KEY && !process.env.LEMONFOX_API_KEY) { fail('neither GROQ_API_KEY nor LEMONFOX_API_KEY is set'); process.exit(1); }
   const audio = fs.readFileSync(audioPath);
   const ext = path.extname(audioPath).toLowerCase();
   const mime = ext === '.mp4' || ext === '.m4a' ? 'audio/mp4' : ext === '.ogg' ? 'audio/ogg' : ext === '.wav' ? 'audio/wav' : 'audio/webm';
@@ -52,7 +53,7 @@ if (audioPath) {
   const heard = await transcribeAudioDetailed(audio, mime, 'en-IN');
   transcript = heard.text;
   console.log(`${(audio.length / 1048576).toFixed(1)} MB written out in ${((Date.now() - started) / 1000).toFixed(1)} s, ${transcript.length} characters:`);
-  console.log(`Language Whisper reported: ${heard.detectedLanguage || '(none)'}; sent again as Hindi: ${heard.retriedAsHindi ? 'yes' : 'no'}`);
+  console.log(`Written out by: ${heard.service}; language Whisper reported: ${heard.detectedLanguage || '(none)'}; sent again as Hindi: ${heard.retriedAsHindi ? 'yes' : 'no'}`);
   console.log(transcript);
   if (!isMeaningfulTranscript(transcript)) fail('no speech found in the file');
   const urduShare = arabicScriptShare(transcript);
