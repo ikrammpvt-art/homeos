@@ -16,7 +16,7 @@ export interface HindiCaseAnalysisResult {
   /** Detailed clinical synthesis from the whole consultation; empty when the AI could not write one. */
   caseSynthesis?: string;
   /** Whether the Full Transcript has Doctor / Patient labels on every line, some lines, or none. */
-  speakerLabels?: 'all' | 'some' | 'none';
+  speakerLabels?: 'all' | 'some' | 'none' | 'off';
   /** Why the AI part did or did not help: ok, the server has no AI key, or the AI call failed. */
   aiStatus?: 'ok' | 'no-key' | 'failed';
   /** Short reasons the AI tries failed ("http-429", "timeout", ...); see utils/voiceAiProblems.ts. */

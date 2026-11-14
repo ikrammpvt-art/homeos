@@ -14,8 +14,9 @@ import { generateWithGemini, geminiApiKey } from './geminiModels.js';
 export const GEMINI_AUDIO_MAX_BYTES = 14 * 1024 * 1024;
 // Formats Gemini listens to. WAV is what the piece recorder sends; the rest come from the one-file recorder.
 const GEMINI_AUDIO_TYPES = /^audio\/(wav|x-wav|wave|mp3|mpeg|ogg|aac|flac|webm|mp4)$/;
-// Per model try, for a piece of up to a minute; a whole one-file recording is given longer by its caller.
-const ATTEMPT_TIMEOUT_MS = 30000;
+// Per model try, for a piece of up to a minute (normally 4-8 s); a whole one-file recording is given longer by its
+// caller. Short on purpose: a model that hangs (seen when the main one is over its quota) should hand over to Lemonfox soon.
+const ATTEMPT_TIMEOUT_MS = 20000;
 // Listening and writing down needs no reasoning; with thinking off the answer comes several times faster.
 const TRANSCRIBE_THINKING_BUDGET = 0;
 // More than this share of letters outside English letters means the answer is not in English.

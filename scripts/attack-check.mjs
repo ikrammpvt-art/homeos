@@ -18,7 +18,7 @@ if (!URL_ || !PUB || !SECRET) {
   process.exit(1);
 }
 // Keep the server code away from real outside services during the test.
-for (const k of ['GROQ_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_SERVICE_ACCOUNT_JSON', 'MASTER_SPREADSHEET_ID', 'WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID']) delete process.env[k];
+for (const k of ['GROQ_API_KEY', 'LEMONFOX_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_SERVICE_ACCOUNT_JSON', 'MASTER_SPREADSHEET_ID', 'WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID']) delete process.env[k];
 
 let unhandled = 0;
 process.on('unhandledRejection', () => { unhandled++; });

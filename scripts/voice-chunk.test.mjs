@@ -1,5 +1,5 @@
-// The piece-by-piece voice route (/api/ai-voice/chunk), its Whisper rules and the repertory vocabulary,
-// with fake Supabase and Groq answers. Run from the project root (it reads data/homeopathy_master.db):
+// The piece-by-piece voice route (/api/ai-voice/chunk), the English transcript and the repertory vocabulary,
+// with fake Supabase, Gemini and Lemonfox answers. Run from the project root (it reads data/homeopathy_master.db):
 //   npx -p node@22.23.4 node --test scripts/voice-chunk.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,13 +8,12 @@ import { Readable } from 'node:stream';
 process.env.SUPABASE_A_URL = 'https://fake-project.supabase.test';
 process.env.SUPABASE_A_SECRET_KEY = 'fake-secret';
 process.env.SUPABASE_A_PUBLISHABLE_KEY = 'fake-publishable';
-process.env.GROQ_API_KEY = 'fake-groq';
+process.env.LEMONFOX_API_KEY = 'fake-lemonfox';
 delete process.env.GEMINI_API_KEY;
 
 const { handleRepertoryApi, getDatabase } = await import('../server/repertoryApi.js');
 const { resetRateLimits } = await import('../server/authGate.js');
-const { transcribeAudioDetailed, whisperLanguageFor } = await import('../server/groqWhisperService.js');
-const { whisperPrompt, estimateWhisperTokens, CODE_MIXED_HINT, spokenName, buildRemedyIndex, correctRemedyNames, loadRemedyVocabulary } = await import('../server/voiceVocabulary.js');
+const { spokenName, buildRemedyIndex, correctRemedyNames, loadRemedyVocabulary } = await import('../server/voiceVocabulary.js');
 const { segmentsToLines } = await import('../server/voiceTranscript.js');
 const { resetGeminiModelCache } = await import('../server/geminiModels.js');
 const { parseTurns, turnsToLines, buildEnglishTranscriptPrompt, geminiCanListen } = await import('../server/geminiAudioTranscribe.js');
@@ -49,16 +48,16 @@ function supabaseAnswer(url, opts) {
   return null;
 }
 
-// Plays Groq answers in order and records what each call asked for. `gemini` (optional) answers Gemini calls.
-function installGroq(answers, gemini = null) {
+// Plays Lemonfox answers in order and records what each call asked for. `gemini` (optional) answers Gemini calls.
+function installLemonfox(answers, gemini = null) {
   const asked = [];
   asked.gemini = [];
   globalThis.fetch = async (url, opts = {}) => {
     url = String(url);
     const sb = supabaseAnswer(url, opts);
     if (sb) return sb;
-    if (url.includes('api.groq.com')) {
-      asked.push({ url, model: opts.body.get('model'), language: opts.body.get('language'), prompt: opts.body.get('prompt'), temperature: opts.body.get('temperature'), file: opts.body.get('file') });
+    if (url.includes('api.lemonfox.ai')) {
+      asked.push({ url, translate: opts.body.get('translate'), model: opts.body.get('model'), language: opts.body.get('language'), prompt: opts.body.get('prompt'), file: opts.body.get('file') });
       return answers[Math.min(asked.length - 1, answers.length - 1)];
     }
     if (gemini && url.includes('generativelanguage.googleapis.com')) {
@@ -90,7 +89,7 @@ function call(body, token = 'doctor') {
 
 const wavPiece = { audioBase64: Buffer.from('RIFF-fake-wav').toString('base64'), mimeType: 'audio/wav', index: 3, language: 'en-IN', languageHint: 'mr', context: 'pehle ki baat' };
 
-test.beforeEach(() => { resetRateLimits(); resetGeminiModelCache(); process.env.GROQ_API_KEY = 'fake-groq'; delete process.env.GEMINI_API_KEY; });
+test.beforeEach(() => { resetRateLimits(); resetGeminiModelCache(); process.env.LEMONFOX_API_KEY = 'fake-lemonfox'; delete process.env.GROQ_API_KEY; delete process.env.GEMINI_API_KEY; delete process.env.VOICE_TRANSCRIBER; });
 const geminiText = text => json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }] });
 
 test('the repertory gives the vocabulary: most used remedies first, spoken short names', () => {
@@ -102,22 +101,6 @@ test('the repertory gives the vocabulary: most used remedies first, spoken short
   assert.equal(spokenName('Natrium Muriaticum'), 'Natrium Muriaticum');
 });
 
-test('the Whisper prompt holds the style hint, remedy names and the end of the last piece, and stays short', () => {
-  const remedies = loadRemedyVocabulary(getDatabase());
-  const prompt = whisperPrompt({ remedies, context: 'x'.repeat(50) + ' ' + Array.from({ length: 100 }, (_, i) => `w${i}`).join(' ') });
-  assert.ok(prompt.startsWith(CODE_MIXED_HINT), 'Devanagari with English words, not Hindi in English letters');
-  assert.match(prompt, /Pulsatilla/);
-  assert.match(prompt, /w99$/);
-  assert.ok(estimateWhisperTokens(prompt) <= 190, 'stays under Whisper\'s 224-token prompt limit');
-  const hindiContext = 'मेरे सिर में बहुत दर्द हो रहा है और कमर में भी थोड़ा left side से दर्द है, समझ नहीं आ रहा मैं क्या करूँ';
-  const withHindi = whisperPrompt({ remedies, context: hindiContext });
-  assert.ok(estimateWhisperTokens(withHindi) <= 190);
-  assert.match(withHindi, /क्या करूँ$/, 'the newest words are kept');
-  assert.match(withHindi, /Phosphorus/, 'some remedies still fit');
-  assert.doesNotMatch(whisperPrompt({ remedies, withStyleHint: false }), /दर्द/);
-  assert.equal(whisperPrompt({ withStyleHint: false }), '');
-});
-
 test('a misheard remedy name is fixed only right before a potency', () => {
   const index = buildRemedyIndex(loadRemedyVocabulary(getDatabase()));
   assert.equal(correctRemedyNames('Palsatila 200 do baar', index), 'Pulsatilla 200 do baar');
@@ -126,15 +109,6 @@ test('a misheard remedy name is fixed only right before a potency', () => {
   assert.equal(correctRemedyNames('dard 30 din se', index), 'dard 30 din se', 'short words are never changed');
   assert.equal(correctRemedyNames('Bryonia 30', index), 'Bryonia 30');
   assert.equal(correctRemedyNames('pichle mahine 30 tarikh', index), 'pichle mahine 30 tarikh', 'ordinary words far from any remedy stay');
-});
-
-test('language codes: mixed mode is auto, Indian languages are forced', () => {
-  assert.equal(whisperLanguageFor('en-IN'), null);
-  assert.equal(whisperLanguageFor(''), null);
-  assert.equal(whisperLanguageFor('hi-IN'), 'hi');
-  assert.equal(whisperLanguageFor('gu-IN'), 'gu');
-  assert.equal(whisperLanguageFor('ta'), 'ta');
-  assert.equal(whisperLanguageFor('xx-IN'), null);
 });
 
 test('lines keep Whisper\'s doubt and count what was dropped', () => {
@@ -149,51 +123,46 @@ test('lines keep Whisper\'s doubt and count what was dropped', () => {
   assert.equal(out.loops, 1);
 });
 
-test('a piece guessed as a language nobody speaks is written out again in the main language', async () => {
-  const asked = installGroq([
-    answer('malay', [seg('mala khup tap ahe', { avg_logprob: -0.9 })]),
-    answer('marathi', [seg('मला खूप ताप आहे', { avg_logprob: -0.3 })]),
-  ]);
-  const out = await transcribeAudioDetailed(Buffer.from('a'), 'audio/wav', 'en-IN', { fallbackLanguage: 'mr', waits: [] });
-  assert.equal(asked.length, 2);
-  assert.equal(asked[0].language, null);
+test('chunk route (default, Lemonfox): word for word in the spoken language, remedy names fixed, foreign script [unclear]', async () => {
+  process.env.GEMINI_API_KEY = 'fake-gemini';
+  const asked = installLemonfox([answer('hindi', [seg('Palsatila 200 do baar लीजिए।'), seg('काफी 스트레스 है।', { avg_logprob: -0.2 })])],
+    () => assert.fail('Gemini must not write out the piece by default'));
+  const r = await call(wavPiece);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.engine, 'lemonfox');
+  assert.equal(r.body.language, 'hi');
+  assert.deepEqual(r.body.lines, [{ text: 'Pulsatilla 200 do baar लीजिए।', unsure: false }, { text: 'काफी [unclear] है।', unsure: true }]);
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0].translate, null, 'never translated');
+  assert.equal(asked[0].language, 'hi', 'Mixed is told Hindi so it is not written in Urdu script');
+  assert.equal(asked[0].prompt, null);
+  assert.equal(asked[0].file.name, 'consultation.wav');
+
+  await call({ ...wavPiece, language: 'mr-IN' });
   assert.equal(asked[1].language, 'mr');
-  assert.equal(out.text, 'मला खूप ताप आहे');
-  assert.equal(out.redo, 'language');
 });
 
-test('a piece where Whisper looped is tried once more with a little randomness; the better answer is kept', async () => {
-  const asked = installGroq([
-    answer('hindi', [seg('sar mein dard'), seg('hai hai hai hai hai hai', { compression_ratio: 3.2 })]),
-    answer('hindi', [seg('sar mein dard'), seg('subah se hai')]),
-  ]);
-  const out = await transcribeAudioDetailed(Buffer.from('a'), 'audio/wav', 'hi-IN', { retryLoops: true, waits: [] });
-  assert.equal(asked.length, 2);
-  assert.equal(asked[0].temperature, '0');
-  assert.equal(asked[1].temperature, '0.2');
-  assert.equal(asked[1].language, 'hi');
-  assert.equal(out.text, 'sar mein dard\nsubah se hai');
-  assert.equal(out.redo, 'loops');
-});
-
-test('chunk route without Gemini: Whisper translates the piece into English, remedy names fixed', async () => {
-  const asked = installGroq([answer('english', [seg('Palsatila 200 twice a day'), seg('anything else?', { avg_logprob: -1.3 })])]);
+// ---- The Gemini way (VOICE_TRANSCRIBER=gemini, Step 180), kept for later ----
+test('Gemini way without a Gemini key: Lemonfox translates the piece into English, remedy names fixed', async () => {
+  process.env.VOICE_TRANSCRIBER = 'gemini';
+  const asked = installLemonfox([answer('english', [seg('Palsatila 200 twice a day'), seg('anything else?', { avg_logprob: -1.3 })])]);
   const r = await call(wavPiece);
   assert.equal(r.status, 200);
   assert.equal(r.body.success, true);
   assert.equal(r.body.index, 3);
   assert.equal(r.body.language, 'english');
-  assert.equal(r.body.engine, 'groq');
+  assert.equal(r.body.engine, 'lemonfox');
   assert.deepEqual(r.body.lines, [{ text: 'Pulsatilla 200 twice a day', unsure: false }, { text: 'anything else?', unsure: true }]);
   assert.equal(asked.length, 1);
-  assert.match(asked[0].url, /\/audio\/translations$/, 'the translation address, not transcription');
-  assert.equal(asked[0].model, 'whisper-large-v3', 'only large-v3 translates');
+  assert.equal(asked[0].translate, 'true', 'asked for English');
+  assert.equal(asked[0].model, null);
   assert.equal(asked[0].language, null);
-  assert.equal(asked[0].prompt, null, 'a prompt would pull Whisper back into Hindi');
+  assert.equal(asked[0].prompt, null, 'Lemonfox drops the end of a piece when given a prompt');
   assert.equal(asked[0].file.name, 'consultation.wav');
 });
 
-test('chunk route with Gemini: it listens and answers in English with Doctor / Patient; Whisper is not used', async () => {
+test('Gemini way: it listens and answers in English with Doctor / Patient; Lemonfox is not used', async () => {
+  process.env.VOICE_TRANSCRIBER = 'gemini';
   process.env.GEMINI_API_KEY = 'fake-gemini';
   const turns = { turns: [
     { speaker: 'Doctor', text: 'Since when do you have the headache?' },
@@ -201,7 +170,7 @@ test('chunk route with Gemini: it listens and answers in English with Doctor / P
     { speaker: 'Patient', text: 'Worse at night, I took Palsatila 200.' },
     { speaker: 'Unknown', text: 'Some [unclear] words.' },
   ] };
-  const asked = installGroq([], () => geminiText(JSON.stringify(turns)));
+  const asked = installLemonfox([], () => geminiText(JSON.stringify(turns)));
   const r = await call({ ...wavPiece, language: 'mr-IN' });
   assert.equal(r.status, 200);
   assert.equal(r.body.engine, 'gemini');
@@ -210,7 +179,7 @@ test('chunk route with Gemini: it listens and answers in English with Doctor / P
     { text: 'Patient: For two weeks. Worse at night, I took Pulsatilla 200.', unsure: false },
     { text: 'Some [unclear] words.', unsure: true },
   ]);
-  assert.equal(asked.length, 0, 'Whisper not called');
+  assert.equal(asked.length, 0, 'Lemonfox not called');
   const sent = asked.gemini[0];
   const parts = sent.contents[0].parts;
   assert.match(parts[0].text, /mostly Marathi/);
@@ -220,21 +189,23 @@ test('chunk route with Gemini: it listens and answers in English with Doctor / P
   assert.equal(sent.generationConfig.responseSchema.properties.turns.type, 'ARRAY');
 });
 
-test('chunk route: a Gemini answer in Urdu or Devanagari script is refused and Whisper translates instead', async () => {
+test('Gemini way: a Gemini answer in Urdu or Devanagari script is refused and Lemonfox translates instead', async () => {
+  process.env.VOICE_TRANSCRIBER = 'gemini';
   process.env.GEMINI_API_KEY = 'fake-gemini';
-  const asked = installGroq([answer('english', [seg('My head is hurting.')])],
+  const asked = installLemonfox([answer('english', [seg('My head is hurting.')])],
     () => geminiText(JSON.stringify({ turns: [{ speaker: 'Patient', text: 'میرا سر درد دے رہا ہے' }] })));
   const r = await call(wavPiece);
   assert.equal(r.status, 200);
-  assert.equal(r.body.engine, 'groq');
+  assert.equal(r.body.engine, 'lemonfox');
   assert.deepEqual(r.body.lines, [{ text: 'My head is hurting.', unsure: false }]);
   assert.ok(asked.gemini.length >= 1);
 });
 
-test('chunk route: Gemini down and no Whisper key is "try again", not "not set up"', async () => {
+test('Gemini way: Gemini down and no Lemonfox key is "try again", not "not set up"', async () => {
+  process.env.VOICE_TRANSCRIBER = 'gemini';
   process.env.GEMINI_API_KEY = 'fake-gemini';
-  delete process.env.GROQ_API_KEY;
-  installGroq([], () => json({ error: 'busy' }, false, 503));
+  delete process.env.LEMONFOX_API_KEY;
+  installLemonfox([], () => json({ error: 'busy' }, false, 503));
   const r = await call(wavPiece);
   assert.equal(r.status, 502);
   assert.equal(r.body.retry, true);
@@ -256,8 +227,8 @@ test('English transcript helpers: shape, script and size checks', () => {
   assert.equal(geminiCanListen(1000, 'text/html', 'k'), false);
 });
 
-test('chunk route: busy Groq is passed back at once with a wait time, so the browser keeps the piece', async () => {
-  const asked = installGroq([json({ error: 'rate limit' }, false, 429, { 'retry-after': '37' })]);
+test('chunk route: busy Lemonfox is passed back at once with a wait time, so the browser keeps the piece', async () => {
+  const asked = installLemonfox([json({ error: 'rate limit' }, false, 429, { 'retry-after': '37' })]);
   const r = await call(wavPiece);
   assert.equal(asked.length, 1, 'no waiting on the server');
   assert.equal(r.status, 429);
@@ -267,25 +238,27 @@ test('chunk route: busy Groq is passed back at once with a wait time, so the bro
 });
 
 test('chunk route: errors are plain, provider text never reaches the browser', async () => {
-  installGroq([json({ error: 'secret provider detail' }, false, 400)]);
+  installLemonfox([json({ error: 'secret provider detail' }, false, 400)]);
   let r = await call(wavPiece);
   assert.equal(r.status, 422);
   assert.ok(!/secret provider detail/.test(r.raw));
 
-  installGroq([json({ error: 'secret provider detail' }, false, 503)]);
+  installLemonfox([json({ error: 'secret provider detail' }, false, 503)]);
   r = await call(wavPiece);
   assert.equal(r.status, 502);
   assert.equal(r.body.retry, true);
 
-  delete process.env.GROQ_API_KEY;
-  installGroq([]);
+  // A Groq key alone does nothing any more: Groq is never asked (the fake would throw on its address).
+  delete process.env.LEMONFOX_API_KEY;
+  process.env.GROQ_API_KEY = 'fake-groq';
+  installLemonfox([]);
   r = await call(wavPiece);
   assert.equal(r.status, 503);
   assert.equal(r.body.notSetUp, true);
 });
 
 test('chunk route: bad requests are refused, front desk accounts are blocked', async () => {
-  installGroq([answer('hindi', [seg('x')])]);
+  installLemonfox([answer('hindi', [seg('x')])]);
   assert.equal((await call({ ...wavPiece, mimeType: 'text/html' })).status, 400);
   assert.equal((await call({ ...wavPiece, index: -1 })).status, 400);
   assert.equal((await call({ ...wavPiece, audioBase64: '' })).status, 400);

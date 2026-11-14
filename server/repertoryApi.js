@@ -11,10 +11,10 @@ import { getAuditLogs, appendAuditLog } from './auditService.js';
 import { handleSheetsApi, handleGoogleCallback } from './sheetsApi.js';
 import { runSheetsSyncOnce } from './sheetsWorker.js';
 import { analyzeVoiceConsultationDynamically, analyzeVoiceWithGemini } from './aiVoiceSynthesizer.js';
-import { translateAudioToEnglish, speechServicesSet } from './groqWhisperService.js';
+import { transcribeWithLemonfox, translateAudioToEnglish, speechServicesSet } from './lemonfoxSpeech.js';
 import { transcribeToEnglish } from './geminiAudioTranscribe.js';
 import { transcribeChunk, MAX_CHUNK_BODY_BYTES } from './voiceChunkApi.js';
-import { buildTranscript, isMeaningfulTranscript, voiceLabelMode } from './voiceTranscript.js';
+import { buildTranscript, isMeaningfulTranscript, voiceLabelMode, voiceTranscriber } from './voiceTranscript.js';
 import { checkGeminiKey, geminiApiKey } from './geminiModels.js';
 import { 
   getWhatsAppConfig, 
@@ -1105,10 +1105,10 @@ async function handleRequest(req, res, next) {
       const geminiCheck = url.searchParams.get('check') === '1' ? await checkGeminiKey({ apiKey: gemini }) : undefined;
       res.end(JSON.stringify({
         success: true,
-        groqKeySet: speechServicesSet().groq,
         lemonfoxKeySet: speechServicesSet().lemonfox,
         geminiKeySet: !!gemini && gemini !== 'OFFLINE',
         labelMode: voiceLabelMode(),
+        transcriber: voiceTranscriber(),
         ...(geminiCheck ? { geminiCheck } : {}),
       }));
       return;
@@ -1132,7 +1132,7 @@ async function handleRequest(req, res, next) {
       return;
     }
 
-    // 12. Dynamic AI Voice Clinical Synthesis (Groq Whisper Large-v3 Scribe + Gemini Flash Repertory Engine)
+    // 12. AI voice: transcript (Lemonfox word for word, or Gemini English; see VOICE_TRANSCRIBER) + Gemini case analysis
     if (pathname === '/api/ai-voice-analyze' && req.method === 'POST') {
       try {
         const timing = { started: Date.now() };
@@ -1141,22 +1141,31 @@ async function handleRequest(req, res, next) {
         let transcript = body.transcript || '';
         let whisperInfo = { detectedLanguage: '-', retriedAsHindi: false };
 
-        // If audioBase64 is provided, transcribe with Groq Whisper Large-v3
+        // A whole recording from the one-file recorder: write it out first.
         if (body.audioBase64) {
           // Use split(',') to reliably strip the data URL prefix regardless of codecs or parameters
           const cleanBase64 = (body.audioBase64.includes(',') ? body.audioBase64.split(',')[1] : body.audioBase64).trim();
           const audioBuffer = Buffer.from(cleanBase64, 'base64');
           const magicBytes = audioBuffer.slice(0, 4).toString('hex');
           const mimeType = body.mimeType || 'audio/webm';
-          console.log(`[AI Voice] Writing out ${audioBuffer.length} bytes (magic: ${magicBytes}) in English (${body.language || 'auto'})...`);
-          // Gemini listens and writes English with speaker labels; Whisper's English translation is the backup.
-          const english = await transcribeToEnglish(audioBuffer, mimeType, { language: body.language, budgetMs: 120000, timeoutMs: 90000 });
+          const transcriber = voiceTranscriber();
+          console.log(`[AI Voice] Writing out ${audioBuffer.length} bytes (magic: ${magicBytes}) with ${transcriber} (${body.language || 'auto'})...`);
+          // Gemini way: English with speaker labels, Lemonfox's English translation as backup.
+          const english = transcriber === 'gemini'
+            ? await transcribeToEnglish(audioBuffer, mimeType, { language: body.language, budgetMs: 120000, timeoutMs: 90000 })
+            : null;
           if (english) {
             transcript = english.lines.map(l => l.text).join('\n');
             whisperInfo = { detectedLanguage: 'english (gemini)', retriedAsHindi: false };
-          } else {
+          } else if (transcriber === 'gemini') {
             transcript = (await translateAudioToEnglish(audioBuffer, mimeType)).text;
-            whisperInfo = { detectedLanguage: 'english (whisper)', retriedAsHindi: false };
+            whisperInfo = { detectedLanguage: 'english (lemonfox)', retriedAsHindi: false };
+          } else {
+            // Default: word for word. A whole file over 30 s can lose a few words where Whisper's 30 s windows
+            // meet; this one-file way is only used by browsers that cannot record in pieces.
+            const heard = await transcribeWithLemonfox(audioBuffer, mimeType, { language: body.language });
+            transcript = heard.text;
+            whisperInfo = { detectedLanguage: `${heard.language} (lemonfox)`, retriedAsHindi: false };
           }
           console.log(`[AI Voice] Written out (${transcript.length} chars, by ${whisperInfo.detectedLanguage}).`);
         }

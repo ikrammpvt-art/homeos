@@ -58,6 +58,26 @@ describe('devanagariToEnglishAlphabet: how people really spell Hindi', () => {
   });
 });
 
+describe('Lemonfox word-for-word output into English letters (Step 186)', () => {
+  it('keeps the "a" before a nasal dot: ghanta, not ghnta', () => {
+    expect(devanagariToEnglishAlphabet('दो घंटा लगता है')).toBe('Do ghanta lagta hai');
+    expect(devanagariToEnglishAlphabet('डोकं')).toBe('Dokan');
+  });
+
+  it('English words Whisper wrote in Devanagari come back as English words', () => {
+    expect(devanagariToEnglishAlphabet('मेरा एक पर्सनल प्रॉब्लम है जो मैं किसी से शेयर नहीं कर सकता'))
+      .toBe('Mera ek personal problem hai jo main kisi se share nahi kar sakta');
+    expect(devanagariToEnglishAlphabet('काफी स्ट्रेस भी रहता है, पॉटी करते टाइम ब्लड भी निकलता है'))
+      .toBe('Kafi stress bhi rahta hai, potty karte time blood bhi nikalta hai');
+  });
+
+  it('a whole Hinglish answer reads like it was spoken; English words already in English letters stay', () => {
+    expect(devanagariToEnglishAlphabet('हेलो, मेरा नाम इक्राम है। Doctor, but मेरे को नहीं समझ में आ रहा है।'))
+      .toBe('Hello, mera naam ikram hai. Doctor, but mere ko nahi samajh mein aa raha hai.');
+    expect(devanagariToEnglishAlphabet('पता नहीं यार, figure out नहीं कर पा रहा।')).toBe('Pata nahi yaar, figure out nahi kar pa raha.');
+  });
+});
+
 describe('voice script helpers', () => {
   it('notices Urdu / Arabic script but not Devanagari or English', () => {
     expect(hasArabicScript('بھائی میرا سر')).toBe(true);

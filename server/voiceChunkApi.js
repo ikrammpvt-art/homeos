@@ -1,22 +1,25 @@
 /**
- * POST /api/ai-voice/chunk: writes out one piece (up to about a minute) of a consultation in English, after
- * the doctor presses Stop (several pieces at once). Gemini listens to the piece and writes it in English with
- * Doctor / Patient labels; if it cannot, Whisper's own English translation is used instead. The browser keeps
- * every piece until it is written out, so a failed piece is sent again instead of losing the consultation.
- * Nothing is stored on the server.
+ * POST /api/ai-voice/chunk: writes out one piece (10-16 s) of a consultation, after the doctor presses Stop
+ * (several pieces at once). Who writes it is set by VOICE_TRANSCRIBER (voiceTranscript.js):
+ * - lemonfox (default): word for word in the spoken language, Hindi/Marathi in Devanagari (put into English
+ *   letters in the browser);
+ * - gemini: Gemini writes English with Doctor / Patient labels, Lemonfox's English translation as backup.
+ * The browser keeps every piece until it is written out, so a failed piece is sent again instead of losing
+ * the consultation. Nothing is stored on the server.
  */
 
-import { translateAudioToEnglish } from './groqWhisperService.js';
+import { transcribeWithLemonfox, translateAudioToEnglish } from './lemonfoxSpeech.js';
+import { voiceTranscriber } from './voiceTranscript.js';
 import { transcribeToEnglish } from './geminiAudioTranscribe.js';
 import { geminiApiKey } from './geminiModels.js';
 import { loadRemedyVocabulary, buildRemedyIndex, correctRemedyNames } from './voiceVocabulary.js';
 
-// A 60 s piece is about 2 MB as 16 kHz WAV; the cap leaves room for a slow phone that sends longer pieces.
+// A 30 s piece is about 1 MB as 16 kHz WAV; the cap leaves room for a slow phone that sends longer pieces.
 export const MAX_CHUNK_AUDIO_BYTES = 6 * 1024 * 1024;
 export const MAX_CHUNK_BODY_BYTES = 9 * 1024 * 1024;
 const CHUNK_BUDGET_MS = 60000;
-// Gemini gets this much of the minute; the rest is left for the Whisper backup.
-const GEMINI_BUDGET_MS = 35000;
+// Gemini gets this much of the minute; the rest is left for the Lemonfox backup.
+const GEMINI_BUDGET_MS = 25000;
 const ALLOWED_MIME = /^audio\/(wav|x-wav|wave|webm|ogg|mp4|mpeg)$/;
 
 let remedyIndex = null;
@@ -48,30 +51,36 @@ export async function transcribeChunk(body, { database = null, fetchImpl = fetch
     .map(l => ({ text: correctRemedyNames(l.text, remedyIndexMap), unsure: l.unsure }))
     .filter(l => l.text.trim());
   const started = Date.now();
+  const useGemini = voiceTranscriber() === 'gemini';
 
-  const problems = [];
-  const english = await transcribeToEnglish(audio, mimeType, { language, apiKey: geminiApiKey(), fetchImpl, budgetMs: GEMINI_BUDGET_MS, problems });
-  if (english) {
-    return { status: 200, payload: { success: true, index, lines: fixNames(english.lines), dropped: 0, language: 'english', engine: 'gemini' } };
+  if (useGemini) {
+    const problems = [];
+    const english = await transcribeToEnglish(audio, mimeType, { language, apiKey: geminiApiKey(), fetchImpl, budgetMs: GEMINI_BUDGET_MS, problems });
+    if (english) {
+      return { status: 200, payload: { success: true, index, lines: fixNames(english.lines), dropped: 0, language: 'english', engine: 'gemini' } };
+    }
+    if (problems.length) console.warn(`[AI Voice chunk] piece ${index}: Gemini could not write it out (${[...new Set(problems)].join(',')}); using Lemonfox's translation`);
   }
-  if (problems.length) console.warn(`[AI Voice chunk] piece ${index}: Gemini could not write it out (${[...new Set(problems)].join(',')}); using Whisper's translation`);
 
   try {
-    const heard = await translateAudioToEnglish(audio, mimeType, {
-      fetchImpl, retryBusy: false, budgetMs: Math.max(20000, CHUNK_BUDGET_MS - (Date.now() - started)),
-    });
+    const options = { fetchImpl, retryBusy: false, budgetMs: Math.max(20000, CHUNK_BUDGET_MS - (Date.now() - started)) };
+    const heard = useGemini
+      ? { ...(await translateAudioToEnglish(audio, mimeType, options)), language: 'english' }
+      : await transcribeWithLemonfox(audio, mimeType, { ...options, language });
+    if (heard.unclearWords) console.warn(`[AI Voice chunk] piece ${index}: ${heard.unclearWords} word(s) in a foreign script marked [unclear]`);
+    if (heard.englishRedone) console.log(`[AI Voice chunk] piece ${index}: ${heard.englishRedone} English stretch(es) written in Devanagari asked again as English`);
     return {
       status: 200,
-      payload: { success: true, index, lines: fixNames(heard.lines), dropped: heard.dropped, language: 'english', engine: heard.service },
+      payload: { success: true, index, lines: fixNames(heard.lines), dropped: heard.dropped, language: heard.language, engine: heard.service },
     };
   } catch (err) {
     console.error(`[AI Voice chunk] piece ${index} failed: ${String(err.message).slice(0, 200)}`);
-    // No Whisper key is only "not set up" when there is no Gemini key either; otherwise Gemini failed for now.
-    if (/Missing required environment variable/.test(err.message) && !hasGeminiKey()) {
+    // No Lemonfox key is "not set up", unless Gemini writes out and only failed for now.
+    if (/Missing required environment variable/.test(err.message) && !(useGemini && hasGeminiKey())) {
       return fail(503, { notSetUp: true, error: 'The speech service is not set up on the server.' });
     }
     if (err.status === 429) {
-      return fail(429, { busy: true, retryAfter: Math.min(120, Math.max(5, Math.ceil(err.retryAfter || 20))), error: 'The free speech service is busy. The piece is kept and sent again.' });
+      return fail(429, { busy: true, retryAfter: Math.min(120, Math.max(5, Math.ceil(err.retryAfter || 20))), error: 'The speech service is busy. The piece is kept and sent again.' });
     }
     if (err.status && err.status >= 400 && err.status < 500 && err.status !== 408) {
       return fail(422, { rejected: true, error: 'The speech service could not read this audio piece.' });

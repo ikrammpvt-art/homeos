@@ -30,7 +30,7 @@ Nothing here is verified against your own bill. Prices and limits change; check 
 **What can charge you, and what cannot**
 - **No card attached, so no bill is possible:** Cloudflare Pages (site), Supabase free plan, Render free plan. Past their limits they slow down or stop; they do not bill.
 - **Card attached, so a bill is possible:** Google Cloud Run. It has a monthly free allowance (2 million requests, about 240,000 vCPU-seconds, 450,000 GiB-seconds in Mumbai); beyond that it bills per use. The one-minute sheet copy alone is about 43,000 requests a month, which fits in the allowance, but real traffic is on top and has not been measured.
-- Your domain renews yearly at GoDaddy, whatever hosting you use. Groq and Gemini (voice and AI) may bill past their own free limits.
+- Your domain renews yearly at GoDaddy, whatever hosting you use. Gemini and Lemonfox (voice and AI) bill for use past their free limits; Gemini needs billing on for real use (the free tier allows about 20 requests a day per model).
 
 **Guards to set before the first deploy**
 1. A **budget alert** at a very low amount (for example Rs 100): Google Cloud, Billing, Budgets & alerts. It sends an email; it does **not** stop spending.
@@ -63,9 +63,9 @@ Secret Manager is Google's locked cupboard for passwords. The server reads from 
    ```
    printf %s "THE-VALUE" | gcloud secrets create SUPABASE_A_SECRET_KEY --data-file=-
    ```
-   Repeat for: `SUPABASE_A_PUBLISHABLE_KEY`, `GOOGLE_SERVICE_ACCOUNT_JSON` (the new key, base64 as in `.env`), `CRON_SECRET` (make a long random one: `openssl rand -hex 24`), `GROQ_API_KEY`, `GEMINI_API_KEY`, and optionally `LEMONFOX_API_KEY` (the paid backup speech service, used only when Groq fails).
+   Repeat for: `SUPABASE_A_PUBLISHABLE_KEY`, `GOOGLE_SERVICE_ACCOUNT_JSON` (the new key, base64 as in `.env`), `CRON_SECRET` (make a long random one: `openssl rand -hex 24`), `GEMINI_API_KEY`, and optionally `LEMONFOX_API_KEY` (the speech service: since Step 186 it writes out every recording word for word; Groq is no longer used). Voice settings (not secrets, set by `deploy.sh`): `VOICE_TRANSCRIBER` (`lemonfox`, the default, or `gemini` for English with Doctor/Patient), `LEMONFOX_REGION` (`eu` for Lemonfox's EU servers; empty for its usual ones). Example: `LEMONFOX_REGION=eu bash deploy/cloudrun/deploy.sh deploy`.
    `GEMINI_MODEL` is not a secret: `deploy.sh` sets it (default `gemini-2.5-flash`).
-   Use **new** Groq, Gemini and Google keys here, not the old leaked ones (Part 10 revokes the old ones).
+   Use **new** Gemini, Lemonfox and Google keys here, not the old leaked ones (Part 10 revokes the old ones).
 5. Let the server read them: in Google Cloud, IAM, give the Cloud Run service account the role **Secret Manager Secret Accessor**. (If `deploy` says it cannot read a secret, this is why.)
 
 ## Part 3. Deploy the server (Cloud Run, Mumbai)

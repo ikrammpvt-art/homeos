@@ -101,7 +101,7 @@ test('sheet cells are capped at the Google limit with a note', () => {
 
 // ---- Gemini model choice and calling (server/geminiModels.js) ----
 import { pickFlashModels, geminiModels, generateWithGemini, resetGeminiModelCache } from '../server/geminiModels.js';
-import { transcribeAudioWithGroq, GROQ_MAX_AUDIO_BYTES } from '../server/groqWhisperService.js';
+import { translateAudioToEnglish, transcribeWithLemonfox, clearForeignScript, lemonfoxLanguageFor, joinSentences, mayBeEnglishInDevanagari, sliceWav, lemonfoxAddress, MAX_AUDIO_BYTES } from '../server/lemonfoxSpeech.js';
 import { hasNonLatinLetters } from '../server/voiceTranscript.js';
 
 const gen = ['generateContent'];
@@ -188,7 +188,7 @@ test('no model is tried once the time budget is used up', async () => {
 
 test('audio over 25 MB is refused before anything is sent', async () => {
   await assert.rejects(
-    () => transcribeAudioWithGroq(Buffer.alloc(GROQ_MAX_AUDIO_BYTES + 1), 'audio/webm', 'en-IN'),
+    () => translateAudioToEnglish(Buffer.alloc(MAX_AUDIO_BYTES + 1), 'audio/webm'),
     err => err.code === 'AUDIO_TOO_LARGE',
   );
 });
@@ -203,20 +203,20 @@ test('the speaker prompt asks for Urdu script to be written in English letters t
   assert.match(buildSpeakerPrompt('x', 1, 1), /Urdu/);
 });
 
-test('whole chain with fake Groq + Gemini: Hinglish lines, labels, synthesis, no invented fields', async () => {
+test('whole chain with fake Lemonfox + Gemini: English lines, labels, synthesis, no invented fields', async () => {
   const { analyzeVoiceWithGemini } = await import('../server/aiVoiceSynthesizer.js');
   resetGeminiModelCache();
   const realFetch = globalThis.fetch;
-  const savedGroq = process.env.GROQ_API_KEY;
-  process.env.GROQ_API_KEY = 'test-groq';
-  let groqForm = null;
+  const saved = process.env.LEMONFOX_API_KEY;
+  process.env.LEMONFOX_API_KEY = 'test-lemonfox';
+  let form = null;
   globalThis.fetch = async (url, opts = {}) => {
     url = String(url);
-    if (url.includes('api.groq.com')) {
-      groqForm = opts.body;
+    if (url.includes('api.lemonfox.ai')) {
+      form = opts.body;
       return { ok: true, json: async () => ({ text: 'x', segments: [
-        { text: ' नमस्ते, बताइए क्या तकलीफ है? ', no_speech_prob: 0.01, avg_logprob: -0.2 },
-        { text: ' दो हफ्ते से सर में दर्द है। ', no_speech_prob: 0.02, avg_logprob: -0.3 },
+        { text: ' Hello, tell me what is the problem? ', no_speech_prob: 0.01, avg_logprob: 0 },
+        { text: ' I have had a headache for two weeks. ', no_speech_prob: 0.02, avg_logprob: 0 },
       ] }) };
     }
     if (url.endsWith('/models?pageSize=1000')) {
@@ -224,17 +224,17 @@ test('whole chain with fake Groq + Gemini: Hinglish lines, labels, synthesis, no
     }
     const prompt = JSON.parse(opts.body).contents[0].parts[0].text;
     const text = prompt.includes('Rewrite it as a dialogue')
-      ? 'Doctor: Namaste, bataiye kya takleef hai?\nPatient: Do hafte se sar mein dard hai.'
+      ? 'Doctor: Hello, tell me what is the problem?\nPatient: I have had a headache for two weeks.'
       : JSON.stringify({ caseSynthesis: 'Presenting complaints\n- Headache for two weeks', physicalGenerals: { thirst: '' }, caseHistory: {} });
     return { ok: true, json: async () => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }] }) };
   };
   try {
-    const raw = await transcribeAudioWithGroq(Buffer.from('fake-audio'), 'audio/webm', 'en-IN');
+    const raw = (await translateAudioToEnglish(Buffer.from('fake-audio'), 'audio/webm')).text;
     assert.equal(raw.split('\n').length, 2);
-    assert.equal(groqForm.get('language'), null, 'Hinglish must not force English (that translates)');
-    assert.match(groqForm.get('prompt'), /सिर में दर्द है/, 'mixed mode asks for Devanagari with English words, not Hindi in English letters');
-    assert.doesNotMatch(groqForm.get('prompt'), /takleef/);
-    assert.equal(groqForm.get('response_format'), 'verbose_json');
+    assert.equal(form.get('translate'), 'true', 'Lemonfox is asked for English');
+    assert.equal(form.get('language'), null);
+    assert.equal(form.get('prompt'), null, 'Lemonfox drops the end of a piece when given a prompt');
+    assert.equal(form.get('response_format'), 'verbose_json');
     const [full, result] = await Promise.all([
       buildFullTranscript(raw, { apiKey: 'g' }),
       analyzeVoiceWithGemini(null, raw, 'g'),
@@ -247,7 +247,7 @@ test('whole chain with fake Groq + Gemini: Hinglish lines, labels, synthesis, no
     assert.equal(result.caseHistory.feesSpecialInstructionSos, '');
   } finally {
     globalThis.fetch = realFetch;
-    if (savedGroq === undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY = savedGroq;
+    if (saved === undefined) delete process.env.LEMONFOX_API_KEY; else process.env.LEMONFOX_API_KEY = saved;
   }
 });
 
@@ -264,10 +264,15 @@ const fakeGemini = ({ speakers, roman = '{}' }) => async (url, opts) => {
   return geminiReply(/English letters \(Roman script\), word for word/.test(prompt) ? roman : speakers);
 };
 
-test('label mode is numbered unless set to rewrite', () => {
-  assert.equal(voiceLabelMode({}), 'numbered');
+test('label mode is off unless set to numbered or rewrite; the transcriber is Lemonfox unless set to gemini', async () => {
+  const { voiceTranscriber } = await import('../server/voiceTranscript.js');
+  assert.equal(voiceLabelMode({}), 'off');
   assert.equal(voiceLabelMode({ VOICE_LABEL_MODE: 'Rewrite' }), 'rewrite');
-  assert.equal(voiceLabelMode({ VOICE_LABEL_MODE: 'other' }), 'numbered');
+  assert.equal(voiceLabelMode({ VOICE_LABEL_MODE: 'numbered' }), 'numbered');
+  assert.equal(voiceLabelMode({ VOICE_LABEL_MODE: 'other' }), 'off');
+  assert.equal(voiceTranscriber({}), 'lemonfox');
+  assert.equal(voiceTranscriber({ VOICE_TRANSCRIBER: 'Gemini' }), 'gemini');
+  assert.equal(voiceTranscriber({ VOICE_TRANSCRIBER: 'groq' }), 'lemonfox');
 });
 
 test('speaker answer: plain, split, word labels and junk lines', () => {
@@ -345,8 +350,10 @@ test('buildTranscript uses the old rewrite way only when asked', async () => {
     fetchImpl: async () => geminiReply('Doctor: kya hua?\nPatient: sar dard hai'),
   });
   assert.equal(rewrite.text, 'Doctor: kya hua?\nPatient: sar dard hai');
-  const numbered = await buildTranscript(raw, { env: {}, apiKey: 'test', models: oneModel, fetchImpl: fakeGemini({ speakers: '1:D\n2:P' }) });
+  const numbered = await buildTranscript(raw, { env: { VOICE_LABEL_MODE: 'numbered' }, apiKey: 'test', models: oneModel, fetchImpl: fakeGemini({ speakers: '1:D\n2:P' }) });
   assert.equal(numbered.text, 'Doctor: kya hua?\nPatient: sar dard hai');
+  const off = await buildTranscript(` ${raw} `, { env: {}, apiKey: 'test', fetchImpl: async () => assert.fail('no Gemini when labels are off') });
+  assert.deepEqual(off, { text: raw, speakerLabels: 'off' });
 });
 
 test('thinking limit is sent, and dropped once if the model refuses it', async () => {
@@ -364,8 +371,7 @@ test('thinking limit is sent, and dropped once if the model refuses it', async (
   assert.equal(bodies[1].generationConfig.thinkingConfig, undefined);
 });
 
-// ---- Urdu script self-heal, Groq retries, invented-segment filters ----
-import { transcribeAudioDetailed, looksLikeUrdu } from '../server/groqWhisperService.js';
+// ---- Lemonfox (the speech backup), Urdu script share, invented-segment filters ----
 import { arabicScriptShare, collapseRepeats, isInventedSegment } from '../server/voiceTranscript.js';
 
 const seg = (text, extra = {}) => ({ text, no_speech_prob: 0.01, avg_logprob: -0.2, ...extra });
@@ -385,128 +391,51 @@ async function withSpeechKeys(keys, fn) {
   put({ GROQ_API_KEY: undefined, LEMONFOX_API_KEY: undefined, ...keys });
   try { return await fn(); } finally { put(saved); }
 }
-const withGroqKey = fn => withSpeechKeys({ GROQ_API_KEY: 'test-groq' }, fn);
+const withLemonfoxKey = fn => withSpeechKeys({ LEMONFOX_API_KEY: 'test-lemonfox' }, fn);
 const noWait = { waits: [0, 0], sleepImpl: async () => {} };
 // Plays the given answers in order and remembers what was asked.
 const scripted = answers => {
   const asked = [];
-  const fetchImpl = async (_url, opts) => {
-    asked.push({ language: opts.body.get('language'), prompt: opts.body.get('prompt') });
+  const fetchImpl = async (url, opts) => {
+    asked.push({ url, auth: opts.headers.Authorization, translate: opts.body.get('translate'), model: opts.body.get('model'), prompt: opts.body.get('prompt'), language: opts.body.get('language'), speakers: opts.body.get('speaker_labels') });
     return answers[Math.min(asked.length - 1, answers.length - 1)];
   };
   return { asked, fetchImpl };
 };
 
-test('Arabic-script share and Urdu detection', () => {
+test('Arabic-script share', () => {
   assert.equal(arabicScriptShare(ROMAN_LINE), 0);
   assert.ok(arabicScriptShare(URDU_LINE) > 0.9);
   assert.equal(arabicScriptShare('सर दर्द'), 0, 'Devanagari is not Arabic script');
-  assert.equal(looksLikeUrdu('urdu', ROMAN_LINE), true, 'the reported language counts even if the text looks fine');
-  assert.equal(looksLikeUrdu('Hindi', URDU_LINE), true, 'the script counts even if the language says Hindi');
-  assert.equal(looksLikeUrdu('english', 'Doctor sahab sar dard hai'), false);
-  assert.equal(looksLikeUrdu('hindi', 'सर दर्द है'), false);
 });
 
-test('Hindi heard as Urdu is sent again once as Hindi with the Devanagari style hint', async () => withGroqKey(async () => {
-  const { asked, fetchImpl } = scripted([answer('urdu', [URDU_LINE]), answer('hindi', [ROMAN_LINE])]);
-  const out = await transcribeAudioDetailed(Buffer.from('a'), 'audio/webm', 'en-IN', { fetchImpl, ...noWait });
-  assert.equal(asked.length, 2);
-  assert.equal(asked[0].language, null);
-  assert.equal(asked[1].language, 'hi');
-  assert.match(asked[1].prompt, /acidity की problem/);
-  assert.equal(out.text, ROMAN_LINE);
-  assert.equal(out.retriedAsHindi, true);
-  assert.equal(out.detectedLanguage, 'urdu');
-}));
-
-test('if the Hindi second pass is still Urdu, or fails, the first answer is kept', async () => withGroqKey(async () => {
-  let r = scripted([answer('urdu', [URDU_LINE]), answer('urdu', [URDU_LINE, URDU_LINE])]);
-  let out = await transcribeAudioDetailed(Buffer.from('a'), 'audio/webm', 'en-IN', { fetchImpl: r.fetchImpl, ...noWait });
-  assert.equal(r.asked.length, 2);
-  assert.equal(out.retriedAsHindi, false);
-  assert.equal(out.text, URDU_LINE);
-  r = scripted([answer('urdu', [URDU_LINE]), failure(400)]);
-  out = await transcribeAudioDetailed(Buffer.from('a'), 'audio/webm', 'en-IN', { fetchImpl: r.fetchImpl, ...noWait });
-  assert.equal(out.text, URDU_LINE);
-  assert.equal(out.retriedAsHindi, false);
-}));
-
-test('English or Hindi-script answers are not sent again; Hindi and Marathi modes force their language', async () => withGroqKey(async () => {
-  let r = scripted([answer('english', ['Doctor sahab, I have a headache.'])]);
-  await transcribeAudioDetailed(Buffer.from('a'), 'audio/webm', 'en-IN', { fetchImpl: r.fetchImpl, ...noWait });
-  assert.equal(r.asked.length, 1);
-  r = scripted([answer('hindi', ['मुझे सर दर्द है'])]);
-  await transcribeAudioDetailed(Buffer.from('a'), 'audio/webm', 'en-IN', { fetchImpl: r.fetchImpl, ...noWait });
-  assert.equal(r.asked.length, 1, 'Devanagari is handled by the converter, not by asking again');
-  r = scripted([answer('urdu', [URDU_LINE])]);
-  await transcribeAudioDetailed(Buffer.from('a'), 'audio/webm', 'hi-IN', { fetchImpl: r.fetchImpl, ...noWait });
-  assert.equal(r.asked.length, 1, 'Hindi mode is already forced: one call');
-  assert.equal(r.asked[0].language, 'hi');
-  assert.match(r.asked[0].prompt, /acidity की problem/, 'Hindi gets the Devanagari style hint so English words stay in English letters');
-  r = scripted([answer('marathi', ['मला डोकेदुखी आहे'])]);
-  await transcribeAudioDetailed(Buffer.from('a'), 'audio/webm', 'mr-IN', { fetchImpl: r.fetchImpl, ...noWait });
-  assert.equal(r.asked.length, 1);
-  assert.equal(r.asked[0].language, 'mr');
-  r = scripted([answer('gujarati', ['મને માથું દુખે છે'])]);
-  await transcribeAudioDetailed(Buffer.from('a'), 'audio/webm', 'gu-IN', { fetchImpl: r.fetchImpl, ...noWait });
-  assert.deepEqual(r.asked, [{ language: 'gu', prompt: null }], 'other scripts get no Devanagari hint');
-}));
-
-// Whisper's own confidence per segment: the screenshot case was 5 of 7 lines below -1.
-const unsureAnswer = (language, texts, logprob) => ({ ok: true, status: 200, json: async () => ({
-  language, text: texts.join(' '), segments: texts.map(t => seg(t, { avg_logprob: logprob })),
-}) });
-
-test('Hindi heard as unsure English is written out again in Hindi, and the surer answer is kept', async () => withGroqKey(async () => {
-  const garbled = ['mre mra mim ikram hr mre seer dhort dheyro hr', 'kham dharat bhi dhro a thodna left se'];
-  const hindi = ['मेरा नाम इकराम है, मेरे सिर में दर्द हो रहा है', 'कमर में भी दर्द हो रहा है थोड़ा left side से'];
-  let r = scripted([unsureAnswer('english', garbled, -1.3), unsureAnswer('hindi', hindi, -0.35)]);
-  let out = await transcribeAudioDetailed(Buffer.from('a'), 'audio/wav', 'en-IN', { fetchImpl: r.fetchImpl, ...noWait });
-  assert.equal(r.asked.length, 2);
-  assert.equal(r.asked[0].language, null, 'first the language is detected');
-  assert.equal(r.asked[1].language, 'hi');
-  assert.equal(out.redo, 'english-unsure');
-  assert.equal(out.text, hindi.join('\n'));
-
-  r = scripted([unsureAnswer('english', garbled, -1.3), unsureAnswer('marathi', ['मला डोकेदुखी आहे'], -0.4)]);
-  out = await transcribeAudioDetailed(Buffer.from('a'), 'audio/wav', 'en-IN', { fetchImpl: r.fetchImpl, fallbackLanguage: 'mr', ...noWait });
-  assert.equal(r.asked[1].language, 'mr', 'the main language of the consultation is used');
-
-  r = scripted([unsureAnswer('english', ['so the pain is there'], -0.8), unsureAnswer('hindi', ['सो द पेन इस देयर'], -0.9)]);
-  out = await transcribeAudioDetailed(Buffer.from('a'), 'audio/wav', 'en-IN', { fetchImpl: r.fetchImpl, ...noWait });
-  assert.equal(r.asked.length, 2);
-  assert.equal(out.text, 'so the pain is there', 'the Hindi answer was less sure: the English one stays');
-  assert.equal(out.redo, null);
-}));
-
-test('confident English is not sent again, and a forced language is never second-guessed', async () => withGroqKey(async () => {
-  let r = scripted([unsureAnswer('english', ['that means I cannot sleep during night'], -0.3)]);
-  await transcribeAudioDetailed(Buffer.from('a'), 'audio/wav', 'en-IN', { fetchImpl: r.fetchImpl, ...noWait });
-  assert.equal(r.asked.length, 1);
-  r = scripted([unsureAnswer('english', ['mre mra mim'], -1.4)]);
-  await transcribeAudioDetailed(Buffer.from('a'), 'audio/wav', 'hi-IN', { fetchImpl: r.fetchImpl, ...noWait });
-  assert.equal(r.asked.length, 1);
-}));
-
-test('Groq busy (429) or broken (5xx, network) is tried again; a real error is not', async () => withGroqKey(async () => {
-  let r = scripted([failure(429), failure(503), answer('hindi', [ROMAN_LINE])]);
-  let out = await transcribeAudioDetailed(Buffer.from('a'), 'audio/webm', 'en-IN', { fetchImpl: r.fetchImpl, ...noWait });
+test('Lemonfox busy (429) or broken (5xx, network) is tried again; a real error is not', async () => withLemonfoxKey(async () => {
+  let r = scripted([failure(429), failure(503), answer('english', ['My head hurts.'])]);
+  let out = await translateAudioToEnglish(Buffer.from('a'), 'audio/webm', { fetchImpl: r.fetchImpl, ...noWait });
   assert.equal(r.asked.length, 3);
-  assert.equal(out.text, ROMAN_LINE);
+  assert.equal(out.text, 'My head hurts.');
+  assert.equal(out.service, 'lemonfox');
 
   let calls = 0;
-  out = await transcribeAudioDetailed(Buffer.from('a'), 'audio/webm', 'en-IN', {
-    fetchImpl: async () => { if (calls++ === 0) throw new Error('socket hang up'); return answer('hindi', [ROMAN_LINE]); }, ...noWait,
+  out = await translateAudioToEnglish(Buffer.from('a'), 'audio/webm', {
+    fetchImpl: async () => { if (calls++ === 0) throw new Error('socket hang up'); return answer('english', ['My head hurts.']); }, ...noWait,
   });
   assert.equal(calls, 2);
-  assert.equal(out.text, ROMAN_LINE);
+  assert.equal(out.text, 'My head hurts.');
 
   r = scripted([failure(429)]);
-  await assert.rejects(() => transcribeAudioDetailed(Buffer.from('a'), 'audio/webm', 'en-IN', { fetchImpl: r.fetchImpl, ...noWait }), /HTTP 429/);
+  await assert.rejects(() => translateAudioToEnglish(Buffer.from('a'), 'audio/webm', { fetchImpl: r.fetchImpl, ...noWait }), /HTTP 429/);
   assert.equal(r.asked.length, 3, 'one try plus two retries, then it gives up');
 
+  r = scripted([failure(429)]);
+  await assert.rejects(
+    () => translateAudioToEnglish(Buffer.from('a'), 'audio/webm', { fetchImpl: r.fetchImpl, ...noWait, retryBusy: false }),
+    err => err.status === 429,
+  );
+  assert.equal(r.asked.length, 1, 'with retryBusy off, busy goes straight back to the browser, which waits and resends');
+
   r = scripted([failure(400)]);
-  await assert.rejects(() => transcribeAudioDetailed(Buffer.from('a'), 'audio/webm', 'en-IN', { fetchImpl: r.fetchImpl, ...noWait }), /HTTP 400/);
+  await assert.rejects(() => translateAudioToEnglish(Buffer.from('a'), 'audio/webm', { fetchImpl: r.fetchImpl, ...noWait }), /HTTP 400/);
   assert.equal(r.asked.length, 1, 'a rejected request would fail the same way again');
 }));
 
@@ -564,20 +493,7 @@ test('a refused Gemini key: Google\'s short reason is kept, the other models are
   assert.deepEqual(await checkGeminiKey({ apiKey: '' }), { ok: false, status: 0, reason: 'NO_KEY' });
 });
 
-// ---- Lemonfox as the backup speech service ----
-const GROQ_URL = 'https://api.groq.com/openai/v1/audio/transcriptions';
-const LEMONFOX_URL = 'https://api.lemonfox.ai/v1/audio/transcriptions';
-// Answers by service, and remembers which service was asked with which key and model.
-const byService = ({ groq, lemonfox }) => {
-  const asked = [];
-  const fetchImpl = async (url, opts) => {
-    asked.push({ url, auth: opts.headers.Authorization, model: opts.body.get('model'), prompt: opts.body.get('prompt') });
-    return url === GROQ_URL ? groq : lemonfox;
-  };
-  return { asked, fetchImpl };
-};
-const bothKeys = { GROQ_API_KEY: 'test-groq', LEMONFOX_API_KEY: 'test-lemonfox' };
-
+// ---- Gemini per-minute limit; Lemonfox is the only speech backup (Groq not used since Step 185) ----
 test('Gemini over its per-minute limit: waits what Google asks (once, up to 20 s) and asks the same model again', async () => {
   const quota = delay => ({ ok: false, status: 429, json: async () => ({ error: { status: 'RESOURCE_EXHAUSTED', details: [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: delay }] } }) });
   const good = { ok: true, json: async () => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'fine' }] } }] }) };
@@ -601,49 +517,140 @@ test('Gemini over its per-minute limit: waits what Google asks (once, up to 20 s
   assert.deepEqual(waits, []);
 });
 
-test('Groq out of free minutes or refusing its key: the piece goes to Lemonfox', async () => withSpeechKeys(bothKeys, async () => {
-  for (const status of [429, 401, 503]) {
-    const r = byService({ groq: failure(status), lemonfox: answer('hindi', ['सिर में दर्द है']) });
-    const out = await transcribeAudioDetailed(Buffer.from('a'), 'audio/wav', 'hi-IN', { fetchImpl: r.fetchImpl, ...noWait, retryBusy: false });
-    assert.equal(out.text, 'सिर में दर्द है');
+test('Lemonfox is asked with its own key, translate on, no model and no prompt; a Groq key is ignored', async () => {
+  await withSpeechKeys({ GROQ_API_KEY: 'test-groq', LEMONFOX_API_KEY: 'test-lemonfox' }, async () => {
+    const r = scripted([answer('english', ['Since when?'])]);
+    const out = await translateAudioToEnglish(Buffer.from('a'), 'audio/wav', { fetchImpl: r.fetchImpl, ...noWait });
     assert.equal(out.service, 'lemonfox');
-    const lemon = r.asked.find(a => a.url === LEMONFOX_URL);
-    assert.equal(lemon.auth, 'Bearer test-lemonfox', 'each service gets its own key');
-    assert.equal(lemon.model, null, 'Lemonfox picks its own model');
-    assert.equal(lemon.prompt, null, 'a prompt makes Lemonfox drop the end of a piece');
+    assert.deepEqual(r.asked, [{ url: 'https://api.lemonfox.ai/v1/audio/transcriptions', auth: 'Bearer test-lemonfox', translate: 'true', model: null, prompt: null, language: null, speakers: null }]);
+  });
+});
+
+test('only a Groq key, or no key at all: "not set up", nothing is sent', async () => {
+  for (const keys of [{ GROQ_API_KEY: 'test-groq' }, { LEMONFOX_API_KEY: '  ' }]) {
+    await withSpeechKeys(keys, async () => {
+      const r = scripted([answer('english', ['x'])]);
+      await assert.rejects(() => translateAudioToEnglish(Buffer.from('a'), 'audio/wav', { fetchImpl: r.fetchImpl, ...noWait }), /Missing required environment variable: LEMONFOX_API_KEY/);
+      assert.equal(r.asked.length, 0);
+    });
+  }
+});
+
+test('word for word: Lemonfox is told the spoken language (Mixed = Hindi), never asked to translate', async () => withLemonfoxKey(async () => {
+  assert.equal(lemonfoxLanguageFor('en-IN'), 'hi', 'left to guess, Whisper hears Hindi as Urdu');
+  assert.equal(lemonfoxLanguageFor(''), 'hi');
+  assert.equal(lemonfoxLanguageFor('mr-IN'), 'mr');
+  assert.equal(lemonfoxLanguageFor('ta-IN'), 'ta');
+  const r = scripted([answer('hindi', ['मेरा सिर दर्द है।', 'और काफी 스트레스 भी रहता है।'])]);
+  const out = await transcribeWithLemonfox(Buffer.from('a'), 'audio/wav', { language: 'en-IN', fetchImpl: r.fetchImpl, ...noWait });
+  assert.deepEqual(r.asked.map(a => [a.translate, a.language, a.speakers]), [[null, 'hi', 'true']], 'told Hindi, speaker recognition on, never translated');
+  assert.equal(out.language, 'hi');
+  assert.equal(out.unclearWords, 1);
+  assert.deepEqual(out.lines, [
+    { text: 'मेरा सिर दर्द है।', unsure: false },
+    { text: 'और काफी [unclear] भी रहता है।', unsure: true },
+  ]);
+}));
+
+test('foreign script: Russian letters become English ones, other foreign words become [unclear]; the chosen language\'s script stays', () => {
+  assert.deepEqual(clearForeignScript('मेरा नाम इकрам है', 'hi'), { text: 'मेरा नाम इकram है', replaced: 0 });
+  assert.deepEqual(clearForeignScript('काफी 스트레스, बहुत', 'hi'), { text: 'काफी [unclear], बहुत', replaced: 1 });
+  assert.deepEqual(clearForeignScript('میرا سر', 'ur'), { text: 'میرا سر', replaced: 0 });
+  assert.deepEqual(clearForeignScript('میرا سر', 'hi'), { text: '[unclear] [unclear]', replaced: 2 });
+  assert.deepEqual(clearForeignScript('I am not feeling well. 30 din se.', 'hi'), { text: 'I am not feeling well. 30 din se.', replaced: 0 });
+});
+
+test('Whisper lines cut mid-sentence are joined into whole sentences; a doubtful part marks its sentence', () => {
+  assert.deepEqual(joinSentences([
+    { text: 'Hello, mera naam Ikram hai. Doctor, but mere ko nahi', unsure: false },
+    { text: ' samajh mein aa raha hai.', unsure: true },
+    { text: 'Kab se?', unsure: false },
+    { text: 'दो हफ्ते से।', unsure: false },
+    { text: 'aur raat ko', unsure: false },
+  ]), [
+    { text: 'Hello, mera naam Ikram hai. Doctor, but mere ko nahi samajh mein aa raha hai.', unsure: true },
+    { text: 'Kab se?', unsure: false },
+    { text: 'दो हफ्ते से।', unsure: false },
+    { text: 'aur raat ko', unsure: false },
+  ]);
+});
+
+// A real 16-bit PCM WAV (silence) of the given length, like the pieces the browser sends.
+const silentWav = seconds => {
+  const rate = 16000;
+  const data = Buffer.alloc(Math.round(seconds * rate) * 2);
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0, 'ascii'); header.writeUInt32LE(36 + data.length, 4); header.write('WAVEfmt ', 8, 'ascii');
+  header.writeUInt32LE(16, 16); header.writeUInt16LE(1, 20); header.writeUInt16LE(1, 22); header.writeUInt32LE(rate, 24);
+  header.writeUInt32LE(rate * 2, 28); header.writeUInt16LE(2, 32); header.writeUInt16LE(16, 34); header.write('data', 36, 'ascii');
+  header.writeUInt32LE(data.length, 40);
+  return Buffer.concat([header, data]);
+};
+const lemonfoxAnswer = body => ({ ok: true, status: 200, json: async () => body });
+const DOCTOR_IN_DEVANAGARI = 'हेलो, प्लीज सेट. तल मैं, क्या है द प्रॉब्लम?';
+const PATIENT = 'डॉक्टर साहब, दो हफ्ते से सिर में दर्द है।';
+const firstAnswer = { language: 'hindi', text: '', segments: [
+  { start: 0.2, end: 4.2, text: DOCTOR_IN_DEVANAGARI, speaker: 'SPEAKER_00', avg_logprob: 0 },
+  { start: 5.5, end: 8.5, text: PATIENT, speaker: 'SPEAKER_01', avg_logprob: 0 },
+] };
+
+test('English small words in Devanagari make a suspect; Hinglish and Marathi do not', () => {
+  assert.equal(mayBeEnglishInDevanagari(DOCTOR_IN_DEVANAGARI, 'hi'), true);
+  assert.equal(mayBeEnglishInDevanagari('ओके, हाउ इस योर स्लीप एंड थर्स्ट?', 'hi'), true);
+  assert.equal(mayBeEnglishInDevanagari('मेरा एक पर्सनल प्रॉब्लम है जो मैं किसी से शेयर नहीं कर सकता हूँ।', 'hi'), false);
+  assert.equal(mayBeEnglishInDevanagari('राइट साइड में ज़्यादा होता है.', 'hi'), false);
+  assert.equal(mayBeEnglishInDevanagari('Since when exactly?', 'hi'), false, 'already English letters');
+  assert.equal(mayBeEnglishInDevanagari('मी पण आलो, तू कधी येणार?', 'mr'), false, 'मी is Marathi for I');
+});
+
+test('a WAV piece is cut by time into a valid WAV; other formats are not cut', () => {
+  const cut = sliceWav(silentWav(5), 1, 3);
+  assert.equal(cut.toString('ascii', 0, 4), 'RIFF');
+  assert.equal(cut.readUInt32LE(40), 2 * 16000 * 2, 'two seconds of 16 kHz 16-bit audio');
+  assert.equal(cut.length, 44 + 64000);
+  assert.equal(sliceWav(silentWav(5), -1, 99).readUInt32LE(40), 5 * 16000 * 2, 'times outside the piece are clamped');
+  assert.equal(sliceWav(Buffer.from('webm-bytes-not-a-wav-file-at-all-xxxxxxxxxxxxxxxxxxxxxx'), 0, 1), null);
+  assert.equal(sliceWav(silentWav(5), 1, 1.1), null, 'too short to be worth asking again');
+});
+
+test('an English stretch written in Devanagari is asked again with no language; English is used only if heard as English', async () => withLemonfoxKey(async () => {
+  for (const [heardAs, expectFirst, redone] of [
+    ['en', 'Hello. Please sit. Tell me what is the problem.', 1],
+    ['hi', DOCTOR_IN_DEVANAGARI, 0],
+  ]) {
+    const asked = [];
+    const fetchImpl = async (_url, opts) => {
+      asked.push({ language: opts.body.get('language'), speakers: opts.body.get('speaker_labels'), file: opts.body.get('file') });
+      if (asked.length === 1) return lemonfoxAnswer(structuredClone(firstAnswer));
+      return lemonfoxAnswer({ language: heardAs, text: 'x', segments: [{ text: heardAs === 'en' ? ' Hello. Please sit. Tell me what is the problem.' : ' हेलो, प्लीज़ सिट।', avg_logprob: 0 }] });
+    };
+    const out = await transcribeWithLemonfox(silentWav(9), 'audio/wav', { language: 'en-IN', fetchImpl, ...noWait });
+    assert.equal(asked.length, 2, 'only the suspect stretch is sent again');
+    assert.deepEqual([asked[1].language, asked[1].speakers], [null, null], 'second time: no language, so Whisper says what it hears');
+    assert.ok(asked[1].file.size < silentWav(9).length, 'only the stretch, not the whole piece');
+    assert.equal(out.englishRedone, redone);
+    assert.deepEqual(out.lines, [{ text: expectFirst, unsure: false }, { text: PATIENT, unsure: false }], 'one line per speaker turn');
   }
 }));
 
-test('Groq answering normally never touches Lemonfox', async () => withSpeechKeys(bothKeys, async () => {
-  const r = byService({ groq: answer('hindi', ['सिर में दर्द है']), lemonfox: failure(500) });
-  const out = await transcribeAudioDetailed(Buffer.from('a'), 'audio/wav', 'hi-IN', { fetchImpl: r.fetchImpl, ...noWait });
-  assert.equal(out.service, 'groq');
-  assert.deepEqual(r.asked.map(a => a.url), [GROQ_URL]);
-  assert.equal(r.asked[0].model, 'whisper-large-v3');
+test('pieces that are not WAV, or English-only mode, are never sent a second time', async () => withLemonfoxKey(async () => {
+  for (const [audio, mime, language] of [[Buffer.from('webm'), 'audio/webm', 'en-IN'], [silentWav(9), 'audio/wav', 'en']]) {
+    const r = scripted([lemonfoxAnswer(structuredClone(firstAnswer))]);
+    await transcribeWithLemonfox(audio, mime, { language, fetchImpl: r.fetchImpl, ...noWait });
+    assert.equal(r.asked.length, 1);
+  }
+  assert.equal(lemonfoxLanguageFor('en'), 'en', 'English only');
 }));
 
-test('audio Groq cannot read is not sent to Lemonfox', async () => withSpeechKeys(bothKeys, async () => {
-  const r = byService({ groq: failure(400), lemonfox: answer('hindi', ['x']) });
-  await assert.rejects(() => transcribeAudioDetailed(Buffer.from('a'), 'audio/wav', 'hi-IN', { fetchImpl: r.fetchImpl, ...noWait }), err => err.status === 400);
-  assert.deepEqual(r.asked.map(a => a.url), [GROQ_URL]);
-}));
+test('a new speaker starts a new line even mid-sentence; speaker names are not passed on', () => {
+  assert.deepEqual(joinSentences([
+    { text: 'Since when', unsure: false, speaker: 'SPEAKER_00' },
+    { text: 'do hafte se', unsure: false, speaker: 'SPEAKER_01' },
+    { text: 'raat ko zyada.', unsure: false, speaker: 'SPEAKER_01' },
+  ]), [{ text: 'Since when', unsure: false }, { text: 'do hafte se raat ko zyada.', unsure: false }]);
+});
 
-test('when Lemonfox fails too, Groq\'s "busy" is what the browser sees, so the piece is kept and sent again', async () => withSpeechKeys(bothKeys, async () => {
-  const r = byService({ groq: failure(429), lemonfox: failure(401) });
-  await assert.rejects(
-    () => transcribeAudioDetailed(Buffer.from('a'), 'audio/wav', 'hi-IN', { fetchImpl: r.fetchImpl, ...noWait, retryBusy: false }),
-    err => err.status === 429 && /Groq/.test(err.message),
-  );
-}));
-
-test('only a Lemonfox key: Lemonfox is used; no key at all: "not set up"', async () => {
-  await withSpeechKeys({ LEMONFOX_API_KEY: 'test-lemonfox' }, async () => {
-    const r = byService({ groq: failure(500), lemonfox: answer('hindi', ['ठीक है']) });
-    const out = await transcribeAudioDetailed(Buffer.from('a'), 'audio/wav', 'hi-IN', { fetchImpl: r.fetchImpl, ...noWait });
-    assert.equal(out.service, 'lemonfox');
-    assert.deepEqual(r.asked.map(a => a.url), [LEMONFOX_URL]);
-  });
-  await withSpeechKeys({ LEMONFOX_API_KEY: '  ' }, async () => {
-    await assert.rejects(() => transcribeAudioDetailed(Buffer.from('a'), 'audio/wav', 'hi-IN', { fetchImpl: async () => failure(500), ...noWait }), /Missing required environment variable: GROQ_API_KEY/);
-  });
+test('LEMONFOX_REGION=eu uses Lemonfox\'s EU servers', () => {
+  assert.equal(lemonfoxAddress({}), 'https://api.lemonfox.ai/v1/audio/transcriptions');
+  assert.equal(lemonfoxAddress({ LEMONFOX_REGION: 'EU' }), 'https://eu-api.lemonfox.ai/v1/audio/transcriptions');
 });

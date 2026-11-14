@@ -1,4 +1,4 @@
-// The real /api/ai-voice-analyze and /api/ai-voice/status routes, with fake Supabase, Groq and Gemini answers.
+// The real /api/ai-voice-analyze and /api/ai-voice/status routes, with fake Supabase, Lemonfox and Gemini answers.
 // Nothing leaves this machine. Run from the project root (it reads data/homeopathy_master.db):
 //   npx -p node@22.23.4 node --test scripts/voice-route.test.mjs
 import test from 'node:test';
@@ -8,7 +8,8 @@ import { Readable } from 'node:stream';
 process.env.SUPABASE_A_URL = 'https://fake-project.supabase.test';
 process.env.SUPABASE_A_SECRET_KEY = 'fake-secret';
 process.env.SUPABASE_A_PUBLISHABLE_KEY = 'fake-publishable';
-process.env.GROQ_API_KEY = 'fake-groq';
+process.env.LEMONFOX_API_KEY = 'fake-lemonfox';
+delete process.env.GROQ_API_KEY;
 delete process.env.GEMINI_API_KEY;
 delete process.env.VOICE_LABEL_MODE;
 
@@ -40,16 +41,16 @@ function supabaseAnswer(url, opts) {
   return null;
 }
 
-// Whisper answers in order; Gemini answers by what the prompt asks.
+// Lemonfox (Whisper) answers in order; Gemini answers by what the prompt asks.
 function installFakes({ whisper, gemini = 'ok' }) {
-  const calls = { groq: [], gemini: 0 };
+  const calls = { lemonfox: [], gemini: 0 };
   globalThis.fetch = async (url, opts = {}) => {
     url = String(url);
     const sb = supabaseAnswer(url, opts);
     if (sb) return sb;
-    if (url.includes('api.groq.com')) {
-      calls.groq.push({ url, language: opts.body.get('language'), prompt: opts.body.get('prompt') });
-      const next = whisper[Math.min(calls.groq.length - 1, whisper.length - 1)];
+    if (url.includes('api.lemonfox.ai')) {
+      calls.lemonfox.push({ url, translate: opts.body.get('translate'), language: opts.body.get('language'), prompt: opts.body.get('prompt') });
+      const next = whisper[Math.min(calls.lemonfox.length - 1, whisper.length - 1)];
       return json(next);
     }
     if (url.includes('generativelanguage.googleapis.com')) {
@@ -92,17 +93,30 @@ const audio = { audioBase64: `data:audio/webm;base64,${Buffer.from('fake-audio')
 const segs = texts => texts.map(text => ({ text, no_speech_prob: 0.01, avg_logprob: -0.2 }));
 const ROMAN = 'bhai mera sar zid de raha hai meri tabiyat achhi nahi hai';
 
-test.beforeEach(() => { resetGeminiModelCache(); resetRateLimits?.(); delete process.env.GEMINI_API_KEY; });
+test.beforeEach(() => { resetGeminiModelCache(); resetRateLimits?.(); delete process.env.GEMINI_API_KEY; delete process.env.VOICE_LABEL_MODE; delete process.env.VOICE_TRANSCRIBER; });
 
-test('one-file recording without Gemini: Whisper translates it into English (no Urdu, no Hindi script)', async () => {
+test('one-file recording (default): Lemonfox writes it word for word, told Hindi for Mixed; no Gemini in the transcript', async () => {
+  process.env.GEMINI_API_KEY = 'fake-gemini';
+  const calls = installFakes({ whisper: [{ language: 'hindi', text: 'मेरा सिर दर्द है', segments: segs(['मेरा सिर दर्द है']) }] });
+  const { status, body } = await call('POST', '/api/ai-voice-analyze', audio);
+  assert.equal(status, 200);
+  assert.equal(calls.lemonfox.length, 1);
+  assert.equal(calls.lemonfox[0].translate, null);
+  assert.equal(calls.lemonfox[0].language, 'hi');
+  assert.equal(body.transcript, 'मेरा सिर दर्द है', 'the browser puts it into English letters');
+  assert.equal(body.result.speakerLabels, 'off');
+  assert.equal(calls.gemini, 1, 'Gemini only for the case analysis, not for the words');
+  assert.equal(body.result.whisperLanguage, 'hi (lemonfox)');
+});
+
+test('one-file recording, Gemini way without a Gemini key: Lemonfox translates it into English', async () => {
+  process.env.VOICE_TRANSCRIBER = 'gemini';
   const calls = installFakes({ whisper: [{ language: 'english', text: 'My head is hurting.', segments: segs(['My head is hurting.']) }] });
   const { status, body } = await call('POST', '/api/ai-voice-analyze', audio);
   assert.equal(status, 200);
-  assert.equal(calls.groq.length, 1);
-  assert.equal(calls.groq[0].url, 'https://api.groq.com/openai/v1/audio/translations');
-  assert.equal(calls.groq[0].language, null);
+  assert.equal(calls.lemonfox[0].translate, 'true');
   assert.equal(body.transcript, 'My head is hurting.');
-  assert.equal(body.result.whisperLanguage, 'english (whisper)');
+  assert.equal(body.result.whisperLanguage, 'english (lemonfox)');
 });
 
 test('no AI key on the server: the real reason is reported, words kept as heard', async () => {
@@ -111,7 +125,7 @@ test('no AI key on the server: the real reason is reported, words kept as heard'
   assert.equal(status, 200);
   assert.equal(body.aiStatus, 'no-key');
   assert.equal(body.result.aiStatus, 'no-key');
-  assert.equal(body.result.speakerLabels, 'none');
+  assert.equal(body.result.speakerLabels, 'off');
   assert.equal(body.transcript, ROMAN);
   assert.equal(body.result.hindiSecondPass, false);
 });
@@ -126,7 +140,8 @@ test('AI key set but Gemini down: reported as failed, words still kept', async (
   assert.equal(body.transcript, ROMAN);
 });
 
-test('AI key set and Gemini working: labelled, status ok', async () => {
+test('labels switched on (VOICE_LABEL_MODE=numbered) and Gemini working: labelled, status ok', async () => {
+  process.env.VOICE_LABEL_MODE = 'numbered';
   process.env.GEMINI_API_KEY = 'fake-gemini';
   installFakes({ whisper: [{ language: 'hindi', text: ROMAN, segments: segs([ROMAN]) }] });
   const { status, body } = await call('POST', '/api/ai-voice-analyze', audio);
@@ -146,7 +161,7 @@ test('silence is refused as no speech, nothing is invented', async () => {
   assert.equal(body.noSpeech, true);
 });
 
-test('Groq keeps failing: a plain error, no provider text sent to the browser', async () => {
+test('the speech service keeps failing: a plain error, no provider text sent to the browser', async () => {
   globalThis.fetch = async (url, opts = {}) => {
     url = String(url);
     const sb = supabaseAnswer(url, opts);
@@ -163,8 +178,10 @@ test('voice status route: yes/no only, never a key, doctors only', async () => {
   installFakes({ whisper: [] });
   let r = await call('GET', '/api/ai-voice/status');
   assert.equal(r.status, 200);
-  assert.deepEqual(Object.keys(r.body).sort(), ['geminiKeySet', 'groqKeySet', 'labelMode', 'lemonfoxKeySet', 'success']);
-  assert.equal(r.body.groqKeySet, true);
+  assert.deepEqual(Object.keys(r.body).sort(), ['geminiKeySet', 'labelMode', 'lemonfoxKeySet', 'success', 'transcriber']);
+  assert.equal(r.body.transcriber, 'lemonfox');
+  assert.equal(r.body.labelMode, 'off');
+  assert.equal(r.body.lemonfoxKeySet, true);
   assert.equal(r.body.geminiKeySet, false);
   process.env.GEMINI_API_KEY = 'super-secret-gemini-value';
   const savedLemonfox = process.env.LEMONFOX_API_KEY;
@@ -173,7 +190,7 @@ test('voice status route: yes/no only, never a key, doctors only', async () => {
   if (savedLemonfox === undefined) delete process.env.LEMONFOX_API_KEY; else process.env.LEMONFOX_API_KEY = savedLemonfox;
   assert.equal(r.body.geminiKeySet, true);
   assert.equal(r.body.lemonfoxKeySet, true);
-  assert.ok(!/super-secret/.test(r.raw) && !/fake-groq/.test(r.raw));
+  assert.ok(!/super-secret/.test(r.raw) && !/fake-lemonfox/.test(r.raw));
   const blocked = await call('GET', '/api/ai-voice/status', null, 'reception');
   assert.equal(blocked.status, 403, 'front desk accounts cannot use the voice routes');
 });

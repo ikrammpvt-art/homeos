@@ -7,9 +7,11 @@
  * is said (the doctor asks, the patient answers). If Gemini is not reachable, or its
  * answer drops words, the raw lines are kept unlabelled: words are never lost.
  *
- * Two ways, chosen by VOICE_LABEL_MODE:
- * - "numbered" (default): Gemini sees the whole conversation as numbered lines and answers
- *   only who speaks each line. The words stay exactly as Whisper heard them.
+ * Chosen by VOICE_LABEL_MODE:
+ * - "off" (default since Step 186, owner: no Gemini in the transcript for now): the words are returned as
+ *   heard, no labels; the browser puts any Devanagari into English letters.
+ * - "numbered": Gemini sees the whole conversation as numbered lines and answers only who speaks each
+ *   line. The words stay exactly as Whisper heard them.
  * - "rewrite" (old way, kept for comparison): Gemini rewrites each 6000-character chunk with labels.
  */
 
@@ -21,16 +23,27 @@ const PARALLEL_CHUNKS = 4;
 const CHUNK_TIMEOUT_MS = 45000;
 // All pieces together must finish in this time (Cloud Run stops a request at 5 minutes); late pieces stay unlabelled.
 const TOTAL_BUDGET_MS = 120000;
-const LABEL_TIMEOUT_MS = 90000;
+// Labelling normally takes 3-10 s; a model that hangs (seen on an over-quota free key) must not hold the doctor for long.
+const LABEL_TIMEOUT_MS = 45000;
 const ROMAN_TIMEOUT_MS = 60000;
 const ROMAN_BATCH_CHARS = 4000;
 // Labelling needs reading, not reasoning; a small thinking budget keeps it quick.
 const LABEL_THINKING_BUDGET = 512;
 const SPEAKERS = { D: 'Doctor', P: 'Patient', A: 'Attendant' };
 
-/** 'numbered' unless VOICE_LABEL_MODE=rewrite. */
+/** VOICE_LABEL_MODE: 'numbered' or 'rewrite' when set so, otherwise 'off'. */
 export function voiceLabelMode(env = process.env) {
-  return String(env.VOICE_LABEL_MODE || '').trim().toLowerCase() === 'rewrite' ? 'rewrite' : 'numbered';
+  const mode = String(env.VOICE_LABEL_MODE || '').trim().toLowerCase();
+  return mode === 'rewrite' || mode === 'numbered' ? mode : 'off';
+}
+
+/**
+ * Who writes out the recording, VOICE_TRANSCRIBER:
+ * - "lemonfox" (default since Step 186): word for word in the spoken language, Lemonfox only.
+ * - "gemini": Gemini listens and writes English with Doctor / Patient (Step 180), Lemonfox's English as backup.
+ */
+export function voiceTranscriber(env = process.env) {
+  return String(env.VOICE_TRANSCRIBER || '').trim().toLowerCase() === 'gemini' ? 'gemini' : 'lemonfox';
 }
 
 /** True when the transcript holds at least a few real letters, not just "." or silence. */
@@ -86,7 +99,8 @@ export function segmentsToLines(segments, fallbackText = '', { lowConfidence = -
       continue;
     }
     const text = String(s?.text || '').trim();
-    if (text) kept.push({ text, unsure: Number(s?.avg_logprob) < lowConfidence });
+    // Lemonfox's speaker recognition names who spoke each segment (SPEAKER_00, ...); kept so turns stay apart.
+    if (text) kept.push({ text, unsure: Number(s?.avg_logprob) < lowConfidence, ...(s?.speaker ? { speaker: String(s.speaker) } : {}) });
   }
   const texts = collapseRepeats(kept.map(k => k.text));
   // collapseRepeats keeps lines in order, so walk both lists to carry the flags over.
@@ -94,7 +108,7 @@ export function segmentsToLines(segments, fallbackText = '', { lowConfidence = -
   let j = 0;
   for (const text of texts) {
     while (j < kept.length && kept[j].text !== text) j++;
-    lines.push({ text, unsure: j < kept.length ? kept[j].unsure : false });
+    lines.push({ text, unsure: j < kept.length ? kept[j].unsure : false, ...(kept[j]?.speaker ? { speaker: kept[j].speaker } : {}) });
     j++;
   }
   const collapsed = kept.length - texts.length;
@@ -455,7 +469,9 @@ export async function buildNumberedTranscript(rawText, {
   };
 }
 
-/** The Full Transcript in the mode set by VOICE_LABEL_MODE. */
-export function buildTranscript(rawText, options = {}) {
-  return voiceLabelMode(options.env) === 'rewrite' ? buildFullTranscript(rawText, options) : buildNumberedTranscript(rawText, options);
+/** The Full Transcript in the mode set by VOICE_LABEL_MODE ('off': the words as heard, speakerLabels 'off'). */
+export async function buildTranscript(rawText, options = {}) {
+  const mode = voiceLabelMode(options.env);
+  if (mode === 'off') return { text: String(rawText || '').trim(), speakerLabels: 'off' };
+  return mode === 'rewrite' ? buildFullTranscript(rawText, options) : buildNumberedTranscript(rawText, options);
 }

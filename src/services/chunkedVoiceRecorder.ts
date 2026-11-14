@@ -1,5 +1,5 @@
 /**
- * Records a consultation in pieces and has them written out in English after Stop.
+ * Records a consultation in pieces and has them written out after Stop.
  * Microphone (raw, no call-style filters) -> 16 kHz mono -> pieces cut at pauses -> saved on this device.
  * Nothing is sent while recording (writing out during the talk made it less accurate); on Stop the pieces
  * go to /api/ai-voice/chunk, PARALLEL_PIECES at a time, and come back in order.
@@ -12,11 +12,14 @@ import { MIN_SPEECH_SECONDS, VoiceChunker, type ChunkerOptions, type VoicePiece 
 import { joinPieces, mainLanguage, unsureCount } from '../utils/voicePieces';
 
 const WORKLET_URL = '/voice/pcm-capture-worklet.js';
-// Pieces written out at the same time after Stop: a 15-minute talk is about 18 pieces, so 6 rounds.
-const PARALLEL_PIECES = 3;
-// Longer pieces than live writing used: the AI hears more of the talk at once and tells the voices apart better.
-// A piece is saved on the device only once it is cut, so a crash can lose at most the last minute.
-const PIECE_LENGTHS: ChunkerOptions = { minSeconds: 40, maxSeconds: 55 };
+// Pieces written out at the same time after Stop: a 10-minute talk is about 45 pieces, so about 8 rounds of ~7 s.
+const PARALLEL_PIECES = 6;
+// Short pieces, cut at a pause between 10 and 16 s. Whisper writes at most 224 tokens per 30 s window and
+// Hindi in Devanagari uses about one per letter, so fast talk in a 28 s piece lost its last words (seen in
+// Step 186 tests: "milta h" for "milta hai"); the same words in a 17 s piece came back whole.
+const PIECE_LENGTHS: ChunkerOptions = { minSeconds: 10, maxSeconds: 16 };
+// Half a second of silence after each piece, so a piece cut mid-word still ends cleanly.
+const TAIL_SILENCE_SAMPLES = SPEECH_SAMPLE_RATE / 2;
 
 export interface RecorderUpdate extends QueueSummary {
   /** What has been written out so far, in order. */
@@ -235,7 +238,9 @@ export class ChunkedVoiceRecorder {
   private takePiece(piece: VoicePiece | null) {
     if (!piece || piece.speechSeconds < MIN_SPEECH_SECONDS) return;
     const index = this.nextIndex++;
-    const wav = new Blob([encodeWav(normalizePeak(piece.samples))], { type: 'audio/wav' });
+    const padded = new Float32Array(piece.samples.length + TAIL_SILENCE_SAMPLES);
+    padded.set(normalizePeak(piece.samples));
+    const wav = new Blob([encodeWav(padded)], { type: 'audio/wav' });
     this.wavs.set(index, wav);
     this.session.updatedAt = Date.now();
     void saveSession(this.session);

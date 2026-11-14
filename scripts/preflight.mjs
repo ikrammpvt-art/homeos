@@ -41,7 +41,7 @@ origins.length === 0 || origins.includes('https://homeos.in')
 process.env.TRUST_PROXY === '1'
   ? ok('Settings', 'TRUST_PROXY=1 (correct behind Cloudflare)')
   : warn('Settings', 'TRUST_PROXY is not 1. On Cloud Run behind Cloudflare it must be 1, or every visitor shares one rate-limit bucket');
-process.env.GROQ_API_KEY ? ok('Settings', 'GROQ_API_KEY is set') : warn('Settings', 'GROQ_API_KEY not set: voice transcription will not work');
+process.env.LEMONFOX_API_KEY ? ok('Settings', 'LEMONFOX_API_KEY is set') : warn('Settings', 'LEMONFOX_API_KEY not set: no voice backup when Gemini fails');
 process.env.GEMINI_API_KEY ? ok('Settings', 'GEMINI_API_KEY is set') : warn('Settings', 'GEMINI_API_KEY not set: AI case analysis will not work');
 
 // ---------- Supabase ----------

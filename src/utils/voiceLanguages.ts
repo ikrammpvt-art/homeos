@@ -1,7 +1,7 @@
 /**
- * Languages offered in the voice window: the language spoken in the room. The transcript is always in English.
- * "Mixed" means Hindi, Marathi and English mixed; any other choice tells the AI the main spoken language
- * (server: spokenLanguageName in geminiAudioTranscribe.js).
+ * Languages offered in the voice window: the language spoken in the room. The server tells Lemonfox this
+ * language ("Mixed" is told Hindi; see lemonfoxLanguageFor in lemonfoxSpeech.js). Hindi and Marathi are
+ * then put into English letters word for word; nothing is translated.
  */
 export interface VoiceLanguage {
   value: string;
@@ -10,6 +10,7 @@ export interface VoiceLanguage {
 
 export const VOICE_LANGUAGES: VoiceLanguage[] = [
   { value: 'en-IN', label: 'Spoken: Hindi, Marathi, English mixed' },
+  { value: 'en', label: 'English only' },
   { value: 'hi-IN', label: 'हिंदी Hindi' },
   { value: 'mr-IN', label: 'मराठी Marathi' },
   { value: 'gu-IN', label: 'ગુજરાતી Gujarati' },
