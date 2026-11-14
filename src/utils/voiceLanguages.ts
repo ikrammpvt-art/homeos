@@ -1,7 +1,7 @@
 /**
- * Languages offered in the voice window. "Mixed" lets Whisper detect the language of each piece (Hindi,
- * Marathi and English mixed); every other choice forces that language for the whole recording, which is
- * more accurate when the patient speaks only that language. The server maps the code with whisperLanguageFor.
+ * Languages offered in the voice window: the language spoken in the room. The transcript is always in English.
+ * "Mixed" means Hindi, Marathi and English mixed; any other choice tells the AI the main spoken language
+ * (server: spokenLanguageName in geminiAudioTranscribe.js).
  */
 export interface VoiceLanguage {
   value: string;
@@ -9,7 +9,7 @@ export interface VoiceLanguage {
 }
 
 export const VOICE_LANGUAGES: VoiceLanguage[] = [
-  { value: 'en-IN', label: 'Mixed: Hindi, Marathi, English (detects each part)' },
+  { value: 'en-IN', label: 'Spoken: Hindi, Marathi, English mixed' },
   { value: 'hi-IN', label: 'हिंदी Hindi' },
   { value: 'mr-IN', label: 'मराठी Marathi' },
   { value: 'gu-IN', label: 'ગુજરાતી Gujarati' },

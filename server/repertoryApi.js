@@ -11,9 +11,9 @@ import { getAuditLogs, appendAuditLog } from './auditService.js';
 import { handleSheetsApi, handleGoogleCallback } from './sheetsApi.js';
 import { runSheetsSyncOnce } from './sheetsWorker.js';
 import { analyzeVoiceConsultationDynamically, analyzeVoiceWithGemini } from './aiVoiceSynthesizer.js';
-import { transcribeAudioDetailed, speechServicesSet } from './groqWhisperService.js';
+import { translateAudioToEnglish, speechServicesSet } from './groqWhisperService.js';
+import { transcribeToEnglish } from './geminiAudioTranscribe.js';
 import { transcribeChunk, MAX_CHUNK_BODY_BYTES } from './voiceChunkApi.js';
-import { loadRemedyVocabulary } from './voiceVocabulary.js';
 import { buildTranscript, isMeaningfulTranscript, voiceLabelMode } from './voiceTranscript.js';
 import { checkGeminiKey, geminiApiKey } from './geminiModels.js';
 import { 
@@ -1147,11 +1147,18 @@ async function handleRequest(req, res, next) {
           const cleanBase64 = (body.audioBase64.includes(',') ? body.audioBase64.split(',')[1] : body.audioBase64).trim();
           const audioBuffer = Buffer.from(cleanBase64, 'base64');
           const magicBytes = audioBuffer.slice(0, 4).toString('hex');
-          console.log(`[AI Voice Groq] Transcribing ${audioBuffer.length} bytes (magic: ${magicBytes}) with Groq Whisper Large-v3 (${body.language || 'auto'})...`);
-          const heard = await transcribeAudioDetailed(audioBuffer, body.mimeType || 'audio/webm', body.language, { remedies: loadRemedyVocabulary(getDatabase()) });
-          transcript = heard.text;
-          whisperInfo = { detectedLanguage: heard.detectedLanguage || '-', retriedAsHindi: heard.retriedAsHindi };
-          console.log(`[AI Voice Groq] Transcription complete (${transcript.length} chars, whisper language=${whisperInfo.detectedLanguage}, hindiSecondPass=${whisperInfo.retriedAsHindi}).`);
+          const mimeType = body.mimeType || 'audio/webm';
+          console.log(`[AI Voice] Writing out ${audioBuffer.length} bytes (magic: ${magicBytes}) in English (${body.language || 'auto'})...`);
+          // Gemini listens and writes English with speaker labels; Whisper's English translation is the backup.
+          const english = await transcribeToEnglish(audioBuffer, mimeType, { language: body.language, budgetMs: 120000, timeoutMs: 90000 });
+          if (english) {
+            transcript = english.lines.map(l => l.text).join('\n');
+            whisperInfo = { detectedLanguage: 'english (gemini)', retriedAsHindi: false };
+          } else {
+            transcript = (await translateAudioToEnglish(audioBuffer, mimeType)).text;
+            whisperInfo = { detectedLanguage: 'english (whisper)', retriedAsHindi: false };
+          }
+          console.log(`[AI Voice] Written out (${transcript.length} chars, by ${whisperInfo.detectedLanguage}).`);
         }
         timing.whisper = Date.now() - timing.started - timing.upload;
 

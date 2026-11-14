@@ -64,7 +64,6 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const [isPaused, setIsPaused] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0); // in seconds, up to 3600 (1 hr)
   const [transcript, setTranscript] = useState(() => currentVisit?.caseHistory?.audioTranscript || '');
-  const [liveInterimText, setLiveInterimText] = useState('');
   const [analysisResult, setAnalysisResult] = useState<HindiCaseAnalysisResult | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [activeTab, setActiveTab] = useState<'analysis' | 'rubrics' | 'transcript' | 'summary'>('analysis');
@@ -293,8 +292,6 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
 
   const onPiecesUpdate = (update: RecorderUpdate) => {
     setPieces(update);
-    // Hindi and Marathi arrive in Devanagari (Whisper is most accurate that way); shown in English letters like the final transcript.
-    setLiveInterimText(containsDevanagari(update.text) ? devanagariToEnglishAlphabet(update.text) : update.text);
     if (update.micLost && isRecordingRef.current && !isPausedRef.current) {
       setMicLost(true);
       setIsPaused(true);
@@ -310,7 +307,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     setSoundDetected(!isPausedRef.current && value > 0.01);
   };
 
-  // Records in pieces that are written out during the consultation; the one-file recorder is the fallback.
+  // Records in pieces that are written out after Stop; the one-file recorder is the fallback.
   const startRecording = async () => {
     if (chunkedRef.current) {
       alert('An earlier recording is still being written out. Wait for it, or press Clear, before starting a new one.');
@@ -322,7 +319,6 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
         await recorder.start();
         chunkedRef.current = recorder;
         setPieces(null);
-        setLiveInterimText('');
         setSavedRecording(null);
         beginRecordingState();
         return;
@@ -571,7 +567,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     sendAudio(kept.blob, kept.mimeType, language);
   };
 
-  // Waits for the pieces, then sends the written-out text for speaker labels and the case analysis.
+  // Waits for the pieces to be written out in English, then sends the text for the case analysis.
   const finishChunked = async (recorder: ChunkedVoiceRecorder, run: () => Promise<FinishResult>) => {
     setIsFinishing(true);
     const r = await run();
@@ -647,7 +643,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     }
   };
 
-  // High-Speed Groq Whisper Large-v3 Scribe + Gemini Flash Repertory Engine
+  // Sends the English transcript (or, from the one-file recorder, the audio) for the case analysis.
   const handleAnalyzePayload = async (payload: { audioBase64?: string; transcript?: string; mimeType?: string; language?: string }): Promise<'ok' | 'no-speech' | 'failed'> => {
     setIsAnalyzing(true);
     setIsFinishing(false);
@@ -818,7 +814,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                 </h2>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                {`For ${boundName}. `}{isRecording ? 'Press Minimize, or drag this bar, to shrink it into the island and keep working anywhere.' : 'Record up to 1 hour. It is written out and matched to repertory rubrics.'}
+                {`For ${boundName}. `}{isRecording ? 'Press Minimize, or drag this bar, to shrink it into the island and keep working anywhere.' : 'Record up to 1 hour. It is written out in English and matched to repertory rubrics.'}
               </p>
             </div>
           </div>
@@ -1013,21 +1009,9 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
               )}
 
               {chunkedRef.current && (
-                <div className="bg-slate-950/60 rounded-xl border border-slate-800 p-4 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-slate-200">Written so far</span>
-                    <span className="text-slate-400" aria-live="polite">
-                      {!pieces || pieces.total === 0
-                        ? 'The first part is written out after about 20 seconds of talk'
-                        : `${pieces.done} of ${pieces.total} parts written${pieces.heldBy === 'network' ? ', waiting for the internet' : pieces.heldBy === 'busy' ? ', speech service busy, trying again' : ''}${pieces.failed ? `, ${pieces.failed} to try again` : ''}`}
-                    </span>
-                  </div>
-                  {liveInterimText ? (
-                    <p className="text-xs leading-relaxed text-slate-300 max-h-28 overflow-y-auto whitespace-pre-line">
-                      {liveInterimText.split('\n').slice(-6).join('\n')}
-                    </p>
-                  ) : null}
-                </div>
+                <p className="text-xs text-slate-400">
+                  Only recording now. The whole consultation is written out in English after you press Stop.
+                </p>
               )}
 
               {/* Action Buttons inside Recording Console */}
@@ -1072,19 +1056,19 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
               <div className="mx-auto w-10 h-10 rounded-full border-4 border-teal-200 dark:border-teal-900 border-t-teal-700 dark:border-t-teal-400 animate-spin motion-reduce:animate-none" aria-hidden="true" />
               <h3 className="text-base font-semibold text-teal-950 dark:text-teal-200">
                 {isAnalyzing
-                  ? 'Labelling who spoke and reading the case'
+                  ? 'Reading the case'
                   : pieces && pieces.total > 0
-                    ? `Writing out the last parts: ${pieces.done} of ${pieces.total} done`
+                    ? `Writing it out in English: ${pieces.done} of ${pieces.total} parts done`
                     : 'Preparing the recording'}
               </h3>
               <p className="text-xs text-teal-800 dark:text-teal-300 max-w-lg mx-auto">
                 {isAnalyzing
-                  ? 'Usually under a minute. The words stay exactly as heard; the AI only adds Doctor / Patient labels and the case notes.'
+                  ? 'Usually under 30 seconds. The English transcript is done; the AI is now writing the case notes and rubrics.'
                   : pieces?.heldBy === 'network'
                     ? 'No internet right now. The recording is saved on this computer and is sent as soon as the connection is back.'
                     : pieces?.heldBy === 'busy'
-                      ? 'The free speech service is busy. The parts are kept and sent again in a moment.'
-                      : 'Each part is written out as soon as it arrives.'}
+                      ? 'The speech service is busy. The parts are kept and sent again in a moment.'
+                      : 'Several parts are written out at the same time.'}
               </p>
               {isFinishing && chunkedRef.current && pieces?.heldBy === 'network' && (
                 <button
@@ -1527,7 +1511,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
         <div className="p-4 bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
             <Volume2 className="w-4 h-4 text-teal-700 dark:text-teal-400" />
-            <span>Voice intake supports Hindi, Marathi & Indian English accents</span>
+            <span>Speak Hindi, Marathi, English or a mix; the transcript is in English</span>
           </div>
 
           {appliedToast && (

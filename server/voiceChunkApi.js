@@ -1,16 +1,22 @@
 /**
- * POST /api/ai-voice/chunk: writes out one piece (up to about 30 s) of a consultation while it is still
- * being recorded. The browser keeps every piece until it is written out, so a failed piece is sent again
- * instead of losing the consultation. Nothing is stored on the server.
+ * POST /api/ai-voice/chunk: writes out one piece (up to about a minute) of a consultation in English, after
+ * the doctor presses Stop (several pieces at once). Gemini listens to the piece and writes it in English with
+ * Doctor / Patient labels; if it cannot, Whisper's own English translation is used instead. The browser keeps
+ * every piece until it is written out, so a failed piece is sent again instead of losing the consultation.
+ * Nothing is stored on the server.
  */
 
-import { transcribeAudioDetailed, whisperLanguageFor } from './groqWhisperService.js';
+import { translateAudioToEnglish } from './groqWhisperService.js';
+import { transcribeToEnglish } from './geminiAudioTranscribe.js';
+import { geminiApiKey } from './geminiModels.js';
 import { loadRemedyVocabulary, buildRemedyIndex, correctRemedyNames } from './voiceVocabulary.js';
 
-// A 30 s piece is about 1 MB as 16 kHz WAV; the cap leaves room for a slow phone that sends longer pieces.
+// A 60 s piece is about 2 MB as 16 kHz WAV; the cap leaves room for a slow phone that sends longer pieces.
 export const MAX_CHUNK_AUDIO_BYTES = 6 * 1024 * 1024;
 export const MAX_CHUNK_BODY_BYTES = 9 * 1024 * 1024;
 const CHUNK_BUDGET_MS = 60000;
+// Gemini gets this much of the minute; the rest is left for the Whisper backup.
+const GEMINI_BUDGET_MS = 35000;
 const ALLOWED_MIME = /^audio\/(wav|x-wav|wave|webm|ogg|mp4|mpeg)$/;
 
 let remedyIndex = null;
@@ -20,6 +26,7 @@ function remedyHelpers(database) {
   return { remedies, index: remedyIndex };
 }
 
+const hasGeminiKey = () => { const key = geminiApiKey(); return !!key && key !== 'OFFLINE'; };
 const fail = (status, payload) => ({ status, payload: { success: false, ...payload } });
 
 /** Checks the request, writes out the piece, and returns { status, payload } for the route to send. */
@@ -36,31 +43,31 @@ export async function transcribeChunk(body, { database = null, fetchImpl = fetch
   if (audio.length > MAX_CHUNK_AUDIO_BYTES) return fail(413, { tooLarge: true, error: 'The audio piece is too large.' });
 
   const language = String(body?.language || '').slice(0, 12);
-  const hint = whisperLanguageFor(String(body?.languageHint || '').slice(0, 12)) || 'hi';
-  const context = String(body?.context || '').slice(-1000);
-  const { remedies, index: remedyIndexMap } = remedyHelpers(database);
+  const { index: remedyIndexMap } = remedyHelpers(database);
+  const fixNames = lines => lines
+    .map(l => ({ text: correctRemedyNames(l.text, remedyIndexMap), unsure: l.unsure }))
+    .filter(l => l.text.trim());
+  const started = Date.now();
+
+  const problems = [];
+  const english = await transcribeToEnglish(audio, mimeType, { language, apiKey: geminiApiKey(), fetchImpl, budgetMs: GEMINI_BUDGET_MS, problems });
+  if (english) {
+    return { status: 200, payload: { success: true, index, lines: fixNames(english.lines), dropped: 0, language: 'english', engine: 'gemini' } };
+  }
+  if (problems.length) console.warn(`[AI Voice chunk] piece ${index}: Gemini could not write it out (${[...new Set(problems)].join(',')}); using Whisper's translation`);
 
   try {
-    const heard = await transcribeAudioDetailed(audio, mimeType, language, {
-      fetchImpl, remedies, context, fallbackLanguage: hint, retryLoops: true, retryBusy: false, budgetMs: CHUNK_BUDGET_MS,
+    const heard = await translateAudioToEnglish(audio, mimeType, {
+      fetchImpl, retryBusy: false, budgetMs: Math.max(20000, CHUNK_BUDGET_MS - (Date.now() - started)),
     });
-    const lines = heard.lines
-      .map(l => ({ text: correctRemedyNames(l.text, remedyIndexMap), unsure: l.unsure }))
-      .filter(l => l.text.trim());
     return {
       status: 200,
-      payload: {
-        success: true,
-        index,
-        lines,
-        dropped: heard.dropped,
-        language: heard.detectedLanguage || '',
-        redo: heard.redo || null,
-      },
+      payload: { success: true, index, lines: fixNames(heard.lines), dropped: heard.dropped, language: 'english', engine: heard.service },
     };
   } catch (err) {
     console.error(`[AI Voice chunk] piece ${index} failed: ${String(err.message).slice(0, 200)}`);
-    if (/Missing required environment variable/.test(err.message)) {
+    // No Whisper key is only "not set up" when there is no Gemini key either; otherwise Gemini failed for now.
+    if (/Missing required environment variable/.test(err.message) && !hasGeminiKey()) {
       return fail(503, { notSetUp: true, error: 'The speech service is not set up on the server.' });
     }
     if (err.status === 429) {

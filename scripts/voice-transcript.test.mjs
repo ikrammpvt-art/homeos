@@ -578,6 +578,29 @@ const byService = ({ groq, lemonfox }) => {
 };
 const bothKeys = { GROQ_API_KEY: 'test-groq', LEMONFOX_API_KEY: 'test-lemonfox' };
 
+test('Gemini over its per-minute limit: waits what Google asks (once, up to 20 s) and asks the same model again', async () => {
+  const quota = delay => ({ ok: false, status: 429, json: async () => ({ error: { status: 'RESOURCE_EXHAUSTED', details: [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: delay }] } }) });
+  const good = { ok: true, json: async () => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'fine' }] } }] }) };
+  const asked = [];
+  const waits = [];
+  let out = await generateWithGemini({
+    apiKey: 'k', prompt: 'p', models: [{ name: 'fast' }, { name: 'slow' }], sleepImpl: async ms => { waits.push(ms); },
+    fetchImpl: async url => { asked.push(url.match(/models\/(\w+):/)[1]); return asked.length === 1 ? quota('7s') : good; },
+  });
+  assert.equal(out.model, 'fast');
+  assert.deepEqual(asked, ['fast', 'fast']);
+  assert.deepEqual(waits, [7000]);
+
+  // A long wait, or a second 429, moves on to the next model as before.
+  asked.length = 0; waits.length = 0;
+  out = await generateWithGemini({
+    apiKey: 'k', prompt: 'p', models: [{ name: 'fast' }, { name: 'slow' }], sleepImpl: async ms => { waits.push(ms); },
+    fetchImpl: async url => { asked.push(url.match(/models\/(\w+):/)[1]); return url.includes('/fast:') ? quota('45s') : good; },
+  });
+  assert.equal(out.model, 'slow');
+  assert.deepEqual(waits, []);
+});
+
 test('Groq out of free minutes or refusing its key: the piece goes to Lemonfox', async () => withSpeechKeys(bothKeys, async () => {
   for (const status of [429, 401, 503]) {
     const r = byService({ groq: failure(status), lemonfox: answer('hindi', ['सिर में दर्द है']) });

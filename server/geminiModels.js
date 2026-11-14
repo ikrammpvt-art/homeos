@@ -9,6 +9,8 @@
 const API = 'https://generativelanguage.googleapis.com/v1beta';
 const LIST_TTL_MS = 6 * 60 * 60 * 1000;
 const WANTED_OUTPUT_TOKENS = 32768;
+// Longest wait for Google's per-minute limit before the next model is tried instead.
+const QUOTA_WAIT_MAX_MS = 20000;
 
 // Used when the model list cannot be read. Both accept 65k output tokens.
 export const FALLBACK_MODELS = [
@@ -30,8 +32,19 @@ export function geminiApiKey(env = process.env) {
  * key off because it was found in public). Only these codes leave this function, never the message text.
  */
 export async function googleErrorReason(res) {
+  return (await googleErrorInfo(res)).reason;
+}
+
+/** Google's reason (see above) and, for HTTP 429, how long Google asks to wait (`retryDelay`, in ms; 0 if none). */
+export async function googleErrorInfo(res) {
   let body = null;
-  try { body = await res.json(); } catch { return ''; }
+  try { body = await res.json(); } catch { return { reason: '', retryDelayMs: 0 }; }
+  const details = Array.isArray(body?.error?.details) ? body.error.details : [];
+  const delay = String(details.find(d => typeof d?.retryDelay === 'string')?.retryDelay || '').match(/^(\d+(?:\.\d+)?)s$/);
+  return { reason: reasonOf(body), retryDelayMs: delay ? Math.ceil(Number(delay[1]) * 1000) : 0 };
+}
+
+function reasonOf(body) {
   const err = body?.error || {};
   if (/leaked/i.test(String(err.message || ''))) return 'KEY_LEAKED';
   const info = (Array.isArray(err.details) ? err.details : []).find(d => typeof d?.reason === 'string');
@@ -124,14 +137,18 @@ export async function geminiModels({ apiKey, fetchImpl = fetch, configured = (pr
  * Returns { text, model, finishReason } or null. Logs never contain patient text.
  * `problems` (an array) collects one short reason per failed try ("timeout", "http-429", "blocked-SAFETY",
  * "cut-off", "empty-STOP", "bad-answer", "network", "no-time"), so the screen can say why the AI did not help.
+ * `media` ([{ mimeType, data }], data in base64) is sent after the prompt, for example a recording to listen to.
+ * `responseSchema` (with `json`) makes the model answer in exactly that JSON shape.
  */
 export async function generateWithGemini({
   apiKey, prompt, json = false, temperature = 0, timeoutMs = 45000, deadlineAt = Infinity,
   accept = () => true, label = 'Gemini', fetchImpl = fetch, models = null, thinkingBudget = null, problems = null,
+  media = [], responseSchema = null, sleepImpl = ms => new Promise(r => setTimeout(r, ms)),
 }) {
   const note = reason => { if (Array.isArray(problems)) problems.push(reason); };
   const list = models || await geminiModels({ apiKey, fetchImpl });
   const attempts = list.map(model => ({ model, thinking: thinkingBudget }));
+  let waitedForQuota = false;
   for (let i = 0; i < attempts.length; i++) {
     const { model, thinking } = attempts[i];
     const remaining = deadlineAt - Date.now();
@@ -145,11 +162,12 @@ export async function generateWithGemini({
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
         signal: controller.signal,
         body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
+          contents: [{ parts: [{ text: prompt }, ...media.map(m => ({ inlineData: { mimeType: m.mimeType, data: m.data } }))] }],
           generationConfig: {
             temperature,
             maxOutputTokens: Math.min(WANTED_OUTPUT_TOKENS, model.outputTokenLimit || 8192),
             ...(json ? { responseMimeType: 'application/json' } : {}),
+            ...(json && responseSchema ? { responseSchema } : {}),
             ...(Number.isFinite(thinking) ? { thinkingConfig: { thinkingBudget: thinking } } : {}),
           },
         }),
@@ -160,9 +178,20 @@ export async function generateWithGemini({
         continue;
       }
       if (!res.ok) {
-        const reason = await googleErrorReason(res);
-        console.warn(`[${label}]: ${model.name} answered HTTP ${res.status}${reason ? ` (${reason})` : ''}; trying the next model`);
+        const { reason, retryDelayMs } = await googleErrorInfo(res);
         note(reason ? `http-${res.status}:${reason}` : `http-${res.status}`);
+        // Per-minute limit (free tier): waiting the few seconds Google asks for and asking the same fast model
+        // again beats moving to the next model, which was measured at 42 s instead of 9 s. Once per call.
+        if (res.status === 429 && !waitedForQuota && retryDelayMs > 0 && retryDelayMs <= QUOTA_WAIT_MAX_MS
+          && deadlineAt - Date.now() > retryDelayMs + 5000) {
+          waitedForQuota = true;
+          console.warn(`[${label}]: ${model.name} is over its per-minute limit; waiting ${Math.round(retryDelayMs / 1000)} s and asking it again`);
+          clearTimeout(timer);
+          await sleepImpl(retryDelayMs);
+          attempts.splice(i + 1, 0, attempts[i]);
+          continue;
+        }
+        console.warn(`[${label}]: ${model.name} answered HTTP ${res.status}${reason ? ` (${reason})` : ''}; trying the next model`);
         // A refused key is refused by every model: asking the others only wastes the time.
         if (res.status === 401 || res.status === 403 || /^API_KEY_|KEY_LEAKED/.test(reason)) break;
         continue;

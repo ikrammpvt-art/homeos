@@ -48,7 +48,7 @@ function installFakes({ whisper, gemini = 'ok' }) {
     const sb = supabaseAnswer(url, opts);
     if (sb) return sb;
     if (url.includes('api.groq.com')) {
-      calls.groq.push({ language: opts.body.get('language'), prompt: opts.body.get('prompt') });
+      calls.groq.push({ url, language: opts.body.get('language'), prompt: opts.body.get('prompt') });
       const next = whisper[Math.min(calls.groq.length - 1, whisper.length - 1)];
       return json(next);
     }
@@ -90,25 +90,19 @@ function call(method, url, body, token) {
 
 const audio = { audioBase64: `data:audio/webm;base64,${Buffer.from('fake-audio').toString('base64')}`, mimeType: 'audio/webm', language: 'en-IN' };
 const segs = texts => texts.map(text => ({ text, no_speech_prob: 0.01, avg_logprob: -0.2 }));
-const URDU = 'بھائی میرا سر ضد دے رہا ہے میری طبیت اچھی نہیں ہے';
 const ROMAN = 'bhai mera sar zid de raha hai meri tabiyat achhi nahi hai';
 
 test.beforeEach(() => { resetGeminiModelCache(); resetRateLimits?.(); delete process.env.GEMINI_API_KEY; });
 
-test('Hindi heard as Urdu: the audio is sent again as Hindi with the Devanagari style hint', async () => {
-  const calls = installFakes({ whisper: [
-    { language: 'urdu', text: URDU, segments: segs([URDU]) },
-    { language: 'hindi', text: ROMAN, segments: segs([ROMAN]) },
-  ] });
+test('one-file recording without Gemini: Whisper translates it into English (no Urdu, no Hindi script)', async () => {
+  const calls = installFakes({ whisper: [{ language: 'english', text: 'My head is hurting.', segments: segs(['My head is hurting.']) }] });
   const { status, body } = await call('POST', '/api/ai-voice-analyze', audio);
   assert.equal(status, 200);
-  assert.equal(calls.groq.length, 2);
-  assert.equal(calls.groq[0].language, null, 'first try lets Whisper detect (pure English visits stay English)');
-  assert.equal(calls.groq[1].language, 'hi');
-  assert.match(calls.groq[1].prompt, /acidity की problem/);
-  assert.equal(body.transcript, ROMAN);
-  assert.equal(body.result.hindiSecondPass, true);
-  assert.equal(body.result.whisperLanguage, 'urdu');
+  assert.equal(calls.groq.length, 1);
+  assert.equal(calls.groq[0].url, 'https://api.groq.com/openai/v1/audio/translations');
+  assert.equal(calls.groq[0].language, null);
+  assert.equal(body.transcript, 'My head is hurting.');
+  assert.equal(body.result.whisperLanguage, 'english (whisper)');
 });
 
 test('no AI key on the server: the real reason is reported, words kept as heard', async () => {

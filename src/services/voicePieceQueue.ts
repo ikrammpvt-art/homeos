@@ -1,6 +1,6 @@
 /**
- * Sends the pieces of a recording to be written out, one at a time and in order (each piece's prompt
- * uses the text of the one before). A piece that fails is tried again; nothing is thrown away.
+ * Sends the pieces of a recording to be written out, in order, `concurrency` at a time (1 by default).
+ * A piece that fails is tried again; nothing is thrown away.
  */
 import type { PieceLine, WrittenPiece } from '../utils/voicePieces';
 
@@ -48,6 +48,7 @@ export class VoicePieceQueue {
     private readonly send: SendPiece,
     private readonly onChange: (summary: QueueSummary) => void = () => {},
     private readonly sleep: (ms: number) => Promise<void> = ms => new Promise(r => setTimeout(r, ms)),
+    private readonly concurrency = 1,
   ) {}
 
   /** Adds a piece that is saved and ready to send. Already written pieces (a resumed recording) are passed as done. */
@@ -76,6 +77,12 @@ export class VoicePieceQueue {
   /** Stops sending after the piece in flight; whenIdle() then resolves. Pieces stay as they are. */
   hold() { this.held = true; }
 
+  /** Ends a hold and sends what is waiting (failed pieces stay failed; see retryFailed). */
+  release() {
+    this.held = false;
+    this.kick();
+  }
+
   pieces(): QueuedPiece[] {
     return [...this.items.values()].sort((a, b) => a.index - b.index);
   }
@@ -100,7 +107,8 @@ export class VoicePieceQueue {
 
   private kick() {
     if (this.running || this.held) return;
-    this.running = this.loop().finally(() => { this.running = null; });
+    const workers = Array.from({ length: Math.max(1, this.concurrency) }, () => this.loop());
+    this.running = Promise.all(workers).then(() => {}).finally(() => { this.running = null; });
   }
 
   private nextWaiting(): QueuedPiece | undefined {

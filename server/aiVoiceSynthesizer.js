@@ -6,6 +6,9 @@
 
 import { generateWithGemini, geminiApiKey } from './geminiModels.js';
 
+// Without a limit gemini-2.5-flash thought for over 20 s on a 4-line consultation; this keeps the case reading quick.
+export const ANALYSIS_THINKING_BUDGET = 1024;
+
 export function extractClinicalFeatures(transcript) {
   const text = (transcript || '').toLowerCase();
 
@@ -618,7 +621,7 @@ export function analyzeVoiceConsultationDynamically(database, transcript) {
  * Tries the available Gemini models in turn within `budgetMs` (90 s unless the route has more time left),
  * then falls back to offline matching. Failed tries are added to `problems` (see generateWithGemini).
  */
-export async function analyzeVoiceWithGemini(database, transcript, apiKey, { budgetMs = 90000, problems = null } = {}) {
+export async function analyzeVoiceWithGemini(database, transcript, apiKey, { budgetMs = 90000, problems = null, thinkingBudget = ANALYSIS_THINKING_BUDGET } = {}) {
   const geminiKey = apiKey !== undefined && apiKey !== null && apiKey !== ''
     ? apiKey
     : (apiKey === '' ? '' : geminiApiKey());
@@ -722,6 +725,7 @@ CRITICAL INSTRUCTIONS:
       timeoutMs: Math.max(60000, Math.round(budgetMs * 0.6)),
       deadlineAt,
       problems,
+      thinkingBudget,
       label: 'Voice analysis',
       accept: text => { try { JSON.parse(cleanOf(text)); return true; } catch { return false; } },
     });

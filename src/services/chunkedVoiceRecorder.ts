@@ -1,16 +1,22 @@
 /**
- * Records a consultation in pieces and has each piece written out while the consultation goes on.
- * Microphone (raw, no call-style filters) -> 16 kHz mono -> pieces cut at pauses -> saved on this device ->
- * sent to /api/ai-voice/chunk in order. Stop only has to wait for the last piece.
+ * Records a consultation in pieces and has them written out in English after Stop.
+ * Microphone (raw, no call-style filters) -> 16 kHz mono -> pieces cut at pauses -> saved on this device.
+ * Nothing is sent while recording (writing out during the talk made it less accurate); on Stop the pieces
+ * go to /api/ai-voice/chunk, PARALLEL_PIECES at a time, and come back in order.
  */
 import { apiFetch } from './apiClient';
 import { VoicePieceQueue, type QueueSummary, type SendOutcome } from './voicePieceQueue';
 import { deleteSession, loadPieces, savePiece, saveSession, updatePiece, type SavedSession } from './voiceRecordingStore';
 import { bytesToBase64, encodeWav, normalizePeak, Resampler, rms, SPEECH_SAMPLE_RATE } from '../utils/voiceAudio';
 import { MIN_SPEECH_SECONDS, VoiceChunker, type ChunkerOptions, type VoicePiece } from '../utils/voiceChunker';
-import { contextBefore, joinPieces, mainLanguage, unsureCount, type WrittenPiece } from '../utils/voicePieces';
+import { joinPieces, mainLanguage, unsureCount } from '../utils/voicePieces';
 
 const WORKLET_URL = '/voice/pcm-capture-worklet.js';
+// Pieces written out at the same time after Stop: a 15-minute talk is about 18 pieces, so 6 rounds.
+const PARALLEL_PIECES = 3;
+// Longer pieces than live writing used: the AI hears more of the talk at once and tells the voices apart better.
+// A piece is saved on the device only once it is cut, so a crash can lose at most the last minute.
+const PIECE_LENGTHS: ChunkerOptions = { minSeconds: 40, maxSeconds: 55 };
 
 export interface RecorderUpdate extends QueueSummary {
   /** What has been written out so far, in order. */
@@ -42,7 +48,7 @@ export function chunkedRecordingSupported(): boolean {
 const newId = () => (crypto?.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
 /** One piece to the server, as the queue's send function. Pieces live in memory and, as a backup, on the device. */
-async function sendPiece(wav: Blob | undefined, index: number, written: WrittenPiece[], language: string): Promise<SendOutcome> {
+async function sendPiece(wav: Blob | undefined, index: number, language: string): Promise<SendOutcome> {
   if (!wav) return { ok: false, kind: 'rejected' };
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, kind: 'offline' };
   let resp: Response;
@@ -56,8 +62,6 @@ async function sendPiece(wav: Blob | undefined, index: number, written: WrittenP
         mimeType: 'audio/wav',
         index,
         language,
-        languageHint: mainLanguage(written) || '',
-        context: contextBefore(written, index),
       }),
     });
   } catch {
@@ -92,16 +96,20 @@ export class ChunkedVoiceRecorder {
   private session: SavedSession;
 
   constructor(private readonly opts: RecorderOptions, existing?: SavedSession) {
-    this.chunker = new VoiceChunker(opts.chunker);
+    this.chunker = new VoiceChunker(opts.chunker ?? PIECE_LENGTHS);
     this.sessionId = existing?.id || newId();
     this.session = existing || { id: this.sessionId, visitId: opts.visitId, language: opts.language, startedAt: Date.now(), updatedAt: Date.now(), seconds: 0 };
     this.queue = new VoicePieceQueue(
-      (index, written) => sendPiece(this.wavs.get(index), index, written, this.session.language),
+      index => sendPiece(this.wavs.get(index), index, this.session.language),
       summary => {
         this.saveResults();
         this.opts.onUpdate({ ...summary, text: joinPieces(this.queue.written()), micLost: this.micLost });
       },
+      undefined,
+      PARALLEL_PIECES,
     );
+    // Held until stop() or retryFailed(): pieces are only saved while the consultation goes on.
+    this.queue.hold();
   }
 
   get id() { return this.sessionId; }
@@ -167,12 +175,13 @@ export class ChunkedVoiceRecorder {
   }
 
   /**
-   * Ends the recording and waits until every piece is written out (or has failed after its tries).
-   * Pieces stay saved on the device until `discard()`, so a failure can be tried again later.
+   * Ends the recording, sends the pieces, and waits until every piece is written out (or has failed after
+   * its tries). Pieces stay saved on the device until `discard()`, so a failure can be tried again later.
    */
   async stop(): Promise<FinishResult> {
     this.takePiece(this.chunker.flush());
     this.release();
+    this.queue.release();
     await this.queue.whenIdle();
     return this.result();
   }

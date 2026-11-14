@@ -16,6 +16,8 @@ const { resetRateLimits } = await import('../server/authGate.js');
 const { transcribeAudioDetailed, whisperLanguageFor } = await import('../server/groqWhisperService.js');
 const { whisperPrompt, estimateWhisperTokens, CODE_MIXED_HINT, spokenName, buildRemedyIndex, correctRemedyNames, loadRemedyVocabulary } = await import('../server/voiceVocabulary.js');
 const { segmentsToLines } = await import('../server/voiceTranscript.js');
+const { resetGeminiModelCache } = await import('../server/geminiModels.js');
+const { parseTurns, turnsToLines, buildEnglishTranscriptPrompt, geminiCanListen } = await import('../server/geminiAudioTranscribe.js');
 
 const realFetch = globalThis.fetch;
 const realLog = console.log;
@@ -47,16 +49,22 @@ function supabaseAnswer(url, opts) {
   return null;
 }
 
-// Plays Groq answers in order and records what each call asked for.
-function installGroq(answers) {
+// Plays Groq answers in order and records what each call asked for. `gemini` (optional) answers Gemini calls.
+function installGroq(answers, gemini = null) {
   const asked = [];
+  asked.gemini = [];
   globalThis.fetch = async (url, opts = {}) => {
     url = String(url);
     const sb = supabaseAnswer(url, opts);
     if (sb) return sb;
     if (url.includes('api.groq.com')) {
-      asked.push({ language: opts.body.get('language'), prompt: opts.body.get('prompt'), temperature: opts.body.get('temperature'), file: opts.body.get('file') });
+      asked.push({ url, model: opts.body.get('model'), language: opts.body.get('language'), prompt: opts.body.get('prompt'), temperature: opts.body.get('temperature'), file: opts.body.get('file') });
       return answers[Math.min(asked.length - 1, answers.length - 1)];
+    }
+    if (gemini && url.includes('generativelanguage.googleapis.com')) {
+      if (url.includes('/models?')) return json({ models: [{ name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'], outputTokenLimit: 65536 }] });
+      asked.gemini.push(JSON.parse(opts.body));
+      return gemini(asked.gemini.length);
     }
     throw new Error(`unexpected fetch in test: ${url}`);
   };
@@ -82,7 +90,8 @@ function call(body, token = 'doctor') {
 
 const wavPiece = { audioBase64: Buffer.from('RIFF-fake-wav').toString('base64'), mimeType: 'audio/wav', index: 3, language: 'en-IN', languageHint: 'mr', context: 'pehle ki baat' };
 
-test.beforeEach(() => { resetRateLimits(); process.env.GROQ_API_KEY = 'fake-groq'; });
+test.beforeEach(() => { resetRateLimits(); resetGeminiModelCache(); process.env.GROQ_API_KEY = 'fake-groq'; delete process.env.GEMINI_API_KEY; });
+const geminiText = text => json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }] });
 
 test('the repertory gives the vocabulary: most used remedies first, spoken short names', () => {
   const remedies = loadRemedyVocabulary(getDatabase(), 50);
@@ -167,18 +176,84 @@ test('a piece where Whisper looped is tried once more with a little randomness; 
   assert.equal(out.redo, 'loops');
 });
 
-test('chunk route: writes out one piece with the repertory vocabulary and the previous text', async () => {
-  const asked = installGroq([answer('hindi', [seg('Palsatila 200 do baar'), seg('aur kuch?', { avg_logprob: -1.3 })])]);
+test('chunk route without Gemini: Whisper translates the piece into English, remedy names fixed', async () => {
+  const asked = installGroq([answer('english', [seg('Palsatila 200 twice a day'), seg('anything else?', { avg_logprob: -1.3 })])]);
   const r = await call(wavPiece);
   assert.equal(r.status, 200);
   assert.equal(r.body.success, true);
   assert.equal(r.body.index, 3);
-  assert.deepEqual(r.body.lines, [{ text: 'Pulsatilla 200 do baar', unsure: false }, { text: 'aur kuch?', unsure: true }]);
+  assert.equal(r.body.language, 'english');
+  assert.equal(r.body.engine, 'groq');
+  assert.deepEqual(r.body.lines, [{ text: 'Pulsatilla 200 twice a day', unsure: false }, { text: 'anything else?', unsure: true }]);
   assert.equal(asked.length, 1);
-  assert.equal(asked[0].language, null, 'mixed mode lets Whisper detect each piece');
-  assert.match(asked[0].prompt, /Phosphorus/);
-  assert.match(asked[0].prompt, /pehle ki baat$/);
+  assert.match(asked[0].url, /\/audio\/translations$/, 'the translation address, not transcription');
+  assert.equal(asked[0].model, 'whisper-large-v3', 'only large-v3 translates');
+  assert.equal(asked[0].language, null);
+  assert.equal(asked[0].prompt, null, 'a prompt would pull Whisper back into Hindi');
   assert.equal(asked[0].file.name, 'consultation.wav');
+});
+
+test('chunk route with Gemini: it listens and answers in English with Doctor / Patient; Whisper is not used', async () => {
+  process.env.GEMINI_API_KEY = 'fake-gemini';
+  const turns = { turns: [
+    { speaker: 'Doctor', text: 'Since when do you have the headache?' },
+    { speaker: 'Patient', text: 'For two weeks.' },
+    { speaker: 'Patient', text: 'Worse at night, I took Palsatila 200.' },
+    { speaker: 'Unknown', text: 'Some [unclear] words.' },
+  ] };
+  const asked = installGroq([], () => geminiText(JSON.stringify(turns)));
+  const r = await call({ ...wavPiece, language: 'mr-IN' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.engine, 'gemini');
+  assert.deepEqual(r.body.lines, [
+    { text: 'Doctor: Since when do you have the headache?', unsure: false },
+    { text: 'Patient: For two weeks. Worse at night, I took Pulsatilla 200.', unsure: false },
+    { text: 'Some [unclear] words.', unsure: true },
+  ]);
+  assert.equal(asked.length, 0, 'Whisper not called');
+  const sent = asked.gemini[0];
+  const parts = sent.contents[0].parts;
+  assert.match(parts[0].text, /mostly Marathi/);
+  assert.equal(parts[1].inlineData.mimeType, 'audio/wav');
+  assert.equal(Buffer.from(parts[1].inlineData.data, 'base64').toString(), 'RIFF-fake-wav');
+  assert.equal(sent.generationConfig.thinkingConfig.thinkingBudget, 0);
+  assert.equal(sent.generationConfig.responseSchema.properties.turns.type, 'ARRAY');
+});
+
+test('chunk route: a Gemini answer in Urdu or Devanagari script is refused and Whisper translates instead', async () => {
+  process.env.GEMINI_API_KEY = 'fake-gemini';
+  const asked = installGroq([answer('english', [seg('My head is hurting.')])],
+    () => geminiText(JSON.stringify({ turns: [{ speaker: 'Patient', text: 'میرا سر درد دے رہا ہے' }] })));
+  const r = await call(wavPiece);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.engine, 'groq');
+  assert.deepEqual(r.body.lines, [{ text: 'My head is hurting.', unsure: false }]);
+  assert.ok(asked.gemini.length >= 1);
+});
+
+test('chunk route: Gemini down and no Whisper key is "try again", not "not set up"', async () => {
+  process.env.GEMINI_API_KEY = 'fake-gemini';
+  delete process.env.GROQ_API_KEY;
+  installGroq([], () => json({ error: 'busy' }, false, 503));
+  const r = await call(wavPiece);
+  assert.equal(r.status, 502);
+  assert.equal(r.body.retry, true);
+});
+
+test('English transcript helpers: shape, script and size checks', () => {
+  assert.equal(parseTurns('not json'), null);
+  assert.equal(parseTurns('{"x":1}'), null);
+  assert.deepEqual(parseTurns('```json\n{"turns":[{"speaker":"Nurse","text":"  hi  there "}]}\n```'), [{ speaker: 'Unknown', text: 'hi there' }]);
+  assert.equal(parseTurns(JSON.stringify({ turns: [{ speaker: 'Patient', text: 'मेरा सिर दर्द' }] })), null);
+  assert.deepEqual(parseTurns('{"turns":[]}'), [], 'no speech is a valid answer');
+  assert.deepEqual(turnsToLines([{ speaker: 'Unknown', text: 'a' }, { speaker: 'Unknown', text: 'b' }]), [{ text: 'a', unsure: false }, { text: 'b', unsure: false }]);
+  assert.match(buildEnglishTranscriptPrompt('en-IN'), /Hindi, Marathi, English, or a mix/);
+  assert.match(buildEnglishTranscriptPrompt('hi-IN'), /mostly Hindi/);
+  assert.equal(geminiCanListen(1000, 'audio/wav', 'k'), true);
+  assert.equal(geminiCanListen(1000, 'audio/wav', ''), false);
+  assert.equal(geminiCanListen(1000, 'audio/wav', 'OFFLINE'), false);
+  assert.equal(geminiCanListen(15 * 1024 * 1024, 'audio/wav', 'k'), false, 'too big to send inside one request');
+  assert.equal(geminiCanListen(1000, 'text/html', 'k'), false);
 });
 
 test('chunk route: busy Groq is passed back at once with a wait time, so the browser keeps the piece', async () => {

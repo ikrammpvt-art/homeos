@@ -41,9 +41,17 @@ const DEVANAGARI_LANGUAGES = new Set(['hi', 'mr']);
 // confidence (avg_logprob 0), so its lines are never marked unsure and never sent again as "English unsure".
 // Lemonfox gets no prompt: with any prompt (style hint or remedy names) it dropped the last seconds of a
 // piece in tests, every time. Without one it writes English words in Devanagari, which romanising fixes.
+// Translation into English: Groq has its own address and only whisper-large-v3 translates (turbo does not);
+// Lemonfox takes the usual address with translate=true.
 const SERVICES = {
-  groq: { name: 'Groq', keyName: 'GROQ_API_KEY', url: 'https://api.groq.com/openai/v1/audio/transcriptions', model: () => optionalEnv('GROQ_WHISPER_MODEL') || 'whisper-large-v3', prompt: true },
-  lemonfox: { name: 'Lemonfox', keyName: 'LEMONFOX_API_KEY', url: 'https://api.lemonfox.ai/v1/audio/transcriptions', model: () => '', prompt: false },
+  groq: {
+    name: 'Groq', keyName: 'GROQ_API_KEY', url: 'https://api.groq.com/openai/v1/audio/transcriptions', model: () => optionalEnv('GROQ_WHISPER_MODEL') || 'whisper-large-v3', prompt: true,
+    translate: { url: 'https://api.groq.com/openai/v1/audio/translations', model: () => 'whisper-large-v3', flag: false },
+  },
+  lemonfox: {
+    name: 'Lemonfox', keyName: 'LEMONFOX_API_KEY', url: 'https://api.lemonfox.ai/v1/audio/transcriptions', model: () => '', prompt: false,
+    translate: { url: 'https://api.lemonfox.ai/v1/audio/transcriptions', model: () => '', flag: true },
+  },
 };
 const serviceKey = service => optionalEnv(service.keyName).trim();
 // Groq failures the backup can do better on: out of free minutes, key refused, server down, network.
@@ -79,8 +87,10 @@ const isTransient = status => status === 429 || status >= 500;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /** One Whisper call, tried again on a busy / 5xx / network failure. Returns the parsed JSON answer. */
-async function callWhisper({ service = SERVICES.groq, audioBlob, ext, apiKey, language, prompt, temperature = 0, fetchImpl, waits, sleepImpl, deadlineAt, retryBusy = true }) {
+async function callWhisper({ service = SERVICES.groq, audioBlob, ext, apiKey, language, prompt, temperature = 0, fetchImpl, waits, sleepImpl, deadlineAt, retryBusy = true, translate = false }) {
   const name = `${service.name} Whisper`;
+  const url = translate ? service.translate.url : service.url;
+  const model = translate ? service.translate.model() : service.model();
   let lastError = null;
   for (let attempt = 0; attempt <= waits.length; attempt++) {
     const remaining = deadlineAt - Date.now();
@@ -88,10 +98,11 @@ async function callWhisper({ service = SERVICES.groq, audioBlob, ext, apiKey, la
 
     const formData = new FormData();
     formData.append('file', audioBlob, `consultation.${ext}`);
-    if (service.model()) formData.append('model', service.model());
+    if (model) formData.append('model', model);
     formData.append('temperature', String(temperature));
     formData.append('response_format', 'verbose_json');
-    if (language) formData.append('language', language);
+    if (translate && service.translate.flag) formData.append('translate', 'true');
+    if (language && !translate) formData.append('language', language);
     if (prompt && service.prompt) formData.append('prompt', prompt);
 
     // An hour of audio is written out in well under a minute; a hung request must not hold the server.
@@ -99,7 +110,7 @@ async function callWhisper({ service = SERVICES.groq, audioBlob, ext, apiKey, la
     const timer = setTimeout(() => controller.abort(), Math.min(ATTEMPT_TIMEOUT_MS, remaining));
     let retry = false;
     try {
-      const response = await fetchImpl(service.url, {
+      const response = await fetchImpl(url, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${apiKey}` },
         body: formData,
@@ -266,6 +277,46 @@ function hasForeignScript(text) {
   if (!letters.length) return false;
   const odd = letters.filter(ch => !/[\p{Script=Latin}\p{Script=Devanagari}\p{Script=Arabic}]/u.test(ch)).length;
   return odd / letters.length > 0.3;
+}
+
+/**
+ * The backup when Gemini cannot write a recording out: Whisper's own translation into English.
+ * Rougher than Gemini (no speaker labels, plainer wording) but every stretch of speech is kept.
+ * Same order and backup rule as transcribeAudioDetailed. No prompt: Whisper copies a prompt's
+ * language, and Lemonfox drops the last seconds with one. Returns { text, lines, dropped, service }.
+ */
+export async function translateAudioToEnglish(audioBuffer, mimeType = 'audio/webm', {
+  fetchImpl = fetch,
+  waits = RETRY_WAITS_MS,
+  sleepImpl = sleep,
+  budgetMs = TOTAL_BUDGET_MS,
+  retryBusy = true,
+} = {}) {
+  if (audioBuffer.length > GROQ_MAX_AUDIO_BYTES) throw new AudioTooLargeError(audioBuffer.length);
+  const order = [SERVICES.groq, SERVICES.lemonfox].filter(serviceKey);
+  if (!order.length) requireEnv(SERVICES.groq.keyName);
+
+  const cleanMime = (mimeType || 'audio/webm').split(';')[0];
+  const ext = cleanMime.includes('wav') ? 'wav' : cleanMime.includes('mp4') ? 'mp4' : (cleanMime.includes('ogg') ? 'ogg' : 'webm');
+  const base = { audioBlob: new Blob([audioBuffer], { type: cleanMime }), ext, fetchImpl, waits, sleepImpl, deadlineAt: Date.now() + budgetMs, retryBusy, translate: true };
+  let used = order[0];
+  let answer;
+  try {
+    answer = await callWhisper({ ...base, service: used, apiKey: serviceKey(used) });
+  } catch (err) {
+    const backup = order[1];
+    if (!backup || !backupHelps(err)) throw err;
+    console.warn(`[AI Voice ${used.name}] ${err.message.slice(0, 120)}; sending the piece to ${backup.name} instead`);
+    try {
+      answer = await callWhisper({ ...base, service: backup, apiKey: serviceKey(backup) });
+      used = backup;
+    } catch (backupErr) {
+      console.warn(`[AI Voice ${backup.name}] backup failed too: ${backupErr.message.slice(0, 120)}`);
+      throw err;
+    }
+  }
+  const heard = readAnswer(answer, LOW_CONFIDENCE_LOGPROB);
+  return { text: heard.text, lines: heard.lines, dropped: heard.dropped, service: used.name.toLowerCase() };
 }
 
 /** Same as transcribeAudioDetailed, text only. */
