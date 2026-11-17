@@ -1,4 +1,4 @@
-import type { OpdVisit } from '../types';
+import type { OpdVisit, Vitals } from '../types';
 
 /**
  * The patient's visits that came before the open one, newest first. Later visits are left out, so opening
@@ -42,4 +42,31 @@ export function addPreviousSynthesis(today: string, previous: string): string {
   if (!now.trim()) return prev;
   if (now.includes(prev)) return now;
   return `${now.trimEnd()}\n\n${prev}`;
+}
+
+export const NOT_RECORDED = 'Not recorded';
+
+const measured = (value: unknown): string => {
+  const text = String(value ?? '').trim();
+  return text === '-' ? '' : text;
+};
+
+/**
+ * The eight vitals saved on one past visit, in the case paper's order. Only what was saved is shown:
+ * a missing value reads "Not recorded" and BMI is not worked out again from height and weight.
+ */
+export function pastVisitVitals(vitals: Partial<Vitals> | null | undefined): { label: string; value: string }[] {
+  const v = vitals || {};
+  const show = (value: unknown, unit: string) => (measured(value) ? `${measured(value)}${unit}` : NOT_RECORDED);
+  const sys = measured(v.bpSys), dia = measured(v.bpDia);
+  return [
+    { label: 'BP (mmHg)', value: sys || dia ? `${sys || '?'}/${dia || '?'} mmHg` : NOT_RECORDED },
+    { label: 'Pulse (bpm)', value: show(v.pulseBpm, ' bpm') },
+    { label: 'Height (cm)', value: show(v.heightCm, ' cm') },
+    { label: 'Weight (kg)', value: show(v.weightKg, ' kg') },
+    { label: 'BMI', value: show(v.bmi, '') },
+    { label: 'SpO2 (%)', value: show(v.spo2Pct, '%') },
+    { label: 'RR (/min)', value: show(v.rrBpm, ' /min') },
+    { label: 'RBS (mg/dL)', value: show(v.bslR, ' mg/dL') },
+  ];
 }

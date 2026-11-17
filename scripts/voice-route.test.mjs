@@ -60,6 +60,7 @@ function installFakes({ whisper, gemini = 'ok' }) {
       const prompt = JSON.parse(opts.body).contents[0].parts[0].text;
       let text;
       if (/English letters \(Roman script\), word for word/.test(prompt)) text = '{}';
+      else if (/correcting a clinic consultation transcript/.test(prompt)) text = JSON.stringify({ lines: [{ n: 1, text: 'Mere sir mein tenderness ke patches aa rahe hain.' }, { n: 2, text: 'Neend nahi aati.' }] });
       else if (/who is speaking: D = Doctor/.test(prompt)) text = '1:P';
       else text = JSON.stringify({ caseSynthesis: 'Presenting complaints\n- Headache', physicalGenerals: {}, caseHistory: {} });
       return json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }] });
@@ -94,6 +95,21 @@ const segs = texts => texts.map(text => ({ text, no_speech_prob: 0.01, avg_logpr
 const ROMAN = 'bhai mera sar zid de raha hai meri tabiyat achhi nahi hai';
 
 test.beforeEach(() => { resetGeminiModelCache(); resetRateLimits?.(); delete process.env.GEMINI_API_KEY; delete process.env.VOICE_LABEL_MODE; delete process.env.VOICE_TRANSCRIBER; });
+
+test('one-file recording (VOICE_TRANSCRIBER=english): Lemonfox translates it into English, told Hindi for Mixed; no Gemini in the transcript', async () => {
+  process.env.VOICE_TRANSCRIBER = 'english';
+  process.env.GEMINI_API_KEY = 'fake-gemini';
+  const calls = installFakes({ whisper: [{ language: 'english', text: 'My head is hurting.', segments: segs(['My head is hurting.']) }] });
+  const { status, body } = await call('POST', '/api/ai-voice-analyze', audio);
+  assert.equal(status, 200);
+  assert.equal(calls.lemonfox.length, 1);
+  assert.equal(calls.lemonfox[0].translate, 'true');
+  assert.equal(calls.lemonfox[0].language, 'hi');
+  assert.equal(body.transcript, 'My head is hurting.');
+  assert.equal(body.result.speakerLabels, 'off');
+  assert.equal(calls.gemini, 1, 'Gemini only for the case analysis, not for the words');
+  assert.equal(body.result.whisperLanguage, 'english (lemonfox)');
+});
 
 test('one-file recording (default): Lemonfox writes it word for word, told Hindi for Mixed; no Gemini in the transcript', async () => {
   process.env.GEMINI_API_KEY = 'fake-gemini';
@@ -172,6 +188,47 @@ test('the speech service keeps failing: a plain error, no provider text sent to 
   assert.equal(status, 500);
   assert.equal(body.success, false);
   assert.ok(!/secret provider detail/.test(raw));
+});
+
+test('correction route: raw words back corrected line by line, doctors only, plain errors', async () => {
+  process.env.GEMINI_API_KEY = 'fake-gemini';
+  const calls = installFakes({ whisper: [] });
+  const r = await call('POST', '/api/ai-voice/correct', { transcript: 'mere sir mein tendars ke paiches aa rahe\nneend nahi aati', language: 'en-IN' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.success, true);
+  assert.equal(r.body.raw, 'mere sir mein tendars ke paiches aa rahe\nneend nahi aati', 'the raw words are returned unchanged');
+  assert.equal(r.body.corrected, 'Mere sir mein tenderness ke patches aa rahe hain.\nNeend nahi aati.');
+  assert.equal(r.body.changedLines, 2);
+  assert.equal(r.body.unsureLines, 0);
+  assert.equal(r.body.aiStatus, 'ok');
+  assert.deepEqual(r.body.lines.map(l => l.changed), [true, true]);
+  assert.equal(calls.gemini, 1);
+  assert.equal(calls.lemonfox.length, 0, 'no audio involved');
+
+  delete process.env.GEMINI_API_KEY;
+  const noKey = await call('POST', '/api/ai-voice/correct', { transcript: 'sir dard hai' });
+  assert.equal(noKey.status, 200);
+  assert.equal(noKey.body.aiStatus, 'no-key');
+  assert.equal(noKey.body.corrected, 'sir dard hai', 'without the AI the raw words are kept');
+
+  const empty = await call('POST', '/api/ai-voice/correct', { transcript: '.' });
+  assert.equal(empty.status, 400);
+  const reception = await call('POST', '/api/ai-voice/correct', { transcript: 'sir dard hai' }, 'reception');
+  assert.equal(reception.status, 403);
+  const noLogin = await call('POST', '/api/ai-voice/correct', { transcript: 'sir dard hai' }, '');
+  assert.equal(noLogin.status, 401);
+});
+
+test('one-file recording with transcribeOnly: the words come back for review, no analysis yet', async () => {
+  process.env.GEMINI_API_KEY = 'fake-gemini';
+  const calls = installFakes({ whisper: [{ language: 'hindi', text: 'मेरा सिर दर्द है', segments: segs(['मेरा सिर दर्द है']) }] });
+  const { status, body } = await call('POST', '/api/ai-voice-analyze', { ...audio, transcribeOnly: true });
+  assert.equal(status, 200);
+  assert.deepEqual(Object.keys(body).sort(), ['success', 'transcript', 'whisperLanguage']);
+  assert.equal(body.transcript, 'मेरा सिर दर्द है');
+  assert.equal(calls.gemini, 0, 'the analysis waits for the doctor\'s approval');
+  const silent = await call('POST', '/api/ai-voice-analyze', { ...audio, transcribeOnly: true });
+  assert.equal(silent.status, 200);
 });
 
 test('voice status route: yes/no only, never a key, doctors only', async () => {

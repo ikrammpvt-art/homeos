@@ -81,6 +81,8 @@ export interface MenstrualHistory {
   /** Doctor marked the whole section as not applicable; typed values are kept but not shown. */
   notApplicable?: boolean;
   lmp?: string;
+  /** Optional free text about the last period, typed by the doctor. */
+  lmpNotes?: string;
   cycleLength?: string;
   /** Free text, used when cycleLength is 'Other'. */
   cycleLengthOther?: string;
@@ -88,6 +90,8 @@ export interface MenstrualHistory {
   /** Free text, used when bleedingDuration is 'Other'. */
   bleedingDurationOther?: string;
   flow?: string;
+  /** Optional free text about the flow, typed by the doctor. */
+  flowNotes?: string;
   gravida?: string;
   para?: string;
   abortions?: string;
@@ -160,6 +164,25 @@ export interface FunctionalMatrix {
   timeline: TimelineNode[];
 }
 
+/**
+ * What one voice consultation produced, kept with the visit (saved by Apply Fill in the voice window).
+ * No screen edits it; the two case-paper boxes (audioTranscript, summaryOfTheCase) hold the approved copies.
+ */
+export interface VoiceCaseRecord {
+  /** What the speech service heard, in English letters; never changed. */
+  rawTranscript: string;
+  /** The AI's spelling-corrected version, before the doctor's edits. */
+  correctedTranscript: string;
+  /** What the doctor approved for the analysis (the corrected text with their edits). */
+  approvedTranscript: string;
+  caseSynthesis: string;
+  /** Rubrics the analysis suggested, with the patient's words that supported each. */
+  rubrics: { full_path: string; chapter: string; evidence?: string }[];
+  language: string;
+  analysedAt: string;
+  aiModelUsed?: string;
+}
+
 export interface CaseHistoryNotes {
   caseTakingMode: 'R' | 'D'; // Repertory / Detail
   chiefComplaints: string;
@@ -178,6 +201,7 @@ export interface CaseHistoryNotes {
   audioTranscript?: string;
   afterCaseTaking?: string;
   instructionsToFollow?: string;
+  voiceCase?: VoiceCaseRecord;
 }
 
 export interface PrescriptionItem {

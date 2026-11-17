@@ -8,6 +8,8 @@ export interface ExtractedRubricItem {
   full_path: string;
   remedy_count: number;
   source?: string;
+  /** The patient's own words from the transcript that the AI gave as support for this rubric. */
+  evidence?: string;
 }
 
 export interface HindiCaseAnalysisResult {

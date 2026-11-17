@@ -73,6 +73,15 @@ describe('menstrual: summary for case paper and past visits', () => {
     expect(resolveChoice('28 days', 'leftover')).toBe('28 days');
     expect(menstrualSummary({ bleedingDuration: 'Other', bleedingDurationOther: '10 days' })?.items).toEqual([{ label: 'Bleeding duration', value: '10 days' }]);
   });
+  it('shows the optional notes right after LMP and flow', () => {
+    expect(menstrualSummary({ lmp: '2026-10-05', lmpNotes: ' spotting after ', flow: 'Heavy', flowNotes: 'clots' })?.items).toEqual([
+      { label: 'LMP', value: '05-10-2026' },
+      { label: 'LMP details', value: 'spotting after' },
+      { label: 'Flow', value: 'Heavy' },
+      { label: 'Flow details', value: 'clots' },
+    ]);
+    expect(menstrualSummary({ lmpNotes: '  ', flowNotes: '' })).toBeNull();
+  });
   it('keeps a zero count', () => {
     expect(menstrualSummary({ gravida: '0', para: '0' })?.items).toEqual([{ label: 'GPAL', value: 'G0 P0' }]);
   });

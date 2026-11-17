@@ -291,7 +291,9 @@ async function deleteClinicPhotos(clinicId) {
 
 // Tables that hold a clinic's data, in the order they can be emptied (children before parents; the audit
 // trail goes last because deleting patients and visits writes new audit rows).
-const CLINIC_DATA_TABLES = ['whatsapp_messages', 'certificates', 'visits', 'patients', 'clinic_sheets', 'clinic_counters', 'audit_logs', 'hosted_clinics', 'clinic_members'];
+const CLINIC_DATA_TABLES = ['whatsapp_messages', 'certificates', 'visits', 'patients', 'clinic_sheets', 'clinic_profiles', 'clinic_counters', 'audit_logs', 'hosted_clinics', 'clinic_members'];
+// Tables from later migrations (0023). A project without that migration yet answers 404: nothing to delete there.
+const OPTIONAL_CLINIC_TABLES = new Set(['clinic_profiles']);
 
 /**
  * Platform admin API (reads, plus setting activation PINs). The caller (repertoryApi.js) has already checked
@@ -347,7 +349,7 @@ export async function handleAdminApi(req, res, pathname, sendJson, query, readJs
     if (!(await logAdmin(req, 'clinic_wipe', { code, members, patients, visits }))) { sendJson(503, { success: false, error: 'AUDIT_UNAVAILABLE', message: 'Could not write the admin log, so nothing was deleted.' }); return true; }
     for (const table of CLINIC_DATA_TABLES) {
       const d = await sbRequest(`/rest/v1/${table}?clinic_id=eq.${id}`, { method: 'DELETE' });
-      if (!d.ok) { sendJson(502, { success: false, error: 'WIPE_INCOMPLETE', message: `Stopped while deleting ${table}. Some data may already be gone; run it again to finish.` }); return true; }
+      if (!d.ok && !(d.status === 404 && OPTIONAL_CLINIC_TABLES.has(table))) { sendJson(502, { success: false, error: 'WIPE_INCOMPLETE', message: `Stopped while deleting ${table}. Some data may already be gone; run it again to finish.` }); return true; }
     }
     const photos = await deleteClinicPhotos(id);
     if (!photos.ok) { sendJson(502, { success: false, error: 'WIPE_INCOMPLETE', message: 'Stopped while deleting photos. You can run it again.' }); return true; }

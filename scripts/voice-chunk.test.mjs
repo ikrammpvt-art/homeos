@@ -123,6 +123,29 @@ test('lines keep Whisper\'s doubt and count what was dropped', () => {
   assert.equal(out.loops, 1);
 });
 
+test('chunk route (VOICE_TRANSCRIBER=english): Lemonfox translates the piece into English, told the spoken language; Gemini not used for the words', async () => {
+  process.env.VOICE_TRANSCRIBER = 'english';
+  process.env.GEMINI_API_KEY = 'fake-gemini';
+  const asked = installLemonfox([answer('english', [seg('I have had a headache for two weeks.'), seg('Palsatila 200 twice a day.')])],
+    () => assert.fail('Gemini must not write out the piece by default'));
+  const r = await call(wavPiece);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.engine, 'lemonfox');
+  assert.equal(r.body.language, 'english');
+  assert.deepEqual(r.body.lines, [{ text: 'I have had a headache for two weeks.', unsure: false }, { text: 'Pulsatilla 200 twice a day.', unsure: false }]);
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0].translate, 'true', 'asked for English');
+  assert.equal(asked[0].language, 'hi', 'Mixed is told Hindi so it is never taken for Urdu');
+  assert.equal(asked[0].prompt, null);
+  assert.equal(asked[0].file.name, 'consultation.wav');
+
+  await call({ ...wavPiece, language: 'mr-IN' });
+  assert.equal(asked[1].translate, 'true');
+  assert.equal(asked[1].language, 'mr');
+  await call({ ...wavPiece, language: 'en' });
+  assert.equal(asked[2].language, 'en');
+});
+
 test('chunk route (default, Lemonfox): word for word in the spoken language, remedy names fixed, foreign script [unclear]', async () => {
   process.env.GEMINI_API_KEY = 'fake-gemini';
   const asked = installLemonfox([answer('hindi', [seg('Palsatila 200 do baar लीजिए।'), seg('काफी 스트레스 है।', { avg_logprob: -0.2 })])],
@@ -156,7 +179,7 @@ test('Gemini way without a Gemini key: Lemonfox translates the piece into Englis
   assert.equal(asked.length, 1);
   assert.equal(asked[0].translate, 'true', 'asked for English');
   assert.equal(asked[0].model, null);
-  assert.equal(asked[0].language, null);
+  assert.equal(asked[0].language, 'hi', 'told the spoken language (Mixed = Hindi)');
   assert.equal(asked[0].prompt, null, 'Lemonfox drops the end of a piece when given a prompt');
   assert.equal(asked[0].file.name, 'consultation.wav');
 });

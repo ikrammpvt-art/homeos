@@ -39,6 +39,19 @@ import { ChunkedVoiceRecorder, chunkedRecordingSupported, type FinishResult, typ
 import { deleteSession, listSessions, type SavedSession } from '../services/voiceRecordingStore';
 import { levelFromRms } from '../utils/voicePieces';
 import { VOICE_LANGUAGES } from '../utils/voiceLanguages';
+import { buildVoiceCaseRecord, planApplyFill, SYNTHESIS_BOX, TRANSCRIPT_BOX, type ReviewedTranscript } from '../utils/voiceApply';
+
+/** The correction stage on screen: the raw words beside the corrected ones, until the doctor approves. */
+interface ReviewState {
+  raw: string;
+  corrected: string;
+  /** The corrected text with the doctor's edits; what Approve sends for the analysis. */
+  edited: string;
+  changedLines: number;
+  unsureLines: number;
+  aiStatus: 'ok' | 'no-key' | 'failed' | 'partial';
+  aiProblems: string[];
+}
 
 interface Props {
   isOpen: boolean;
@@ -56,7 +69,10 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     setActiveTab: setAppTab,
     selectedPatient,
     updateVisit,
-    addSymptom
+    addSymptom,
+    savedTick,
+    isVisitSaved,
+    syncStatus,
   } = useClinic();
 
   const [language, setLanguage] = useState<string>('en-IN');
@@ -67,7 +83,8 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const [analysisResult, setAnalysisResult] = useState<HindiCaseAnalysisResult | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [activeTab, setActiveTab] = useState<'analysis' | 'rubrics' | 'transcript' | 'summary'>('analysis');
-  const [appliedToast, setAppliedToast] = useState(false);
+  // Apply Fill: filling the two boxes, then waiting for the database to confirm the save.
+  const [applyPhase, setApplyPhase] = useState<null | 'saving' | 'saved' | 'not-saved'>(null);
   const [rubricsAppliedToast, setRubricsAppliedToast] = useState(false);
   const [soundDetected, setSoundDetected] = useState(false);
   // Minimised: the window shrinks to a floating pill so the doctor can keep using the case paper while recording.
@@ -88,7 +105,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const boundPatient = patients.find(p => p.id === boundVisit?.patientId);
   const boundName = boundPatient ? formatFullName(boundPatient, { withTitle: false }) : 'this patient';
   const onBoundVisit = Boolean(boundVisitId) && shownVisitId === boundVisitId;
-  const [pendingApply, setPendingApply] = useState<null | 'transcript' | 'synthesis' | 'rubrics'>(null);
+  const [pendingApply, setPendingApply] = useState<null | 'synthesis' | 'rubrics'>(null);
   const goToBoundVisit = () => {
     if (!boundVisit) return;
     setSelectedPatientId(boundVisit.patientId);
@@ -119,6 +136,11 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const [micLost, setMicLost] = useState(false);
   const [savedRecording, setSavedRecording] = useState<SavedSession | null>(null);
   const [heardNote, setHeardNote] = useState<{ unsure: number; dropped: number } | null>(null);
+  // The correction and review stage (between the words as heard and the analysis).
+  const [review, setReview] = useState<ReviewState | null>(null);
+  const [isCorrecting, setIsCorrecting] = useState(false);
+  // What the doctor approved, kept for the visit's voice record when Apply Fill saves.
+  const approvedRef = useRef<ReviewedTranscript | null>(null);
 
   // Helper to release hardware microphone stream and audio context cleanly
   const stopMediaStream = () => {
@@ -235,14 +257,13 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
 
   // Write results only into the visit this recording belongs to. Runs after a render, so it always
   // uses that visit's latest data rather than what was on screen when the analysis started.
-  // The transcript and the case synthesis are saved straight into that visit from any screen;
+  // Apply Fill (the transcript and the case synthesis) goes straight into that visit from any screen;
   // rubrics go to the open case paper, so they wait until that visit is on screen.
   useEffect(() => {
     if (!pendingApply || !analysisResult) return;
-    if (pendingApply === 'transcript' || pendingApply === 'synthesis') {
+    if (pendingApply === 'synthesis') {
       if (!boundVisit) return;
-      if (pendingApply === 'transcript') saveFullTranscript(analysisResult, boundVisit);
-      else applyCaseSynthesis(analysisResult, boundVisit);
+      applyCaseSynthesis(analysisResult, boundVisit);
       setPendingApply(null);
       return;
     }
@@ -253,6 +274,20 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     setPendingApply(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingApply, analysisResult, onBoundVisit, currentVisitId, boundVisit]);
+
+  // After Apply Fill: "saved" only once the database holds the visit exactly as shown (isVisitSaved);
+  // while the connection is down, say so instead of pretending.
+  useEffect(() => {
+    if ((applyPhase !== 'saving' && applyPhase !== 'not-saved') || !boundVisitId) return;
+    if (isVisitSaved(boundVisitId)) { setApplyPhase('saved'); return; }
+    if (syncStatus === 'error') setApplyPhase('not-saved');
+    else if (applyPhase === 'not-saved') setApplyPhase('saving');
+  }, [applyPhase, savedTick, syncStatus, boundVisitId, isVisitSaved]);
+  useEffect(() => {
+    if (applyPhase !== 'saved') return;
+    const t = setTimeout(() => setApplyPhase(null), 8000);
+    return () => clearTimeout(t);
+  }, [applyPhase]);
 
   // Hold the dark header and drag: the window turns into the pill under the pointer.
   const onHeaderPointerDown = (e: React.PointerEvent) => {
@@ -546,7 +581,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     const reader = new FileReader();
     reader.readAsDataURL(audioBlob);
     reader.onloadend = () => {
-      handleAnalyzePayload({
+      void transcribeWholeFile({
         audioBase64: reader.result as string,
         mimeType: mimeType.split(';')[0] || 'audio/webm',
         language: lang,
@@ -554,7 +589,100 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     };
   };
 
+  // One-file recorder: the server writes out the words only; the correction and review stage comes next.
+  const transcribeWholeFile = async (payload: { audioBase64: string; mimeType: string; language: string }) => {
+    setIsFinishing(true);
+    try {
+      const resp = await apiFetch('/api/ai-voice-analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...payload, transcribeOnly: true }),
+      });
+      const data = await resp.json().catch(() => null);
+      if (resp.ok && data?.noSpeech) {
+        setIsFinishing(false);
+        retryAudioRef.current = null;
+        alert('No speech was heard in the recording. Nothing was saved. Check the microphone and record again.');
+        return;
+      }
+      if (resp.ok && data?.success && typeof data.transcript === 'string') {
+        await startReview(data.transcript);
+        return;
+      }
+      if (data?.tooLarge) {
+        setIsFinishing(false);
+        retryAudioRef.current = null;
+        alert(`${data.error} Nothing was saved. Please record shorter parts (under about 2 hours each).`);
+        return;
+      }
+    } catch {
+      // handled below: the recording is kept for another try
+    }
+    setIsFinishing(false);
+    setCanRetry(true);
+    alert('The recording could not be written out. Your recording is still here: press "Try again with the same recording".');
+  };
+
+  // Correction stage: the words as heard go to the server for spelling and punctuation; the doctor then
+  // reads them beside the raw words, edits if needed, and approves. Any failure keeps the raw words.
+  const startReview = async (heard: string) => {
+    // The words are put into English letters first (Hindi may come back in Devanagari); the raw copy is kept as is.
+    const raw = containsDevanagari(heard) ? devanagariToEnglishAlphabet(heard) : heard;
+    setIsFinishing(false);
+    setIsCorrecting(true);
+    let corrected = raw;
+    let changedLines = 0;
+    let unsureLines = 0;
+    let aiStatus: ReviewState['aiStatus'] = 'failed';
+    let aiProblems: string[] = [];
+    try {
+      const resp = await apiFetch('/api/ai-voice/correct', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ transcript: raw, language }),
+      });
+      const data = await resp.json().catch(() => null);
+      if (resp.ok && data?.success && typeof data.corrected === 'string' && data.corrected.trim()) {
+        corrected = containsDevanagari(data.corrected) ? devanagariToEnglishAlphabet(data.corrected) : data.corrected;
+        changedLines = Number(data.changedLines) || 0;
+        unsureLines = Number(data.unsureLines) || 0;
+        aiStatus = data.aiStatus || 'ok';
+        aiProblems = Array.isArray(data.aiProblems) ? data.aiProblems : [];
+      }
+    } catch {
+      // No answer: the raw words are shown for review as they are.
+    }
+    setReview({ raw, corrected, edited: corrected, changedLines, unsureLines, aiStatus, aiProblems });
+    setIsCorrecting(false);
+  };
+
+  // The doctor approved the transcript: now, and only now, the case analysis runs on it.
+  const approveTranscript = async () => {
+    if (!review) return;
+    const approved = review.edited.trim();
+    if (!approved) {
+      alert('The transcript is empty. Put the words back, or press Clear and record again.');
+      return;
+    }
+    approvedRef.current = { raw: review.raw, corrected: review.corrected, approved };
+    const outcome = await handleAnalyzePayload({ transcript: approved, language });
+    if (outcome !== 'ok') return;
+    // The recording is kept on this device until the approved transcript has been analysed.
+    const recorder = chunkedRef.current;
+    if (recorder) {
+      await recorder.discard();
+      chunkedRef.current = null;
+      setPieces(null);
+    }
+    retryAudioRef.current = null;
+  };
+
   const retryLastRecording = () => {
+    if (review && !analysisResult) {
+      setCanRetry(false);
+      void approveTranscript();
+      return;
+    }
     const chunked = chunkedRef.current;
     if (chunked) {
       setCanRetry(false);
@@ -567,19 +695,15 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     sendAudio(kept.blob, kept.mimeType, language);
   };
 
-  // Waits for the pieces to be written out, then sends the text for the case analysis.
+  // Waits for the pieces to be written out, then opens the correction and review stage. The pieces stay
+  // saved on this device until the doctor's approved transcript has been analysed.
   const finishChunked = async (recorder: ChunkedVoiceRecorder, run: () => Promise<FinishResult>) => {
     setIsFinishing(true);
     const r = await run();
     if (chunkedRef.current !== recorder) return;
     if (r.ok) {
       setHeardNote({ unsure: r.unsure, dropped: r.dropped });
-      const outcome = await handleAnalyzePayload({ transcript: r.text, language });
-      if (outcome !== 'failed') {
-        await recorder.discard();
-        if (chunkedRef.current === recorder) chunkedRef.current = null;
-        setPieces(null);
-      }
+      await startReview(r.text);
       return;
     }
     setIsFinishing(false);
@@ -686,7 +810,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     // No made-up fallback: if the server could not analyse the consultation, say so and stop.
     if (!finalResult) {
       setIsAnalyzing(false);
-      const kept = !!retryAudioRef.current || !!chunkedRef.current;
+      const kept = !!retryAudioRef.current || !!chunkedRef.current || !!review;
       setCanRetry(kept);
       alert(`The AI analysis could not be completed. Nothing was added to the case paper.${kept ? ' Your recording is still here: press "Try again with the same recording".' : ' Check your connection and try again.'}`);
       return 'failed';
@@ -704,34 +828,27 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     setAnalysisResult(finalResult);
     setIsAnalyzing(false);
     setActiveTab('transcript');
-
-    // Save the whole conversation into the Full Transcript box of the visit this recording belongs to
-    // (see the effect above). Nothing else on the case paper changes until the doctor presses Apply Fill.
-    setPendingApply('transcript');
+    // Nothing on the case paper changes until the doctor presses Apply Fill.
     return 'ok';
   };
 
-  // The whole conversation, every line, goes into the visit's Full Transcript (Sheet column AF).
-  const saveFullTranscript = (result: HindiCaseAnalysisResult, visit: NonNullable<typeof boundVisit>) => {
-    const text = (result.rawTranscript || '').trim();
-    if (text) updateVisit(visit.id, { caseHistory: { ...visit.caseHistory, audioTranscript: text } });
-  };
-
-  // Apply Fill writes only "Case Synthesis & Miasmatic Totality". Every other field stays as the doctor left it.
+  // Apply Fill writes only two boxes, Voice Audio Transcript and Case Synthesis & Miasmatic Totality, plus the
+  // visit's own voice record (raw / corrected / approved transcript, synthesis, rubrics). Every other field
+  // stays as the doctor left it (see utils/voiceApply.ts). A box that already holds other text is asked about first.
   const applyCaseSynthesis = (result: HindiCaseAnalysisResult, visit: NonNullable<typeof boundVisit>) => {
     const synthesis = (result.caseSynthesis || '').trim();
     if (!synthesis) return;
-    const existing = (visit.caseHistory?.summaryOfTheCase || '').trim();
-    if (existing && existing !== synthesis &&
-        !window.confirm('Case Synthesis & Miasmatic Totality already has text. Replace it with the AI synthesis?')) {
+    const approvedText = (result.rawTranscript || '').trim();
+    const reviewed = approvedRef.current || { raw: approvedText, corrected: approvedText, approved: approvedText };
+    const record = buildVoiceCaseRecord({ ...reviewed, approved: approvedText || reviewed.approved }, result, language);
+    const plan = planApplyFill(visit.caseHistory, record.approvedTranscript, synthesis, record);
+    if (plan.needsConfirm && !window.confirm(
+      `${plan.replaces.join(' and ')} already ${plan.replaces.length === 1 ? 'has' : 'have'} text on this case paper. Replace it with the reviewed transcript and the AI synthesis? No other field changes.`,
+    )) {
       return;
     }
-    const text = (result.rawTranscript || '').trim();
-    updateVisit(visit.id, {
-      caseHistory: { ...visit.caseHistory, summaryOfTheCase: synthesis, ...(text ? { audioTranscript: text } : {}) },
-    });
-    setAppliedToast(true);
-    setTimeout(() => setAppliedToast(false), 3000);
+    updateVisit(visit.id, { caseHistory: plan.caseHistory });
+    setApplyPhase('saving');
   };
 
   // Manual trigger button to apply rubrics to Repertory Desk
@@ -814,7 +931,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                 </h2>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                {`For ${boundName}. `}{isRecording ? 'Press Minimize, or drag this bar, to shrink it into the island and keep working anywhere.' : 'Record up to 1 hour. It is written out word for word and matched to repertory rubrics.'}
+                {`For ${boundName}. `}{isRecording ? 'Press Minimize, or drag this bar, to shrink it into the island and keep working anywhere.' : 'Record up to 1 hour. After Stop it is written out word for word, corrected for your review, then matched to repertory rubrics.'}
               </p>
             </div>
           </div>
@@ -874,6 +991,10 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                       accumulatedTranscriptRef.current = '';
                       setTranscript('');
                       setAnalysisResult(null);
+                      setReview(null);
+                      setIsCorrecting(false);
+                      approvedRef.current = null;
+                      setApplyPhase(null);
                       retryAudioRef.current = null;
                       setCanRetry(false);
                       setHeardNote(null);
@@ -1010,7 +1131,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
 
               {chunkedRef.current && (
                 <p className="text-xs text-slate-400">
-                  Only recording now. The whole consultation is written out word for word after you press Stop.
+                  Only recording now. Nothing is sent while you talk; after you press Stop the whole consultation is written out, then shown to you for checking before the analysis.
                 </p>
               )}
 
@@ -1051,19 +1172,23 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
           )}
 
           {/* Analysis Processing Indicator */}
-          {(isAnalyzing || isFinishing) && !isRecording && (
+          {(isAnalyzing || isFinishing || isCorrecting) && !isRecording && (
             <div role="status" aria-live="polite" className="p-8 text-center bg-teal-50/50 dark:bg-slate-900 rounded-2xl border border-teal-200 dark:border-teal-800/60 space-y-3">
               <div className="mx-auto w-10 h-10 rounded-full border-4 border-teal-200 dark:border-teal-900 border-t-teal-700 dark:border-t-teal-400 animate-spin motion-reduce:animate-none" aria-hidden="true" />
               <h3 className="text-base font-semibold text-teal-950 dark:text-teal-200">
                 {isAnalyzing
                   ? 'Reading the case'
+                  : isCorrecting
+                    ? 'Correcting spelling and punctuation'
                   : pieces && pieces.total > 0
                     ? `Writing it out: ${pieces.done} of ${pieces.total} parts done`
                     : 'Preparing the recording'}
               </h3>
               <p className="text-xs text-teal-800 dark:text-teal-300 max-w-lg mx-auto">
                 {isAnalyzing
-                  ? 'The transcript is done; the case notes and rubrics are being prepared.'
+                  ? 'The approved transcript is being read; the case synthesis and rubrics are being prepared.'
+                  : isCorrecting
+                    ? 'The words stay as spoken; only spelling, punctuation and obvious slips change. You check them next.'
                   : pieces?.heldBy === 'network'
                     ? 'No internet right now. The recording is saved on this computer and is sent as soon as the connection is back.'
                     : pieces?.heldBy === 'busy'
@@ -1079,6 +1204,62 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                   Finish later
                 </button>
               )}
+            </div>
+          )}
+
+          {/* Review stage: raw words beside the corrected ones; the doctor edits and approves before the analysis */}
+          {review && !analysisResult && !isAnalyzing && !isCorrecting && !isFinishing && (
+            <div className="space-y-3 rounded-2xl border border-teal-200 dark:border-teal-800/60 bg-white dark:bg-slate-900 p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 max-w-2xl">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Check the transcript before the analysis</h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
+                    {review.aiStatus === 'ok'
+                      ? `${review.changedLines} ${review.changedLines === 1 ? 'line was' : 'lines were'} corrected for spelling and punctuation; ${review.unsureLines} ${review.unsureLines === 1 ? 'line has' : 'lines have'} a word marked [?] for you to check. Hindi and Marathi stay as spoken, in English letters. Read it, fix anything wrong, then approve.`
+                      : review.aiStatus === 'partial'
+                        ? `Part of the transcript could not be corrected and is exactly as heard (${explainAiProblems(review.aiProblems) || 'the AI did not answer in time'}). Read it, fix anything wrong, then approve.`
+                        : review.aiStatus === 'no-key'
+                          ? 'The AI key is not set on the server, so the words are exactly as heard. Fix anything wrong, then approve.'
+                          : `The AI could not correct the words (${explainAiProblems(review.aiProblems) || 'no answer'}), so they are exactly as heard. Fix anything wrong, then approve.`}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {review.corrected !== review.raw && (
+                    <button
+                      type="button"
+                      onClick={() => setReview({ ...review, edited: review.edited === review.raw ? review.corrected : review.raw })}
+                      className="min-h-11 px-3 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-medium cursor-pointer"
+                    >
+                      {review.edited === review.raw ? 'Back to the corrected words' : 'Use the raw words instead'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void approveTranscript()}
+                    className="min-h-11 px-4 bg-teal-800 hover:bg-teal-900 text-white rounded-lg text-xs font-semibold cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Approve and analyse</span>
+                  </button>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Raw words, as heard (not editable)</p>
+                  <pre className="font-sans text-xs leading-relaxed whitespace-pre-wrap break-words bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-3 max-h-80 overflow-y-auto text-slate-700 dark:text-slate-300">{review.raw}</pre>
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="voice-corrected-transcript" className="block text-[11px] font-bold uppercase tracking-wider text-teal-800 dark:text-teal-300">Corrected transcript (edit if needed)</label>
+                  <textarea
+                    id="voice-corrected-transcript"
+                    value={review.edited}
+                    onChange={e => setReview({ ...review, edited: e.target.value })}
+                    rows={14}
+                    spellCheck={false}
+                    className="w-full text-xs leading-relaxed bg-white dark:bg-slate-950 border border-teal-200 dark:border-teal-800 rounded-lg p-3 max-h-80 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-600"
+                  />
+                </div>
+              </div>
             </div>
           )}
 
@@ -1182,7 +1363,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                   )}
                   <button
                     onClick={handleApplyFill}
-                    title="Fills only Case Synthesis & Miasmatic Totality. Other fields are not changed."
+                    title="Fills only Voice Audio Transcript and Case Synthesis & Miasmatic Totality. Other fields are not changed."
                     className="px-3.5 py-1.5 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer flex items-center gap-1.5 transition-colors"
                   >
                     <Check className="w-3.5 h-3.5" />
@@ -1390,6 +1571,9 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                             <h5 className="text-xs font-bold text-slate-900 dark:text-slate-100 leading-snug">
                               {rubric.full_path || rubric.rubric_name}
                             </h5>
+                            {rubric.evidence && (
+                              <p className="text-[11px] italic text-slate-500 dark:text-slate-400 leading-snug">Said: "{rubric.evidence}"</p>
+                            )}
                           </div>
 
                           <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
@@ -1420,7 +1604,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                     Case Synthesis & Miasmatic Totality
                   </h4>
                   <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                    Apply Fill puts this text into that box on the case paper. No other field is changed.
+                    Apply Fill puts this text and the approved transcript into those two boxes on the case paper. No other field is changed.
                   </p>
                   <div className="bg-white dark:bg-slate-900 p-4 rounded-lg border border-teal-200 dark:border-teal-900/40 text-sm leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-line">
                     {(analysisResult.caseSynthesis || '').trim()
@@ -1434,10 +1618,10 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                 <div className="p-4 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                      Full Transcript ({analysisResult.rawTranscript.length} characters)
+                      Approved transcript ({analysisResult.rawTranscript.length} characters)
                     </span>
                     <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Saved to the case paper's Voice Audio Transcript box
+                      Apply Fill puts it into the case paper's Voice Audio Transcript box
                     </span>
                   </div>
                   {hasArabicScript(analysisResult.rawTranscript) && (
@@ -1474,6 +1658,12 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                       ) : <p key={i}>{line}</p>;
                     })}
                   </div>
+                  {approvedRef.current && approvedRef.current.raw !== analysisResult.rawTranscript && (
+                    <details className="text-[11px] text-slate-600 dark:text-slate-400">
+                      <summary className="cursor-pointer font-medium">Show the raw words as heard, before correction</summary>
+                      <pre className="font-sans mt-2 whitespace-pre-wrap break-words bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-3 max-h-64 overflow-y-auto">{approvedRef.current.raw}</pre>
+                    </details>
+                  )}
                 </div>
               )}
             </div>
@@ -1511,12 +1701,18 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
         <div className="p-4 bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
             <Volume2 className="w-4 h-4 text-teal-700 dark:text-teal-400" />
-            <span>Speak Hindi, Marathi, English or a mix; it is written word for word in English letters</span>
+            <span>Speak Hindi, Marathi, English or a mix; it is written in English letters and you check the spelling before the analysis</span>
           </div>
 
-          {appliedToast && (
-            <span className="text-xs font-medium text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/80 border border-teal-200 dark:border-teal-800 px-3 py-1 rounded-lg">
-              ✓ Case Synthesis & Miasmatic Totality filled
+          {applyPhase && (
+            <span role="status" className={`text-xs font-medium px-3 py-1 rounded-lg border ${applyPhase === 'not-saved'
+              ? 'text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-800'
+              : 'text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/80 border-teal-200 dark:border-teal-800'}`}>
+              {applyPhase === 'saving'
+                ? `Filling ${TRANSCRIPT_BOX} and ${SYNTHESIS_BOX}, saving to the database...`
+                : applyPhase === 'saved'
+                  ? `✓ Saved: ${TRANSCRIPT_BOX} and ${SYNTHESIS_BOX} are in the database for this visit`
+                  : 'Filled on screen, but not saved yet: no connection to the database. It is saved as soon as the connection is back.'}
             </span>
           )}
 

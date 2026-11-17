@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OpdVisit } from '../types';
-import { addPreviousSynthesis, earlierVisits, isCompletedVisit, recordedText } from './visitHistory';
+import { NOT_RECORDED, addPreviousSynthesis, earlierVisits, isCompletedVisit, pastVisitVitals, recordedText } from './visitHistory';
 
 const visit = (id: string, patientId: string, visitNo: number, date: string, extra: Partial<OpdVisit> = {}) =>
   ({ id, patientId, visitNo, date, status: 'Completed', ...extra }) as OpdVisit;
@@ -69,5 +69,28 @@ describe('copy previous case synthesis into today', () => {
   });
   it('does nothing when there is nothing to copy', () => {
     expect(addPreviousSynthesis('Better', '  ')).toBe('Better');
+  });
+});
+
+describe('vitals shown for a past visit', () => {
+  it('lists all eight saved values in the case paper order', () => {
+    const rows = pastVisitVitals({ bpSys: 119, bpDia: 80, pulseBpm: 88, heightCm: 170, weightKg: 71.2, bmi: 24.6, spo2Pct: 98, rrBpm: 16, bslR: 110 } as any);
+    expect(rows.map(r => r.label)).toEqual(['BP (mmHg)', 'Pulse (bpm)', 'Height (cm)', 'Weight (kg)', 'BMI', 'SpO2 (%)', 'RR (/min)', 'RBS (mg/dL)']);
+    expect(rows.map(r => r.value)).toEqual(['119/80 mmHg', '88 bpm', '170 cm', '71.2 kg', '24.6', '98%', '16 /min', '110 mg/dL']);
+  });
+
+  it('missing values read "Not recorded" and nothing is worked out', () => {
+    const rows = pastVisitVitals({ heightCm: 170, weightKg: 70, bmi: '', spo2Pct: '-' } as any);
+    expect(rows.find(r => r.label === 'BMI')?.value).toBe(NOT_RECORDED);
+    expect(rows.find(r => r.label === 'SpO2 (%)')?.value).toBe(NOT_RECORDED);
+    expect(rows.find(r => r.label === 'BP (mmHg)')?.value).toBe(NOT_RECORDED);
+  });
+
+  it('a visit saved without vitals shows eight "Not recorded" rows', () => {
+    expect(pastVisitVitals(undefined).map(r => r.value)).toEqual(Array(8).fill(NOT_RECORDED));
+  });
+
+  it('half a blood pressure is shown as half, not filled in', () => {
+    expect(pastVisitVitals({ bpSys: 120 } as any)[0].value).toBe('120/? mmHg');
   });
 });

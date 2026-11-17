@@ -30,7 +30,7 @@ async function findUser() {
 async function removeAll() {
   const { data: c } = await admin.from('clinics').select('id').eq('code', CODE).maybeSingle();
   if (c) {
-    for (const t of ['whatsapp_messages', 'certificates', 'visits', 'patients', 'clinic_sheets', 'clinic_counters', 'audit_logs']) {
+    for (const t of ['whatsapp_messages', 'certificates', 'visits', 'patients', 'clinic_sheets', 'clinic_profiles', 'clinic_counters', 'audit_logs']) {
       await admin.from(t).delete().eq('clinic_id', c.id);
     }
     await admin.from('clinic_members').delete().eq('clinic_id', c.id);

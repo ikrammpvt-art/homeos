@@ -1,26 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { OpdVisit, PrescriptionItem } from '../types';
-import { 
-  X, 
-  History, 
-  Calendar, 
-  Pill, 
-  AlertCircle, 
-  CheckCircle2, 
-  Copy, 
-  Activity, 
-  ArrowRight,
-  Clock,
-  ChevronDown,
-  ChevronUp,
-  FileText,
-  User,
-  Heart
-} from 'lucide-react';
+import { X, History, Pill, AlertCircle, CheckCircle2, Copy, Activity, FileText } from 'lucide-react';
 import { formatFullName } from '../utils/names';
 import { useDialogFocus } from '../hooks/useDialogFocus';
-import { earlierVisits, isCompletedVisit, recordedText } from '../utils/visitHistory';
+import { NOT_RECORDED, earlierVisits, isCompletedVisit, pastVisitVitals, recordedText } from '../utils/visitHistory';
 import { menstrualSummary } from '../utils/menstrual';
 import { MenstrualSummary } from './MenstrualSummary';
 
@@ -46,6 +30,9 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
   const [selectedVisitId, setSelectedVisitId] = useState<string | null>(null);
   const [copiedToast, setCopiedToast] = useState<string | null>(null);
   const dialogRef = useDialogFocus<HTMLDivElement>(isOpen && !!selectedPatient, onClose);
+
+  // A new patient or a fresh opening starts on the latest past visit, never on a visit picked earlier.
+  useEffect(() => { setSelectedVisitId(null); }, [isOpen, selectedPatient?.id]);
 
   if (!isOpen || !selectedPatient) return null;
 
@@ -181,12 +168,9 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
                       {recordedText(v.caseHistory?.chiefComplaints) || 'No complaints recorded'}
                     </div>
 
-                    <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 border-t border-slate-100 dark:border-slate-800/80 pt-1.5">
-                      <span className="font-medium text-teal-700 dark:text-teal-400 truncate max-w-[140px]">
+                    <div className="text-[11px] border-t border-slate-100 dark:border-slate-800/80 pt-1.5">
+                      <span className="block font-medium text-teal-700 dark:text-teal-400 truncate">
                         Rx: {primaryRx ? `${primaryRx.medicineName} ${primaryRx.potency}` : 'None'}
-                      </span>
-                      <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
-                        ₹{v.feesCharged || 0}
                       </span>
                     </div>
                   </button>
@@ -196,9 +180,9 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
 
             {/* Right Column: Detailed Clinical Dossier for Selected Visit */}
             {activeVisit && (
-              <div className="md:col-span-8 p-4 sm:p-5 overflow-y-auto space-y-4">
+              <div key={activeVisit.id} className="md:col-span-8 p-4 sm:p-5 overflow-y-auto space-y-4">
                 {/* Visit Banner */}
-                <div className="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700/60 flex flex-wrap items-center justify-between gap-3">
+                <div className="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700/60">
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-sm text-slate-900 dark:text-slate-100">
@@ -216,50 +200,27 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
                       Date: {activeVisit.date} • Time: {activeVisit.time} • Token: {activeVisit.opdNo}
                     </div>
                   </div>
-
-                  <div className="text-right">
-                    <span className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider block">Consultation Fee</span>
-                    <span className="font-mono font-bold text-sm text-slate-900 dark:text-slate-100">₹{activeVisit.feesCharged || 0}</span>
-                  </div>
                 </div>
 
-                {/* Vitals Recorded on that visit */}
-                {activeVisit.vitals && (
-                  <div className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800 space-y-1.5">
-                    <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                      <Activity className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
-                      <span>Vitals Recorded at Visit #{activeVisit.visitNo}</span>
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
-                      <div className="bg-slate-50 dark:bg-slate-800/50 p-2 rounded border border-slate-100 dark:border-slate-800">
-                        <span className="text-xs text-slate-600 dark:text-slate-400 block">Blood Pressure</span>
-                        <strong className="text-slate-800 dark:text-slate-200">
-                          {activeVisit.vitals.bpSys ? `${activeVisit.vitals.bpSys}/${activeVisit.vitals.bpDia} mmHg` : 'Not recorded'}
-                        </strong>
-                      </div>
-                      <div className="bg-slate-50 dark:bg-slate-800/50 p-2 rounded border border-slate-100 dark:border-slate-800">
-                        <span className="text-xs text-slate-600 dark:text-slate-400 block">Pulse Rate</span>
-                        <strong className="text-slate-800 dark:text-slate-200">
-                          {activeVisit.vitals.pulseBpm ? `${activeVisit.vitals.pulseBpm} bpm` : 'Not recorded'}
-                        </strong>
-                      </div>
-                      <div className="bg-slate-50 dark:bg-slate-800/50 p-2 rounded border border-slate-100 dark:border-slate-800">
-                        <span className="text-xs text-slate-600 dark:text-slate-400 block">Body Weight</span>
-                        <strong className="text-slate-800 dark:text-slate-200">
-                          {activeVisit.vitals.weightKg ? `${activeVisit.vitals.weightKg} kg` : 'Not recorded'}
-                        </strong>
-                      </div>
-                      <div className="bg-slate-50 dark:bg-slate-800/50 p-2 rounded border border-slate-100 dark:border-slate-800">
-                        <span className="text-xs text-slate-600 dark:text-slate-400 block">Blood Sugar (RBS)</span>
-                        <strong className="text-slate-800 dark:text-slate-200">
-                          {activeVisit.vitals.bslR ? `${activeVisit.vitals.bslR} mg/dL` : 'Not recorded'}
-                        </strong>
-                      </div>
-                    </div>
+                {/* Vitals saved on that visit (never today's) */}
+                <div className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800 space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                    <Activity className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+                    <span>Vitals Recorded at Visit #{activeVisit.visitNo}</span>
                   </div>
-                )}
+                  <dl className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
+                    {pastVisitVitals(activeVisit.vitals).map(row => (
+                      <div key={row.label} className="bg-slate-50 dark:bg-slate-800/50 p-2 rounded border border-slate-100 dark:border-slate-800 min-w-0">
+                        <dt className="text-xs text-slate-600 dark:text-slate-400">{row.label}</dt>
+                        <dd className={row.value === NOT_RECORDED ? 'text-slate-500 dark:text-slate-400' : 'font-bold text-slate-800 dark:text-slate-200'}>
+                          {row.value}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
 
-                {/* 1. Problem Faced & Chief Complaints */}
+                {/* Chief and associated complaints of that visit */}
                 <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2.5">
                   <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
                     <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400" />
@@ -269,25 +230,22 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
                   </div>
 
                   <div className="space-y-2 text-xs">
-                    <div>
-                      <span className="font-semibold text-slate-600 dark:text-slate-400 block text-[11px] mb-0.5">
-                        Chief Complaints & Presentation:
-                      </span>
-                      <p className="text-slate-800 dark:text-slate-100 bg-slate-50 dark:bg-slate-950 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 leading-relaxed whitespace-pre-wrap">
-                        {activeVisit.caseHistory?.chiefComplaints || 'No specific complaints recorded for this visit.'}
-                      </p>
-                    </div>
-
-                    {activeVisit.caseHistory?.associatedComplaints && (
-                      <div>
-                        <span className="font-semibold text-slate-600 dark:text-slate-400 block text-[11px] mb-0.5">
-                          Associated Complaints & Clinical Observations:
-                        </span>
-                        <p className="text-slate-700 dark:text-slate-300 bg-slate-50/60 dark:bg-slate-950/60 p-2 rounded border border-slate-200 dark:border-slate-800 leading-relaxed">
-                          {activeVisit.caseHistory.associatedComplaints}
-                        </p>
-                      </div>
-                    )}
+                    {([
+                      ['Chief Complaints', activeVisit.caseHistory?.chiefComplaints],
+                      ['Associated Complaints', activeVisit.caseHistory?.associatedComplaints],
+                    ] as const).map(([title, value]) => {
+                      const text = recordedText(value);
+                      return (
+                        <div key={title}>
+                          <span className="font-semibold text-slate-600 dark:text-slate-400 block text-[11px] mb-0.5">{title}</span>
+                          <p className={`bg-slate-50 dark:bg-slate-950 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 leading-relaxed whitespace-pre-wrap ${
+                            text ? 'text-slate-800 dark:text-slate-100' : 'text-slate-500 dark:text-slate-400'
+                          }`}>
+                            {text || NOT_RECORDED}
+                          </p>
+                        </div>
+                      );
+                    })}
 
                     {/* Symptoms breakdown if available */}
                     {activeVisit.symptoms && activeVisit.symptoms.length > 0 && (
@@ -313,7 +271,49 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
                   </div>
                 </div>
 
-                {/* 2. What Medicine Was Prescribed */}
+                {/* The consultation's approved transcript, read-only, line breaks kept */}
+                <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
+                  <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
+                    <FileText className="w-4 h-4 text-slate-600 dark:text-slate-400" />
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                      Voice Audio Transcript (Visit #{activeVisit.visitNo})
+                    </h4>
+                  </div>
+                  {recordedText(activeVisit.caseHistory?.audioTranscript) ? (
+                    <p
+                      tabIndex={0}
+                      aria-label={`Voice audio transcript, visit ${activeVisit.visitNo}`}
+                      className="text-xs text-slate-800 dark:text-slate-100 leading-relaxed whitespace-pre-wrap break-words max-h-64 overflow-y-auto pr-1"
+                    >
+                      {recordedText(activeVisit.caseHistory?.audioTranscript)}
+                    </p>
+                  ) : (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">{NOT_RECORDED}</p>
+                  )}
+                </div>
+
+                {/* Case synthesis written at that visit, read-only, line breaks kept */}
+                <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
+                  <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
+                    <FileText className="w-4 h-4 text-slate-600 dark:text-slate-400" />
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                      Case Synthesis & Miasmatic Totality (Visit #{activeVisit.visitNo})
+                    </h4>
+                  </div>
+                  {recordedText(activeVisit.caseHistory?.summaryOfTheCase) ? (
+                    <p
+                      tabIndex={0}
+                      aria-label={`Case synthesis, visit ${activeVisit.visitNo}`}
+                      className="text-xs text-slate-800 dark:text-slate-100 leading-relaxed whitespace-pre-wrap break-words max-h-64 overflow-y-auto pr-1"
+                    >
+                      {recordedText(activeVisit.caseHistory?.summaryOfTheCase)}
+                    </p>
+                  ) : (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">{NOT_RECORDED}</p>
+                  )}
+                </div>
+
+                {/* What medicine was prescribed */}
                 <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-teal-200 dark:border-teal-900/60 shadow-xs space-y-3">
                   <div className="flex items-center justify-between border-b border-teal-100 dark:border-teal-900/60 pb-2">
                     <div className="flex items-center gap-2">
@@ -336,7 +336,7 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
                           key={rx.id}
                           className="bg-slate-50 dark:bg-slate-800/60 p-3 rounded-lg border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3"
                         >
-                          <div>
+                          <div className="min-w-0">
                             <div className="flex items-center gap-2">
                               <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
                                 {rx.medicineName}
@@ -344,22 +344,21 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
                               <span className="font-mono text-xs font-bold bg-teal-100 dark:bg-teal-950/60 text-teal-900 dark:text-teal-300 px-2 py-0.5 rounded border border-teal-300 dark:border-teal-800">
                                 {rx.potency}
                               </span>
-                              {rx.days && (
-                                <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                                  for {rx.days} days
-                                </span>
-                              )}
                             </div>
 
-                            <p className="text-xs text-slate-700 dark:text-slate-300 mt-1 font-medium">
-                              {rx.prescription}
-                            </p>
-
-                            {rx.tips && (
-                              <p className="text-[11px] text-slate-500 dark:text-slate-400 italic mt-0.5">
-                                Note: {rx.tips}
-                              </p>
-                            )}
+                            <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
+                              {([
+                                ['Dosage', rx.dosage],
+                                ['Frequency', rx.prescription],
+                                ['Duration', rx.days ? `${rx.days} days` : ''],
+                                ['Instructions', rx.tips],
+                              ] as const).filter(([, value]) => recordedText(value)).map(([label, value]) => (
+                                <React.Fragment key={label}>
+                                  <dt className="text-slate-500 dark:text-slate-400">{label}</dt>
+                                  <dd className="text-slate-800 dark:text-slate-200 whitespace-pre-wrap">{recordedText(value)}</dd>
+                                </React.Fragment>
+                              ))}
+                            </dl>
                           </div>
 
                           {onRepeatRemedy && (
@@ -379,23 +378,6 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
                   )}
                 </div>
 
-                {/* 3. Case synthesis written at that visit */}
-                <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
-                  <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
-                    <FileText className="w-4 h-4 text-slate-600 dark:text-slate-400" />
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
-                      Case Synthesis & Miasmatic Analysis (Visit #{activeVisit.visitNo})
-                    </h4>
-                  </div>
-                  {recordedText(activeVisit.caseHistory?.summaryOfTheCase) ? (
-                    <p className="text-xs text-slate-800 dark:text-slate-100 leading-relaxed whitespace-pre-wrap">
-                      {recordedText(activeVisit.caseHistory?.summaryOfTheCase)}
-                    </p>
-                  ) : (
-                    <p className="text-xs text-slate-500 dark:text-slate-400 italic">No case synthesis was written at this visit.</p>
-                  )}
-                </div>
-
                 {/* Menstrual & obstetric history recorded at that visit */}
                 {menstrualSummary(activeVisit.physicalGenerals?.menstrual) && (
                   <div className="bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800">
@@ -403,7 +385,7 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
                   </div>
                 )}
 
-                {/* 4. Physician Clinical Assessment & Review Outcome */}
+                {/* Doctor review notes */}
                 {(activeVisit.caseHistory?.remediesAndReviewCase || activeVisit.doctorNotes) && (
                   <div className="bg-slate-50/60 dark:bg-slate-950/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1.5 text-xs">
                     <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wide block">

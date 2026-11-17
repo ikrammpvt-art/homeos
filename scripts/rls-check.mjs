@@ -47,7 +47,7 @@ async function cleanup() {
   console.log('\nCleaning up fake data...');
   for (const path of created.storage) await admin.storage.from('patient-photos').remove([path]);
   for (const cid of created.clinics) {
-    for (const t of ['whatsapp_messages', 'certificates', 'visits', 'patients', 'clinic_sheets', 'clinic_counters', 'audit_logs']) {
+    for (const t of ['whatsapp_messages', 'certificates', 'visits', 'patients', 'clinic_sheets', 'clinic_profiles', 'clinic_counters', 'audit_logs']) {
       await admin.from(t).delete().eq('clinic_id', cid);
     }
     await admin.from('clinic_members').delete().eq('clinic_id', cid);

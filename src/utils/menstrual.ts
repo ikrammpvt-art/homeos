@@ -15,6 +15,7 @@ export const GPAL_FIELDS: { key: GpalKey; letter: string; name: string; help: st
 ];
 
 export const CUSTOM_TEXT_MAX = 40;
+export const NOTES_MAX = 1000;
 
 /** Keeps only whole, non-negative numbers: digits only, no leading zeros, at most 2 digits. */
 export function cleanCount(raw: string): string {
@@ -99,9 +100,11 @@ export function menstrualSummary(m: MenstrualHistory | undefined | null): Menstr
     if (value) items.push({ label, value });
   };
   add('LMP', formatLmp(m.lmp));
+  add('LMP details', String(m.lmpNotes ?? '').trim());
   add('Cycle length', resolveChoice(m.cycleLength, m.cycleLengthOther));
   add('Bleeding duration', resolveChoice(m.bleedingDuration, m.bleedingDurationOther));
   add('Flow', String(m.flow ?? '').trim());
+  add('Flow details', String(m.flowNotes ?? '').trim());
   const gpal = GPAL_FIELDS.map(f => {
     const v = String(m[f.key] ?? '').trim();
     return v ? `${f.letter}${v}` : '';

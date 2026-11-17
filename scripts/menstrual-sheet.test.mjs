@@ -24,3 +24,11 @@ test('Other shows the typed text, or Other when none was typed', () => {
   assert.equal(formatMenstrual({ bleedingDuration: 'Other' }), 'bleeding Other');
   assert.equal(formatMenstrual({ cycleLength: '30 days', cycleLengthOther: 'stale' }), 'cycle 30 days');
 });
+
+test('optional notes follow LMP and flow', () => {
+  assert.equal(
+    formatMenstrual({ lmp: '2026-10-05', lmpNotes: ' late by a week ', flow: 'Heavy', flowNotes: 'clots' }),
+    'LMP 2026-10-05, LMP details late by a week, flow Heavy, flow details clots',
+  );
+  assert.equal(formatMenstrual({ lmpNotes: ' ', flowNotes: '' }), '');
+});

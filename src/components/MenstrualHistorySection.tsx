@@ -7,6 +7,7 @@ import {
   CYCLE_OPTIONS,
   FLOW_OPTIONS,
   GPAL_FIELDS,
+  NOTES_MAX,
   OTHER,
   cleanCount,
   gpalWarning,
@@ -31,6 +32,27 @@ const TIP_POSITION = [
 
 const FIELD =
   'w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 font-medium focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700 outline-hidden';
+
+const NotesBox: React.FC<{
+  id: string;
+  label: string;
+  placeholder: string;
+  value?: string;
+  onChange: (text: string) => void;
+}> = ({ id, label, placeholder, value, onChange }) => (
+  <div className="space-y-1">
+    <label htmlFor={id} className="text-xs text-slate-500 dark:text-slate-400">{label}</label>
+    <textarea
+      id={id}
+      rows={2}
+      maxLength={NOTES_MAX}
+      placeholder={placeholder}
+      value={value || ''}
+      onChange={e => onChange(e.target.value)}
+      className={`${FIELD} resize-y`}
+    />
+  </div>
+);
 
 const ChoiceGroup: React.FC<{
   label: string;
@@ -145,6 +167,14 @@ export const MenstrualHistorySection: React.FC<Props> = ({ value, onChange, isMa
             )}
           </div>
 
+          <NotesBox
+            id={`${baseId}-lmp-notes`}
+            label="Additional LMP Details (Optional)"
+            placeholder="Enter additional details about the patient's last menstrual period..."
+            value={m.lmpNotes}
+            onChange={t => onChange({ lmpNotes: t })}
+          />
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <ChoiceGroup
               label="Cycle length"
@@ -170,6 +200,14 @@ export const MenstrualHistorySection: React.FC<Props> = ({ value, onChange, isMa
             options={FLOW_OPTIONS}
             value={m.flow}
             onChange={c => onChange({ flow: c })}
+          />
+
+          <NotesBox
+            id={`${baseId}-flow-notes`}
+            label="Additional Menstrual Flow Details (Optional)"
+            placeholder="Enter additional details about menstrual flow..."
+            value={m.flowNotes}
+            onChange={t => onChange({ flowNotes: t })}
           />
 
           <div className="border-t border-slate-200 dark:border-slate-800 pt-3 space-y-2">

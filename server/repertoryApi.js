@@ -13,6 +13,7 @@ import { runSheetsSyncOnce } from './sheetsWorker.js';
 import { analyzeVoiceConsultationDynamically, analyzeVoiceWithGemini } from './aiVoiceSynthesizer.js';
 import { transcribeWithLemonfox, translateAudioToEnglish, speechServicesSet } from './lemonfoxSpeech.js';
 import { transcribeToEnglish } from './geminiAudioTranscribe.js';
+import { correctTranscript, MAX_TRANSCRIPT_CHARS } from './voiceCorrection.js';
 import { transcribeChunk, MAX_CHUNK_BODY_BYTES } from './voiceChunkApi.js';
 import { buildTranscript, isMeaningfulTranscript, voiceLabelMode, voiceTranscriber } from './voiceTranscript.js';
 import { checkGeminiKey, geminiApiKey } from './geminiModels.js';
@@ -1132,7 +1133,47 @@ async function handleRequest(req, res, next) {
       return;
     }
 
-    // 12. AI voice: transcript (Lemonfox word for word, or Gemini English; see VOICE_TRANSCRIBER) + Gemini case analysis
+    // 12. AI voice: transcript (Lemonfox English, word for word, or Gemini English; see VOICE_TRANSCRIBER) + Gemini case analysis
+    // 11d. Correction stage: the raw words back with spelling and punctuation fixed, for the doctor's review
+    // (see voiceCorrection.js). Nothing is stored on the server.
+    if (pathname === '/api/ai-voice/correct' && req.method === 'POST') {
+      res.setHeader('Content-Type', 'application/json');
+      let body;
+      try {
+        body = await readJsonBody(req, 2 * 1024 * 1024);
+      } catch (err) {
+        res.statusCode = /too large/i.test(err.message) ? 413 : 400;
+        res.end(JSON.stringify({ success: false, error: 'The transcript could not be read.' }));
+        return;
+      }
+      const transcript = typeof body?.transcript === 'string' ? body.transcript : '';
+      if (transcript.length > MAX_TRANSCRIPT_CHARS) {
+        res.statusCode = 413;
+        res.end(JSON.stringify({ success: false, error: 'The transcript is too long to correct in one go.' }));
+        return;
+      }
+      if (!isMeaningfulTranscript(transcript)) {
+        res.statusCode = 400;
+        res.end(JSON.stringify({ success: false, error: 'Send the transcript to correct.' }));
+        return;
+      }
+      const started = Date.now();
+      const problems = [];
+      const corrected = await correctTranscript(transcript, { apiKey: geminiApiKey(), language: String(body.language || '').slice(0, 12), problems });
+      console.log(`[AI Voice correct] ${Date.now() - started}ms status=${corrected.aiStatus} problems=${[...new Set(problems)].join(',') || '-'}`);
+      res.end(JSON.stringify({
+        success: true,
+        raw: corrected.raw,
+        corrected: corrected.text,
+        lines: corrected.lines,
+        changedLines: corrected.changedLines,
+        unsureLines: corrected.unsureLines,
+        aiStatus: corrected.aiStatus,
+        aiProblems: [...new Set(problems)].slice(0, 8),
+      }));
+      return;
+    }
+
     if (pathname === '/api/ai-voice-analyze' && req.method === 'POST') {
       try {
         const timing = { started: Date.now() };
@@ -1157,8 +1198,9 @@ async function handleRequest(req, res, next) {
           if (english) {
             transcript = english.lines.map(l => l.text).join('\n');
             whisperInfo = { detectedLanguage: 'english (gemini)', retriedAsHindi: false };
-          } else if (transcriber === 'gemini') {
-            transcript = (await translateAudioToEnglish(audioBuffer, mimeType)).text;
+          } else if (transcriber !== 'lemonfox') {
+            // "english", and the Gemini way's backup: Whisper's English translation, told the spoken language.
+            transcript = (await translateAudioToEnglish(audioBuffer, mimeType, { language: body.language })).text;
             whisperInfo = { detectedLanguage: 'english (lemonfox)', retriedAsHindi: false };
           } else {
             // Default: word for word. A whole file over 30 s can lose a few words where Whisper's 30 s windows
@@ -1175,6 +1217,13 @@ async function handleRequest(req, res, next) {
         if (!isMeaningfulTranscript(transcript)) {
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({ success: false, noSpeech: true, error: 'No speech was heard in the recording.' }));
+          return;
+        }
+        // The one-file recorder's first step: only the words, for the correction and review stage.
+        if (body.transcribeOnly === true) {
+          console.log(`[AI Voice] transcribeOnly upload=${timing.upload}ms whisper=${timing.whisper}ms chars=${transcript.length}`);
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ success: true, transcript, whisperLanguage: whisperInfo.detectedLanguage }));
           return;
         }
 

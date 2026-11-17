@@ -39,11 +39,14 @@ export function voiceLabelMode(env = process.env) {
 
 /**
  * Who writes out the recording, VOICE_TRANSCRIBER:
- * - "lemonfox" (default since Step 186): word for word in the spoken language, Lemonfox only.
+ * - "lemonfox" (default; Step 186, kept in Step 189: the owner wants the spoken words in English letters,
+ *   then corrected for spelling by voiceCorrection.js): word for word in the spoken language, not translated.
+ * - "english" (Step 188): Lemonfox's Whisper translates each piece into English, told the spoken language.
  * - "gemini": Gemini listens and writes English with Doctor / Patient (Step 180), Lemonfox's English as backup.
  */
 export function voiceTranscriber(env = process.env) {
-  return String(env.VOICE_TRANSCRIBER || '').trim().toLowerCase() === 'gemini' ? 'gemini' : 'lemonfox';
+  const mode = String(env.VOICE_TRANSCRIBER || '').trim().toLowerCase();
+  return mode === 'gemini' || mode === 'english' ? mode : 'lemonfox';
 }
 
 /** True when the transcript holds at least a few real letters, not just "." or silence. */

@@ -264,7 +264,7 @@ const fakeGemini = ({ speakers, roman = '{}' }) => async (url, opts) => {
   return geminiReply(/English letters \(Roman script\), word for word/.test(prompt) ? roman : speakers);
 };
 
-test('label mode is off unless set to numbered or rewrite; the transcriber is Lemonfox unless set to gemini', async () => {
+test('label mode is off unless set to numbered or rewrite; the transcriber is Lemonfox word for word unless set to english or gemini', async () => {
   const { voiceTranscriber } = await import('../server/voiceTranscript.js');
   assert.equal(voiceLabelMode({}), 'off');
   assert.equal(voiceLabelMode({ VOICE_LABEL_MODE: 'Rewrite' }), 'rewrite');
@@ -272,6 +272,7 @@ test('label mode is off unless set to numbered or rewrite; the transcriber is Le
   assert.equal(voiceLabelMode({ VOICE_LABEL_MODE: 'other' }), 'off');
   assert.equal(voiceTranscriber({}), 'lemonfox');
   assert.equal(voiceTranscriber({ VOICE_TRANSCRIBER: 'Gemini' }), 'gemini');
+  assert.equal(voiceTranscriber({ VOICE_TRANSCRIBER: 'English' }), 'english');
   assert.equal(voiceTranscriber({ VOICE_TRANSCRIBER: 'groq' }), 'lemonfox');
 });
 
@@ -550,6 +551,19 @@ test('word for word: Lemonfox is told the spoken language (Mixed = Hindi), never
     { text: 'मेरा सिर दर्द है।', unsure: false },
     { text: 'और काफी [unclear] भी रहता है।', unsure: true },
   ]);
+}));
+
+test('English translation: Lemonfox is asked to translate and told the spoken language (Mixed = Hindi)', async () => withLemonfoxKey(async () => {
+  const { translateAudioToEnglish } = await import('../server/lemonfoxSpeech.js');
+  const r = scripted([answer('english', ['My head has been hurting for two weeks.', 'It gets worse in the sun.'])]);
+  const out = await translateAudioToEnglish(Buffer.from('a'), 'audio/wav', { language: 'en-IN', fetchImpl: r.fetchImpl, ...noWait });
+  assert.deepEqual(r.asked.map(a => [a.translate, a.language, a.speakers]), [['true', 'hi', null]], 'translate on, told Hindi');
+  assert.equal(out.language, 'english');
+  assert.equal(out.service, 'lemonfox');
+  assert.deepEqual(out.lines.map(l => l.text), ['My head has been hurting for two weeks.', 'It gets worse in the sun.']);
+  const r2 = scripted([answer('english', ['Fine.'])]);
+  await translateAudioToEnglish(Buffer.from('a'), 'audio/wav', { fetchImpl: r2.fetchImpl, ...noWait });
+  assert.deepEqual(r2.asked.map(a => [a.translate, a.language]), [['true', null]], 'no language given: Whisper guesses');
 }));
 
 test('foreign script: Russian letters become English ones, other foreign words become [unclear]; the chosen language\'s script stays', () => {

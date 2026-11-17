@@ -3,7 +3,9 @@
  * - transcribeWithLemonfox: writes down what was said, word for word, in the language spoken (the app's
  *   transcriber since Step 186). Hindi and Marathi come back in Devanagari with English words mostly in
  *   English letters; the browser then puts the Devanagari into English letters (transliteration.ts).
- * - translateAudioToEnglish: Lemonfox's English translation (the backup of the Gemini English way).
+ * - translateAudioToEnglish: Whisper's own English translation of the speech (the app's transcriber since
+ *   Step 188, and the backup of the Gemini English way). It is told the spoken language, so Hindi is never
+ *   taken for Urdu or another language before it is put into English.
  * Groq is not used (owner, Step 185: its free limit kept running out); a GROQ_API_KEY is ignored.
  * LEMONFOX_REGION=eu sends the audio to Lemonfox's EU servers instead (same key, about the same speed).
  */
@@ -232,9 +234,15 @@ export function joinSentences(lines) {
   return out.filter(l => l.text).map(({ text, unsure }) => ({ text, unsure }));
 }
 
-/** Speech in any language -> English text (Whisper's own translation). Returns { text, lines, dropped, service }. */
-export async function translateAudioToEnglish(audioBuffer, mimeType = 'audio/webm', options = {}) {
-  return readLines(await callLemonfox(audioBuffer, mimeType, { ...options, translate: true }));
+/**
+ * Speech in any language -> English text (Whisper's own translation). `language` is the app's choice ("en-IN",
+ * "mr-IN", ...; Mixed = Hindi, see lemonfoxLanguageFor); without one Whisper guesses the language itself.
+ * Returns { text, lines, dropped, service, language: 'english' }.
+ */
+export async function translateAudioToEnglish(audioBuffer, mimeType = 'audio/webm', { language = '', ...options } = {}) {
+  const code = language ? lemonfoxLanguageFor(language) : '';
+  const answer = await callLemonfox(audioBuffer, mimeType, { ...options, translate: true, language: code });
+  return { ...readLines(answer), language: 'english' };
 }
 
 /**
@@ -270,8 +278,9 @@ async function callLemonfox(audioBuffer, mimeType, {
 
     const formData = new FormData();
     formData.append('file', audioBlob, `consultation.${ext}`);
+    // Translation: Whisper puts the speech into English; with the language set it knows what it is hearing.
     if (translate) formData.append('translate', 'true');
-    else if (language) formData.append('language', language);
+    if (language) formData.append('language', language);
     // Speaker recognition: segments end where the speaker changes and say who spoke (SPEAKER_00, ...).
     if (speakers) formData.append('speaker_labels', 'true');
     formData.append('temperature', '0');

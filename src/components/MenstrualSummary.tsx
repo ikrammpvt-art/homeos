@@ -16,7 +16,7 @@ export const MenstrualSummary: React.FC<{ value: MenstrualHistory | undefined | 
           <span key={it.label}>
             {i > 0 && <span className="text-slate-400 dark:text-slate-500">, </span>}
             <span className="text-slate-500 dark:text-slate-400">{it.label} </span>
-            <span className="font-medium">{it.value}</span>
+            <span className="font-medium whitespace-pre-line">{it.value}</span>
           </span>
         ))
       )}

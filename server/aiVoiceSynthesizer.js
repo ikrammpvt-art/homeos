@@ -244,9 +244,13 @@ export function queryMatchingRubrics(database, rubricQueries, limit = 16) {
   const matchedRubrics = [];
   const seenIds = new Set();
 
-  for (const { q, chapter } of (rubricQueries || [])) {
+  for (const { q, chapter, evidence } of (rubricQueries || [])) {
     if (matchedRubrics.length >= limit) break;
     if (!q || !q.trim()) continue;
+    // A query built on an unclear word must not become a rubric.
+    if (/\[\?\]/.test(`${q} ${evidence || ''}`)) continue;
+    const quote = typeof evidence === 'string' && evidence.trim() ? evidence.trim().slice(0, 240) : '';
+    const keep = r => { if (!seenIds.has(r.id)) { seenIds.add(r.id); matchedRubrics.push(quote ? { ...r, evidence: quote } : r); } };
 
     const words = q.split(/[\s,;]+/).map(w => w.replace(/[^a-zA-Z0-9]/g, '')).filter(w => w.length >= 3);
     if (words.length === 0) continue;
@@ -278,12 +282,7 @@ export function queryMatchingRubrics(database, rubricQueries, limit = 16) {
         `).all(ftsTokens);
       }
 
-      for (const r of rows) {
-        if (!seenIds.has(r.id)) {
-          seenIds.add(r.id);
-          matchedRubrics.push(r);
-        }
-      }
+      for (const r of rows) keep(r);
     } catch (e1) {}
 
     // Strategy 2: If no matches for compound query, try single keywords (length >= 4)
@@ -313,12 +312,7 @@ export function queryMatchingRubrics(database, rubricQueries, limit = 16) {
             `).all(`${word}*`);
           }
 
-          for (const r of rows) {
-            if (!seenIds.has(r.id)) {
-              seenIds.add(r.id);
-              matchedRubrics.push(r);
-            }
-          }
+          for (const r of rows) keep(r);
         } catch (e2) {}
       }
     }
@@ -644,11 +638,11 @@ CRITICAL INSTRUCTIONS:
 1. SPEECH RECONSTRUCTION & PHONETIC POLISHING: The input transcript was recorded live in a busy clinic and may contain rapid speech phonetic artifacts, spoken abbreviations, and colloquial Hinglish phrasing. First, reconstruct the accurate clinical dialogue, correcting any garbled words phonetically. Second, extract the authentic homeopathic totality and repertory rubrics.
 2. Translate conversational nuances accurately (e.g. throat pain right-to-left, ineffectual stool urging, trembling ascending stairs, weeping from reprimands, father accountability trauma).
 3. OUTPUT EVERY FIELD AND VALUE STRICTLY IN THE ENGLISH ALPHABET (LATIN CHARACTERS A-Z, a-z). DO NOT USE DEVANAGARI SCRIPT.
-4. NEVER INVENT. Use only what was actually said in the transcript. If something was not discussed, leave that field as an empty string "". Do not fill in "normal" or typical values.
+4. NEVER INVENT. Use only what was actually said in the transcript. If something was not discussed, leave that field as an empty string "". Do not fill in "normal" or typical values. A word followed by [?] was unclear in the recording: never build a symptom, rubric or finding on such a word alone; if you must mention it, say it is uncertain. A line ending in (?) was hard to hear: treat it with the same care.
 5. Keep the other fields concise (1-2 sentences). "caseSynthesis" is the exception: read the WHOLE consultation and write it in full (see the schema).
 6. Return ONLY a strict, valid JSON object matching this schema:
 {
-  "caseSynthesis": "A detailed, structured clinical case synthesis in professional English, built only from what was said in the whole consultation. Use these headings, each on its own line, and leave out any heading with nothing said: Presenting complaints (each with location, sensation, onset, duration, modalities < and >, concomitants); Past and medical history; Family history; Current medicines; Physical generals (appetite, thirst, cravings, aversions, stool, urine, sweat, sleep, dreams, thermal state); Mind and emotions (feelings, fears, stress, emotional concerns); Causation, triggers and turning points; Clinical observations; Totality and miasmatic assessment (the most characteristic symptoms, and the dominant miasm only if the symptoms support it). Write lines as '- ' bullets. No remedy names and no advice that the doctor did not give.",
+  "caseSynthesis": "A detailed, structured clinical case synthesis in professional English, built only from what was said in the whole consultation (every part of it, first minute to last). Use these headings, each on its own line, and leave out any heading with nothing said: Chief complaints (each with location, sensation, onset, duration and progression, modalities < and >, concomitants); Associated complaints; Important negative findings (what the patient denied or said is normal); Past and medical history; Family history; Current medicines; Physical generals (appetite, thirst, cravings, aversions, stool, urine, sweat, sleep, dreams, thermal state); Mind and emotions (feelings, fears, stress, emotional concerns); Causation, triggers and turning points; Characteristic symptoms (the strange, rare and peculiar ones); Clinical observations; Case summary (3-5 lines); Miasmatic totality (the documented symptoms that point to a miasm, the suggested miasm as a traditional homeopathic assessment only when the symptoms support it, with the supporting statements from the consultation, and what is uncertain or was not asked). Write lines as '- ' bullets. Keep the meaning of Hindi, Marathi and Hinglish statements; do not repeat the same point under two headings. No remedy names and no advice that the doctor did not give.",
   "reconstructedTranscript": "Phonetically corrected, accurate clinical dialogue in English alphabet resolving rapid speech artifacts and colloquial Hinglish phrasing.",
   "englishSummary": "Concise 2-sentence clinical synthesis of totality.",
   "consultationSummary": "Concise 2-sentence patient case summary.",
@@ -695,10 +689,11 @@ CRITICAL INSTRUCTIONS:
     "feesSpecialInstructionSos": "Fees or SOS instructions the doctor stated"
   },
   "rubricQueries": [
-    { "q": "1 to 3 keywords in English with asterisks, e.g. pain* right* left*", "chapter": "Throat" },
-    { "q": "weeping* admonitions*", "chapter": "Mind" },
-    { "q": "constipation* ineffectual*", "chapter": "Rectum" }
+    { "q": "1 to 3 keywords in English with asterisks, e.g. pain* right* left*", "chapter": "Throat", "evidence": "the patient's own words from the transcript (a short quote) that support this rubric" },
+    { "q": "weeping* admonitions*", "chapter": "Mind", "evidence": "daantne par rona aata hai" },
+    { "q": "constipation* ineffectual*", "chapter": "Rectum", "evidence": "..." }
   ],
+  (Only rubrics for symptoms clearly said; none from words marked [?] or lines marked (?).)
   "geminiRemedies": [
     {
       "name": "Remedy Name (e.g. Lycopodium clavatum)",

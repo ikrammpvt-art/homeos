@@ -1,7 +1,7 @@
 /**
  * Languages offered in the voice window: the language spoken in the room. The server tells Lemonfox this
- * language ("Mixed" is told Hindi; see lemonfoxLanguageFor in lemonfoxSpeech.js). Hindi and Marathi are
- * then put into English letters word for word; nothing is translated.
+ * language ("Mixed" is told Hindi; see lemonfoxLanguageFor in lemonfoxSpeech.js) so that it never takes
+ * Hindi for Urdu, and Lemonfox then writes the transcript in English (VOICE_TRANSCRIBER on the server).
  */
 export interface VoiceLanguage {
   value: string;

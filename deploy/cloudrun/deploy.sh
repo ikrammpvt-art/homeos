@@ -17,7 +17,7 @@ MIN_INSTANCES="${MIN_INSTANCES:-0}"         # 0 = cheapest, first request after 
 MAX_INSTANCES="${MAX_INSTANCES:-2}"         # hard ceiling on copies, so a traffic spike or a bug cannot run up a bill
 MEMORY="1Gi"                                # the repertory unpacks to about 150 MB
 GEMINI_MODEL="${GEMINI_MODEL:-gemini-2.5-flash}"   # the Gemini model tried first (not a secret)
-VOICE_TRANSCRIBER="${VOICE_TRANSCRIBER:-lemonfox}"  # lemonfox = word for word (default); gemini = English with labels
+VOICE_TRANSCRIBER="${VOICE_TRANSCRIBER:-lemonfox}"  # lemonfox = word for word in English letters (default); english = translated; gemini = English with labels
 LEMONFOX_REGION="${LEMONFOX_REGION:-}"              # eu = Lemonfox's EU servers; empty = its usual servers
 RUN_SA_NAME="homeos-run"                    # the identity the live server runs as (made by the iam step)
 RUN_SA="${RUN_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"

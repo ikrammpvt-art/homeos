@@ -363,12 +363,16 @@ export function formatMenstrual(m) {
   const bits = [];
   const lmp = String(m.lmp ?? '').trim();
   if (lmp) bits.push(`LMP ${lmp}`);
+  const lmpNotes = String(m.lmpNotes ?? '').trim();
+  if (lmpNotes) bits.push(`LMP details ${lmpNotes}`);
   const cycle = pick(m.cycleLength, m.cycleLengthOther);
   if (cycle) bits.push(`cycle ${cycle}`);
   const bleeding = pick(m.bleedingDuration, m.bleedingDurationOther);
   if (bleeding) bits.push(`bleeding ${bleeding}`);
   const flow = String(m.flow ?? '').trim();
   if (flow) bits.push(`flow ${flow}`);
+  const flowNotes = String(m.flowNotes ?? '').trim();
+  if (flowNotes) bits.push(`flow details ${flowNotes}`);
   const gpal = ['gravida', 'para', 'abortions', 'living']
     .map((k, i) => {
       const v = String(m[k] ?? '').trim();

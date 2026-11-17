@@ -41,6 +41,9 @@ export const TABLES = [
   { name: 'helpdesk_reads', clinicCol: null, order: ['ticket_id', 'user_id'], conflict: 'ticket_id,user_id', optional: true },
   // Which screenshot belongs to which message (0019). The pictures themselves stay in the private bucket and are not in the backup file.
   { name: 'helpdesk_attachments', clinicCol: 'clinic_id', order: ['id'], conflict: 'id', optional: true },
+  // Letterhead details for printed prescriptions (0023). doctor_profiles is per person, not per clinic.
+  { name: 'clinic_profiles', clinicCol: 'clinic_id', order: ['clinic_id'], conflict: 'clinic_id', optional: true },
+  { name: 'doctor_profiles', clinicCol: null, order: ['user_id'], conflict: 'user_id', optional: true },
   // These two have a counter-style id that the database hands out itself, so rows are added without it.
   { name: 'audit_logs', clinicCol: 'clinic_id', order: ['id'], generatedId: true },
   { name: 'admin_access_log', clinicCol: null, order: ['id'], generatedId: true },
