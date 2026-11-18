@@ -868,7 +868,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
       addSymptom({
         location: rubric.chapter || 'Constitutional',
         sensation: rubric.rubric_name || rubric.full_path,
-        modalities: analysisResult.chiefComplaints.modalities || 'Worse exertion/stress; better rest',
+        modalities: analysisResult.chiefComplaints.modalities || '',
         concomitant: analysisResult.chiefComplaints.concomitant || '',
         rubricName: rubric.full_path || rubric.rubric_name,
         symptom: rubric.rubric_name || rubric.full_path,
@@ -931,7 +931,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                 </h2>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                {`For ${boundName}. `}{isRecording ? 'Press Minimize, or drag this bar, to shrink it into the island and keep working anywhere.' : 'Record up to 1 hour. After Stop it is written out word for word, corrected for your review, then matched to repertory rubrics.'}
+                {`For ${boundName}. `}{isRecording ? 'Press Minimize, or drag this bar, to shrink it into the island and keep working anywhere.' : 'Record up to 1 hour. After Stop it is written out in English, corrected for your review, then matched to repertory rubrics.'}
               </p>
             </div>
           </div>
@@ -1296,6 +1296,16 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                   <span className="text-[10px] font-mono bg-emerald-100 dark:bg-emerald-900/60 px-2 py-0.5 rounded text-emerald-800 dark:text-emerald-300 font-medium">
                     1-Hour Full Consultation Ready
                   </span>
+                </div>
+              )}
+
+              {/* The one line the doctor should read first; shown above every tab. */}
+              {analysisResult.highlightedProblem && (
+                <div className="bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-900/60 rounded-xl px-4 py-2.5 text-sm text-sky-950 dark:text-sky-100">
+                  <div className="text-[10px] font-bold uppercase tracking-wide text-sky-700 dark:text-sky-300">
+                    Highlighted problem
+                  </div>
+                  <p className="mt-0.5 font-semibold leading-snug">{analysisResult.highlightedProblem}</p>
                 </div>
               )}
 

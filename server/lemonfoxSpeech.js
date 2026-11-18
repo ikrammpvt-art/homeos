@@ -1,11 +1,11 @@
 /**
  * Speech to text with Lemonfox (Whisper large-v3, paid per minute).
- * - transcribeWithLemonfox: writes down what was said, word for word, in the language spoken (the app's
- *   transcriber since Step 186). Hindi and Marathi come back in Devanagari with English words mostly in
- *   English letters; the browser then puts the Devanagari into English letters (transliteration.ts).
  * - translateAudioToEnglish: Whisper's own English translation of the speech (the app's transcriber since
- *   Step 188, and the backup of the Gemini English way). It is told the spoken language, so Hindi is never
+ *   Step 191, and the backup of the Gemini English way). It is told the spoken language, so Hindi is never
  *   taken for Urdu or another language before it is put into English.
+ * - transcribeWithLemonfox: writes down what was said, word for word, in the language spoken (Step 186; now
+ *   chosen with VOICE_TRANSCRIBER=lemonfox). Hindi and Marathi come back in Devanagari with English words
+ *   mostly in English letters; the browser then puts the Devanagari into English letters (transliteration.ts).
  * Groq is not used (owner, Step 185: its free limit kept running out); a GROQ_API_KEY is ignored.
  * LEMONFOX_REGION=eu sends the audio to Lemonfox's EU servers instead (same key, about the same speed).
  */
@@ -160,8 +160,8 @@ export class AudioTooLargeError extends Error {
  * Word for word in the spoken language. Returns { text, lines, dropped, service, language, unclearWords, englishRedone }.
  * Lines with a word in a foreign script are marked unsure (shown with "(?)"). An English sentence Whisper
  * wrote in Devanagari is asked again as English (at most MAX_ENGLISH_REDO per piece, WAV pieces only).
- * Keep pieces short (the browser sends 10-16 s): Whisper writes at most 224 tokens per 30 s window, about one
- * per Devanagari letter, and lost the end of fast talk in longer pieces.
+ * Pieces are cut at a pause between 18 and 28 s: Whisper writes at most 224 tokens per 30 s window, and a
+ * piece longer than that loses its last words where the windows meet.
  */
 export async function transcribeWithLemonfox(audioBuffer, mimeType = 'audio/webm', { language = '', ...options } = {}) {
   const code = lemonfoxLanguageFor(language);

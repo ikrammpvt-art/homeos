@@ -38,6 +38,8 @@ COPY --chown=node:node --from=build /app/dist ./dist
 # The ready-to-open repertory from the build stage. The server only unpacks a .gz if this file is missing.
 RUN mkdir -p /app/data && chown node:node /app/data
 COPY --chown=node:node --from=build /app/homeopathy_master.db ./data/homeopathy_master.db
+# Lay-word -> repertory-word dictionary used by the voice analysis (server/aiVoiceSynthesizer.js).
+COPY --chown=node:node data/repertory_synonyms.json ./data/repertory_synonyms.json
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s \

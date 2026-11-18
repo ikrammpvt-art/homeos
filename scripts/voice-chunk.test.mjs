@@ -101,6 +101,17 @@ test('the repertory gives the vocabulary: most used remedies first, spoken short
   assert.equal(spokenName('Natrium Muriaticum'), 'Natrium Muriaticum');
 });
 
+test('lay words in the transcript find repertory rubrics (synonyms)', async () => {
+  const { expandQueryWithSynonyms, queryMatchingRubrics, synonymRubricQueries } = await import('../server/aiVoiceSynthesizer.js');
+  const queries = synonymRubricQueries('I keep crying and I cannot sleep at night');
+  assert.ok(queries.some(q => q.q === 'weeping*'), 'crying -> weeping');
+  assert.ok(queries.some(q => q.q === 'sleeplessness*'), 'cannot sleep -> sleeplessness');
+  const expanded = expandQueryWithSynonyms([{ q: 'crying*', chapter: 'Mind', evidence: 'crying at night' }]);
+  assert.ok(expanded.some(q => q.q === 'weeping*' && q.evidence === 'crying at night'), 'the patient quote stays');
+  const found = queryMatchingRubrics(getDatabase(), [{ q: 'weeping*', chapter: 'Mind' }], 5);
+  assert.ok(found.length > 0, 'the 178k repertory answers the expanded word');
+});
+
 test('a misheard remedy name is fixed only right before a potency', () => {
   const index = buildRemedyIndex(loadRemedyVocabulary(getDatabase()));
   assert.equal(correctRemedyNames('Palsatila 200 do baar', index), 'Pulsatilla 200 do baar');
@@ -123,8 +134,7 @@ test('lines keep Whisper\'s doubt and count what was dropped', () => {
   assert.equal(out.loops, 1);
 });
 
-test('chunk route (VOICE_TRANSCRIBER=english): Lemonfox translates the piece into English, told the spoken language; Gemini not used for the words', async () => {
-  process.env.VOICE_TRANSCRIBER = 'english';
+test('chunk route (default): Lemonfox translates the piece into English, told the spoken language; Gemini not used for the words', async () => {
   process.env.GEMINI_API_KEY = 'fake-gemini';
   const asked = installLemonfox([answer('english', [seg('I have had a headache for two weeks.'), seg('Palsatila 200 twice a day.')])],
     () => assert.fail('Gemini must not write out the piece by default'));
@@ -146,7 +156,8 @@ test('chunk route (VOICE_TRANSCRIBER=english): Lemonfox translates the piece int
   assert.equal(asked[2].language, 'en');
 });
 
-test('chunk route (default, Lemonfox): word for word in the spoken language, remedy names fixed, foreign script [unclear]', async () => {
+test('chunk route (VOICE_TRANSCRIBER=lemonfox): word for word in the spoken language, remedy names fixed, foreign script [unclear]', async () => {
+  process.env.VOICE_TRANSCRIBER = 'lemonfox';
   process.env.GEMINI_API_KEY = 'fake-gemini';
   const asked = installLemonfox([answer('hindi', [seg('Palsatila 200 do baar लीजिए।'), seg('काफी 스트레스 है।', { avg_logprob: -0.2 })])],
     () => assert.fail('Gemini must not write out the piece by default'));

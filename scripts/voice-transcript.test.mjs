@@ -225,7 +225,7 @@ test('whole chain with fake Lemonfox + Gemini: English lines, labels, synthesis,
     const prompt = JSON.parse(opts.body).contents[0].parts[0].text;
     const text = prompt.includes('Rewrite it as a dialogue')
       ? 'Doctor: Hello, tell me what is the problem?\nPatient: I have had a headache for two weeks.'
-      : JSON.stringify({ caseSynthesis: 'Presenting complaints\n- Headache for two weeks', physicalGenerals: { thirst: '' }, caseHistory: {} });
+      : JSON.stringify({ highlightedProblem: 'Headache for two weeks, worse in the evening.', caseSynthesis: 'Presenting complaints\n- Headache for two weeks', physicalGenerals: { thirst: '' }, caseHistory: {} });
     return { ok: true, json: async () => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }] }) };
   };
   try {
@@ -242,6 +242,7 @@ test('whole chain with fake Lemonfox + Gemini: English lines, labels, synthesis,
     assert.equal(full.speakerLabels, 'all');
     assert.equal(hasNonLatinLetters(full.text), false);
     assert.equal(result.caseSynthesis, 'Presenting complaints\n- Headache for two weeks');
+    assert.equal(result.highlightedProblem, 'Headache for two weeks, worse in the evening.');
     assert.match(result.aiModelUsed, /gemini-2\.5-flash/);
     assert.equal(result.physicalGenerals.urine, '', 'nothing said about urine, so nothing is filled in');
     assert.equal(result.caseHistory.feesSpecialInstructionSos, '');
@@ -264,16 +265,17 @@ const fakeGemini = ({ speakers, roman = '{}' }) => async (url, opts) => {
   return geminiReply(/English letters \(Roman script\), word for word/.test(prompt) ? roman : speakers);
 };
 
-test('label mode is off unless set to numbered or rewrite; the transcriber is Lemonfox word for word unless set to english or gemini', async () => {
+test('label mode is off unless set to numbered or rewrite; English translation is the default transcriber', async () => {
   const { voiceTranscriber } = await import('../server/voiceTranscript.js');
   assert.equal(voiceLabelMode({}), 'off');
   assert.equal(voiceLabelMode({ VOICE_LABEL_MODE: 'Rewrite' }), 'rewrite');
   assert.equal(voiceLabelMode({ VOICE_LABEL_MODE: 'numbered' }), 'numbered');
   assert.equal(voiceLabelMode({ VOICE_LABEL_MODE: 'other' }), 'off');
-  assert.equal(voiceTranscriber({}), 'lemonfox');
+  assert.equal(voiceTranscriber({}), 'english');
   assert.equal(voiceTranscriber({ VOICE_TRANSCRIBER: 'Gemini' }), 'gemini');
+  assert.equal(voiceTranscriber({ VOICE_TRANSCRIBER: 'Lemonfox' }), 'lemonfox');
   assert.equal(voiceTranscriber({ VOICE_TRANSCRIBER: 'English' }), 'english');
-  assert.equal(voiceTranscriber({ VOICE_TRANSCRIBER: 'groq' }), 'lemonfox');
+  assert.equal(voiceTranscriber({ VOICE_TRANSCRIBER: 'groq' }), 'english');
 });
 
 test('speaker answer: plain, split, word labels and junk lines', () => {

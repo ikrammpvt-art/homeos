@@ -1,0 +1,195 @@
+{
+  "_note": "Lay term -> repertory token(s). Keys are lowercased; apostrophes are ignored when matching. Multi-word keys (with spaces) are matched greedily, longest first. Every target token was verified to exist in rubric.fullpath of data/processed/kent_rag.sqlite, so an expansion never points at vocabulary the repertory lacks. Keys starting with '_' are ignored by the loader. Extend freely.",
+
+  "afraid": ["fear"],
+  "scared": ["fear"],
+  "frightened": ["fear"],
+  "fearful": ["fear"],
+  "fright": ["fear"],
+  "phobia": ["fear"],
+  "terror": ["fear"],
+  "panic": ["fear", "anxiety"],
+
+  "anxious": ["anxiety"],
+  "worried": ["anxiety"],
+  "worry": ["anxiety"],
+  "nervous": ["anxiety"],
+  "uneasy": ["anxiety"],
+
+  "angry": ["anger"],
+  "rage": ["anger"],
+  "mad": ["anger"],
+  "furious": ["anger"],
+
+  "irritable": ["irritability"],
+  "irritated": ["irritability"],
+  "grumpy": ["irritability"],
+
+  "sad": ["sadness", "grief"],
+  "sadness": ["sadness", "grief"],
+  "depressed": ["sadness", "grief"],
+  "depression": ["sadness", "grief"],
+  "unhappy": ["sadness", "grief"],
+  "mourning": ["grief"],
+
+  "crying": ["weeping"],
+  "tearful": ["weeping"],
+  "weepy": ["weeping"],
+
+  "confused": ["confusion"],
+  "confusion": ["confusion"],
+  "muddled": ["confusion"],
+
+  "hallucinations": ["delusions"],
+  "hallucination": ["delusions"],
+  "seeing things": ["delusions"],
+
+  "insomnia": ["sleeplessness"],
+  "sleepless": ["sleeplessness"],
+  "wakeful": ["sleeplessness"],
+  "cant sleep": ["sleeplessness"],
+  "cannot sleep": ["sleeplessness"],
+  "trouble sleeping": ["sleeplessness"],
+  "difficulty sleeping": ["sleeplessness"],
+  "unable to sleep": ["sleeplessness"],
+  "awake at night": ["sleeplessness"],
+
+  "sleepy": ["sleepiness"],
+  "drowsy": ["sleepiness"],
+  "drowsiness": ["sleepiness"],
+
+  "nightmare": ["dreams"],
+  "nightmares": ["dreams"],
+  "bad dreams": ["dreams"],
+
+  "headache": ["headache"],
+  "head ache": ["headache"],
+  "head pain": ["headache"],
+  "migraine": ["headache"],
+
+  "dizzy": ["vertigo"],
+  "dizziness": ["vertigo"],
+  "lightheaded": ["vertigo"],
+  "light headed": ["vertigo"],
+  "giddiness": ["vertigo"],
+
+  "runny nose": ["coryza"],
+  "running nose": ["coryza"],
+  "nasal discharge": ["coryza"],
+  "stuffy nose": ["coryza", "obstruction"],
+  "blocked nose": ["coryza", "obstruction"],
+  "stuffed up": ["coryza", "obstruction"],
+
+  "phlegm": ["expectoration"],
+  "mucus": ["expectoration"],
+  "sputum": ["expectoration"],
+
+  "short of breath": ["respiration", "oppression"],
+  "shortness of breath": ["respiration", "oppression"],
+  "breathless": ["respiration", "oppression"],
+  "cant breathe": ["respiration", "oppression"],
+  "difficulty breathing": ["respiration", "oppression"],
+  "wheezing": ["respiration"],
+
+  "hoarse": ["hoarseness"],
+  "lost voice": ["hoarseness"],
+  "sore throat": ["throat"],
+
+  "throwing up": ["vomiting"],
+  "throw up": ["vomiting"],
+  "puking": ["vomiting"],
+  "being sick": ["vomiting"],
+
+  "nauseous": ["nausea"],
+  "queasy": ["nausea"],
+  "sick to stomach": ["nausea"],
+
+  "belching": ["eructation"],
+  "burping": ["eructation"],
+  "burp": ["eructation"],
+
+  "bloated": ["flatulence", "distension"],
+  "bloating": ["flatulence", "distension"],
+  "gassy": ["flatulence"],
+  "wind": ["flatulence"],
+
+  "stomach ache": ["stomach", "pain"],
+  "stomach pain": ["stomach", "pain"],
+  "tummy ache": ["stomach", "pain"],
+  "belly ache": ["stomach", "pain"],
+
+  "loose stools": ["diarrhea"],
+  "loose motion": ["diarrhea"],
+  "loose motions": ["diarrhea"],
+  "the runs": ["diarrhea"],
+
+  "constipated": ["constipation"],
+  "cant poop": ["constipation"],
+
+  "feverish": ["fever"],
+  "high temperature": ["fever"],
+
+  "chills": ["chill", "coldness"],
+  "chilly": ["chill", "coldness"],
+  "shivering": ["chill"],
+  "shivery": ["chill"],
+
+  "sweating": ["perspiration"],
+  "sweaty": ["perspiration"],
+  "sweat": ["perspiration"],
+  "perspiring": ["perspiration"],
+  "hot flashes": ["heat"],
+  "hot flushes": ["heat"],
+
+  "stinging": ["burning"],
+  "cramping": ["cramps"],
+  "cramp": ["cramps"],
+  "numb": ["numbness"],
+  "tingling": ["numbness"],
+  "stiff": ["stiffness"],
+  "aching": ["pain"],
+  "sore": ["pain"],
+  "soreness": ["pain"],
+
+  "itchy": ["itching"],
+  "itch": ["itching"],
+  "rash": ["eruption"],
+  "rashes": ["eruption"],
+  "hives": ["eruption"],
+  "swollen": ["swelling"],
+
+  "weak": ["weakness"],
+  "tired": ["weakness"],
+  "fatigue": ["weakness"],
+  "fatigued": ["weakness"],
+  "exhausted": ["weakness"],
+  "exhaustion": ["weakness"],
+  "no energy": ["weakness"],
+
+  "faint": ["faintness"],
+  "fainting": ["faintness"],
+  "shaky": ["trembling"],
+  "shaking": ["trembling"],
+  "tremor": ["trembling"],
+  "tremors": ["trembling"],
+
+  "palpitations": ["palpitation"],
+  "racing heart": ["palpitation"],
+  "heart pounding": ["palpitation"],
+
+  "period": ["menses"],
+  "periods": ["menses"],
+  "menstruation": ["menses"],
+  "menstrual": ["menses"],
+
+  "pee": ["urination"],
+  "peeing": ["urination"],
+  "urinate": ["urination"],
+  "weeing": ["urination"],
+
+  "earache": ["ear", "pain"],
+  "ear ache": ["ear", "pain"],
+  "ear pain": ["ear", "pain"],
+  "tinnitus": ["ear"],
+  "watery eyes": ["eyes"]
+}

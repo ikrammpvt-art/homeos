@@ -96,8 +96,7 @@ const ROMAN = 'bhai mera sar zid de raha hai meri tabiyat achhi nahi hai';
 
 test.beforeEach(() => { resetGeminiModelCache(); resetRateLimits?.(); delete process.env.GEMINI_API_KEY; delete process.env.VOICE_LABEL_MODE; delete process.env.VOICE_TRANSCRIBER; });
 
-test('one-file recording (VOICE_TRANSCRIBER=english): Lemonfox translates it into English, told Hindi for Mixed; no Gemini in the transcript', async () => {
-  process.env.VOICE_TRANSCRIBER = 'english';
+test('one-file recording (default): Lemonfox translates it into English, told Hindi for Mixed; no Gemini in the transcript', async () => {
   process.env.GEMINI_API_KEY = 'fake-gemini';
   const calls = installFakes({ whisper: [{ language: 'english', text: 'My head is hurting.', segments: segs(['My head is hurting.']) }] });
   const { status, body } = await call('POST', '/api/ai-voice-analyze', audio);
@@ -111,7 +110,8 @@ test('one-file recording (VOICE_TRANSCRIBER=english): Lemonfox translates it int
   assert.equal(body.result.whisperLanguage, 'english (lemonfox)');
 });
 
-test('one-file recording (default): Lemonfox writes it word for word, told Hindi for Mixed; no Gemini in the transcript', async () => {
+test('one-file recording (VOICE_TRANSCRIBER=lemonfox): word for word in the spoken language, no Gemini in the transcript', async () => {
+  process.env.VOICE_TRANSCRIBER = 'lemonfox';
   process.env.GEMINI_API_KEY = 'fake-gemini';
   const calls = installFakes({ whisper: [{ language: 'hindi', text: 'मेरा सिर दर्द है', segments: segs(['मेरा सिर दर्द है']) }] });
   const { status, body } = await call('POST', '/api/ai-voice-analyze', audio);
@@ -236,7 +236,7 @@ test('voice status route: yes/no only, never a key, doctors only', async () => {
   let r = await call('GET', '/api/ai-voice/status');
   assert.equal(r.status, 200);
   assert.deepEqual(Object.keys(r.body).sort(), ['geminiKeySet', 'labelMode', 'lemonfoxKeySet', 'success', 'transcriber']);
-  assert.equal(r.body.transcriber, 'lemonfox');
+  assert.equal(r.body.transcriber, 'english');
   assert.equal(r.body.labelMode, 'off');
   assert.equal(r.body.lemonfoxKeySet, true);
   assert.equal(r.body.geminiKeySet, false);

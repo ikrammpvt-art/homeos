@@ -1,7 +1,8 @@
 /**
- * Turns the raw speech-to-text output of a consultation into the "Full Transcript":
- * every spoken sentence, in order, in English letters (Hinglish, not translated),
- * with a Doctor / Patient / Attendant label on each line.
+ * Turns the raw speech-to-text output of a consultation into the "Full Transcript".
+ * Since Step 191 the default speech service (Lemonfox) translates each piece into English, so the text is
+ * English with proper spelling; VOICE_TRANSCRIBER=lemonfox keeps the older word-for-word English-letter way.
+ * With VOICE_LABEL_MODE=numbered or rewrite, Gemini adds a Doctor / Patient / Attendant label to each line.
  *
  * Whisper cannot tell voices apart, so the labels are worked out by Gemini from what
  * is said (the doctor asks, the patient answers). If Gemini is not reachable, or its
@@ -9,7 +10,7 @@
  *
  * Chosen by VOICE_LABEL_MODE:
  * - "off" (default since Step 186, owner: no Gemini in the transcript for now): the words are returned as
- *   heard, no labels; the browser puts any Devanagari into English letters.
+ *   heard, no labels.
  * - "numbered": Gemini sees the whole conversation as numbered lines and answers only who speaks each
  *   line. The words stay exactly as Whisper heard them.
  * - "rewrite" (old way, kept for comparison): Gemini rewrites each 6000-character chunk with labels.
@@ -39,14 +40,14 @@ export function voiceLabelMode(env = process.env) {
 
 /**
  * Who writes out the recording, VOICE_TRANSCRIBER:
- * - "lemonfox" (default; Step 186, kept in Step 189: the owner wants the spoken words in English letters,
- *   then corrected for spelling by voiceCorrection.js): word for word in the spoken language, not translated.
- * - "english" (Step 188): Lemonfox's Whisper translates each piece into English, told the spoken language.
+ * - "english" (default since Step 191, owner: the text must be English, not Urdu or Devanagari):
+ *   Lemonfox's Whisper translates each piece into English, told the spoken language.
+ * - "lemonfox": word for word in the spoken language, put into English letters in the browser.
  * - "gemini": Gemini listens and writes English with Doctor / Patient (Step 180), Lemonfox's English as backup.
  */
 export function voiceTranscriber(env = process.env) {
   const mode = String(env.VOICE_TRANSCRIBER || '').trim().toLowerCase();
-  return mode === 'gemini' || mode === 'english' ? mode : 'lemonfox';
+  return mode === 'gemini' || mode === 'lemonfox' ? mode : 'english';
 }
 
 /** True when the transcript holds at least a few real letters, not just "." or silence. */

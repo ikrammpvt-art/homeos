@@ -1133,7 +1133,7 @@ async function handleRequest(req, res, next) {
       return;
     }
 
-    // 12. AI voice: transcript (Lemonfox English, word for word, or Gemini English; see VOICE_TRANSCRIBER) + Gemini case analysis
+    // 12. AI voice: transcript (Lemonfox English translation by default, or Gemini English; see VOICE_TRANSCRIBER) + Gemini case analysis
     // 11d. Correction stage: the raw words back with spelling and punctuation fixed, for the doctor's review
     // (see voiceCorrection.js). Nothing is stored on the server.
     if (pathname === '/api/ai-voice/correct' && req.method === 'POST') {
@@ -1203,8 +1203,8 @@ async function handleRequest(req, res, next) {
             transcript = (await translateAudioToEnglish(audioBuffer, mimeType, { language: body.language })).text;
             whisperInfo = { detectedLanguage: 'english (lemonfox)', retriedAsHindi: false };
           } else {
-            // Default: word for word. A whole file over 30 s can lose a few words where Whisper's 30 s windows
-            // meet; this one-file way is only used by browsers that cannot record in pieces.
+            // VOICE_TRANSCRIBER=lemonfox: word for word. A whole file over 30 s can lose a few words where
+            // Whisper's 30 s windows meet; this one-file way is only used by browsers that cannot record in pieces.
             const heard = await transcribeWithLemonfox(audioBuffer, mimeType, { language: body.language });
             transcript = heard.text;
             whisperInfo = { detectedLanguage: `${heard.language} (lemonfox)`, retriedAsHindi: false };

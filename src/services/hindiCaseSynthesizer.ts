@@ -17,6 +17,8 @@ export interface HindiCaseAnalysisResult {
   reconstructedTranscript?: string;
   /** Detailed clinical synthesis from the whole consultation; empty when the AI could not write one. */
   caseSynthesis?: string;
+  /** One line for the banner: the patient's main problem, severity and main modalities. */
+  highlightedProblem?: string;
   /** Whether the Full Transcript has Doctor / Patient labels on every line, some lines, or none. */
   speakerLabels?: 'all' | 'some' | 'none' | 'off';
   /** Why the AI part did or did not help: ok, the server has no AI key, or the AI call failed. */

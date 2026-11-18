@@ -1,9 +1,9 @@
 /**
- * POST /api/ai-voice/chunk: writes out one piece (10-16 s) of a consultation, after the doctor presses Stop
- * (several pieces at once). Who writes it is set by VOICE_TRANSCRIBER (voiceTranscript.js):
- * - lemonfox (default): word for word in the spoken language, Hindi/Marathi in Devanagari (put into English
- *   letters in the browser, then spelling-corrected for the doctor's review by voiceCorrection.js);
- * - english: Lemonfox's Whisper translates the piece into English, told the spoken language;
+ * POST /api/ai-voice/chunk: writes out one piece (about 18-28 s, cut at a pause) of a consultation, after
+ * the doctor presses Stop (several pieces at once). Who writes it is set by VOICE_TRANSCRIBER
+ * (voiceTranscript.js):
+ * - english (default): Lemonfox's Whisper translates the piece into English, told the spoken language;
+ * - lemonfox: word for word in the spoken language, put into English letters in the browser;
  * - gemini: Gemini writes English with Doctor / Patient labels, Lemonfox's English translation as backup.
  * The browser keeps every piece until it is written out, so a failed piece is sent again instead of losing
  * the consultation. Nothing is stored on the server.

@@ -1,13 +1,13 @@
 // Live check of the voice chain with the real keys, through the same server code the /api/ai-voice/chunk route
-// runs. Default: Lemonfox word for word (Hindi comes back in Devanagari; the browser puts it into English letters,
-// then the correction stage fixes spelling). With VOICE_TRANSCRIBER=english: Lemonfox's English translation, told
-// the spoken language. With VOICE_TRANSCRIBER=gemini: the Step 180 English way. Run it in YOUR OWN Cloud Shell (the keys stay there), from the project folder:
+// runs. Default: Lemonfox's English translation, told the spoken language, then the correction stage fixes
+// spelling. With VOICE_TRANSCRIBER=lemonfox: word for word (Hindi comes back in Devanagari; the browser puts it
+// into English letters). With VOICE_TRANSCRIBER=gemini: the Step 180 English way. Run it in YOUR OWN Cloud Shell (the keys stay there), from the project folder:
 //
 //   export GEMINI_API_KEY="$(gcloud secrets versions access latest --secret=GEMINI_API_KEY)"
 //   export LEMONFOX_API_KEY="$(gcloud secrets versions access latest --secret=LEMONFOX_API_KEY)"   # backup, optional
 //   node scripts/voice-english-check.mjs test.mp3            # write it out, then the case analysis
 //   node scripts/voice-english-check.mjs test.mp3 --backup   # Gemini way only: also the Lemonfox English backup
-// Keep test files under about 16 s: the app sends pieces of 10-16 s (longer ones lose their last words).
+// Keep test files under about 28 s: the app sends pieces of 18-28 s, cut at a pause.
 //   node scripts/voice-english-check.mjs test.mp3 hi-IN      # tell it the main spoken language
 //
 // Nothing is saved anywhere and no key is printed. Use a test recording, not a real patient.
@@ -54,7 +54,7 @@ const writeOut = async () => {
 };
 
 const ways = { gemini: 'Gemini (English)', english: 'Lemonfox (English translation)' };
-line(`2. Writing out with ${ways[process.env.VOICE_TRANSCRIBER] || 'Lemonfox (word for word)'} (spoken language: ${language === 'en-IN' ? 'mixed' : language})`);
+line(`2. Writing out with ${ways[process.env.VOICE_TRANSCRIBER] || 'Lemonfox (English translation)'} (spoken language: ${language === 'en-IN' ? 'mixed' : language})`);
 const text = await writeOut();
 
 if (backup && process.env.VOICE_TRANSCRIBER === 'gemini') {
