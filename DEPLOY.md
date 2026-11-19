@@ -68,6 +68,54 @@ Secret Manager is Google's locked cupboard for passwords. The server reads from 
    Use **new** Gemini, Lemonfox and Google keys here, not the old leaked ones (Part 10 revokes the old ones).
 5. Let the server read them: in Google Cloud, IAM, give the Cloud Run service account the role **Secret Manager Secret Accessor**. (If `deploy` says it cannot read a secret, this is why.)
 
+## Part 2b. Replace (rotate) a key later
+
+Use this when a Gemini or Lemonfox key changes, or when a key may have been seen by someone else. Do **not** delete the secret: add a new version, deploy, check, then disable the old version. Cloud Run attaches `NAME:latest`, so the next `deploy` picks up the new version.
+
+Never paste a key directly into a command: Cloud Shell saves every command in its history. The `read -s` lines below ask for the value with the screen blank.
+
+1. Open Cloud Shell in the project folder and set the project:
+   ```
+   gcloud config set project homeos-prod
+   ```
+2. Look at what exists. This prints names, version numbers and dates, never the values:
+   ```
+   gcloud secrets list --format='table(name,createTime)'
+   gcloud secrets versions list GEMINI_API_KEY --format='table(name,state,createTime)'
+   gcloud secrets versions list LEMONFOX_API_KEY --format='table(name,state,createTime)'
+   ```
+3. Add the new values as new versions. Run **one line at a time** (if you paste several `read` lines together, the first `read` can swallow the next line). Paste the key only when the blank prompt appears:
+   ```
+   read -rsp 'New Lemonfox key: ' K; printf '%s' "$K" | gcloud secrets versions add LEMONFOX_API_KEY --data-file=-; unset K
+   ```
+   ```
+   read -rsp 'New Gemini key: ' K; printf '%s' "$K" | gcloud secrets versions add GEMINI_API_KEY --data-file=-; unset K
+   ```
+   `printf '%s'` is on purpose: a trailing newline would become part of the key and break it. If a secret has never been created, use the `gcloud secrets create` line from Part 2 instead.
+4. `GEMINI_MODEL` is **not** a secret and needs no change: `deploy.sh` sets `gemini-2.5-flash` unless you pass another value. If an old `GEMINI_MODEL` secret exists, the script ignores it; you may delete that secret if nothing else uses it.
+5. Deploy, using the same `PROJECT_ID` and `SUPABASE_URL` as in Part 3. `deploy.sh` attaches `NAME:latest`, so the new versions are used:
+   ```
+   export PROJECT_ID=homeos-prod
+   export SUPABASE_URL=https://YOUR-PROJECT.supabase.co
+   bash deploy/cloudrun/deploy.sh deploy
+   ```
+   If you have not pulled the latest `jkexp` in this Cloud Shell, this deploys the old code. The key change still works; the new voice behaviour does not.
+6. Check before removing anything. The app must answer with a new revision and a 15-30 second test recording must come back as English (see Part 6). The status route `/api/ai-voice/status`, opened while signed in as a doctor, shows `geminiKeySet` and `lemonfoxKeySet` as `true`/`false`; it never shows a key.
+7. Disable the old versions (use the numbers from step 2; do **not** disable the newest one):
+   ```
+   gcloud secrets versions disable OLD_NUMBER --secret=GEMINI_API_KEY
+   gcloud secrets versions disable OLD_NUMBER --secret=LEMONFOX_API_KEY
+   ```
+   Disabling is reversible. After a few days of working, destroy them:
+   ```
+   gcloud secrets versions destroy OLD_NUMBER --secret=GEMINI_API_KEY
+   gcloud secrets versions destroy OLD_NUMBER --secret=LEMONFOX_API_KEY
+   ```
+8. This only removes the old value from Google. It does **not** cancel the key itself. Revoke the old key in the provider's own page:
+   - Google AI Studio -> API keys -> delete the old key.
+   - Lemonfox dashboard -> API keys -> revoke the old key.
+9. If a key was pasted into chat, email or a ticket, make one more fresh key after this works and repeat steps 2-8. Treat the pasted one as public.
+
 ## Part 3. Deploy the server (Cloud Run, Mumbai)
 
 ```
