@@ -1,8 +1,22 @@
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { X, Printer } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
+import { usePracticeProfile } from '../context/PracticeProfileContext';
 import { BarcodeView } from './BarcodeView';
-import { X, Printer, Download, Globe, Shield } from 'lucide-react';
 import { formatAge } from '../utils/age';
+import { formatFullName } from '../utils/names';
+import {
+  cleanMultiline,
+  cleanProfileText,
+  clinicContactLine,
+  displayBloodPressure,
+  displayVital,
+  formatProfileDate,
+  hasProfileValue,
+  prescriptionDoseLine,
+} from '../utils/practiceProfile';
 
 interface Props {
   isOpen: boolean;
@@ -10,223 +24,329 @@ interface Props {
   mode: 'P' | 'DR'; // Patient copy or Doctor record
 }
 
+const labelClass = 'text-[8px] font-semibold uppercase tracking-[0.12em] text-slate-500';
+const valueClass = 'mt-0.5 text-[11px] font-semibold leading-snug text-slate-900';
+
+const SectionTitle: React.FC<{ children: React.ReactNode; right?: React.ReactNode }> = ({ children, right }) => (
+  <div className="mb-2 flex items-baseline justify-between gap-4 border-b border-slate-300 pb-1">
+    <h2 className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-900">{children}</h2>
+    {right ? <span className="text-[9px] text-slate-500">{right}</span> : null}
+  </div>
+);
+
+/**
+ * A4 patient prescription (and the doctor's own copy). Every letterhead line comes from the signed-in
+ * doctor's saved profile and their clinic's saved details; nothing is typed again or hardcoded here.
+ */
 export const PrescriptionPrintModal: React.FC<Props> = ({ isOpen, onClose, mode }) => {
   const { currentVisit, selectedPatient } = useClinic();
   const { user } = useAuth();
+  const { doctor, clinic } = usePracticeProfile();
+  const [portalEl, setPortalEl] = useState<HTMLElement | null>(null);
 
-  if (!isOpen || !currentVisit || !selectedPatient) return null;
+  // Print only the sheet, not the app behind it. The sheet lives in its own body-level layer.
+  useEffect(() => {
+    if (!isOpen) return;
+    const el = document.createElement('div');
+    el.className = 'print-portal';
+    document.body.appendChild(el);
+    document.body.classList.add('print-prescription');
+    setPortalEl(el);
+    return () => {
+      document.body.classList.remove('print-prescription');
+      el.remove();
+      setPortalEl(null);
+    };
+  }, [isOpen]);
 
-  const handlePrint = () => {
-    window.print();
-  };
+  if (!isOpen || !portalEl || !currentVisit || !selectedPatient) return null;
 
-  const getLanguageLabel = (lang: string) => {
-    if (lang === 'Marathi') return 'मराठी प्रिस्क्रिप्शन';
-    if (lang === 'Hindi') return 'हिंदी प्रिस्क्रिप्शन';
-    return 'English Prescription';
-  };
+  const doctorName = cleanProfileText(doctor.fullName) || (isEmail(user?.name) ? '' : cleanProfileText(user?.name));
+  const qualification = cleanProfileText(doctor.qualification);
+  const registrationNo = cleanProfileText(doctor.registrationNo);
+  const clinicName = cleanProfileText(clinic.name) || cleanProfileText(user?.clinicName);
+  const address = cleanMultiline(clinic.address);
+  const contact = clinicContactLine(clinic.phone, clinic.email, clinic.website);
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto animate-modal-backdrop">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-modal-dialog">
-        {/* Modal Navigation Bar (hidden on print) */}
-        <div className="no-print bg-slate-900 text-white px-6 py-3 flex items-center justify-between border-b border-slate-800">
-          <div className="flex items-center gap-3">
-            <Printer className="w-5 h-5 text-teal-400" />
-            <h3 className="text-sm font-bold tracking-wide">
-              CLINICAL PRESCRIPTION PRINT PREVIEW ({mode === 'P' ? 'PATIENT COPY' : 'DOCTOR DETAILED RECORD'})
+  const chiefComplaint = cleanMultiline(currentVisit.caseHistory.chiefComplaints);
+  const associatedComplaints = cleanMultiline(currentVisit.caseHistory.associatedComplaints);
+  const patientName = formatFullName(selectedPatient) || '—';
+  const age = formatAge(selectedPatient) || '—';
+  const visitDate = formatProfileDate(currentVisit.date) || '—';
+  const followUpDate = formatProfileDate(currentVisit.followUpDate) || '—';
+  const barcodeValue = selectedPatient.hpId || currentVisit.prn;
+
+  const instructions = [
+    ['Medicine instructions', cleanMultiline(currentVisit.caseHistory.medicinePrescribedNotes)],
+    ['Diet and lifestyle', cleanMultiline(currentVisit.caseHistory.investigationDietAdvised)],
+    ['Instructions to follow', cleanMultiline(currentVisit.caseHistory.instructionsToFollow)],
+    ['Special advice', cleanMultiline(currentVisit.caseHistory.feesSpecialInstructionSos)],
+  ].filter(([, text]) => hasProfileValue(text)) as [string, string][];
+
+  const languageLabel =
+    currentVisit.prescriptionLanguage === 'Marathi'
+      ? 'मराठी प्रिस्क्रिप्शन'
+      : currentVisit.prescriptionLanguage === 'Hindi'
+        ? 'हिंदी प्रिस्क्रिप्शन'
+        : 'English prescription';
+
+  const hasRepertoryNotes =
+    currentVisit.symptoms.length > 0 ||
+    hasProfileValue(currentVisit.caseHistory.rubricAndGesture) ||
+    hasProfileValue(currentVisit.caseHistory.summaryOfTheCase);
+
+  const sheet = (
+    <div className="print-root fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 p-3 backdrop-blur-xs sm:p-6 animate-modal-backdrop">
+      <div className="w-full max-w-[820px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900 animate-modal-dialog">
+        <div className="no-print flex items-center justify-between gap-3 border-b border-slate-800 bg-slate-900 px-4 py-3 text-white sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <Printer className="h-5 w-5 shrink-0 text-teal-400" />
+            <h3 className="truncate text-sm font-bold tracking-wide">
+              PRESCRIPTION PREVIEW ({mode === 'P' ? 'PATIENT COPY' : 'DOCTOR RECORD'})
             </h3>
           </div>
-
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-2">
             <button
-              onClick={handlePrint}
-              className="px-4 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-bold shadow-md cursor-pointer flex items-center gap-1.5"
+              type="button"
+              onClick={() => window.print()}
+              className="flex min-h-10 items-center gap-1.5 rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-bold text-white shadow-md hover:bg-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-300"
             >
-              <Printer className="w-4 h-4" />
+              <Printer className="h-4 w-4" />
               <span>Print A4</span>
             </button>
             <button
+              type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-300 hover:bg-slate-800 transition-colors cursor-pointer"
+              aria-label="Close prescription preview"
+              className="rounded-lg p-2 text-slate-300 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-300"
             >
-              <X className="w-5 h-5" />
+              <X className="h-5 w-5" />
             </button>
           </div>
         </div>
 
-        {/* The Printable Letterhead Document */}
-        <div className="p-8 overflow-y-auto bg-slate-100 dark:bg-slate-950 flex justify-center">
-          <div className="print-container bg-white w-full max-w-[760px] p-8 rounded-xl shadow-md border border-slate-200 dark:border-slate-700 space-y-6 text-slate-900 font-sans">
-            {/* Clinic Header Banner */}
-            <div className="border-b-2 border-teal-800 pb-4 flex items-start justify-between">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-2xl">🌿</span>
-                  <h1 className="text-xl font-black tracking-tight text-teal-950 uppercase">
-                    {user?.clinicName || 'HOMEOPATHIC CLINIC & HEALING CENTER'}
+        <div className="print-scroll max-h-[calc(100vh-8rem)] overflow-y-auto bg-slate-100 p-3 sm:p-6 dark:bg-slate-950">
+          <article className="print-container mx-auto w-full max-w-[760px] rounded-lg border border-slate-200 bg-white p-6 text-slate-900 shadow-sm sm:p-8 dark:border-slate-700">
+            {/* A: doctor and clinic letterhead */}
+            <header className="keep-together">
+              <div className="flex items-start justify-between gap-6">
+                <div className="min-w-0">
+                  <p className="text-[8px] font-semibold uppercase tracking-[0.2em] text-slate-500">
+                    {mode === 'P' ? 'Prescription' : 'Clinical record'}
+                  </p>
+                  <h1 className="mt-1 text-[25px] font-semibold leading-tight tracking-tight text-slate-900">
+                    {clinicName || 'Clinic details not set'}
                   </h1>
-                </div>
-                <div className="text-xs text-slate-600 font-medium mt-1">
-                  Classical Hahnemannian & Functional Constitutional Medicine
-                </div>
-                <div className="text-[11px] text-slate-500">
-                  Clinic: 102 Harmony Arcade, Near Shivaji Statue, Pune - 411004 | Phone: +91 98234 00000
-                </div>
-              </div>
-
-              <div className="text-right">
-                <div className="text-sm font-extrabold text-teal-900">{user?.name || 'Attending Physician'}</div>
-                <div className="text-[11px] font-semibold text-slate-600">B.H.M.S., M.D. (Hom)</div>
-                <div className="text-[10px] text-slate-400">Reg No: HOM-MAH-44281</div>
-                <div className="mt-1">
-                  <BarcodeView value={selectedPatient.hpId || currentVisit.prn} width={1.2} height={28} />
-                </div>
-              </div>
-            </div>
-
-            {/* Patient Demographic & Vitals Ribbon */}
-            <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div>
-                <span className="text-slate-400 block text-[10px]">PATIENT NAME:</span>
-                <span className="font-bold text-slate-900">
-                  {selectedPatient.title} {selectedPatient.firstName} {selectedPatient.middleName} {selectedPatient.surname}
-                </span>
-              </div>
-              <div>
-                <span className="text-slate-400 block text-[10px]">PRN NO / OPD NO:</span>
-                <span className="font-mono font-bold text-teal-800">{currentVisit.prn} / {currentVisit.opdNo}</span>
-              </div>
-              <div>
-                <span className="text-slate-400 block text-[10px]">AGE / GENDER:</span>
-                <span className="font-bold text-slate-900">{formatAge(selectedPatient) || '—'} • {selectedPatient.gender}</span>
-              </div>
-              <div>
-                <span className="text-slate-400 block text-[10px]">VISIT DATE & TIME:</span>
-                <span className="font-bold text-slate-900">{currentVisit.date} • {currentVisit.time}</span>
-              </div>
-
-              {/* Vitals Summary Line */}
-              <div className="col-span-2 sm:col-span-4 border-t border-slate-200 pt-2 flex items-center justify-between text-[11px] text-slate-700">
-                <span><strong>BP:</strong> {currentVisit.vitals.bpSys ? `${currentVisit.vitals.bpSys}/${currentVisit.vitals.bpDia} mmHg` : '--'}</span>
-                <span><strong>Pulse:</strong> {currentVisit.vitals.pulseBpm ? `${currentVisit.vitals.pulseBpm} BPM` : '--'}</span>
-                <span><strong>Height:</strong> {currentVisit.vitals.heightCm ? `${currentVisit.vitals.heightCm} cm` : '--'}</span>
-                <span><strong>Weight:</strong> {currentVisit.vitals.weightKg ? `${currentVisit.vitals.weightKg} kg` : '--'}</span>
-                <span><strong>BMI:</strong> {currentVisit.vitals.bmi || '--'}</span>
-                <span><strong>SpO2:</strong> {currentVisit.vitals.spo2Pct ? `${currentVisit.vitals.spo2Pct}%` : '--'}</span>
-              </div>
-            </div>
-
-            {/* Doctor Confidential Rubrics & Symptoms (Only in Doctor Copy) */}
-            {mode === 'DR' && (
-              <div className="bg-amber-50/60 p-3 rounded-lg border border-amber-200 text-xs space-y-2">
-                <div className="font-bold text-amber-900 text-[11px] uppercase tracking-wider">
-                  Confidential Repertory Rubrics & Physical Generals (Doctor Record)
-                </div>
-                {currentVisit.symptoms.length > 0 && (
-                  <div className="space-y-1">
-                    {currentVisit.symptoms.map(s => (
-                      <div key={s.id} className="text-slate-700">
-                        • <strong>[{s.location}]:</strong> {s.sensation} (Mod: {s.modalities}; Concom: {s.concomitant})
-                      </div>
-                    ))}
+                  <div className="mt-2 text-[13px] font-semibold text-slate-900">
+                    {doctorName || 'Doctor name not set'}
+                    {qualification ? <span className="font-normal text-slate-700">, {qualification}</span> : null}
                   </div>
-                )}
-                {currentVisit.caseHistory.rubricAndGesture && (
-                  <div className="text-slate-700">
-                    <strong>Rubrics / Delusions:</strong> {currentVisit.caseHistory.rubricAndGesture}
-                  </div>
-                )}
-                {currentVisit.caseHistory.summaryOfTheCase && (
-                  <div className="text-slate-700">
-                    <strong>Miasmatic / Case Summary:</strong> {currentVisit.caseHistory.summaryOfTheCase}
-                  </div>
-                )}
+                  {registrationNo ? (
+                    <div className="mt-0.5 text-[10px] text-slate-600">Reg. No. {registrationNo}</div>
+                  ) : null}
+                </div>
+                <div className="shrink-0">
+                  <BarcodeView value={barcodeValue} width={1.1} height={30} />
+                </div>
               </div>
+              {(address || contact) && (
+                <div className="mt-3 border-t border-slate-300 pt-2 text-[10px] leading-relaxed text-slate-700">
+                  {address ? <p className="whitespace-pre-wrap">{address}</p> : null}
+                  {contact ? <p className="mt-0.5">{contact}</p> : null}
+                </div>
+              )}
+              <div className="mt-3 border-t-2 border-slate-900" />
+            </header>
+
+            {/* B: patient */}
+            <section className="keep-together mt-4">
+              <SectionTitle>Patient</SectionTitle>
+              <div className="grid grid-cols-2 gap-x-5 gap-y-3 sm:grid-cols-4">
+                <div>
+                  <div className={labelClass}>Patient name</div>
+                  <div className={valueClass}>{patientName}</div>
+                </div>
+                <div>
+                  <div className={labelClass}>Age / sex</div>
+                  <div className={valueClass}>
+                    {age} / {selectedPatient.gender || '—'}
+                  </div>
+                </div>
+                <div>
+                  <div className={labelClass}>PRN / OPD no.</div>
+                  <div className={`${valueClass} font-mono`}>{currentVisit.prn || '—'}</div>
+                  <div className="mt-0.5 font-mono text-[9px] leading-snug text-slate-600">
+                    OPD {currentVisit.opdNo || '—'}
+                  </div>
+                </div>
+                <div>
+                  <div className={labelClass}>Consultation date</div>
+                  <div className={`${valueClass} font-mono`}>{visitDate}</div>
+                </div>
+              </div>
+            </section>
+
+            {/* C: vitals */}
+            <section className="keep-together mt-4">
+              <SectionTitle>Vitals</SectionTitle>
+              <div className="grid grid-cols-3 gap-x-4 gap-y-3 sm:grid-cols-6">
+                <div>
+                  <div className={labelClass}>SpO2</div>
+                  <div className={valueClass}>{displayVital(currentVisit.vitals.spo2Pct, '%')}</div>
+                </div>
+                <div>
+                  <div className={labelClass}>Blood pressure</div>
+                  <div className={valueClass}>
+                    {displayBloodPressure(currentVisit.vitals.bpSys, currentVisit.vitals.bpDia)}
+                  </div>
+                </div>
+                <div>
+                  <div className={labelClass}>RBS</div>
+                  <div className={valueClass}>{displayVital(currentVisit.vitals.bslR, 'mg/dL')}</div>
+                </div>
+                <div>
+                  <div className={labelClass}>Height</div>
+                  <div className={valueClass}>{displayVital(currentVisit.vitals.heightCm, 'cm')}</div>
+                </div>
+                <div>
+                  <div className={labelClass}>Weight</div>
+                  <div className={valueClass}>{displayVital(currentVisit.vitals.weightKg, 'kg')}</div>
+                </div>
+                <div>
+                  <div className={labelClass}>BMI</div>
+                  <div className={valueClass}>{displayVital(currentVisit.vitals.bmi)}</div>
+                </div>
+              </div>
+            </section>
+
+            {/* D: complaints */}
+            {(hasProfileValue(chiefComplaint) || hasProfileValue(associatedComplaints)) && (
+              <section className="mt-4">
+                <SectionTitle>Complaints</SectionTitle>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {hasProfileValue(chiefComplaint) && (
+                    <div>
+                      <div className={labelClass}>Chief complaint</div>
+                      <p className="mt-1 whitespace-pre-wrap text-[11px] leading-relaxed text-slate-900">{chiefComplaint}</p>
+                    </div>
+                  )}
+                  {hasProfileValue(associatedComplaints) && (
+                    <div>
+                      <div className={labelClass}>Associated complaints</div>
+                      <p className="mt-1 whitespace-pre-wrap text-[11px] leading-relaxed text-slate-900">
+                        {associatedComplaints}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </section>
             )}
 
-            {/* Rx Prescriptions Table */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between border-b border-slate-200 pb-1">
-                <span className="text-lg font-black text-teal-900 tracking-tight">Rx (REMEDIES DISPENSED)</span>
-                <span className="text-xs font-semibold text-slate-500">
-                  {getLanguageLabel(currentVisit.prescriptionLanguage)}
-                </span>
-              </div>
-
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="border-b-2 border-slate-300 text-slate-700">
-                    <th className="py-2 font-bold w-1/3">Medicine & Potency</th>
-                    <th className="py-2 font-bold">Prescription & Directions</th>
-                    <th className="py-2 font-bold">Special Tips</th>
-                    <th className="py-2 font-bold text-right">Days</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {currentVisit.prescriptions.map((rx, idx) => (
-                    <tr key={rx.id} className="py-2">
-                      <td className="py-2.5 font-bold text-slate-900">
-                        <span className="text-teal-900">{idx + 1}. {rx.medicineName}</span>{' '}
-                        <span className="font-mono text-teal-700 text-xs">({rx.potency})</span>
-                        {rx.yesGenericName && (
-                          <div className="text-[10px] text-slate-400 font-normal">
-                            Common: {rx.yesGenericName}
-                          </div>
-                        )}
-                      </td>
-                      <td className="py-2.5 text-slate-800 font-semibold">{rx.prescription}</td>
-                      <td className="py-2.5 text-slate-600 text-[11px]">{rx.tips}</td>
-                      <td className="py-2.5 text-right font-bold text-slate-800">{rx.days} D</td>
-                    </tr>
+            {/* Doctor's confidential repertory notes, only in the doctor record */}
+            {mode === 'DR' && hasRepertoryNotes && (
+              <section className="keep-together mt-4">
+                <SectionTitle>Confidential repertory notes</SectionTitle>
+                <div className="space-y-1.5 text-[10.5px] leading-relaxed text-slate-800">
+                  {currentVisit.symptoms.map(symptom => (
+                    <p key={symptom.id}>
+                      <strong>[{symptom.location}]:</strong> {symptom.sensation}
+                      {hasProfileValue(symptom.modalities) ? ` (modalities: ${symptom.modalities})` : ''}
+                      {hasProfileValue(symptom.concomitant) ? ` (concomitant: ${symptom.concomitant})` : ''}
+                    </p>
                   ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Diet & Special Instructions */}
-            {(currentVisit.caseHistory.investigationDietAdvised || currentVisit.caseHistory.feesSpecialInstructionSos || currentVisit.caseHistory.instructionsToFollow) && (
-              <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs space-y-1.5">
-                <div className="font-bold text-slate-800">Dietary & Patient Instructions:</div>
-                {currentVisit.caseHistory.instructionsToFollow && (
-                  <p className="text-slate-700 font-medium">• {currentVisit.caseHistory.instructionsToFollow}</p>
-                )}
-                {currentVisit.caseHistory.investigationDietAdvised && (
-                  <p className="text-slate-700">• {currentVisit.caseHistory.investigationDietAdvised}</p>
-                )}
-                {currentVisit.caseHistory.feesSpecialInstructionSos && (
-                  <p className="text-slate-700">• {currentVisit.caseHistory.feesSpecialInstructionSos}</p>
-                )}
-              </div>
+                  {hasProfileValue(currentVisit.caseHistory.rubricAndGesture) && (
+                    <p>
+                      <strong>Rubrics / delusions:</strong> {currentVisit.caseHistory.rubricAndGesture}
+                    </p>
+                  )}
+                  {hasProfileValue(currentVisit.caseHistory.summaryOfTheCase) && (
+                    <p className="whitespace-pre-wrap">
+                      <strong>Case synthesis:</strong> {currentVisit.caseHistory.summaryOfTheCase}
+                    </p>
+                  )}
+                </div>
+              </section>
             )}
 
-            {/* General Homeopathic Instructions Banner */}
-            <div className="p-3 bg-teal-50/50 rounded-lg border border-teal-100 text-[10px] text-teal-950 space-y-1">
-              <div className="font-bold uppercase tracking-wider text-teal-900">General Homeopathic Rules:</div>
-              <p>• Avoid strong smelling substances like raw onion, garlic, hing, camphor, and strong menthol 20 minutes before & after medicine.</p>
-              <p>• Place globules directly on clean tongue without touching hands.</p>
-            </div>
+            {/* E: prescription */}
+            {currentVisit.prescriptions.length > 0 && (
+              <section className="mt-5">
+                <SectionTitle right={languageLabel}>Rx</SectionTitle>
+                <table className="rx-table w-full border-collapse text-left text-[10.5px]">
+                  <thead>
+                    <tr className="border-b border-slate-900 text-[8px] uppercase tracking-[0.1em] text-slate-600">
+                      <th className="w-6 py-1.5 pr-1 font-semibold">#</th>
+                      <th className="py-1.5 pr-3 font-semibold">Medicine &amp; potency</th>
+                      <th className="py-1.5 pr-3 font-semibold">Dosage / frequency</th>
+                      <th className="w-20 py-1.5 pr-3 font-semibold">Duration</th>
+                      <th className="py-1.5 font-semibold">Directions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {currentVisit.prescriptions.map((rx, index) => (
+                      <tr key={rx.id} className="border-b border-slate-200 align-top">
+                        <td className="py-2 pr-1 font-mono text-[10px] text-slate-500">{index + 1}</td>
+                        <td className="py-2 pr-3">
+                          <span className="font-semibold text-slate-900">{rx.medicineName || '—'}</span>
+                          {hasProfileValue(rx.potency) && (
+                            <span className="ml-1.5 font-mono text-[10px] text-slate-700">{rx.potency}</span>
+                          )}
+                        </td>
+                        <td className="py-2 pr-3 text-slate-900">{prescriptionDoseLine(rx.dosage, rx.prescription)}</td>
+                        <td className="py-2 pr-3 font-mono text-slate-900">
+                          {hasProfileValue(rx.days) ? `${rx.days} days` : '—'}
+                        </td>
+                        <td className="py-2 text-slate-700">{hasProfileValue(rx.tips) ? rx.tips : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
+            )}
 
-            {/* Footer Signature & Next Follow-up */}
-            <div className="pt-6 border-t border-slate-300 flex items-end justify-between">
-              <div>
-                <div className="text-xs font-bold text-slate-800">
-                  Next Follow-Up Date: <span className="text-teal-800 font-mono font-extrabold">{currentVisit.followUpDate || 'After 14 Days'}</span>
+            {/* F: instructions the doctor actually entered */}
+            {instructions.length > 0 && (
+              <section className="keep-together mt-5">
+                <SectionTitle>Instructions</SectionTitle>
+                <div className="space-y-1.5 text-[10.5px] leading-relaxed text-slate-900">
+                  {instructions.map(([label, text]) => (
+                    <p key={label}>
+                      <span className="font-semibold">{label}: </span>
+                      <span className="whitespace-pre-wrap">{text}</span>
+                    </p>
+                  ))}
                 </div>
-                <div className="text-[10px] text-slate-400 mt-1">
-                  Generated by Clinical Practice EMR Suite
+              </section>
+            )}
+
+            {/* G: follow-up and signature */}
+            <footer className="keep-together mt-6 border-t border-slate-300 pt-4">
+              <div className="flex items-end justify-between gap-6">
+                <div>
+                  <div className={labelClass}>Next follow-up date</div>
+                  <div className="mt-0.5 font-mono text-[15px] font-semibold text-slate-900">{followUpDate}</div>
+                </div>
+                <div className="flex items-end gap-5">
+                  <div className="flex h-14 w-24 items-center justify-center border border-dashed border-slate-400 text-[8px] uppercase tracking-wide text-slate-500">
+                    Clinic seal
+                  </div>
+                  <div className="text-center">
+                    <div className="mb-1 w-48 border-b border-slate-500" />
+                    <div className="text-[11px] font-semibold text-slate-900">{doctorName || '\u00A0'}</div>
+                    <div className="text-[8.5px] text-slate-500">Signature</div>
+                  </div>
                 </div>
               </div>
-
-              <div className="text-center">
-                <div className="w-36 border-b border-slate-400 mb-1"></div>
-                <div className="text-xs font-extrabold text-slate-900">{user?.name || 'Attending Physician'}</div>
-                <div className="text-[10px] text-slate-500">Authorized Signature & Seal</div>
-              </div>
-            </div>
-          </div>
+            </footer>
+          </article>
         </div>
       </div>
     </div>
   );
+
+  return createPortal(sheet, portalEl);
 };
+
+function isEmail(value: string | undefined): boolean {
+  return Boolean(value && value.includes('@'));
+}

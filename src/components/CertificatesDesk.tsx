@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
+import { usePracticeProfile } from '../context/PracticeProfileContext';
 import { CertificateRecord } from '../types';
 import { BarcodeView } from './BarcodeView';
 import { 
@@ -29,6 +30,7 @@ type CertificateType =
 export const CertificatesDesk: React.FC = () => {
   const { patients, selectedPatient, currentVisit, certificates, addCertificate } = useClinic();
   const { user } = useAuth();
+  const { clinic: clinicProfile } = usePracticeProfile();
 
   const [selectedPatientId, setSelectedPatientId] = useState<string>(selectedPatient?.id || patients[0]?.id || '');
   const [certType, setCertType] = useState<CertificateType>('Medical Certificate');
@@ -389,7 +391,9 @@ export const CertificatesDesk: React.FC = () => {
                     {user?.clinicName || 'CLINICAL HOMEOPATHY & HEALTHCARE'}
                   </h1>
                   <p className="text-xs text-slate-600">
-                    102 Harmony Arcade, Near Shivaji Statue, Pune - 411004 | Tel: +91 98234 00000
+                    {[clinicProfile.address, clinicProfile.phone ? `Tel: ${clinicProfile.phone}` : '']
+                      .filter(Boolean)
+                      .join(' | ') || 'Clinic contact details are in Profile and clinic.'}
                   </p>
                   <p className="text-xs font-bold text-purple-900 mt-1">
                     {printPreviewCert.doctorName}

@@ -76,6 +76,8 @@ export interface AuthContextType {
   activateWithPin: (pin: string) => Promise<ActivationResult>;
   createClinicForCurrentUser: (details: { clinicName: string; doctorName?: string }) => Promise<AuthResult>;
   sendPasswordReset: (email: string) => Promise<AuthResult>;
+  /** Re-read the clinic membership after the owner changes the clinic name. */
+  refreshProfile: () => Promise<void>;
   logout: () => void;
 }
 
@@ -412,6 +414,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         activateWithPin,
         createClinicForCurrentUser,
         sendPasswordReset,
+        refreshProfile,
         logout,
       }}
     >

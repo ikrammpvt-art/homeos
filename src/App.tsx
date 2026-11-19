@@ -2,6 +2,7 @@ import React from 'react';
 import { SyncBanner } from './components/SyncBanner';
 import { ClinicProvider, useClinic } from './context/ClinicContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { PracticeProfileProvider, usePracticeProfile } from './context/PracticeProfileContext';
 import { HelpDeskProvider, useHelpDesk } from './context/HelpDeskContext';
 import { VoiceSessionProvider } from './context/VoiceSessionContext';
 import { VoiceLayer } from './components/voice/VoiceLayer';
@@ -11,6 +12,8 @@ import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { LoginScreen } from './components/LoginScreen';
 import { ClinicSetupScreen } from './components/ClinicSetupScreen';
+import { ProfileSetupScreen } from './components/ProfileSetupScreen';
+import { ProfileSettingsModal } from './components/ProfileSettingsModal';
 import { ActivationScreen } from './components/ActivationScreen';
 import { SuspendedScreen } from './components/SuspendedScreen';
 import { MobileNav } from './components/MobileNav';
@@ -58,6 +61,7 @@ const MainLayout: React.FC = () => {
   } = useClinic();
   const helpDesk = useHelpDesk();
   const { user, isLoading, isSuspended, needsActivation, needsClinicSetup, isReceptionist, isStaffModalOpen, setIsStaffModalOpen, isAdminPanelOpen } = useAuth();
+  const { needsSetup: needsProfileSetup, isSettingsOpen } = usePracticeProfile();
 
   // Auto-steer receptionist to OPD Triage & Queue upon session activation
   React.useEffect(() => {
@@ -86,6 +90,11 @@ const MainLayout: React.FC = () => {
   }
   if (!user) {
     return <LoginScreen />;
+  }
+
+  // The details a prescription prints come from the doctor's saved profile, never from the page.
+  if (!user.isPlatformAdmin && needsProfileSetup) {
+    return <ProfileSetupScreen />;
   }
 
   // A platform admin with no clinic of their own only sees the admin panel.
@@ -145,6 +154,7 @@ const MainLayout: React.FC = () => {
         {isStaffModalOpen && (
           <StaffAccessModal isOpen={isStaffModalOpen} onClose={() => setIsStaffModalOpen(false)} />
         )}
+        {isSettingsOpen && <ProfileSettingsModal />}
         {isSheetModalOpen && (
           <GoogleSheetsCrmModal isOpen={isSheetModalOpen} onClose={() => setIsSheetModalOpen(false)} />
         )}
@@ -165,17 +175,19 @@ export const App: React.FC = () => {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <SecurityProvider>
-          <ClinicProvider>
-            <HelpDeskProvider>
-              <VoiceSessionProvider>
-                <MainLayout />
-                {/* Beside the layout, not in it: the admin panel or any screen change never restarts a recording. */}
-                <VoiceLayer />
-              </VoiceSessionProvider>
-            </HelpDeskProvider>
-          </ClinicProvider>
-        </SecurityProvider>
+        <PracticeProfileProvider>
+          <SecurityProvider>
+            <ClinicProvider>
+              <HelpDeskProvider>
+                <VoiceSessionProvider>
+                  <MainLayout />
+                  {/* Beside the layout, not in it: the admin panel or any screen change never restarts a recording. */}
+                  <VoiceLayer />
+                </VoiceSessionProvider>
+              </HelpDeskProvider>
+            </ClinicProvider>
+          </SecurityProvider>
+        </PracticeProfileProvider>
       </AuthProvider>
     </ThemeProvider>
   );

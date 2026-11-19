@@ -479,6 +479,65 @@ button:is([class~="text-rose-600"], [class~="text-rose-700"], [class~="text-rose
     width: 100% !important;
   }
 
+  /* A prescription is printed from its own body-level layer, so the app behind it is left out. */
+  body.print-prescription #root {
+    display: none !important;
+  }
+
+  body.print-prescription .print-root {
+    position: static !important;
+    inset: auto !important;
+    z-index: auto !important;
+    display: block !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: white !important;
+    backdrop-filter: none !important;
+  }
+
+  body.print-prescription .print-root > div {
+    display: block !important;
+    max-width: none !important;
+    overflow: visible !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  body.print-prescription .print-scroll {
+    display: block !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    background: white !important;
+  }
+
+  body.print-prescription .print-container {
+    max-width: none !important;
+    width: auto !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  /* Long prescriptions continue on the next sheet with the table headings repeated. */
+  body.print-prescription .rx-table thead {
+    display: table-header-group;
+  }
+
+  body.print-prescription .rx-table tr,
+  body.print-prescription .keep-together {
+    break-inside: avoid;
+  }
+
+  /* The global print rule softens every border; the letterhead rules stay ink black. */
+  body.print-prescription .print-container .border-slate-900 {
+    border-color: #0b0b0c !important;
+  }
+
   @page {
     size: A4 portrait;
     margin: 12mm 15mm 12mm 15mm;

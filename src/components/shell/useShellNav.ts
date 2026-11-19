@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { CalendarDays, Users, Layers, Stethoscope, MessageSquare, FileSpreadsheet, UserCog, ShieldCheck, LifeBuoy, LogOut } from 'lucide-react';
+import { CalendarDays, Users, Layers, Stethoscope, MessageSquare, FileSpreadsheet, UserCog, ShieldCheck, LifeBuoy, LogOut, IdCard } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
 import { useAuth } from '../../context/AuthContext';
+import { usePracticeProfile } from '../../context/PracticeProfileContext';
 import { useHelpDesk } from '../../context/HelpDeskContext';
 import { useVoiceSession } from '../../context/VoiceSessionContext';
 import { formatFullName } from '../../utils/names';
@@ -42,6 +43,7 @@ const lastTabs: Partial<Record<ShellSection, AppTab>> = {};
 export function useShellNav() {
   const { activeTab, setActiveTab, stats, visits, patients, currentVisitId, setIsWhatsAppOpen, setIsSheetModalOpen, doctorSheetUrl } = useClinic();
   const { user, isDoctor, isReceptionist, isOwner, isPlatformAdmin, logout, setIsStaffModalOpen, setIsAdminPanelOpen } = useAuth();
+  const practiceProfile = usePracticeProfile();
   const voice = useVoiceSession();
   const helpDesk = useHelpDesk();
   const role = { isReceptionist };
@@ -81,6 +83,9 @@ export function useShellNav() {
     } else {
       actions.push({ id: 'sheet-connect', label: 'Connect Google Sheet', icon: FileSpreadsheet, hint: 'Not connected', run: () => setIsSheetModalOpen(true) });
     }
+  }
+  if (isDoctor) {
+    actions.push({ id: 'profile', label: 'Profile and clinic', icon: IdCard, run: practiceProfile.openSettings });
   }
   if (isOwner) {
     actions.push({ id: 'staff', label: 'Staff accounts', icon: UserCog, run: () => setIsStaffModalOpen(true) });
