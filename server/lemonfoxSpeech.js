@@ -1,11 +1,13 @@
 /**
  * Speech to text with Lemonfox (Whisper large-v3, paid per minute).
- * - translateAudioToEnglish: Whisper's own English translation of the speech (the app's transcriber since
- *   Step 191, and the backup of the Gemini English way). It is told the spoken language, so Hindi is never
- *   taken for Urdu or another language before it is put into English.
- * - transcribeWithLemonfox: writes down what was said, word for word, in the language spoken (Step 186; now
- *   chosen with VOICE_TRANSCRIBER=lemonfox). Hindi and Marathi come back in Devanagari with English words
- *   mostly in English letters; the browser then puts the Devanagari into English letters (transliteration.ts).
+ * - transcribeWithLemonfox: writes down what was said, word for word, in the language spoken (the app's
+ *   transcriber since Step 195, VOICE_TRANSCRIBER default). Hindi and Marathi come back in Devanagari with
+ *   English words mostly in English letters; the browser then puts the Devanagari into English letters
+ *   (transliteration.ts). Nothing is translated.
+ * - translateAudioToEnglish: Whisper's own English translation of the speech (VOICE_TRANSCRIBER=english, and
+ *   the backup of the Gemini English way). It is told the spoken language, so Hindi is never taken for Urdu.
+ * - "auto" (the voice window's last choice) tells Whisper no language at all: it guesses each piece itself.
+ *   Urdu script from a wrong guess is asked again as Hindi, and no word is marked [unclear] for its script.
  * Groq is not used (owner, Step 185: its free limit kept running out); a GROQ_API_KEY is ignored.
  * LEMONFOX_REGION=eu sends the audio to Lemonfox's EU servers instead (same key, about the same speed).
  */
@@ -24,6 +26,11 @@ export function lemonfoxLanguageFor(language) {
   if (value === 'en') return 'en';
   const code = value.split(/[-_]/)[0];
   return WHISPER_LANGUAGES.has(code) ? code : 'hi';
+}
+
+/** "auto": tell Whisper no language and let it guess each piece (the voice window's last choice). */
+export function isAutoLanguage(language) {
+  return String(language || '').trim().toLowerCase() === 'auto';
 }
 
 // Told "Hindi", Whisper sometimes writes an English sentence in Devanagari ("हेलो, प्लीज सेट. तल मैं, क्या है द
@@ -104,15 +111,17 @@ const CYRILLIC = {
 /**
  * Replaces words written in a script that does not belong to `language` with "[unclear]" (Russian letters are
  * first swapped for English ones). Returns { text, replaced } (replaced = number of words made "[unclear]").
+ * With no language (auto-detect), no script is foreign: only the Russian-letter slip is repaired.
  */
 export function clearForeignScript(text, language = 'hi') {
-  const scripts = ['Latin', ...(LANGUAGE_SCRIPTS[language] || ['Devanagari'])];
-  const allowed = new RegExp(`^[${scripts.map(s => `\\p{Script=${s}}`).join('')}\\p{M}]$`, 'u');
   let replaced = 0;
   const latinised = String(text || '').replace(/\p{Script=Cyrillic}/gu, ch => {
     const latin = CYRILLIC[ch.toLowerCase()] ?? '';
     return ch === ch.toLowerCase() ? latin : latin.charAt(0).toUpperCase() + latin.slice(1);
   });
+  if (!language) return { text: latinised, replaced: 0 };
+  const scripts = ['Latin', ...(LANGUAGE_SCRIPTS[language] || ['Devanagari'])];
+  const allowed = new RegExp(`^[${scripts.map(s => `\\p{Script=${s}}`).join('')}\\p{M}]$`, 'u');
   const out = latinised.replace(/\S+/g, word => {
     const letters = word.match(/\p{L}/gu) || [];
     if (letters.every(ch => allowed.test(ch))) return word;
@@ -160,13 +169,19 @@ export class AudioTooLargeError extends Error {
  * Word for word in the spoken language. Returns { text, lines, dropped, service, language, unclearWords, englishRedone }.
  * Lines with a word in a foreign script are marked unsure (shown with "(?)"). An English sentence Whisper
  * wrote in Devanagari is asked again as English (at most MAX_ENGLISH_REDO per piece, WAV pieces only).
+ * "auto" sends no language: Whisper guesses, an Urdu guess is asked again as Hindi, and nothing is marked
+ * [unclear] for its script.
  * Pieces are cut at a pause between 18 and 28 s: Whisper writes at most 224 tokens per 30 s window, and a
  * piece longer than that loses its last words where the windows meet.
  */
 export async function transcribeWithLemonfox(audioBuffer, mimeType = 'audio/webm', { language = '', ...options } = {}) {
-  const code = lemonfoxLanguageFor(language);
-  const answer = await callLemonfox(audioBuffer, mimeType, { ...options, language: code, speakers: true });
-  const englishRedone = code === 'en' ? 0 : await redoEnglishStretches(answer, audioBuffer, code, options);
+  const auto = isAutoLanguage(language);
+  const code = auto ? '' : lemonfoxLanguageFor(language);
+  let answer = await callLemonfox(audioBuffer, mimeType, { ...options, language: code, speakers: true });
+  if (auto) answer = await repairUrduGuess(answer, audioBuffer, mimeType, options);
+  // The English redo exists for the "told Hindi, wrote English in Devanagari" slip; with no language told,
+  // it would happily replace real Hindi with an English translation.
+  const englishRedone = code === 'hi' ? await redoEnglishStretches(answer, audioBuffer, code, options) : 0;
   const heard = readLines(answer);
   let unclearWords = 0;
   const cleaned = heard.lines.map(line => {
@@ -175,7 +190,29 @@ export async function transcribeWithLemonfox(audioBuffer, mimeType = 'audio/webm
     return { text, unsure: line.unsure || replaced > 0 };
   });
   const lines = joinSentences(cleaned);
-  return { ...heard, lines, text: lines.map(l => l.text).join('\n'), language: code, unclearWords, englishRedone };
+  return {
+    ...heard, lines, text: lines.map(l => l.text).join('\n'),
+    language: code || String(answer?.language || 'auto').toLowerCase(), unclearWords, englishRedone,
+  };
+}
+
+/**
+ * Auto-detect only: Whisper sometimes hears Hindi as Urdu and writes Urdu script. The piece is sent again told
+ * Hindi; that answer is used when it has no Urdu script left. One extra call, only on those pieces.
+ */
+async function repairUrduGuess(answer, audioBuffer, mimeType, options) {
+  const asText = a => (Array.isArray(a?.segments) ? a.segments.map(s => s?.text || '').join(' ') : String(a?.text || ''));
+  if (!/\p{Script=Arabic}/u.test(asText(answer))) return answer;
+  try {
+    const hindi = await callLemonfox(audioBuffer, mimeType, {
+      ...options, language: 'hi', waits: [], budgetMs: Math.min(options?.budgetMs ?? TOTAL_BUDGET_MS, 60000),
+    });
+    const hindiText = asText(hindi);
+    if (hindiText.trim() && !/\p{Script=Arabic}/u.test(hindiText)) return hindi;
+  } catch {
+    // Keep the Urdu answer: the doctor can still read it, and nothing is invented.
+  }
+  return answer;
 }
 
 /**
@@ -240,7 +277,7 @@ export function joinSentences(lines) {
  * Returns { text, lines, dropped, service, language: 'english' }.
  */
 export async function translateAudioToEnglish(audioBuffer, mimeType = 'audio/webm', { language = '', ...options } = {}) {
-  const code = language ? lemonfoxLanguageFor(language) : '';
+  const code = language && !isAutoLanguage(language) ? lemonfoxLanguageFor(language) : '';
   const answer = await callLemonfox(audioBuffer, mimeType, { ...options, translate: true, language: code });
   return { ...readLines(answer), language: 'english' };
 }

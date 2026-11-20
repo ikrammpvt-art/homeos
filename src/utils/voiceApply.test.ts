@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { planApplyFill, buildVoiceCaseRecord, TRANSCRIPT_BOX, SYNTHESIS_BOX } from './voiceApply';
+import { planApplyFill, planSaveTranscript, buildVoiceCaseRecord, TRANSCRIPT_BOX, SYNTHESIS_BOX } from './voiceApply';
 import type { CaseHistoryNotes } from '../types';
 
 const history = (extra: Partial<CaseHistoryNotes> = {}): CaseHistoryNotes => ({
@@ -56,6 +56,24 @@ describe('planApplyFill', () => {
     const empty = planApplyFill(history({ summaryOfTheCase: 'My own notes' }), 'new transcript', '', record);
     expect(empty.needsConfirm).toBe(false);
     expect(empty.caseHistory.summaryOfTheCase).toBe('My own notes');
+  });
+});
+
+describe('planSaveTranscript', () => {
+  it('saves only the reviewed transcript and voice record, never a synthesis', () => {
+    const before = history({ summaryOfTheCase: 'Doctor\'s own summary' });
+    const plan = planSaveTranscript(before, 'Mera sar dard kar raha hai.', record);
+    expect(plan.needsConfirm).toBe(false);
+    expect(plan.caseHistory.audioTranscript).toBe('Mera sar dard kar raha hai.');
+    expect(plan.caseHistory.summaryOfTheCase).toBe("Doctor's own summary");
+    expect(plan.caseHistory.voiceCase).toBe(record);
+  });
+
+  it('asks before replacing a different saved transcript, but names only that field', () => {
+    const plan = planSaveTranscript(history({ audioTranscript: 'old words', summaryOfTheCase: 'keep this' }), 'new words', record);
+    expect(plan.needsConfirm).toBe(true);
+    expect(plan.replaces).toEqual([TRANSCRIPT_BOX]);
+    expect(plan.caseHistory.summaryOfTheCase).toBe('keep this');
   });
 });
 

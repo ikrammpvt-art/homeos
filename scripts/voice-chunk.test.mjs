@@ -134,26 +134,42 @@ test('lines keep Whisper\'s doubt and count what was dropped', () => {
   assert.equal(out.loops, 1);
 });
 
-test('chunk route (default): Lemonfox translates the piece into English, told the spoken language; Gemini not used for the words', async () => {
+test('chunk route (default): word for word in the spoken language, told Hindi for Mixed; Gemini not used for the words', async () => {
   process.env.GEMINI_API_KEY = 'fake-gemini';
-  const asked = installLemonfox([answer('english', [seg('I have had a headache for two weeks.'), seg('Palsatila 200 twice a day.')])],
+  const asked = installLemonfox([answer('hindi', [seg('दो हफ्ते से सिर में दर्द है।'), seg('Palsatila 200 do baar.')])],
     () => assert.fail('Gemini must not write out the piece by default'));
   const r = await call(wavPiece);
   assert.equal(r.status, 200);
   assert.equal(r.body.engine, 'lemonfox');
-  assert.equal(r.body.language, 'english');
-  assert.deepEqual(r.body.lines, [{ text: 'I have had a headache for two weeks.', unsure: false }, { text: 'Pulsatilla 200 twice a day.', unsure: false }]);
+  assert.equal(r.body.language, 'hi');
+  assert.deepEqual(r.body.lines, [{ text: 'दो हफ्ते से सिर में दर्द है।', unsure: false }, { text: 'Pulsatilla 200 do baar.', unsure: false }]);
   assert.equal(asked.length, 1);
-  assert.equal(asked[0].translate, 'true', 'asked for English');
+  assert.equal(asked[0].translate, null, 'never translated');
   assert.equal(asked[0].language, 'hi', 'Mixed is told Hindi so it is never taken for Urdu');
   assert.equal(asked[0].prompt, null);
   assert.equal(asked[0].file.name, 'consultation.wav');
 
   await call({ ...wavPiece, language: 'mr-IN' });
-  assert.equal(asked[1].translate, 'true');
+  assert.equal(asked[1].translate, null);
   assert.equal(asked[1].language, 'mr');
-  await call({ ...wavPiece, language: 'en' });
-  assert.equal(asked[2].language, 'en');
+  await call({ ...wavPiece, language: 'auto' });
+  assert.equal(asked[2].language, null, 'auto: no language is told, Whisper guesses');
+});
+
+test('chunk route ignores stale translation and Gemini modes: every consultation stays word for word', async () => {
+  process.env.VOICE_TRANSCRIBER = 'english';
+  const asked = installLemonfox([answer('hindi', [seg('दो हफ्ते से सिर में दर्द है।')])], () => assert.fail('Gemini must never be called'));
+  let r = await call(wavPiece);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.language, 'hi');
+  assert.equal(asked[0].translate, null, 'old English mode is ignored');
+
+  process.env.VOICE_TRANSCRIBER = 'gemini';
+  r = await call(wavPiece);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.engine, 'lemonfox');
+  assert.equal(asked[1].translate, null, 'old Gemini mode is ignored');
+  assert.equal(asked.gemini.length, 0);
 });
 
 test('chunk route (VOICE_TRANSCRIBER=lemonfox): word for word in the spoken language, remedy names fixed, foreign script [unclear]', async () => {
@@ -174,75 +190,6 @@ test('chunk route (VOICE_TRANSCRIBER=lemonfox): word for word in the spoken lang
 
   await call({ ...wavPiece, language: 'mr-IN' });
   assert.equal(asked[1].language, 'mr');
-});
-
-// ---- The Gemini way (VOICE_TRANSCRIBER=gemini, Step 180), kept for later ----
-test('Gemini way without a Gemini key: Lemonfox translates the piece into English, remedy names fixed', async () => {
-  process.env.VOICE_TRANSCRIBER = 'gemini';
-  const asked = installLemonfox([answer('english', [seg('Palsatila 200 twice a day'), seg('anything else?', { avg_logprob: -1.3 })])]);
-  const r = await call(wavPiece);
-  assert.equal(r.status, 200);
-  assert.equal(r.body.success, true);
-  assert.equal(r.body.index, 3);
-  assert.equal(r.body.language, 'english');
-  assert.equal(r.body.engine, 'lemonfox');
-  assert.deepEqual(r.body.lines, [{ text: 'Pulsatilla 200 twice a day', unsure: false }, { text: 'anything else?', unsure: true }]);
-  assert.equal(asked.length, 1);
-  assert.equal(asked[0].translate, 'true', 'asked for English');
-  assert.equal(asked[0].model, null);
-  assert.equal(asked[0].language, 'hi', 'told the spoken language (Mixed = Hindi)');
-  assert.equal(asked[0].prompt, null, 'Lemonfox drops the end of a piece when given a prompt');
-  assert.equal(asked[0].file.name, 'consultation.wav');
-});
-
-test('Gemini way: it listens and answers in English with Doctor / Patient; Lemonfox is not used', async () => {
-  process.env.VOICE_TRANSCRIBER = 'gemini';
-  process.env.GEMINI_API_KEY = 'fake-gemini';
-  const turns = { turns: [
-    { speaker: 'Doctor', text: 'Since when do you have the headache?' },
-    { speaker: 'Patient', text: 'For two weeks.' },
-    { speaker: 'Patient', text: 'Worse at night, I took Palsatila 200.' },
-    { speaker: 'Unknown', text: 'Some [unclear] words.' },
-  ] };
-  const asked = installLemonfox([], () => geminiText(JSON.stringify(turns)));
-  const r = await call({ ...wavPiece, language: 'mr-IN' });
-  assert.equal(r.status, 200);
-  assert.equal(r.body.engine, 'gemini');
-  assert.deepEqual(r.body.lines, [
-    { text: 'Doctor: Since when do you have the headache?', unsure: false },
-    { text: 'Patient: For two weeks. Worse at night, I took Pulsatilla 200.', unsure: false },
-    { text: 'Some [unclear] words.', unsure: true },
-  ]);
-  assert.equal(asked.length, 0, 'Lemonfox not called');
-  const sent = asked.gemini[0];
-  const parts = sent.contents[0].parts;
-  assert.match(parts[0].text, /mostly Marathi/);
-  assert.equal(parts[1].inlineData.mimeType, 'audio/wav');
-  assert.equal(Buffer.from(parts[1].inlineData.data, 'base64').toString(), 'RIFF-fake-wav');
-  assert.equal(sent.generationConfig.thinkingConfig.thinkingBudget, 0);
-  assert.equal(sent.generationConfig.responseSchema.properties.turns.type, 'ARRAY');
-});
-
-test('Gemini way: a Gemini answer in Urdu or Devanagari script is refused and Lemonfox translates instead', async () => {
-  process.env.VOICE_TRANSCRIBER = 'gemini';
-  process.env.GEMINI_API_KEY = 'fake-gemini';
-  const asked = installLemonfox([answer('english', [seg('My head is hurting.')])],
-    () => geminiText(JSON.stringify({ turns: [{ speaker: 'Patient', text: 'میرا سر درد دے رہا ہے' }] })));
-  const r = await call(wavPiece);
-  assert.equal(r.status, 200);
-  assert.equal(r.body.engine, 'lemonfox');
-  assert.deepEqual(r.body.lines, [{ text: 'My head is hurting.', unsure: false }]);
-  assert.ok(asked.gemini.length >= 1);
-});
-
-test('Gemini way: Gemini down and no Lemonfox key is "try again", not "not set up"', async () => {
-  process.env.VOICE_TRANSCRIBER = 'gemini';
-  process.env.GEMINI_API_KEY = 'fake-gemini';
-  delete process.env.LEMONFOX_API_KEY;
-  installLemonfox([], () => json({ error: 'busy' }, false, 503));
-  const r = await call(wavPiece);
-  assert.equal(r.status, 502);
-  assert.equal(r.body.retry, true);
 });
 
 test('English transcript helpers: shape, script and size checks', () => {

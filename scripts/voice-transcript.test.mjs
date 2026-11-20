@@ -265,17 +265,17 @@ const fakeGemini = ({ speakers, roman = '{}' }) => async (url, opts) => {
   return geminiReply(/English letters \(Roman script\), word for word/.test(prompt) ? roman : speakers);
 };
 
-test('label mode is off unless set to numbered or rewrite; English translation is the default transcriber', async () => {
+test('label mode is off unless set to numbered or rewrite; stale transcriber settings cannot enable Gemini', async () => {
   const { voiceTranscriber } = await import('../server/voiceTranscript.js');
   assert.equal(voiceLabelMode({}), 'off');
   assert.equal(voiceLabelMode({ VOICE_LABEL_MODE: 'Rewrite' }), 'rewrite');
   assert.equal(voiceLabelMode({ VOICE_LABEL_MODE: 'numbered' }), 'numbered');
   assert.equal(voiceLabelMode({ VOICE_LABEL_MODE: 'other' }), 'off');
-  assert.equal(voiceTranscriber({}), 'english');
-  assert.equal(voiceTranscriber({ VOICE_TRANSCRIBER: 'Gemini' }), 'gemini');
+  assert.equal(voiceTranscriber({}), 'lemonfox', 'the words as spoken, never translated');
+  assert.equal(voiceTranscriber({ VOICE_TRANSCRIBER: 'Gemini' }), 'lemonfox');
   assert.equal(voiceTranscriber({ VOICE_TRANSCRIBER: 'Lemonfox' }), 'lemonfox');
-  assert.equal(voiceTranscriber({ VOICE_TRANSCRIBER: 'English' }), 'english');
-  assert.equal(voiceTranscriber({ VOICE_TRANSCRIBER: 'groq' }), 'english');
+  assert.equal(voiceTranscriber({ VOICE_TRANSCRIBER: 'English' }), 'lemonfox');
+  assert.equal(voiceTranscriber({ VOICE_TRANSCRIBER: 'groq' }), 'lemonfox');
 });
 
 test('speaker answer: plain, split, word labels and junk lines', () => {
@@ -553,6 +553,22 @@ test('word for word: Lemonfox is told the spoken language (Mixed = Hindi), never
     { text: 'मेरा सिर दर्द है।', unsure: false },
     { text: 'और काफी [unclear] भी रहता है।', unsure: true },
   ]);
+}));
+
+test('auto: no language is told, an Urdu guess is asked again as Hindi, and no script becomes [unclear]', async () => withLemonfoxKey(async () => {
+  const r = scripted([answer('urdu', ['میرا سر درد ہے']), answer('hindi', ['मेरा सिर दर्द है'])]);
+  const out = await transcribeWithLemonfox(Buffer.from('a'), 'audio/wav', { language: 'auto', fetchImpl: r.fetchImpl, ...noWait });
+  assert.deepEqual(r.asked.map(a => [a.translate, a.language]), [[null, null], [null, 'hi']], 'guessed first, then asked as Hindi');
+  assert.equal(out.text, 'मेरा सिर दर्द है', 'the Hindi answer replaces the Urdu one');
+  assert.equal(out.language, 'hindi');
+  assert.equal(out.unclearWords, 0, 'no word is [unclear] when no language was told');
+}));
+
+test('auto: a piece already heard as Hindi is used as it is, one call, never translated', async () => withLemonfoxKey(async () => {
+  const r = scripted([answer('hindi', ['मेरा सिर दर्द है।'])]);
+  const out = await transcribeWithLemonfox(Buffer.from('a'), 'audio/wav', { language: 'auto', fetchImpl: r.fetchImpl, ...noWait });
+  assert.deepEqual(r.asked.map(a => [a.translate, a.language, a.speakers]), [[null, null, 'true']]);
+  assert.equal(out.text, 'मेरा सिर दर्द है।');
 }));
 
 test('English translation: Lemonfox is asked to translate and told the spoken language (Mixed = Hindi)', async () => withLemonfoxKey(async () => {

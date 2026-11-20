@@ -96,75 +96,14 @@ const ROMAN = 'bhai mera sar zid de raha hai meri tabiyat achhi nahi hai';
 
 test.beforeEach(() => { resetGeminiModelCache(); resetRateLimits?.(); delete process.env.GEMINI_API_KEY; delete process.env.VOICE_LABEL_MODE; delete process.env.VOICE_TRANSCRIBER; });
 
-test('one-file recording (default): Lemonfox translates it into English, told Hindi for Mixed; no Gemini in the transcript', async () => {
+test('case analysis is disabled before audio is sent to any provider', async () => {
   process.env.GEMINI_API_KEY = 'fake-gemini';
-  const calls = installFakes({ whisper: [{ language: 'english', text: 'My head is hurting.', segments: segs(['My head is hurting.']) }] });
+  const calls = installFakes({ whisper: [] });
   const { status, body } = await call('POST', '/api/ai-voice-analyze', audio);
-  assert.equal(status, 200);
-  assert.equal(calls.lemonfox.length, 1);
-  assert.equal(calls.lemonfox[0].translate, 'true');
-  assert.equal(calls.lemonfox[0].language, 'hi');
-  assert.equal(body.transcript, 'My head is hurting.');
-  assert.equal(body.result.speakerLabels, 'off');
-  assert.equal(calls.gemini, 1, 'Gemini only for the case analysis, not for the words');
-  assert.equal(body.result.whisperLanguage, 'english (lemonfox)');
-});
-
-test('one-file recording (VOICE_TRANSCRIBER=lemonfox): word for word in the spoken language, no Gemini in the transcript', async () => {
-  process.env.VOICE_TRANSCRIBER = 'lemonfox';
-  process.env.GEMINI_API_KEY = 'fake-gemini';
-  const calls = installFakes({ whisper: [{ language: 'hindi', text: 'मेरा सिर दर्द है', segments: segs(['मेरा सिर दर्द है']) }] });
-  const { status, body } = await call('POST', '/api/ai-voice-analyze', audio);
-  assert.equal(status, 200);
-  assert.equal(calls.lemonfox.length, 1);
-  assert.equal(calls.lemonfox[0].translate, null);
-  assert.equal(calls.lemonfox[0].language, 'hi');
-  assert.equal(body.transcript, 'मेरा सिर दर्द है', 'the browser puts it into English letters');
-  assert.equal(body.result.speakerLabels, 'off');
-  assert.equal(calls.gemini, 1, 'Gemini only for the case analysis, not for the words');
-  assert.equal(body.result.whisperLanguage, 'hi (lemonfox)');
-});
-
-test('one-file recording, Gemini way without a Gemini key: Lemonfox translates it into English', async () => {
-  process.env.VOICE_TRANSCRIBER = 'gemini';
-  const calls = installFakes({ whisper: [{ language: 'english', text: 'My head is hurting.', segments: segs(['My head is hurting.']) }] });
-  const { status, body } = await call('POST', '/api/ai-voice-analyze', audio);
-  assert.equal(status, 200);
-  assert.equal(calls.lemonfox[0].translate, 'true');
-  assert.equal(body.transcript, 'My head is hurting.');
-  assert.equal(body.result.whisperLanguage, 'english (lemonfox)');
-});
-
-test('no AI key on the server: the real reason is reported, words kept as heard', async () => {
-  installFakes({ whisper: [{ language: 'hindi', text: ROMAN, segments: segs([ROMAN]) }] });
-  const { status, body } = await call('POST', '/api/ai-voice-analyze', audio);
-  assert.equal(status, 200);
-  assert.equal(body.aiStatus, 'no-key');
-  assert.equal(body.result.aiStatus, 'no-key');
-  assert.equal(body.result.speakerLabels, 'off');
-  assert.equal(body.transcript, ROMAN);
-  assert.equal(body.result.hindiSecondPass, false);
-});
-
-test('AI key set but Gemini down: reported as failed, words still kept', async () => {
-  process.env.GEMINI_API_KEY = 'fake-gemini';
-  const calls = installFakes({ whisper: [{ language: 'hindi', text: ROMAN, segments: segs([ROMAN]) }], gemini: 'down' });
-  const { status, body } = await call('POST', '/api/ai-voice-analyze', audio);
-  assert.equal(status, 200);
-  assert.ok(calls.gemini > 0);
-  assert.equal(body.aiStatus, 'failed');
-  assert.equal(body.transcript, ROMAN);
-});
-
-test('labels switched on (VOICE_LABEL_MODE=numbered) and Gemini working: labelled, status ok', async () => {
-  process.env.VOICE_LABEL_MODE = 'numbered';
-  process.env.GEMINI_API_KEY = 'fake-gemini';
-  installFakes({ whisper: [{ language: 'hindi', text: ROMAN, segments: segs([ROMAN]) }] });
-  const { status, body } = await call('POST', '/api/ai-voice-analyze', audio);
-  assert.equal(status, 200);
-  assert.equal(body.aiStatus, 'ok');
-  assert.equal(body.result.speakerLabels, 'all');
-  assert.equal(body.transcript, `Patient: ${ROMAN}`);
+  assert.equal(status, 410);
+  assert.equal(body.disabled, true);
+  assert.equal(calls.lemonfox.length, 0);
+  assert.equal(calls.gemini, 0);
 });
 
 test('silence is refused as no speech, nothing is invented', async () => {
@@ -172,7 +111,7 @@ test('silence is refused as no speech, nothing is invented', async () => {
     { text: ' Thank you.', no_speech_prob: 0.8, avg_logprob: -0.7 },
     { text: ' you', no_speech_prob: 0.9, avg_logprob: -0.4, compression_ratio: 0.5 },
   ] }] });
-  const { status, body } = await call('POST', '/api/ai-voice-analyze', audio);
+  const { status, body } = await call('POST', '/api/ai-voice-analyze', { ...audio, transcribeOnly: true });
   assert.equal(status, 200);
   assert.equal(body.noSpeech, true);
 });
@@ -184,39 +123,20 @@ test('the speech service keeps failing: a plain error, no provider text sent to 
     if (sb) return sb;
     return { ok: false, status: 400, text: async () => 'secret provider detail', json: async () => ({}) };
   };
-  const { status, body, raw } = await call('POST', '/api/ai-voice-analyze', audio);
+  const { status, body, raw } = await call('POST', '/api/ai-voice-analyze', { ...audio, transcribeOnly: true });
   assert.equal(status, 500);
   assert.equal(body.success, false);
   assert.ok(!/secret provider detail/.test(raw));
 });
 
-test('correction route: raw words back corrected line by line, doctors only, plain errors', async () => {
+test('correction route is disabled before it can contact Gemini', async () => {
   process.env.GEMINI_API_KEY = 'fake-gemini';
   const calls = installFakes({ whisper: [] });
   const r = await call('POST', '/api/ai-voice/correct', { transcript: 'mere sir mein tendars ke paiches aa rahe\nneend nahi aati', language: 'en-IN' });
-  assert.equal(r.status, 200);
-  assert.equal(r.body.success, true);
-  assert.equal(r.body.raw, 'mere sir mein tendars ke paiches aa rahe\nneend nahi aati', 'the raw words are returned unchanged');
-  assert.equal(r.body.corrected, 'Mere sir mein tenderness ke patches aa rahe hain.\nNeend nahi aati.');
-  assert.equal(r.body.changedLines, 2);
-  assert.equal(r.body.unsureLines, 0);
-  assert.equal(r.body.aiStatus, 'ok');
-  assert.deepEqual(r.body.lines.map(l => l.changed), [true, true]);
-  assert.equal(calls.gemini, 1);
-  assert.equal(calls.lemonfox.length, 0, 'no audio involved');
-
-  delete process.env.GEMINI_API_KEY;
-  const noKey = await call('POST', '/api/ai-voice/correct', { transcript: 'sir dard hai' });
-  assert.equal(noKey.status, 200);
-  assert.equal(noKey.body.aiStatus, 'no-key');
-  assert.equal(noKey.body.corrected, 'sir dard hai', 'without the AI the raw words are kept');
-
-  const empty = await call('POST', '/api/ai-voice/correct', { transcript: '.' });
-  assert.equal(empty.status, 400);
-  const reception = await call('POST', '/api/ai-voice/correct', { transcript: 'sir dard hai' }, 'reception');
-  assert.equal(reception.status, 403);
-  const noLogin = await call('POST', '/api/ai-voice/correct', { transcript: 'sir dard hai' }, '');
-  assert.equal(noLogin.status, 401);
+  assert.equal(r.status, 410);
+  assert.equal(r.body.disabled, true);
+  assert.equal(calls.gemini, 0);
+  assert.equal(calls.lemonfox.length, 0);
 });
 
 test('one-file recording with transcribeOnly: the words come back for review, no analysis yet', async () => {
@@ -236,7 +156,7 @@ test('voice status route: yes/no only, never a key, doctors only', async () => {
   let r = await call('GET', '/api/ai-voice/status');
   assert.equal(r.status, 200);
   assert.deepEqual(Object.keys(r.body).sort(), ['geminiKeySet', 'labelMode', 'lemonfoxKeySet', 'success', 'transcriber']);
-  assert.equal(r.body.transcriber, 'english');
+  assert.equal(r.body.transcriber, 'lemonfox');
   assert.equal(r.body.labelMode, 'off');
   assert.equal(r.body.lemonfoxKeySet, true);
   assert.equal(r.body.geminiKeySet, false);

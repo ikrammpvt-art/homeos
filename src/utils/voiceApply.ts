@@ -46,6 +46,29 @@ export function planApplyFill(
   };
 }
 
+/**
+ * Save a doctor-reviewed transcript without any AI analysis. Only the transcript and its voice record
+ * change; the doctor's existing case synthesis and every other case-paper field stay untouched.
+ */
+export function planSaveTranscript(
+  caseHistory: CaseHistoryNotes,
+  approvedTranscript: string,
+  record: VoiceCaseRecord,
+): ApplyFillPlan {
+  const transcript = clean(approvedTranscript);
+  const oldTranscript = clean(caseHistory.audioTranscript);
+  const replaces = transcript && oldTranscript && oldTranscript !== transcript ? [TRANSCRIPT_BOX] : [];
+  return {
+    needsConfirm: replaces.length > 0,
+    replaces,
+    caseHistory: {
+      ...caseHistory,
+      ...(transcript ? { audioTranscript: transcript } : {}),
+      voiceCase: record,
+    },
+  };
+}
+
 export interface ReviewedTranscript {
   raw: string;
   corrected: string;

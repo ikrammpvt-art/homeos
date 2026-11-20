@@ -1,7 +1,6 @@
 /**
  * Turns the raw speech-to-text output of a consultation into the "Full Transcript".
- * Since Step 191 the default speech service (Lemonfox) translates each piece into English, so the text is
- * English with proper spelling; VOICE_TRANSCRIBER=lemonfox keeps the older word-for-word English-letter way.
+ * Lemonfox writes the words as spoken, with no translation. Gemini is not used by the active voice flow.
  * With VOICE_LABEL_MODE=numbered or rewrite, Gemini adds a Doctor / Patient / Attendant label to each line.
  *
  * Whisper cannot tell voices apart, so the labels are worked out by Gemini from what
@@ -39,15 +38,11 @@ export function voiceLabelMode(env = process.env) {
 }
 
 /**
- * Who writes out the recording, VOICE_TRANSCRIBER:
- * - "english" (default since Step 191, owner: the text must be English, not Urdu or Devanagari):
- *   Lemonfox's Whisper translates each piece into English, told the spoken language.
- * - "lemonfox": word for word in the spoken language, put into English letters in the browser.
- * - "gemini": Gemini listens and writes English with Doctor / Patient (Step 180), Lemonfox's English as backup.
+ * The active voice path always uses Lemonfox word-for-word. Old environment values are deliberately
+ * ignored so a stale deployment cannot send a consultation to Gemini or request translation.
  */
-export function voiceTranscriber(env = process.env) {
-  const mode = String(env.VOICE_TRANSCRIBER || '').trim().toLowerCase();
-  return mode === 'gemini' || mode === 'lemonfox' ? mode : 'english';
+export function voiceTranscriber() {
+  return 'lemonfox';
 }
 
 /** True when the transcript holds at least a few real letters, not just "." or silence. */

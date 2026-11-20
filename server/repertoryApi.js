@@ -31,6 +31,9 @@ import {
 } from './whatsappCloudService.js';
 
 let db = null;
+// Owner decision, Step 197: voice is transcription and doctor review only. Re-enable only in a future,
+// explicitly approved Gemini feature chunk; this is intentionally not controlled by an environment value.
+const GEMINI_VOICE_WORK_ENABLED = false;
 
 export function getDatabase() {
   if (!db) {
@@ -1133,10 +1136,19 @@ async function handleRequest(req, res, next) {
       return;
     }
 
-    // 12. AI voice: transcript (Lemonfox English translation by default, or Gemini English; see VOICE_TRANSCRIBER) + Gemini case analysis
+    // AI correction is intentionally disabled. The voice window keeps the raw transcript editable and
+    // saves it directly; this guard also protects users running an older browser bundle.
+    if (!GEMINI_VOICE_WORK_ENABLED && pathname === '/api/ai-voice/correct' && req.method === 'POST') {
+      res.setHeader('Content-Type', 'application/json');
+      res.statusCode = 410;
+      res.end(JSON.stringify({ success: false, disabled: true, error: 'AI correction is disabled. Review and save the transcript directly.' }));
+      return;
+    }
+
+    // Legacy correction implementation, kept dormant until the owner explicitly re-enables Gemini work.
     // 11d. Correction stage: the raw words back with spelling and punctuation fixed, for the doctor's review
     // (see voiceCorrection.js). Nothing is stored on the server.
-    if (pathname === '/api/ai-voice/correct' && req.method === 'POST') {
+    if (GEMINI_VOICE_WORK_ENABLED && pathname === '/api/ai-voice/correct' && req.method === 'POST') {
       res.setHeader('Content-Type', 'application/json');
       let body;
       try {
@@ -1179,6 +1191,12 @@ async function handleRequest(req, res, next) {
         const timing = { started: Date.now() };
         const body = await readJsonBody(req, 60 * 1024 * 1024);
         timing.upload = Date.now() - timing.started;
+        if (!GEMINI_VOICE_WORK_ENABLED && body.transcribeOnly !== true) {
+          res.setHeader('Content-Type', 'application/json');
+          res.statusCode = 410;
+          res.end(JSON.stringify({ success: false, disabled: true, error: 'AI case analysis is disabled. Request transcription only, then save the reviewed transcript directly.' }));
+          return;
+        }
         let transcript = body.transcript || '';
         let whisperInfo = { detectedLanguage: '-', retriedAsHindi: false };
 
@@ -1224,6 +1242,15 @@ async function handleRequest(req, res, next) {
           console.log(`[AI Voice] transcribeOnly upload=${timing.upload}ms whisper=${timing.whisper}ms chars=${transcript.length}`);
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({ success: true, transcript, whisperLanguage: whisperInfo.detectedLanguage }));
+          return;
+        }
+
+        if (!GEMINI_VOICE_WORK_ENABLED) {
+          // The active product is transcription only. Do not allow an old browser bundle to trigger Gemini
+          // analysis after its transcript was written out.
+          res.setHeader('Content-Type', 'application/json');
+          res.statusCode = 410;
+          res.end(JSON.stringify({ success: false, disabled: true, error: 'AI case analysis is disabled. Save the reviewed transcript directly.' }));
           return;
         }
 
