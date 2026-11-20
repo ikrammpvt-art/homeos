@@ -143,6 +143,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const [review, setReview] = useState<ReviewState | null>(null);
   const [isCorrecting, setIsCorrecting] = useState(false);
   const [refineError, setRefineError] = useState('');
+  const refineRequestRef = useRef(0);
   // What the doctor approved, kept for the visit's voice record when Apply Fill saves.
   const approvedRef = useRef<ReviewedTranscript | null>(null);
 
@@ -349,7 +350,8 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   // Records in pieces that are written out after Stop; the one-file recorder is the fallback.
   const startRecording = async () => {
     if (chunkedRef.current) {
-      alert('An earlier recording is still being written out. Wait for it, or press Clear, before starting a new one.');
+      // This only happens while a recording is genuinely still being written out. Once its text is ready,
+      // finishChunked releases the recorder so the doctor can add another recording to the same draft.
       return;
     }
     if (chunkedRecordingSupported()) {
@@ -627,32 +629,37 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     alert('The recording could not be written out. Your recording is still here: press "Try again with the same recording".');
   };
 
-  // Keep exactly what the speech service heard. The doctor can edit before it is saved; no AI correction runs.
+  // Add each new recording to the same editable consultation. A doctor can keep recording when another detail
+  // comes to mind; the raw speech history is preserved and the fresh draft replaces only the unsaved draft.
   const startReview = async (heard: string) => {
     // The words are put into English letters first (Hindi may come back in Devanagari); the raw copy is kept as is.
-    const raw = containsDevanagari(heard) ? devanagariToEnglishAlphabet(heard) : heard;
+    const heardNow = containsDevanagari(heard) ? devanagariToEnglishAlphabet(heard) : heard;
+    const raw = [review?.raw.trim(), heardNow.trim()].filter(Boolean).join('\n');
+    const edited = [review?.edited.trim(), heardNow.trim()].filter(Boolean).join('\n');
     setIsFinishing(false);
     setRefineError('');
-    setReview({ raw, corrected: raw, edited: raw, refined: '', changedLines: 0, unsureLines: 0, aiStatus: 'failed', aiProblems: [] });
+    setReview({ raw, corrected: raw, edited, refined: '', changedLines: 0, unsureLines: 0, aiStatus: 'failed', aiProblems: [] });
+    // The initial draft is automatic after speech-to-text; the button is only for a later re-improvement.
+    void refineDraft(edited);
   };
 
-  // This is a separate, explicit click: text is sent to Gemini only after the doctor has reviewed it.
   // Gemini can clarify captured text; it cannot recover words that the recording missed.
-  const refineDraft = async () => {
-    if (!review) return;
-    const source = review.edited.trim();
+  const refineDraft = async (sourceOverride?: string) => {
+    const source = String(sourceOverride ?? review?.edited ?? '').trim();
     if (!source) {
       setRefineError('Add the captured words before creating a refined draft.');
       return;
     }
     setIsCorrecting(true);
     setRefineError('');
+    const requestId = ++refineRequestRef.current;
     try {
       const resp = await apiFetch('/api/ai-voice/refine', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ transcript: source, language }),
       });
       const data = await resp.json().catch(() => null);
+      if (requestId !== refineRequestRef.current) return;
       if (resp.ok && data?.success && typeof data.draft === 'string') {
         setReview(current => current ? { ...current, refined: data.draft, refinedModel: String(data.model || '') } : current);
       } else {
@@ -661,9 +668,10 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
           : 'The refined draft could not be created. Your editable transcript is unchanged; try again.');
       }
     } catch {
+      if (requestId !== refineRequestRef.current) return;
       setRefineError('The refined draft could not be created. Your editable transcript is unchanged; try again.');
     } finally {
-      setIsCorrecting(false);
+      if (requestId === refineRequestRef.current) setIsCorrecting(false);
     }
   };
 
@@ -730,6 +738,11 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     if (chunkedRef.current !== recorder) return;
     if (r.ok) {
       setHeardNote({ unsure: r.unsure, dropped: r.dropped });
+      await recorder.discard();
+      if (chunkedRef.current === recorder) {
+        chunkedRef.current = null;
+        setPieces(null);
+      }
       await startReview(r.text);
       return;
     }
@@ -986,10 +999,11 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                 <button
                   type="button"
                   onClick={startRecording}
-                  className="px-4 py-2 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer flex items-center gap-2 transition-colors"
+                  disabled={isFinishing}
+                  className="px-4 py-2 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 flex items-center gap-2 transition-colors"
                 >
                   <Mic className="w-4 h-4 text-teal-200" />
-                  <span>Start Voice Recording</span>
+                    <span>{isFinishing ? 'Writing previous recording…' : 'Add voice recording'}</span>
                 </button>
                 {canRetry && !isAnalyzing && (
                   <button
@@ -1224,7 +1238,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                 <div className="min-w-0 max-w-2xl">
                   <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Review the captured words and clinical draft</h3>
                   <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
-                    Edit the captured words first. Create a refined draft only when ready; it is a doctor-reviewed draft, never a diagnosis or a replacement for missing audio.
+                    Add another recording whenever you remember more. Each finished recording is appended here and the refined draft is rebuilt automatically; review both before saving.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -1260,7 +1274,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                       className="min-h-8 px-2.5 rounded-md border border-teal-300 dark:border-teal-700 text-teal-800 dark:text-teal-200 text-[11px] font-semibold hover:bg-teal-50 dark:hover:bg-teal-950 disabled:opacity-60 cursor-pointer inline-flex items-center gap-1"
                     >
                       <Sparkles className="w-3.5 h-3.5" />
-                      {isCorrecting ? 'Improving…' : review.refined ? 'Re-improve draft' : 'Create refined draft'}
+                      {isCorrecting ? 'Creating draft…' : review.refined ? 'Re-improve draft' : 'Try draft again'}
                     </button>
                   </div>
                   <textarea
@@ -1269,7 +1283,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                     onChange={e => setReview({ ...review, refined: e.target.value })}
                     rows={14}
                     spellCheck={false}
-                    placeholder="Create a refined draft after checking the captured words. You can edit this draft before saving."
+                    placeholder={isCorrecting ? 'Creating the refined draft…' : 'The refined draft will appear here automatically. You can edit it before saving.'}
                     className="w-full text-xs leading-relaxed bg-white dark:bg-slate-950 border border-teal-200 dark:border-teal-800 rounded-lg p-3 max-h-80 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-600"
                   />
                   {refineError && <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{refineError}</p>}
