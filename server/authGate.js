@@ -271,6 +271,7 @@ export function rateLimit(key, limit, windowMs = 60 * 1000) {
 export function limitFor(pathname, method) {
   if (pathname === '/api/ai-voice-analyze') return { name: 'ai', limit: 20 };
   if (pathname === '/api/ai-voice/correct') return { name: 'ai-correct', limit: 20 };
+  if (pathname === '/api/ai-voice/refine') return { name: 'ai-refine', limit: 12 };
   // One piece about every 25 s while recording, plus a burst when saved pieces are sent after a lost connection.
   if (pathname === '/api/ai-voice/chunk') return { name: 'ai-chunk', limit: 90 };
   if (pathname === '/api/access/activate') return { name: 'activate', limit: 10 };

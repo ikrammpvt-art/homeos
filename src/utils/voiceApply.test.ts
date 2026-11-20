@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { planApplyFill, planSaveTranscript, buildVoiceCaseRecord, TRANSCRIPT_BOX, SYNTHESIS_BOX } from './voiceApply';
+import { planApplyFill, planSaveTranscript, planSaveVoiceDraft, buildVoiceCaseRecord, TRANSCRIPT_BOX, SYNTHESIS_BOX } from './voiceApply';
 import type { CaseHistoryNotes } from '../types';
 
 const history = (extra: Partial<CaseHistoryNotes> = {}): CaseHistoryNotes => ({
@@ -74,6 +74,17 @@ describe('planSaveTranscript', () => {
     expect(plan.needsConfirm).toBe(true);
     expect(plan.replaces).toEqual([TRANSCRIPT_BOX]);
     expect(plan.caseHistory.summaryOfTheCase).toBe('keep this');
+  });
+});
+
+describe('planSaveVoiceDraft', () => {
+  it('saves the raw transcript and refined draft, without touching other case-paper fields', () => {
+    const before = history({ chiefComplaints: 'Doctor-entered complaint', summaryOfTheCase: 'Older draft' });
+    const plan = planSaveVoiceDraft(before, 'Words checked by doctor', 'Refined draft checked by doctor', record);
+    expect(plan.replaces).toEqual([SYNTHESIS_BOX]);
+    expect(plan.caseHistory.audioTranscript).toBe('Words checked by doctor');
+    expect(plan.caseHistory.summaryOfTheCase).toBe('Refined draft checked by doctor');
+    expect(plan.caseHistory.chiefComplaints).toBe('Doctor-entered complaint');
   });
 });
 

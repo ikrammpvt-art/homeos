@@ -61,6 +61,7 @@ function installFakes({ whisper, gemini = 'ok' }) {
       let text;
       if (/English letters \(Roman script\), word for word/.test(prompt)) text = '{}';
       else if (/correcting a clinic consultation transcript/.test(prompt)) text = JSON.stringify({ lines: [{ n: 1, text: 'Mere sir mein tenderness ke patches aa rahe hain.' }, { n: 2, text: 'Neend nahi aati.' }] });
+      else if (/clinician-reviewed draft/.test(prompt)) text = 'Presenting concern\nHeadache and disturbed sleep.';
       else if (/who is speaking: D = Doctor/.test(prompt)) text = '1:P';
       else text = JSON.stringify({ caseSynthesis: 'Presenting complaints\n- Headache', physicalGenerals: {}, caseHistory: {} });
       return json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }] });
@@ -137,6 +138,27 @@ test('correction route is disabled before it can contact Gemini', async () => {
   assert.equal(r.body.disabled, true);
   assert.equal(calls.gemini, 0);
   assert.equal(calls.lemonfox.length, 0);
+});
+
+test('a doctor can explicitly request a text-only refined draft after reviewing the transcript', async () => {
+  process.env.GEMINI_API_KEY = 'fake-gemini';
+  const calls = installFakes({ whisper: [] });
+  const r = await call('POST', '/api/ai-voice/refine', {
+    transcript: 'mere sar mein dard hai aur neend nahi aati', language: 'en-IN',
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.success, true);
+  assert.equal(r.body.draft, 'Presenting concern\nHeadache and disturbed sleep.');
+  assert.equal(calls.lemonfox.length, 0, 'refinement never sends audio to a provider');
+  assert.equal(calls.gemini, 1, 'one text-only generation request (the model-list lookup is tracked separately)');
+});
+
+test('front desk cannot request a refined draft', async () => {
+  process.env.GEMINI_API_KEY = 'fake-gemini';
+  const calls = installFakes({ whisper: [] });
+  const r = await call('POST', '/api/ai-voice/refine', { transcript: 'words', language: 'en-IN' }, 'reception');
+  assert.equal(r.status, 403);
+  assert.equal(calls.gemini, 0);
 });
 
 test('one-file recording with transcribeOnly: the words come back for review, no analysis yet', async () => {

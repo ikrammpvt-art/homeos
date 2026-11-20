@@ -37,6 +37,7 @@ data_source/*.csv
 data/homeopathy_master.db
 scratch/
 check_supabase.js
+supabase/.temp/
 
 STRUCTURE.md
 .gitignore

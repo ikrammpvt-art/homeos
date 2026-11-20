@@ -69,6 +69,30 @@ export function planSaveTranscript(
   };
 }
 
+/** Save the editable raw transcript and the separately editable, doctor-reviewed refined draft. */
+export function planSaveVoiceDraft(
+  caseHistory: CaseHistoryNotes,
+  approvedTranscript: string,
+  draft: string,
+  record: VoiceCaseRecord,
+): ApplyFillPlan {
+  const transcript = clean(approvedTranscript);
+  const summary = clean(draft);
+  const replaces: string[] = [];
+  if (transcript && clean(caseHistory.audioTranscript) && clean(caseHistory.audioTranscript) !== transcript) replaces.push(TRANSCRIPT_BOX);
+  if (summary && clean(caseHistory.summaryOfTheCase) && clean(caseHistory.summaryOfTheCase) !== summary) replaces.push(SYNTHESIS_BOX);
+  return {
+    needsConfirm: replaces.length > 0,
+    replaces,
+    caseHistory: {
+      ...caseHistory,
+      ...(transcript ? { audioTranscript: transcript } : {}),
+      ...(summary ? { summaryOfTheCase: summary } : {}),
+      voiceCase: record,
+    },
+  };
+}
+
 export interface ReviewedTranscript {
   raw: string;
   corrected: string;

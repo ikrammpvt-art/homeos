@@ -17,6 +17,7 @@ import { correctTranscript, MAX_TRANSCRIPT_CHARS } from './voiceCorrection.js';
 import { transcribeChunk, MAX_CHUNK_BODY_BYTES } from './voiceChunkApi.js';
 import { buildTranscript, isMeaningfulTranscript, voiceLabelMode, voiceTranscriber } from './voiceTranscript.js';
 import { checkGeminiKey, geminiApiKey } from './geminiModels.js';
+import { MAX_VOICE_DRAFT_CHARS, refineVoiceDraft } from './voiceDraftRefiner.js';
 import { 
   getWhatsAppConfig, 
   sendWhatsAppTextMessage, 
@@ -1142,6 +1143,34 @@ async function handleRequest(req, res, next) {
       res.setHeader('Content-Type', 'application/json');
       res.statusCode = 410;
       res.end(JSON.stringify({ success: false, disabled: true, error: 'AI correction is disabled. Review and save the transcript directly.' }));
+      return;
+    }
+
+    // A deliberate, doctor-triggered second stage. It receives text only (never the recording), has no
+    // repertory/diagnostic behaviour, and does not store patient text as cross-visit "training" data.
+    if (pathname === '/api/ai-voice/refine' && req.method === 'POST') {
+      let body;
+      try {
+        body = await readJsonBody(req, 128 * 1024);
+      } catch {
+        sendJson(400, { success: false, error: 'BAD_REQUEST' });
+        return;
+      }
+      const raw = typeof body?.transcript === 'string' ? body.transcript.trim() : '';
+      if (!raw) { sendJson(400, { success: false, error: 'TRANSCRIPT_REQUIRED' }); return; }
+      if (raw.length > MAX_VOICE_DRAFT_CHARS) { sendJson(413, { success: false, error: 'TRANSCRIPT_TOO_LONG' }); return; }
+      const preferences = typeof body?.preferences === 'string' ? body.preferences.trim().slice(0, 2000) : '';
+      const problems = [];
+      const refined = await refineVoiceDraft(raw, {
+        language: String(body?.language || '').slice(0, 20), preferences, problems,
+      });
+      if (!refined.ok) {
+        const status = refined.reason === 'NO_KEY' ? 503 : 502;
+        sendJson(status, { success: false, error: refined.reason, problems: [...new Set(problems)].slice(0, 8) });
+        return;
+      }
+      console.log(`[AI Voice refine] chars=${raw.length} model=${refined.model} problems=${[...new Set(problems)].join(',') || '-'}`);
+      sendJson(200, { success: true, draft: refined.text, model: `Google Gemini (${refined.model})` });
       return;
     }
 

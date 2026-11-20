@@ -39,14 +39,17 @@ import { ChunkedVoiceRecorder, chunkedRecordingSupported, type FinishResult, typ
 import { deleteSession, listSessions, type SavedSession } from '../services/voiceRecordingStore';
 import { levelFromRms } from '../utils/voicePieces';
 import { VOICE_LANGUAGES } from '../utils/voiceLanguages';
-import { buildVoiceCaseRecord, planApplyFill, planSaveTranscript, SYNTHESIS_BOX, TRANSCRIPT_BOX, type ReviewedTranscript } from '../utils/voiceApply';
+import { buildVoiceCaseRecord, planApplyFill, planSaveTranscript, planSaveVoiceDraft, SYNTHESIS_BOX, TRANSCRIPT_BOX, type ReviewedTranscript } from '../utils/voiceApply';
 
 /** The review stage: the raw words beside the doctor's editable transcript, before saving. */
 interface ReviewState {
   raw: string;
   corrected: string;
-  /** The editable text the doctor will save. */
+  /** The editable words that will be saved as the transcript. */
   edited: string;
+  /** A separately editable, doctor-triggered AI draft. */
+  refined: string;
+  refinedModel?: string;
   changedLines: number;
   unsureLines: number;
   aiStatus: 'ok' | 'no-key' | 'failed' | 'partial';
@@ -139,6 +142,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   // The transcript review stage. Gemini is deliberately not used here.
   const [review, setReview] = useState<ReviewState | null>(null);
   const [isCorrecting, setIsCorrecting] = useState(false);
+  const [refineError, setRefineError] = useState('');
   // What the doctor approved, kept for the visit's voice record when Apply Fill saves.
   const approvedRef = useRef<ReviewedTranscript | null>(null);
 
@@ -628,7 +632,39 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     // The words are put into English letters first (Hindi may come back in Devanagari); the raw copy is kept as is.
     const raw = containsDevanagari(heard) ? devanagariToEnglishAlphabet(heard) : heard;
     setIsFinishing(false);
-    setReview({ raw, corrected: raw, edited: raw, changedLines: 0, unsureLines: 0, aiStatus: 'failed', aiProblems: [] });
+    setRefineError('');
+    setReview({ raw, corrected: raw, edited: raw, refined: '', changedLines: 0, unsureLines: 0, aiStatus: 'failed', aiProblems: [] });
+  };
+
+  // This is a separate, explicit click: text is sent to Gemini only after the doctor has reviewed it.
+  // Gemini can clarify captured text; it cannot recover words that the recording missed.
+  const refineDraft = async () => {
+    if (!review) return;
+    const source = review.edited.trim();
+    if (!source) {
+      setRefineError('Add the captured words before creating a refined draft.');
+      return;
+    }
+    setIsCorrecting(true);
+    setRefineError('');
+    try {
+      const resp = await apiFetch('/api/ai-voice/refine', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ transcript: source, language }),
+      });
+      const data = await resp.json().catch(() => null);
+      if (resp.ok && data?.success && typeof data.draft === 'string') {
+        setReview(current => current ? { ...current, refined: data.draft, refinedModel: String(data.model || '') } : current);
+      } else {
+        setRefineError(data?.error === 'NO_KEY'
+          ? 'The AI drafting key is not available on the server.'
+          : 'The refined draft could not be created. Your editable transcript is unchanged; try again.');
+      }
+    } catch {
+      setRefineError('The refined draft could not be created. Your editable transcript is unchanged; try again.');
+    } finally {
+      setIsCorrecting(false);
+    }
   };
 
   // The doctor saves the reviewed words directly. No analysis, rubric extraction or Gemini request occurs.
@@ -644,10 +680,13 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
       return;
     }
     const reviewed = { raw: review.raw, corrected: review.raw, approved };
-    const record = buildVoiceCaseRecord(reviewed, {}, language);
-    const plan = planSaveTranscript(boundVisit.caseHistory, approved, record);
+    const draft = review.refined.trim();
+    const record = buildVoiceCaseRecord(reviewed, draft ? { caseSynthesis: draft, aiModelUsed: review.refinedModel } : {}, language);
+    const plan = draft
+      ? planSaveVoiceDraft(boundVisit.caseHistory, approved, draft, record)
+      : planSaveTranscript(boundVisit.caseHistory, approved, record);
     if (plan.needsConfirm && !window.confirm(
-      `${TRANSCRIPT_BOX} already has text on this case paper. Replace it with this reviewed transcript? No other field changes.`,
+      `${plan.replaces.join(' and ')} already ${plan.replaces.length === 1 ? 'has' : 'have'} text on this case paper. Replace ${plan.replaces.length === 1 ? 'it' : 'them'} with this doctor-reviewed voice draft? No other field changes.`,
     )) return;
     approvedRef.current = reviewed;
     updateVisit(boundVisit.id, { caseHistory: plan.caseHistory });
@@ -1178,14 +1217,14 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
             </div>
           )}
 
-          {/* Review stage: doctor edits the words as heard, then saves them directly. */}
+          {/* Review stage: raw and refined drafts are independently editable and saved only on doctor action. */}
           {review && !analysisResult && !isAnalyzing && !isFinishing && (
             <div className="space-y-3 rounded-2xl border border-teal-200 dark:border-teal-800/60 bg-white dark:bg-slate-900 p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 max-w-2xl">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Check the transcript before saving</h3>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Review the captured words and clinical draft</h3>
                   <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
-                    These are the words captured from the recording. Edit anything that is wrong, then save. No AI analysis or automatic correction is used.
+                    Edit the captured words first. Create a refined draft only when ready; it is a doctor-reviewed draft, never a diagnosis or a replacement for missing audio.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -1201,19 +1240,39 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
               </div>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Words as heard (not editable)</p>
-                  <pre className="font-sans text-xs leading-relaxed whitespace-pre-wrap break-words bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-3 max-h-80 overflow-y-auto text-slate-700 dark:text-slate-300">{review.raw}</pre>
-                </div>
-                <div className="space-y-1">
-                  <label htmlFor="voice-corrected-transcript" className="block text-[11px] font-bold uppercase tracking-wider text-teal-800 dark:text-teal-300">Transcript to save (edit if needed)</label>
+                  <label htmlFor="voice-raw-transcript" className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">Words captured (edit if needed)</label>
                   <textarea
-                    id="voice-corrected-transcript"
+                    id="voice-raw-transcript"
                     value={review.edited}
                     onChange={e => setReview({ ...review, edited: e.target.value })}
                     rows={14}
                     spellCheck={false}
+                    className="w-full text-xs leading-relaxed bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-3 max-h-80 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-600"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="voice-refined-draft" className="block text-[11px] font-bold uppercase tracking-wider text-teal-800 dark:text-teal-300">Refined clinical draft (edit if needed)</label>
+                    <button
+                      type="button"
+                      onClick={() => void refineDraft()}
+                      disabled={isCorrecting}
+                      className="min-h-8 px-2.5 rounded-md border border-teal-300 dark:border-teal-700 text-teal-800 dark:text-teal-200 text-[11px] font-semibold hover:bg-teal-50 dark:hover:bg-teal-950 disabled:opacity-60 cursor-pointer inline-flex items-center gap-1"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      {isCorrecting ? 'Improving…' : review.refined ? 'Re-improve draft' : 'Create refined draft'}
+                    </button>
+                  </div>
+                  <textarea
+                    id="voice-refined-draft"
+                    value={review.refined}
+                    onChange={e => setReview({ ...review, refined: e.target.value })}
+                    rows={14}
+                    spellCheck={false}
+                    placeholder="Create a refined draft after checking the captured words. You can edit this draft before saving."
                     className="w-full text-xs leading-relaxed bg-white dark:bg-slate-950 border border-teal-200 dark:border-teal-800 rounded-lg p-3 max-h-80 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-600"
                   />
+                  {refineError && <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{refineError}</p>}
                 </div>
               </div>
             </div>
