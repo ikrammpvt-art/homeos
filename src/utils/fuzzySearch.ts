@@ -31,6 +31,10 @@ export interface SearchIndex<T> {
   items: T[];
   fields: SearchField[][];
   vocab: VocabEntry[];
+  /** Fast paths for the common exact and sound-alike query cases. */
+  exact: Map<string, VocabEntry>;
+  prefixes: Map<string, VocabEntry[]>;
+  sounds: Map<string, VocabEntry[]>;
 }
 
 /** Lower case, accents and punctuation removed, single spaces. */
@@ -137,7 +141,22 @@ export function buildSearchIndex<T>(items: T[], getFields: (item: T) => SearchFi
       }
     });
   });
-  return { items, fields, vocab: [...byWord.values()] };
+  const vocab = [...byWord.values()];
+  const exact = new Map(vocab.map(entry => [entry.word, entry]));
+  const prefixes = new Map<string, VocabEntry[]>();
+  const sounds = new Map<string, VocabEntry[]>();
+  for (const entry of vocab) {
+    for (let length = 1; length <= entry.word.length; length++) {
+      const prefix = entry.word.slice(0, length);
+      const list = prefixes.get(prefix);
+      if (list) list.push(entry);
+      else prefixes.set(prefix, [entry]);
+    }
+    const list = sounds.get(entry.sound);
+    if (list) list.push(entry);
+    else sounds.set(entry.sound, [entry]);
+  }
+  return { items, fields, vocab, exact, prefixes, sounds };
 }
 
 /** The typed words; a query that looks like a phone number becomes one digit string. */
@@ -160,9 +179,18 @@ export function searchIndex<T>(index: SearchIndex<T>, query: string, limit = 50)
   const touched: number[] = [];
   typed.forEach((t, ti) => {
     const sound = soundKey(t);
-    for (const entry of index.vocab) {
+    const fast = [
+      ...(index.exact.get(t) ? [index.exact.get(t)!] : []),
+      ...(index.prefixes.get(t) || []),
+      ...(index.sounds.get(sound) || []),
+    ];
+    const candidates = [...new Set(fast)];
+    let matchedForWord = false;
+    const scoreEntries = (entries: VocabEntry[]) => {
+      for (const entry of entries) {
       const s = wordScore(t, sound, entry);
       if (!s) continue;
+      matchedForWord = true;
       for (const { rec, field, weight } of entry.postings) {
         const w = s * weight;
         const at = rec * T + ti;
@@ -170,6 +198,13 @@ export function searchIndex<T>(index: SearchIndex<T>, query: string, limit = 50)
         if (w > topScore[rec]) { topScore[rec] = w; topField[rec] = field; }
         if (!seen[rec]) { seen[rec] = 1; touched.push(rec); }
       }
+      }
+    };
+    // Exact/sound candidates cover the normal case. If they do not produce a match, retain the
+    // original typo-tolerant behavior by scanning the complete vocabulary as a fallback.
+    scoreEntries(candidates.length ? candidates : index.vocab);
+    if (!matchedForWord && candidates.length) {
+      scoreEntries(index.vocab);
     }
   });
   const hits: (SearchHit<T> & { rec: number })[] = [];
