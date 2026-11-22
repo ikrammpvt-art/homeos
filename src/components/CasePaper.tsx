@@ -28,12 +28,14 @@ import {
   Copy,
   Sparkles,
   Eye,
-  MessageSquare
+  MessageSquare,
+  ClipboardList
 } from 'lucide-react';
 import { analyzeCaseForTimeline } from '../services/caseTimelineSynthesizer';
 import { ageInYears, formatAge } from '../utils/age';
 import { formatFullName } from '../utils/names';
 import { addPreviousSynthesis, earlierVisits, isCompletedVisit, recordedText } from '../utils/visitHistory';
+import { caseBeforeTreatment } from '../utils/caseBeforeTreatment';
 
 export const CasePaper: React.FC = () => {
   const { 
@@ -58,6 +60,8 @@ export const CasePaper: React.FC = () => {
   const voice = useVoiceSession();
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [saveToast, setSaveToast] = useState(false);
+  // The initial case can be long, so its card starts inside a scroll box with a clear "show all" control.
+  const [showFullCase, setShowFullCase] = useState(false);
 
   // Consultation fee, as typed. A visit that is not finished yet starts empty (shown as "0") and must be
   // filled in before the case can be saved; 0 is allowed for a free visit. A finished visit shows its fee.
@@ -88,6 +92,11 @@ export const CasePaper: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  // A different patient or visit starts the case card closed again.
+  useEffect(() => {
+    setShowFullCase(false);
+  }, [selectedPatient?.id, currentVisit?.id]);
+
   if (!currentVisit || !selectedPatient) {
     saveRef.current = null;
     return (
@@ -104,6 +113,9 @@ export const CasePaper: React.FC = () => {
   const lastRxList = lastVisit?.prescriptions || [];
   const lastComplaints = recordedText(lastVisit?.caseHistory?.chiefComplaints);
   const lastSynthesis = recordedText(lastVisit?.caseHistory?.summaryOfTheCase);
+
+  // The original case paper of the first consultation, read from the saved visit, never rebuilt.
+  const caseBefore = caseBeforeTreatment(visits, selectedPatient.id, currentVisit);
 
   const caseHistory = currentVisit.caseHistory;
   const vitals = currentVisit.vitals;
@@ -459,7 +471,7 @@ export const CasePaper: React.FC = () => {
                   </h3>
                 </div>
                 <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                  From the last visit before today. Open all past visits to see older ones.
+                  First consultation case, plus the last visit before today. Open all past visits to see older ones.
                 </p>
               </div>
             </div>
@@ -471,6 +483,73 @@ export const CasePaper: React.FC = () => {
             >
               <span>View All Past Visits ({previousVisits.length})</span>
             </button>
+          </div>
+
+          {/* The original case, copied live from the saved first consultation */}
+          <div className="bg-white dark:bg-slate-950 p-3 rounded-lg border border-slate-200 dark:border-slate-800 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div className="flex items-center gap-2">
+                <ClipboardList className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400" />
+                <span className="font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                  Case Before Treatment
+                </span>
+              </div>
+              {caseBefore && (
+                <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
+                  Visit #{caseBefore.visit.visitNo} • {caseBefore.visit.date} • Initial consultation
+                </span>
+              )}
+            </div>
+
+            <p className="text-[11px] text-slate-600 dark:text-slate-400">
+              The case paper saved at the first consultation. Edits made there appear here.
+            </p>
+
+            {caseBefore && caseBefore.fields.length > 0 ? (
+              <div className="space-y-2">
+                <dl
+                  tabIndex={0}
+                  aria-label={`Case before treatment saved at visit ${caseBefore.visit.visitNo}`}
+                  className={`grid grid-cols-1 sm:grid-cols-2 items-start gap-2 pr-1 ${
+                    showFullCase ? '' : 'max-h-80 overflow-y-auto'
+                  }`}
+                >
+                  {caseBefore.fields.map(field => (
+                    <div
+                      key={field.label}
+                      className={`bg-slate-50 dark:bg-slate-900 p-2.5 rounded border border-slate-200 dark:border-slate-800 min-w-0 ${
+                        field.wide ? 'sm:col-span-2' : ''
+                      }`}
+                    >
+                      <dt className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
+                        {field.label}
+                      </dt>
+                      <dd className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-wrap break-words">
+                        {field.value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+
+                <button
+                  type="button"
+                  onClick={() => setShowFullCase(open => !open)}
+                  aria-expanded={showFullCase}
+                  className="min-h-11 sm:min-h-0 px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer transition-colors"
+                >
+                  {showFullCase ? 'Show less' : `Show all ${caseBefore.fields.length} sections`}
+                </button>
+              </div>
+            ) : (
+              <div className="bg-slate-50 dark:bg-slate-900 p-2.5 rounded border border-slate-200 dark:border-slate-800">
+                <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  No Case Before Treatment recorded.
+                </p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+                  Add the case in the patient's first consultation. It will appear here automatically.
+                </p>
+              </div>
+            )}
           </div>
 
           {lastVisit && (

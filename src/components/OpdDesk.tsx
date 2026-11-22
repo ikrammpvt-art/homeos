@@ -110,7 +110,10 @@ export const OpdDesk: React.FC = () => {
   const inputBase = 'vital-number bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border rounded-lg outline-hidden font-mono font-semibold text-sm';
   const inputCls = (f: VitalsField, extra = 'w-full px-2.5 py-1.5') =>
     `${extra} ${inputBase} ${errOf(f) ? 'border-rose-600 dark:border-rose-500' : 'border-slate-200 dark:border-slate-700'}`;
-  const a11y = (f: VitalsField) => ({ id: `vit-${f}`, required: true, 'aria-required': true as const, 'aria-invalid': Boolean(errOf(f)), 'aria-describedby': errOf(f) ? `vit-${f}-error` : undefined });
+  const a11y = (f: VitalsField) => {
+    const isRequired = f !== 'bslR';
+    return { id: `vit-${f}`, required: isRequired, 'aria-required': isRequired, 'aria-invalid': Boolean(errOf(f)), 'aria-describedby': errOf(f) ? `vit-${f}-error` : undefined };
+  };
   const Err: React.FC<{ f: VitalsField }> = ({ f }) => errOf(f)
     ? <p id={`vit-${f}-error`} className="mt-1.5 text-[11px] font-semibold text-rose-700 dark:text-rose-400">{errOf(f)}</p> : null;
   // Number boxes take digits only; height and weight also allow a decimal point. Letters, signs and
@@ -532,7 +535,7 @@ export const OpdDesk: React.FC = () => {
               {/* Random Blood Sugar */}
               <div className={card('bslR')}>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label htmlFor="vit-bslR" className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Blood Sugar (R) <span aria-hidden="true" className="text-rose-600">*</span></label>
+                  <label htmlFor="vit-bslR" className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Blood Sugar (R)</label>
                   <span className="text-[10px] font-mono text-slate-400 bg-white dark:bg-slate-900 px-1.5 py-0.2 rounded border border-slate-200 dark:border-slate-700">mg/dL</span>
                 </div>
                 <input

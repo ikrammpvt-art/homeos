@@ -47,6 +47,8 @@ export function validateVitals(v: Partial<Vitals> | null | undefined): VitalsErr
   for (const f of Object.keys(VITALS_RANGE) as (keyof typeof VITALS_RANGE)[]) {
     const raw = vit[f];
     const [lo, hi, unit] = VITALS_RANGE[f];
+    // Blood Sugar (R) is optional: only validate if a value was entered
+    if (f === 'bslR' && !filled(raw)) continue;
     if (!filled(raw)) { errors[f] = `Enter the ${VITALS_NOUN[f]}.`; continue; }
     const n = Number(raw);
     if (!Number.isFinite(n) || n < lo || n > hi) errors[f] = `${VITALS_LABEL[f]} must be between ${lo} and ${hi} ${unit}.`;

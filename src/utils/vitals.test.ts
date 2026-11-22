@@ -21,12 +21,19 @@ describe('vitals: validation', () => {
   it('accepts a complete, believable set', () => {
     expect(validateVitals({ ...good })).toEqual({});
   });
-  it('flags every empty field when nothing is filled', () => {
+  it('flags every required empty field when nothing is filled (Blood Sugar is optional)', () => {
     const e = validateVitals({ heightCm: '', weightKg: '', bmi: '', pulseBpm: '', bpSys: '', bpDia: '', rrBpm: '', spo2Pct: '', bslR: '', caseBeforeTaking: '' });
-    expect(missingFields(e)).toEqual(['heightCm', 'weightKg', 'bmi', 'pulseBpm', 'bpSys', 'bpDia', 'rrBpm', 'spo2Pct', 'bslR', 'caseBeforeTaking']);
+    expect(missingFields(e)).toEqual(['heightCm', 'weightKg', 'bmi', 'pulseBpm', 'bpSys', 'bpDia', 'rrBpm', 'spo2Pct', 'caseBeforeTaking']);
     expect(validateVitals(null).heightCm).toMatch(/Enter the height/);
     expect(validateVitals(null).spo2Pct).toBe('Enter the SpO2 oxygen level.');
     expect(validateVitals(null).bpSys).toBe('Enter the upper blood pressure.');
+    expect(validateVitals(null).bslR).toBeUndefined();
+  });
+  it('validates Blood Sugar only when a value is entered', () => {
+    expect(validateVitals({ ...good, bslR: 999 }).bslR).toMatch(/between 10 and 800/);
+    expect(validateVitals({ ...good, bslR: 5 }).bslR).toMatch(/between 10 and 800/);
+    expect(validateVitals({ ...good, bslR: '' }).bslR).toBeUndefined();
+    expect(validateVitals({ ...good }).bslR).toBeUndefined();
   });
   it('treats 0 as not filled in properly', () => {
     expect(validateVitals({ ...good, pulseBpm: 0 }).pulseBpm).toMatch(/between 20 and 250/);
