@@ -32,10 +32,13 @@ import {
   ClipboardList
 } from 'lucide-react';
 import { analyzeCaseForTimeline } from '../services/caseTimelineSynthesizer';
+import { loadPatientVisits } from '../services/clinicDataService';
 import { ageInYears, formatAge } from '../utils/age';
 import { formatFullName } from '../utils/names';
 import { addPreviousSynthesis, earlierVisits, isCompletedVisit, recordedText } from '../utils/visitHistory';
 import { caseBeforeTreatment } from '../utils/caseBeforeTreatment';
+import { beforeCaseTaking } from '../utils/beforeCaseTaking';
+import type { OpdVisit } from '../types';
 
 export const CasePaper: React.FC = () => {
   const { 
@@ -62,6 +65,10 @@ export const CasePaper: React.FC = () => {
   const [saveToast, setSaveToast] = useState(false);
   // The initial case can be long, so its card starts inside a scroll box with a clear "show all" control.
   const [showFullCase, setShowFullCase] = useState(false);
+  // A fresh read of this patient's visits, taken when the doctor opens the past case-taking history.
+  const [serverVisits, setServerVisits] = useState<OpdVisit[] | null>(null);
+  const [isFetchingHistory, setIsFetchingHistory] = useState(false);
+  const [historyError, setHistoryError] = useState('');
 
   // Consultation fee, as typed. A visit that is not finished yet starts empty (shown as "0") and must be
   // filled in before the case can be saved; 0 is allowed for a free visit. A finished visit shows its fee.
@@ -92,9 +99,11 @@ export const CasePaper: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // A different patient or visit starts the case card closed again.
+  // A different patient or visit starts the case card closed again, with no history from the last one.
   useEffect(() => {
     setShowFullCase(false);
+    setServerVisits(null);
+    setHistoryError('');
   }, [selectedPatient?.id, currentVisit?.id]);
 
   if (!currentVisit || !selectedPatient) {
@@ -117,8 +126,33 @@ export const CasePaper: React.FC = () => {
   // The original case paper of the first consultation, read from the saved visit, never rebuilt.
   const caseBefore = caseBeforeTreatment(visits, selectedPatient.id, currentVisit);
 
+  // The earlier visits this consultation is linked to. The server read wins when the doctor has taken one.
+  const beforeTaking = beforeCaseTaking(serverVisits ?? visits, selectedPatient.id, currentVisit);
+
   const caseHistory = currentVisit.caseHistory;
   const vitals = currentVisit.vitals;
+
+  /**
+   * "Before Case Taking" asks the database for this patient's visits, then opens the past-history
+   * window with exactly what came back. The query is scoped by clinic and patient, so the answer can
+   * only ever be this clinic's visits for this patient.
+   */
+  const openBeforeCaseTaking = async () => {
+    if (!currentVisit || !selectedPatient) return;
+    const clinicId = currentVisit.clinicId || selectedPatient.clinicId || '';
+    const clinicCode = currentVisit.clinicCode || selectedPatient.clinicCode || '';
+    setIsFetchingHistory(true);
+    setHistoryError('');
+    try {
+      const fresh = await loadPatientVisits(clinicId, selectedPatient.id, clinicCode, selectedPatient.prn);
+      setServerVisits(fresh);
+      setIsHistoryModalOpen(true);
+    } catch (err) {
+      setHistoryError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsFetchingHistory(false);
+    }
+  };
 
   const updateHistory = (field: keyof typeof caseHistory, value: any) => {
     updateCurrentVisitCaseHistory({ [field]: value });
@@ -436,20 +470,90 @@ export const CasePaper: React.FC = () => {
           </div>
         </div>
 
-        {/* Before Case Taking Banner */}
-        {vitals.caseBeforeTaking ? (
-          <div className="px-5 py-2 bg-teal-50/70 dark:bg-teal-950/30 border-b border-teal-200/80 dark:border-teal-900/50 flex flex-wrap items-center justify-between gap-3 text-xs transition-colors">
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-teal-900 dark:text-teal-300">
-                Before Case Taking:
-              </span>
-              <span className="text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 px-2.5 py-1 rounded border border-teal-200 dark:border-teal-800 text-xs">
-                {vitals.caseBeforeTaking}
-              </span>
+      </div>
+
+      {/* Before Case Taking: the desk note, plus a fresh read of this patient's earlier case-taking */}
+      <section
+        aria-labelledby="before-case-taking-title"
+        className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs overflow-hidden transition-colors"
+      >
+        <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/80 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <ClipboardList className="w-4 h-4 text-teal-800 dark:text-teal-400" />
+            <div>
+              <h2 id="before-case-taking-title" className="text-xs font-bold tracking-wide uppercase text-slate-900 dark:text-slate-100">
+                Before Case Taking
+              </h2>
+              <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                Read what this patient came with before, then write today's case.
+              </p>
             </div>
           </div>
-        ) : null}
-      </div>
+
+          <button
+            type="button"
+            onClick={openBeforeCaseTaking}
+            disabled={isFetchingHistory}
+            className="px-3 py-1.5 min-h-11 sm:min-h-0 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 disabled:opacity-60 disabled:cursor-wait text-white rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1.5 shadow-xs transition-colors"
+          >
+            <History className="w-3.5 h-3.5" />
+            <span>
+              {isFetchingHistory
+                ? 'Reading past visits from the server...'
+                : historyError
+                  ? 'Try again'
+                  : 'Open Past Case-Taking History'}
+            </span>
+          </button>
+        </div>
+
+        <div className="px-5 py-3 space-y-2 text-xs">
+          <p className="text-slate-700 dark:text-slate-300">
+            <span className="font-semibold text-slate-800 dark:text-slate-200">Desk note: </span>
+            {vitals.caseBeforeTaking ? (
+              vitals.caseBeforeTaking
+            ) : (
+              <span className="text-slate-500 dark:text-slate-400">
+                Not written yet. The front desk fills this in before the consultation.
+              </span>
+            )}
+          </p>
+
+          {beforeTaking.previousVisits.length === 0 ? (
+            <p className="text-slate-600 dark:text-slate-400">
+              First visit: there is no earlier case-taking record for this patient yet. It will appear here from the second visit.
+            </p>
+          ) : (
+            <>
+              <p className="text-slate-600 dark:text-slate-400">
+                {beforeTaking.previousVisits.length} earlier {beforeTaking.previousVisits.length === 1 ? 'visit' : 'visits'} for{' '}
+                {formatFullName(selectedPatient)} (PRN {selectedPatient.prn}), newest on {beforeTaking.previousVisits[0].date}.
+                Today is Visit #{currentVisit.visitNo}.
+              </p>
+              <ul className="flex flex-wrap gap-1.5" aria-label="What the earlier visits recorded">
+                {beforeTaking.availability.map(part => (
+                  <li
+                    key={part.key}
+                    className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${
+                      part.visits > 0
+                        ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-300'
+                        : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    {part.label}: {part.visits > 0 ? `${part.visits} ${part.visits === 1 ? 'visit' : 'visits'}` : 'not recorded'}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+
+          {historyError && (
+            <p role="alert" className="text-rose-700 dark:text-rose-400 font-semibold">
+              Could not read the past visits from the server. {historyError}
+            </p>
+          )}
+        </div>
+      </section>
 
       {/* Follow-up file: the newest earlier visit's problem, remedy and case synthesis */}
       {previousVisits.length === 0 ? (
@@ -1349,6 +1453,9 @@ export const CasePaper: React.FC = () => {
         isOpen={isHistoryModalOpen}
         onClose={() => setIsHistoryModalOpen(false)}
         onRepeatRemedy={handleRepeatRemedy}
+        patientId={selectedPatient.id}
+        currentVisitId={currentVisit.id}
+        visits={serverVisits ?? undefined}
       />
     </div>
   );

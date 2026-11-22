@@ -19,25 +19,44 @@ interface Props {
     days: number;
     yesGenericName?: string;
   }) => void;
+  /** The patient whose history to show. Defaults to the patient open in the clinic. */
+  patientId?: string;
+  /** The consultation being written today. It is always left out of its own history. */
+  currentVisitId?: string;
+  /** A fresh read from the database. When omitted, the clinic's live copy is used. */
+  visits?: OpdVisit[];
 }
 
 export const PatientPastHistoryModal: React.FC<Props> = ({
   isOpen,
   onClose,
   onRepeatRemedy,
+  patientId,
+  currentVisitId,
+  visits,
 }) => {
-  const { currentVisit, selectedPatient, visits } = useClinic();
+  const { currentVisit, selectedPatient, visits: clinicVisits, patients } = useClinic();
   const [selectedVisitId, setSelectedVisitId] = useState<string | null>(null);
   const [copiedToast, setCopiedToast] = useState<string | null>(null);
   const dialogRef = useDialogFocus<HTMLDivElement>(isOpen && !!selectedPatient, onClose);
 
   // A new patient or a fresh opening starts on the latest past visit, never on a visit picked earlier.
-  useEffect(() => { setSelectedVisitId(null); }, [isOpen, selectedPatient?.id]);
+  useEffect(() => { setSelectedVisitId(null); }, [isOpen, selectedPatient?.id, patientId]);
 
   if (!isOpen || !selectedPatient) return null;
 
+  // The history is read for one patient, and the open consultation is found by its own id, so a
+  // previous visit can never be mistaken for today's and today can never appear as its own history.
+  const historyVisits = visits ?? clinicVisits;
+  const historyPatientId = patientId || selectedPatient.id;
+  // The name and PRN shown must belong to the patient whose visits are listed.
+  const historyPatient = patients.find(p => p.id === historyPatientId) || selectedPatient;
+  const consultingVisit = currentVisitId
+    ? historyVisits.find(v => v.id === currentVisitId) || currentVisit
+    : currentVisit;
+
   // Visits before the open one, newest first (same rule as the case paper's follow-up file).
-  const previousVisits = earlierVisits(visits, selectedPatient.id, currentVisit);
+  const previousVisits = earlierVisits(historyVisits, historyPatientId, consultingVisit);
 
   // Default selected visit is the latest previous visit
   const activeVisit = selectedVisitId 
@@ -88,9 +107,9 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Patient:{' '}
                 <strong className="text-slate-800 dark:text-slate-200">
-                  {formatFullName(selectedPatient)}
+                  {formatFullName(historyPatient)}
                 </strong>{' '}
-                • PRN: <span className="font-mono font-semibold text-teal-700 dark:text-teal-400">{selectedPatient.prn}</span>
+                • PRN: <span className="font-mono font-semibold text-teal-700 dark:text-teal-400">{historyPatient.prn}</span>
               </p>
             </div>
           </div>
@@ -404,7 +423,7 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
         {/* Modal Footer */}
         <div className="px-5 py-3 bg-slate-50 dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
           <span className="text-slate-500 dark:text-slate-400">
-            Consulting Visit #{currentVisit?.visitNo || 1} today
+            Consulting Visit #{consultingVisit?.visitNo || 1} today
           </span>
           <button
             type="button"
