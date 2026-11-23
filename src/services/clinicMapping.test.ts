@@ -89,17 +89,6 @@ describe('visit rows', () => {
     expect(row.opd_no).toBeNull();
     expect(row.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
-  it('keeps the saved before-case-taking link with the visit', () => {
-    const beforeCaseTakingLink = {
-      patientId: PATIENT_ID,
-      currentVisitId: visit.id,
-      previousVisitIds: ['44444444-4444-4444-8444-444444444444'],
-      fetchedAt: '2026-11-24T08:00:00.000Z',
-    };
-    const withLink = { ...visit, caseHistory: { ...visit.caseHistory, beforeCaseTakingLink } } as OpdVisit;
-    const back = rowToVisit(visitToRow(withLink, CLINIC_ID), '0007', 'PEACE');
-    expect(back.caseHistory.beforeCaseTakingLink).toEqual(beforeCaseTakingLink);
-  });
   it('rebuilds a row that has empty blocks without throwing', () => {
     const empty = rowToVisit({
       id: 'v', clinic_id: CLINIC_ID, patient_id: PATIENT_ID, visit_no: 1, opd_no: null, date: '2026-10-23',

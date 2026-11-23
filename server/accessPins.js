@@ -15,6 +15,8 @@ import { sbRequest } from './supabaseAdmin.js';
 const scrypt = promisify(crypto.scrypt);
 const PIN_RE = /^\d{6}$/;
 const MAX_TRIES = 5;
+/** How long a newly issued activation PIN stays valid. */
+export const PIN_TTL_MS = 24 * 60 * 60 * 1000;
 
 export const isValidPin = pin => typeof pin === 'string' && PIN_RE.test(pin);
 // PINs anyone would try first. Refused when an admin or owner TYPES one; a made-up PIN never lands on these.
@@ -49,6 +51,7 @@ export async function setPin({ email, pin, setBy = null, clinicId = null }) {
       set_by_clinic: clinicId,
       failed_attempts: 0,
       locked_at: null,
+      expires_at: new Date(Date.now() + PIN_TTL_MS).toISOString(),
       updated_at: new Date().toISOString(),
     },
   });
@@ -89,6 +92,13 @@ export async function activateWithPin({ userId, email, pin, isPlatformAdmin }) {
     body: { success: false, error: 'LOCKED', message: 'Too many wrong tries. Ask your administrator for a new PIN.' },
   });
 
+  if (a.expired) {
+    return {
+      status: 410,
+      body: { success: false, error: 'PIN_EXPIRED', message: 'That PIN has expired. Ask your administrator for a new one.' },
+    };
+  }
+
   if (!a.found) {
     await hashPin(pin, DUMMY_SALT); // same work as a real check
     const n = noteNoRow(userId);
@@ -109,11 +119,17 @@ export async function activateWithPin({ userId, email, pin, isPlatformAdmin }) {
   return { status: 200, body: { success: true } };
 }
 
-const statusOf = r => (r.activated_user_id ? 'activated' : r.locked_at ? 'locked' : r.pin_hash ? 'pending' : 'none');
+const statusOf = r => {
+  if (r.activated_user_id) return 'activated';
+  if (r.expires_at && new Date(r.expires_at) <= new Date()) return 'expired';
+  if (r.locked_at) return 'locked';
+  if (r.pin_hash) return 'pending';
+  return 'none';
+};
 
 /** Every email with a PIN row and where it stands. Never returns hashes. */
 export async function listPins() {
-  const r = await sbRequest('/rest/v1/access_pins?select=email,pin_hash,failed_attempts,locked_at,activated_user_id,activated_at,created_at,set_by,set_by_clinic&order=created_at.desc&limit=500');
+  const r = await sbRequest('/rest/v1/access_pins?select=email,pin_hash,failed_attempts,locked_at,activated_user_id,activated_at,created_at,expires_at,set_by,set_by_clinic&order=created_at.desc&limit=500');
   if (!r.ok) return null;
   // Who set each PIN: platform admins by email; a clinic owner shows as "clinic owner".
   const adm = await sbRequest('/rest/v1/platform_admins?select=user_id,email&limit=200');
@@ -124,6 +140,7 @@ export async function listPins() {
     status: statusOf(x),
     failedAttempts: x.failed_attempts,
     createdAt: x.created_at,
+    expiresAt: x.expires_at,
     activatedAt: x.activated_at,
     issuedByOwner: Boolean(x.set_by_clinic),
   }));
@@ -136,8 +153,8 @@ export async function statusByUserAndEmail(userIds, emails) {
   const ids = userIds.map(encodeURIComponent).join(',');
   const quoted = emails.map(e => `"${String(e).toLowerCase().replace(/["\\,()]/g, '')}"`).join(',');
   const [byId, byMail] = await Promise.all([
-    sbRequest(`/rest/v1/access_pins?activated_user_id=in.(${ids})&select=email,pin_hash,locked_at,activated_user_id&limit=500`),
-    sbRequest(`/rest/v1/access_pins?email=in.(${encodeURIComponent(quoted)})&select=email,pin_hash,locked_at,activated_user_id&limit=500`),
+    sbRequest(`/rest/v1/access_pins?activated_user_id=in.(${ids})&select=email,pin_hash,locked_at,expires_at,activated_user_id&limit=500`),
+    sbRequest(`/rest/v1/access_pins?email=in.(${encodeURIComponent(quoted)})&select=email,pin_hash,locked_at,expires_at,activated_user_id&limit=500`),
   ]);
   const activated = new Map((byId.ok ? byId.json : []).map(x => [x.activated_user_id, x]));
   const mail = new Map((byMail.ok ? byMail.json : []).map(x => [x.email, x]));
@@ -155,7 +172,7 @@ export async function statusByUserAndEmail(userIds, emails) {
 export async function checkPin({ email, pin }) {
   const clean = String(email || '').trim().toLowerCase();
   if (!clean || !isValidPin(pin)) return { ok: false, error: 'BAD_INPUT' };
-  const r = await sbRequest(`/rest/v1/access_pins?email=eq.${encodeURIComponent(clean)}&select=pin_hash,salt,locked_at,activated_user_id&limit=1`);
+  const r = await sbRequest(`/rest/v1/access_pins?email=eq.${encodeURIComponent(clean)}&select=pin_hash,salt,locked_at,expires_at,activated_user_id&limit=1`);
   if (!r.ok) return { ok: false, error: 'LOOKUP_FAILED' };
   const row = r.json[0];
   if (!row) return { ok: true, status: 'none', match: false };

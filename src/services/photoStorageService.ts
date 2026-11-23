@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient';
+import { isValidPhotoPath } from '../utils/photoPath';
 
 // Uses the shared signed-in client. The patient-photos bucket is private: a photo can be
 // uploaded or viewed only by a member of the same clinic, and the first folder in its path
@@ -170,6 +171,7 @@ export async function uploadPatientPhoto(
   }
 
   const storagePath = `${clinicId}/${crypto.randomUUID()}.jpg`;
+  if (!isValidPhotoPath(storagePath)) return blobToDataUrl(compressedBlob);
 
   try {
     const uploadPromise = client.storage
@@ -194,6 +196,11 @@ export async function uploadPatientPhoto(
 
 const signedUrlCache = new Map<string, { url: string; expires: number }>();
 
+/** Forget every signed photo link. Called on sign-out and when the signed-in person changes. */
+export function clearPatientPhotoCache() {
+  signedUrlCache.clear();
+}
+
 /**
  * Turns whatever is stored on a patient into something an <img> can show.
  * "photo:<path>" references get a temporary signed link (kept for 50 minutes so scrolling a
@@ -203,6 +210,8 @@ export async function resolvePatientPhotoSrc(photoUrl?: string | null): Promise<
   if (!photoUrl || typeof photoUrl !== 'string') return null;
   if (!photoUrl.startsWith(PHOTO_PREFIX)) return getPatientPhotoSrc(photoUrl);
   const path = photoUrl.slice(PHOTO_PREFIX.length);
+  // Never sign a path that is not exactly "<clinic uuid>/<photo uuid>.<image>".
+  if (!isValidPhotoPath(path)) return null;
   const hit = signedUrlCache.get(path);
   if (hit && hit.expires > Date.now()) return hit.url;
   const client = getSupabaseClient();

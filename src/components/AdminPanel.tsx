@@ -17,6 +17,7 @@ const ACTIVATION_LABEL: Record<string, string> = {
   activated: 'Active',
   pending: 'Waiting for PIN',
   locked: 'Locked',
+  expired: 'PIN expired',
   none: 'No PIN set',
 };
 const SHEET_STATE: Record<AdminSheetRow['state'], { label: string; tone: string }> = {
@@ -169,7 +170,7 @@ export const AdminPanel: React.FC<{ canClose: boolean }> = ({ canClose }) => {
     setCheckResult('');
     void act(async () => {
       const r = await checkAdminPin(checkEmail.trim(), checkValue);
-      setCheckResult(r.status === 'none' ? 'No PIN is saved for that email.' : r.match ? 'Match. This is the PIN that was saved.' : r.status === 'activated' ? 'That PIN was already used, so nothing is left to compare.' : 'No match.');
+      setCheckResult(r.status === 'none' ? 'No PIN is saved for that email.' : r.status === 'expired' ? 'That PIN has expired. Make a new one.' : r.match ? 'Match. This is the PIN that was saved.' : r.status === 'activated' ? 'That PIN was already used, so nothing is left to compare.' : 'No match.');
       setCheckValue('');
     }, async () => {});
   };

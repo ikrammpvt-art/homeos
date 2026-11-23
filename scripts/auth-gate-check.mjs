@@ -404,6 +404,18 @@ async function main() {
   const act3 = await call('POST', '/api/access/activate', { token: pTok, body: { pin: '12ab' } });
   check('a PIN that is not 6 digits is 400', act3.status === 400, `got ${act3.status}`);
 
+  // An expired PIN is refused before the hash is compared, even if the digits are right.
+  const expiredUser = await makeUser('expired', { activate: false });
+  const expiredEmail = `expired-${tag}@auth-gate.invalid`;
+  await admin.from('access_pins').upsert({
+    email: expiredEmail, pin_hash: 'deadbeef', salt: '00', failed_attempts: 0, locked_at: null,
+    activated_user_id: null, expires_at: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+  }, { onConflict: 'email' });
+  const expiredTry = await call('POST', '/api/access/activate', { token: expiredUser.token, body: { pin: '123456' } });
+  check('an expired PIN is refused with 410 PIN_EXPIRED', expiredTry.status === 410 && expiredTry.json?.error === 'PIN_EXPIRED', `got ${expiredTry.status} ${expiredTry.json?.error}`);
+  const { data: expiredRow } = await admin.from('access_pins').select('activated_user_id').eq('email', expiredEmail).single();
+  check('the expired PIN did not activate anyone', expiredRow?.activated_user_id === null);
+
   const wrong = wrongOf(stp.json?.pin);
   const tries = [];
   for (let i = 0; i < 6; i++) tries.push(await call('POST', '/api/access/activate', { token: pTok, body: { pin: wrong } }));

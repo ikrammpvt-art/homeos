@@ -3,9 +3,27 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { handleRepertoryApi } from './server/repertoryApi.js';
 
+let viteMode = 'production';
+let viteRoot = process.cwd();
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
+    {
+      // Add the Search Console token only when one is configured. Without this the built page used to
+      // contain the literal "%VITE_GOOGLE_SITE_VERIFICATION%" and every verification failed.
+      name: 'google-site-verification-meta',
+      configResolved(config) {
+        viteMode = config.mode;
+        viteRoot = config.root;
+      },
+      transformIndexHtml() {
+        const env = loadEnv(viteMode, viteRoot, '');
+        const token = String(env.VITE_GOOGLE_SITE_VERIFICATION || process.env.VITE_GOOGLE_SITE_VERIFICATION || '').trim();
+        if (!token) return [];
+        return [{ tag: 'meta', attrs: { name: 'google-site-verification', content: token }, injectTo: 'head' }];
+      },
+    },
     react(),
     tailwindcss(),
     {

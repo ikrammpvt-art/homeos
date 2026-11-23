@@ -51,7 +51,10 @@ try {
     '0005_prn_counter_follows_supplied.sql', '0007_security_hardening.sql', '0008_sheet_mirror.sql',
     '0010_activation_pins.sql', '0011_suspension.sql', '0013_admin_patient_directory.sql',
     '0014_admin_code_required.sql', '0015_admin_directory_overview.sql', '0016_delete_visit.sql',
-    '0017_helpdesk.sql', '0018_review_fixes.sql', '0021_patient_hp_id.sql', '0024_security_integrity.sql']);
+    '0017_helpdesk.sql', '0018_review_fixes.sql', '0021_patient_hp_id.sql',
+    '0023_doctor_clinic_profiles.sql', '0024_security_integrity.sql',
+    '0025_security_function_hardening.sql', '0026_activation_pin_expiry.sql',
+    '0027_ownership_guards.sql']);
   check(true, 'migrations compile through 0024');
 
   for (const id of [owner, other, stranger]) {
@@ -68,12 +71,18 @@ try {
 
   // A signed-in stranger with no activation PIN still cannot create a clinic.
   await actor(stranger);
-  await denied(() => db.query('select public.create_clinic($1,$2)', ['STRANGER1', 'Stranger']), 'P0001',
+  await denied(() => db.query('select public.create_clinic($1,$2)', ['STRANGER1', 'Stranger']), '42501',
     'a new sign-up without a PIN cannot create a clinic');
+
+  await actor(owner);
+  await denied(() => db.query('select public.create_clinic($1,$2)', ['SECONDCLINIC', 'Second clinic']), '55000',
+    'an owner cannot farm a second self-service clinic');
 
   await actor(other);
   await db.query('insert into public.patients(id,clinic_id,prn,data) values ($1,$2,$3,$4)',
     [pid(2), cid(2), '0001', { firstName: 'Other clinic' }]);
+  await db.query("insert into public.visits(id,clinic_id,patient_id,status) values ($1,$2,$3,'Waiting')",
+    [vid(2), cid(2), pid(2)]);
   await actor(owner);
 
   // ---------- allowed writes still work ----------
@@ -135,6 +144,35 @@ try {
     "clinic A cannot create a certificate for clinic B's patient");
   await denied(() => db.query('update public.certificates set patient_id = $1 where id = $2', [pid(2), certId(1)]), '42501',
     "clinic A cannot move its certificate onto clinic B's patient");
+
+  // ---------- 0027: shared ownership guards ----------
+  await denied(() => db.query('insert into public.patients(id,clinic_id,data) values ($1,$2,$3)',
+    [pid(9), cid(2), { firstName: 'Smuggled' }]), '42501',
+    'a patient row cannot be created in a clinic the caller does not belong to');
+  await denied(() => db.query('update public.patients set clinic_id = $1 where id = $2', [cid(2), pid(1)]), '42501',
+    'a patient row cannot be moved to another clinic');
+  await denied(() => db.query('select public.delete_visit($1)', [vid(2)]), '42501',
+    "clinic A cannot delete clinic B's visit");
+  await root();
+  const foreignVisitStill = await db.query('select id from public.visits where id = $1', [vid(2)]);
+  check(foreignVisitStill.rows.length === 1, "clinic B's visit was not deleted");
+  await actor(owner);
+  await denied(() => db.query('select public.helpdesk_my_tickets($1)', [cid(2)]), '42501',
+    "clinic A cannot list clinic B's helpdesk tickets");
+  await denied(() => db.query(`insert into public.clinic_members(clinic_id,user_id,role)
+    values ($1,$2,'owner')`, [cid(1), stranger]), '42501',
+    'a browser cannot add a membership row directly');
+
+  // ---------- 0026: an expired PIN cannot open the door ----------
+  await root();
+  await db.query(`insert into public.access_pins(email,pin_hash,salt,expires_at)
+    values ('expired@example.invalid','deadbeef','00', now() - interval '1 hour')`);
+  const expiredAttempt = await db.query("select public.access_pin_attempt('expired@example.invalid') as v");
+  check(expiredAttempt.rows[0].v.expired === true, 'the database reports an expired PIN as expired');
+  const expiredSuccess = await db.query("select public.access_pin_success('expired@example.invalid',$1,'deadbeef') as ok", [stranger]);
+  check(expiredSuccess.rows[0].ok === false, 'the success step refuses an expired PIN even with the right hash');
+  const expiredRow = await db.query("select activated_user_id from public.access_pins where email='expired@example.invalid'");
+  check(expiredRow.rows[0].activated_user_id === null, 'the expired PIN did not activate anyone');
 
   console.log(`\n${passed} checks passed.`);
 } finally {

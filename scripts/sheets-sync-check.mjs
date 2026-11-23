@@ -678,8 +678,14 @@ async function googleDriveMode({ clinicId, doc, fake, ownerId, visitId }) {
   const { data: rowG } = await admin.from('clinic_sheets').select('spreadsheet_id').eq('clinic_id', clinicId).single();
   check('if the owner deleted the sheet in Drive, a fresh one is made and linked', goneSheet.headers.Location.endsWith('=connected') && fake.created.length === createdBefore + 2 && rowG.spreadsheet_id === fake.created[fake.created.length - 1].id && rowG.spreadsheet_id !== rowT.spreadsheet_id);
   // A brand-new clinic with no patients yet still gets a complete sheet on the first pass.
-  const { data: emptyId, error: emptyErr } = await doc.rpc('create_clinic', { p_code: `SHE${Date.now().toString(36)}`.toUpperCase().slice(0, 32), p_name: 'Empty Test' });
+  // The owner already owns a clinic, so create this fixture with the admin key instead of the
+  // self-service RPC (which now refuses a second owned clinic by design).
+  const emptyId = crypto.randomUUID();
+  const emptyCode = `SHE${Date.now().toString(36)}`.toUpperCase().slice(0, 32);
+  const { error: emptyErr } = await admin.from('clinics').insert({ id: emptyId, code: emptyCode, name: 'Empty Test' });
   if (emptyErr) throw new Error(emptyErr.message);
+  await admin.from('hosted_clinics').insert({ clinic_id: emptyId });
+  await admin.from('clinic_members').insert({ clinic_id: emptyId, user_id: created.user, role: 'owner' });
   created.extraClinics.push(emptyId);
   const emptySheetId = await fake.createSpreadsheet('HomeoOS visits - Empty Test', 'Dr_Empty');
   await admin.from('clinic_sheets').insert({ clinic_id: emptyId, spreadsheet_id: emptySheetId, tab_name: 'Dr_Empty' });

@@ -267,7 +267,7 @@ async function handleRequest(req, res, next) {
     // Activation PIN: the one route a signed-in person who is not let in yet may call.
     if (pathname === '/api/access/activate') {
       if (req.method !== 'POST') { sendJson(405, { success: false, error: 'METHOD_NOT_ALLOWED' }); return; }
-      const ipUsed = rateLimit(`activate-ip:${clientIp(req)}`, 30);
+      const ipUsed = rateLimit(`activate-ip:${clientIp(req)}`, 10);
       if (!ipUsed.ok) {
         res.setHeader('Retry-After', String(ipUsed.retryAfter));
         sendJson(429, { success: false, error: 'RATE_LIMITED', message: 'Too many attempts. Wait a moment.' });
@@ -400,8 +400,16 @@ async function handleRequest(req, res, next) {
     if (pathname === '/api/audit-logs' && req.method === 'POST') {
       try {
         const body = await readJsonBody(req);
+        // The admin viewer expects a short machine action, not arbitrary text from a client.
+        const action = String(body.action || '').trim().toUpperCase();
+        if (!/^[A-Z][A-Z0-9_]{2,60}$/.test(action)) {
+          res.statusCode = 400;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ success: false, error: 'BAD_ACTION' }));
+          return;
+        }
         const saved = appendAuditLog({
-          action: String(body.action || '').slice(0, 80),
+          action,
           details: String(body.details || '').slice(0, 1000),
           severity: ['info', 'warning', 'security'].includes(body.severity) ? body.severity : 'info',
           clinicCode: req.auth.clinicCode,

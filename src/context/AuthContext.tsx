@@ -5,6 +5,7 @@ import { apiUrl } from '../services/apiClient';
 import { supabase, isSupabaseConfigured, setActiveClinicCode, setIsPlatformAdmin, setActiveUserName } from '../services/supabaseClient';
 import { clearAllRubricClipboards } from '../utils/rubricClipboard';
 import { clearAllVoiceRecordings } from '../services/voiceRecordingStore';
+import { clearPatientPhotoCache } from '../services/photoStorageService';
 
 type MembershipRole = 'owner' | 'doctor' | 'receptionist';
 
@@ -144,6 +145,9 @@ function friendlyAuthError(message: string): string {
   if (m.includes('banned') || m.includes('suspended')) return 'Your account is suspended. Please contact your administrator.';
   if (m.includes('email not confirmed')) return 'Confirm your email first. Check your inbox for the link.';
   if (m.includes('already registered') || m.includes('already been registered')) return 'This email already has an account. Sign in instead.';
+  if (m.includes('already_owns_clinic')) return 'This account already owns a clinic. Ask the administrator to add you to another clinic.';
+  if (m.includes('bad_code')) return 'Use a clinic code of 3 to 32 letters, numbers, - or _.';
+  if (m.includes('bad_name')) return 'Enter a clinic name of 1 to 120 characters.';
   if (m.includes('password') && m.includes('characters')) return 'Password must be at least 8 characters.';
   if (m.includes('rate limit') || m.includes('too many')) return 'Too many attempts. Wait a few minutes and try again.';
   return message || 'Something went wrong. Please try again.';
@@ -180,6 +184,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         setIsLoading(false);
         clearAllRubricClipboards(); // signed out, expired or banned: leave nothing of the last patient behind
         void clearAllVoiceRecordings();
+        clearPatientPhotoCache();
       }
     });
     return () => sub.subscription.unsubscribe();
@@ -381,6 +386,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setIsPlatformAdmin(false);
     clearAllRubricClipboards();
     void clearAllVoiceRecordings();
+    clearPatientPhotoCache();
     supabase?.auth.signOut();
   }, []);
 

@@ -134,6 +134,12 @@ async function main() {
   const { data: vA } = await ownA.client.from('visits').insert({ clinic_id: clinicA, patient_id: pA.id }).select().single();
   const { data: vB } = await ownB.client.from('visits').insert({ clinic_id: clinicB, patient_id: pB.id }).select().single();
   if (!pA || !pB || !vA || !vB) throw new Error('could not create fake patients/visits');
+  const { error: eSecondClinic } = await ownA.client.rpc('create_clinic', {
+    p_code: `ATKSECOND${tag}`.toUpperCase(), p_name: 'Second self-service clinic',
+  });
+  check('an owner cannot farm a second self-service clinic',
+    eSecondClinic?.code === '55000' || /ALREADY_OWNS_CLINIC/.test(eSecondClinic?.message || ''),
+    short(eSecondClinic));
 
   // ---------------------------------------------------------------- 1. Taking over roles
   console.log('\n1. Taking over roles and clinics (database)');
@@ -151,6 +157,12 @@ async function main() {
   check('doctor cannot add an outsider as owner', (await roleOf(clinicA, ownB.id)) === null);
   await ownA.client.from('clinic_members').update({ clinic_id: clinicB }).eq('user_id', ownA.id);
   check('owner cannot move its membership into clinic B', (await roleOf(clinicB, ownA.id)) === null && (await roleOf(clinicA, ownA.id)) === 'owner');
+  const selfJoin = await ownA.client.from('clinic_members').insert({ clinic_id: clinicB, user_id: ownA.id, role: 'owner' });
+  check('a browser cannot insert a membership row directly', !!selfJoin.error);
+  const movePatient = await ownA.client.from('patients').update({ clinic_id: clinicB }).eq('id', pA.id);
+  check('a patient cannot be moved to another clinic', !!movePatient.error);
+  const foreignTickets = await ownA.client.rpc('helpdesk_my_tickets', { p_clinic_id: clinicB });
+  check('clinic A cannot list clinic B helpdesk tickets', !!foreignTickets.error);
   const { data: peace } = await admin.from('clinics').select('id').eq('code', 'PEACE').maybeSingle();
   if (peace) {
     await ownA.client.from('clinic_members').insert({ clinic_id: peace.id, user_id: ownA.id, role: 'owner' });
@@ -333,6 +345,8 @@ async function main() {
   check('headers cannot pick another clinic or role', rXff.status === 403);
   const rOwnCode = await call('GET', '/api/audit-logs', { token: ownA.token, headers: { 'X-Clinic-Code': clubCodeA } });
   check('the owner\'s own X-Clinic-Code is accepted', rOwnCode.status === 200, `status=${rOwnCode.status}`);
+  const rNoHeader = await call('GET', '/api/audit-logs', { token: ownA.token });
+  check('with no clinic header the server derives the clinic itself', rNoHeader.status === 200, `status=${rNoHeader.status}`);
   const rForeignCode = await call('GET', '/api/audit-logs', { token: ownA.token, headers: { 'X-Clinic-Code': clubCodeB } });
   check('a foreign X-Clinic-Code is refused, not silently mapped',
     rForeignCode.status === 403 && rForeignCode.json?.error === 'CLINIC_NOT_MEMBER',
@@ -375,6 +389,8 @@ async function main() {
   const audRead = await call('GET', '/api/audit-logs?limit=100000', { token: ownA.token });
   check('audit log details are cut to a safe length', !audRead.text.includes('x'.repeat(1001)));
   check('the audit list size is capped', (audRead.json?.logs?.length ?? 0) <= 500, `got ${audRead.json?.logs?.length}`);
+  const audBad = await call('POST', '/api/audit-logs', { token: recA.token, body: { action: '<img src=x onerror=alert(1)>', details: 'x' } });
+  check('an audit action must be a short machine token', audBad.status === 400 && audBad.json?.error === 'BAD_ACTION', `status=${audBad.status}`);
   check('front desk cannot read the audit log', [401, 403].includes((await call('GET', '/api/audit-logs', { token: recA.token })).status));
   void aud;
 

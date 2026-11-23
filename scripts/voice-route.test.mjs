@@ -61,7 +61,7 @@ function installFakes({ whisper, gemini = 'ok' }) {
       let text;
       if (/English letters \(Roman script\), word for word/.test(prompt)) text = '{}';
       else if (/correcting a clinic consultation transcript/.test(prompt)) text = JSON.stringify({ lines: [{ n: 1, text: 'Mere sir mein tenderness ke patches aa rahe hain.' }, { n: 2, text: 'Neend nahi aati.' }] });
-      else if (/clinician-reviewed draft/.test(prompt)) text = 'Presenting concern\nHeadache and disturbed sleep.';
+      else if (/clinician-reviewed draft/.test(prompt)) text = 'The patient reports a headache and disturbed sleep.';
       else if (/who is speaking: D = Doctor/.test(prompt)) text = '1:P';
       else text = JSON.stringify({ caseSynthesis: 'Presenting complaints\n- Headache', physicalGenerals: {}, caseHistory: {} });
       return json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }] });
@@ -148,9 +148,20 @@ test('a doctor can explicitly request a text-only refined draft after reviewing 
   });
   assert.equal(r.status, 200);
   assert.equal(r.body.success, true);
-  assert.equal(r.body.draft, 'Presenting concern\nHeadache and disturbed sleep.');
+  assert.equal(r.body.draft, 'The patient reports a headache and disturbed sleep.');
   assert.equal(calls.lemonfox.length, 0, 'refinement never sends audio to a provider');
   assert.equal(calls.gemini, 1, 'one text-only generation request (the model-list lookup is tracked separately)');
+});
+
+test('the refined draft prompt asks only for the problem and current experience', async () => {
+  const { voiceDraftPrompt } = await import('../server/voiceDraftRefiner.js');
+  const prompt = voiceDraftPrompt('mere sar mein dard hai', 'en-IN');
+  assert.match(prompt, /The patient's main problem/);
+  assert.match(prompt, /What the patient is experiencing now/);
+  assert.match(prompt, /one short paragraph/i);
+  assert.match(prompt, /Do not add a title/i);
+  assert.match(prompt, /Do not quote the transcript/i);
+  assert.match(prompt, /Do NOT add a symptom/);
 });
 
 test('front desk cannot request a refined draft', async () => {

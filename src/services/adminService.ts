@@ -119,9 +119,10 @@ export const searchAdminPatients = async (q: string, clinic: string) =>
 
 export interface AdminPinRow {
   email: string;
-  status: 'activated' | 'pending' | 'locked' | 'none';
+  status: 'activated' | 'pending' | 'locked' | 'expired' | 'none';
   failedAttempts: number;
   createdAt: string;
+  expiresAt: string | null;
   activatedAt: string | null;
   issuedByOwner: boolean;
   setBy: string;

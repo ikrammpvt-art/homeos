@@ -37,7 +37,7 @@ import { ageInYears, formatAge } from '../utils/age';
 import { formatFullName } from '../utils/names';
 import { addPreviousSynthesis, earlierVisits, isCompletedVisit, recordedText } from '../utils/visitHistory';
 import { caseBeforeTreatment } from '../utils/caseBeforeTreatment';
-import { beforeCaseTaking, caseTakingLink } from '../utils/beforeCaseTaking';
+import { beforeCaseTaking } from '../utils/beforeCaseTaking';
 import type { OpdVisit } from '../types';
 
 export const CasePaper: React.FC = () => {
@@ -115,11 +115,8 @@ export const CasePaper: React.FC = () => {
     );
   }
 
-  // After "Before Case Taking" reads the server, the follow-up file uses that exact copy.
-  const historyVisits = serverVisits ?? visits;
-
   // Visits before the open one, newest first (see utils/visitHistory).
-  const previousVisits = earlierVisits(historyVisits, selectedPatient.id, currentVisit);
+  const previousVisits = earlierVisits(visits, selectedPatient.id, currentVisit);
 
   const lastVisit = previousVisits[0];
   const lastRxList = lastVisit?.prescriptions || [];
@@ -127,12 +124,10 @@ export const CasePaper: React.FC = () => {
   const lastSynthesis = recordedText(lastVisit?.caseHistory?.summaryOfTheCase);
 
   // The original case paper of the first consultation, read from the saved visit, never rebuilt.
-  const caseBefore = caseBeforeTreatment(historyVisits, selectedPatient.id, currentVisit);
+  const caseBefore = caseBeforeTreatment(visits, selectedPatient.id, currentVisit);
 
   // The earlier visits this consultation is linked to. The server read wins when the doctor has taken one.
-  const beforeTaking = beforeCaseTaking(historyVisits, selectedPatient.id, currentVisit);
-  const beforeTakingLink = currentVisit.caseHistory?.beforeCaseTakingLink;
-  const linkedVisitIds = beforeTakingLink?.previousVisitIds || [];
+  const beforeTaking = beforeCaseTaking(serverVisits ?? visits, selectedPatient.id, currentVisit);
 
   const caseHistory = currentVisit.caseHistory;
   const vitals = currentVisit.vitals;
@@ -151,12 +146,6 @@ export const CasePaper: React.FC = () => {
     try {
       const fresh = await loadPatientVisits(clinicId, selectedPatient.id, clinicCode, selectedPatient.prn);
       setServerVisits(fresh);
-      // Save the patient -> earlier visits -> current visit relationship on the consultation itself.
-      // A completed visit is never rewritten just because its history was opened.
-      if (currentVisit.status !== 'Completed') {
-        const link = caseTakingLink(beforeCaseTaking(fresh, selectedPatient.id, currentVisit));
-        updateCurrentVisitCaseHistory({ beforeCaseTakingLink: link });
-      }
       setIsHistoryModalOpen(true);
     } catch (err) {
       setHistoryError(err instanceof Error ? err.message : String(err));
@@ -304,43 +293,6 @@ export const CasePaper: React.FC = () => {
         </div>
       )}
 
-      {/* Step 1 of the consultation: open the patient's earlier case-taking before writing today's. */}
-      {!beforeTakingLink && previousVisits.length > 0 && (
-        <section
-          aria-labelledby="start-before-case-taking-title"
-          className="bg-teal-800 dark:bg-teal-900 text-white rounded-xl border border-teal-900/30 dark:border-teal-800 shadow-sm px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3"
-        >
-          <div className="flex items-start gap-3 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
-              <ClipboardList className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <h2 id="start-before-case-taking-title" className="text-xs font-bold tracking-wide uppercase">
-                Before Case Taking
-              </h2>
-              <p className="text-[11px] sm:text-xs text-teal-50/90 mt-0.5">
-                {previousVisits.length} earlier {previousVisits.length === 1 ? 'visit is' : 'visits are'} on record for {formatFullName(selectedPatient)}.
-                Read them from the server before writing today&apos;s case.
-              </p>
-              {historyError && (
-                <p role="alert" className="text-[11px] font-semibold text-amber-200 mt-1">
-                  {historyError}
-                </p>
-              )}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={openBeforeCaseTaking}
-            disabled={isFetchingHistory}
-            className="min-h-11 sm:min-h-0 px-4 py-2 bg-white text-teal-900 hover:bg-teal-50 disabled:opacity-60 disabled:cursor-wait rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1.5 shadow-xs transition-colors"
-          >
-            <History className="w-3.5 h-3.5" />
-            <span>{isFetchingHistory ? 'Reading from server...' : 'Before Case Taking'}</span>
-          </button>
-        </section>
-      )}
-
       {/* Top Consultation Card */}
       <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs overflow-hidden transition-colors">
         {/* Main Header */}
@@ -364,21 +316,16 @@ export const CasePaper: React.FC = () => {
 
             <button
               type="button"
-              onClick={openBeforeCaseTaking}
-              disabled={isFetchingHistory}
-              className={`px-2.5 py-1 border rounded-md font-semibold text-xs cursor-pointer flex items-center gap-1.5 transition-colors disabled:opacity-60 disabled:cursor-wait ${
+              onClick={() => setIsHistoryModalOpen(true)}
+              className={`px-2.5 py-1 border rounded-md font-semibold text-xs cursor-pointer flex items-center gap-1.5 transition-colors ${
                 previousVisits.length > 0
                   ? 'bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 border-amber-300 dark:border-amber-700/60 text-amber-900 dark:text-amber-200'
                   : 'bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
               }`}
-              title="Read this patient's earlier case-taking from the server before writing today's case"
+              title="Review previous problems, symptoms, and prescribed medicines"
             >
-              <ClipboardList className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
-              <span>
-                {isFetchingHistory
-                  ? 'Reading…'
-                  : `Before Case Taking${previousVisits.length > 0 ? ` (${previousVisits.length})` : ''}`}
-              </span>
+              <History className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+              <span>Previous History {previousVisits.length > 0 ? `(${previousVisits.length})` : ''}</span>
             </button>
 
             {selectedPatient && (
@@ -572,18 +519,6 @@ export const CasePaper: React.FC = () => {
             )}
           </p>
 
-          {beforeTakingLink && (
-            <p className="flex items-start gap-1.5 text-emerald-900 dark:text-emerald-300 font-semibold">
-              <Check className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-              <span>
-                Linked to {linkedVisitIds.length} previous {linkedVisitIds.length === 1 ? 'visit' : 'visits'} from the server
-                {beforeTakingLink.fetchedAt
-                  ? ` on ${new Date(beforeTakingLink.fetchedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}`
-                  : ''}.
-              </span>
-            </p>
-          )}
-
           {beforeTaking.previousVisits.length === 0 ? (
             <p className="text-slate-600 dark:text-slate-400">
               First visit: there is no earlier case-taking record for this patient yet. It will appear here from the second visit.
@@ -638,11 +573,6 @@ export const CasePaper: React.FC = () => {
                   <h3 className="font-bold text-xs uppercase tracking-wider text-slate-900 dark:text-slate-100">
                     Follow-Up Clinical File: Past Problems & Prescribed Remedies
                   </h3>
-                  {serverVisits && (
-                    <span className="text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800/60">
-                      Server copy
-                    </span>
-                  )}
                 </div>
                 <p className="text-[11px] text-slate-600 dark:text-slate-400">
                   First consultation case, plus the last visit before today. Open all past visits to see older ones.

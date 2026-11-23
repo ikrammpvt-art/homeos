@@ -4,9 +4,15 @@ import { spokenLanguageName } from './voiceCorrection.js';
 export const MAX_VOICE_DRAFT_CHARS = 24000;
 
 export function voiceDraftPrompt(raw, language, preferences = '') {
-  return `You prepare a clinician-reviewed draft from a speech-to-text transcript. The consultation was spoken in ${spokenLanguageName(language)}.
+  return `You write a short clinician-reviewed draft from a speech-to-text transcript. The consultation was spoken in ${spokenLanguageName(language)}.
 
-Create a clear, faithful clinical draft using only information present in the transcript. Preserve the language of the patient’s words where it matters. Use short paragraphs and headings only when they make the account easier to review.
+Write only two things, in clear English:
+1. The patient's main problem.
+2. What the patient is experiencing now.
+
+Use one short paragraph, normally 3 to 6 sentences. Mention each fact once. Include timing, severity, sleep, mood, or what makes the problem better or worse only when the patient actually said it.
+
+Do not add a title, headings, labels, bullet points, numbering, or a note about the transcript. Do not quote the transcript or repeat the same sentence in two languages. Do not separate the account into "presenting complaints" and "associated symptoms". Do not mention speech-to-text, a transcript, or that this is a draft.
 
 Safety rules:
 - Do NOT add a symptom, diagnosis, duration, medicine, examination finding, measurement, or clinical fact that is not in the transcript.
@@ -14,7 +20,7 @@ Safety rules:
 - Do NOT give treatment advice, remedy recommendations, or a final diagnosis.
 - This is a draft for a doctor to edit, not a signed medical record.
 
-Doctor's private drafting preferences (style only; may be blank):
+Doctor's private drafting preferences (style only; may be blank). Follow them only when they do not conflict with the rules above:
 ${String(preferences || '').trim() || '(none)'}
 
 Transcript:
