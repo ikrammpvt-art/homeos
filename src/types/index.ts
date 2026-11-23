@@ -183,6 +183,17 @@ export interface VoiceCaseRecord {
   aiModelUsed?: string;
 }
 
+export interface CaseTakingLink {
+  /** The patient whose earlier visits were read. */
+  patientId: string;
+  /** The consultation being written now. */
+  currentVisitId: string;
+  /** Earlier visits that were read and linked, newest first. */
+  previousVisitIds: string[];
+  /** When the backend read happened (ISO date). */
+  fetchedAt: string;
+}
+
 export interface CaseHistoryNotes {
   caseTakingMode: 'R' | 'D'; // Repertory / Detail
   chiefComplaints: string;
@@ -202,6 +213,8 @@ export interface CaseHistoryNotes {
   afterCaseTaking?: string;
   instructionsToFollow?: string;
   voiceCase?: VoiceCaseRecord;
+  /** Proof that "Before Case Taking" read the patient's earlier visits from the server for this visit. */
+  beforeCaseTakingLink?: CaseTakingLink;
 }
 
 export interface PrescriptionItem {

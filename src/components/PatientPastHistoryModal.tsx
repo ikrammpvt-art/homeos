@@ -63,6 +63,11 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
     ? previousVisits.find(v => v.id === selectedVisitId) || previousVisits[0]
     : previousVisits[0];
 
+  // Older visits stored the transcript beside the case history; newer ones store it inside it.
+  const activeTranscript = activeVisit
+    ? recordedText(activeVisit.caseHistory?.audioTranscript || activeVisit.audioTranscript)
+    : '';
+
   const handleCopyRx = (rx: PrescriptionItem) => {
     if (onRepeatRemedy) {
       onRepeatRemedy({
@@ -298,13 +303,13 @@ export const PatientPastHistoryModal: React.FC<Props> = ({
                       Voice Audio Transcript (Visit #{activeVisit.visitNo})
                     </h4>
                   </div>
-                  {recordedText(activeVisit.caseHistory?.audioTranscript) ? (
+                  {activeTranscript ? (
                     <p
                       tabIndex={0}
                       aria-label={`Voice audio transcript, visit ${activeVisit.visitNo}`}
                       className="text-xs text-slate-800 dark:text-slate-100 leading-relaxed whitespace-pre-wrap break-words max-h-64 overflow-y-auto pr-1"
                     >
-                      {recordedText(activeVisit.caseHistory?.audioTranscript)}
+                      {activeTranscript}
                     </p>
                   ) : (
                     <p className="text-xs text-slate-500 dark:text-slate-400">{NOT_RECORDED}</p>

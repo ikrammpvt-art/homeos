@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OpdVisit } from '../types';
-import { beforeCaseTaking, hasCaseTakingSection } from './beforeCaseTaking';
+import { beforeCaseTaking, caseTakingLink, hasCaseTakingSection } from './beforeCaseTaking';
 
 const base = (id: string, patientId: string, visitNo: number, date: string, extra: Partial<OpdVisit> = {}) =>
   ({
@@ -134,5 +134,26 @@ describe('before case taking: what the earlier visits recorded', () => {
     });
     expect(hasCaseTakingSection(dash, 'chiefComplaints')).toBe(false);
     expect(hasCaseTakingSection(dash, 'caseSynthesis')).toBe(false);
+  });
+});
+
+describe('before case taking: the saved link', () => {
+  const earlier = base('v1', 'A', 1, '2026-09-01');
+  const today = base('v2', 'A', 2, '2026-10-01');
+
+  it('records the patient, the current visit and the exact earlier visit ids', () => {
+    const link = caseTakingLink(beforeCaseTaking([earlier, today], 'A', today), '2026-10-01T09:30:00.000Z');
+    expect(link).toEqual({
+      patientId: 'A',
+      currentVisitId: 'v2',
+      previousVisitIds: ['v1'],
+      fetchedAt: '2026-10-01T09:30:00.000Z',
+    });
+  });
+
+  it('keeps an honest empty link for a first visit instead of inventing a previous visit', () => {
+    const link = caseTakingLink(beforeCaseTaking([today], 'A', today), '2026-10-01T09:30:00.000Z');
+    expect(link.previousVisitIds).toEqual([]);
+    expect(link.currentVisitId).toBe('v2');
   });
 });

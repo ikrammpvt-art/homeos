@@ -1,4 +1,4 @@
-import type { OpdVisit } from '../types';
+import type { CaseTakingLink, OpdVisit } from '../types';
 import { earlierVisits, recordedText } from './visitHistory';
 
 /**
@@ -70,5 +70,19 @@ export function beforeCaseTaking(
       ...section,
       visits: previousVisits.filter(v => hasCaseTakingSection(v, section.key)).length,
     })),
+  };
+}
+
+/**
+ * The durable relationship saved on the current consultation: this patient, this visit, and the
+ * exact earlier visit ids that were read from the server. It lets a later screen prove the history
+ * was loaded for this consultation instead of rebuilding a guess from dates.
+ */
+export function caseTakingLink(result: BeforeCaseTaking, fetchedAt = new Date().toISOString()): CaseTakingLink {
+  return {
+    patientId: result.patientId,
+    currentVisitId: result.currentVisitId,
+    previousVisitIds: result.previousVisitIds,
+    fetchedAt,
   };
 }
