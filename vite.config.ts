@@ -42,6 +42,8 @@ export default defineConfig({
   },
   build: {
     target: 'es2022',
+    // Never publish source maps: they would hand the whole API surface and client logic to anyone.
+    sourcemap: false,
     cssCodeSplit: true,
     chunkSizeWarningLimit: 600,
     rollupOptions: {

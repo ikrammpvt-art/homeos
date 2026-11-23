@@ -118,8 +118,10 @@ async function main() {
   const docA = await makeUser('docA');
   const recA = await makeUser('recA');
   const ownB = await makeUser('ownB');
-  const { data: clinicA, error: eA } = await ownA.client.rpc('create_clinic', { p_code: `ATKA${tag}`.toUpperCase(), p_name: 'Attack Test A' });
-  const { data: clinicB, error: eB } = await ownB.client.rpc('create_clinic', { p_code: `ATKB${tag}`.toUpperCase(), p_name: 'Attack Test B' });
+  const clubCodeA = `ATKA${tag}`.toUpperCase();
+  const clubCodeB = `ATKB${tag}`.toUpperCase();
+  const { data: clinicA, error: eA } = await ownA.client.rpc('create_clinic', { p_code: clubCodeA, p_name: 'Attack Test A' });
+  const { data: clinicB, error: eB } = await ownB.client.rpc('create_clinic', { p_code: clubCodeB, p_name: 'Attack Test B' });
   if (eA || eB) throw new Error(`create_clinic failed: ${eA?.message || eB?.message}`);
   created.clinics.push(clinicA, clinicB);
   await admin.from('clinic_members').insert([
@@ -329,6 +331,12 @@ async function main() {
   check('a tampered token is refused', rTamp.status === 401, `status=${rTamp.status}`);
   const rXff = await call('GET', '/api/admin/me', { token: ownA.token, headers: { 'X-Clinic-Code': 'PEACE', 'X-Role': 'owner', 'X-User-Id': 'x' } });
   check('headers cannot pick another clinic or role', rXff.status === 403);
+  const rOwnCode = await call('GET', '/api/audit-logs', { token: ownA.token, headers: { 'X-Clinic-Code': clubCodeA } });
+  check('the owner\'s own X-Clinic-Code is accepted', rOwnCode.status === 200, `status=${rOwnCode.status}`);
+  const rForeignCode = await call('GET', '/api/audit-logs', { token: ownA.token, headers: { 'X-Clinic-Code': clubCodeB } });
+  check('a foreign X-Clinic-Code is refused, not silently mapped',
+    rForeignCode.status === 403 && rForeignCode.json?.error === 'CLINIC_NOT_MEMBER',
+    `status=${rForeignCode.status} body=${short(rForeignCode.json)}`);
 
   // ---------------------------------------------------------------- 8. Server: staff, PIN, audit, AI abuse
   console.log('\n8. Server: staff accounts, PINs, audit log, AI');
@@ -383,13 +391,19 @@ async function main() {
   const routes = ['/api/staff', '/api/staff/pin', '/api/staff/remove', '/api/audit-logs', '/api/access/activate', '/api/ai-voice-analyze', '/api/rubrics', '/api/rubric-details', '/api/tree-topics', '/api/tree-subrubrics', '/api/remedies/search', '/api/sheets/status', '/api/sheets/connect', '/api/sheets/disconnect', '/api/sheets/check', '/api/sheets/repair', '/api/sheets/resync', '/api/sheets/sync-now', '/api/sheets/name', '/api/sheets/google/start', '/api/sheets/google/callback', '/api/admin/pins', '/api/admin/person', '/api/admin/clinics/wipe', '/api/chapters', '/api/stats', '/api/cron/sheets-sync', '/api/materia-medica/x'];
   const deep = '['.repeat(20000) + ']'.repeat(20000);
   const junk = ['{', 'null', '[]', '"x"', '1e309', deep, JSON.stringify({ __proto__: { isAdmin: true }, constructor: { prototype: { role: 'owner' } } }), JSON.stringify({ pin: { $gt: '' }, userId: [1, 2], email: { a: 1 }, spreadsheetUrl: 'http://169.254.169.254/latest/meta-data/' }), '\u0000￿\ud800'];
-  let fivehundreds = 0; let leaks = 0; let down = 0; const bad = new Set();
+  let fivehundreds = 0; let leaks = 0; let down = 0; let cleanServiceGap = 0; const bad = new Set();
   for (const p of routes) {
     for (const tok of [undefined, recA.token, ownA.token]) {
       for (const body of junk) {
         const r = await call('POST', p, { token: tok, raw: body, headers: { 'Content-Type': 'application/json' } });
+        // /api/sheets/google/start answers 503 when Google Drive is not configured on this test
+        // server. That is the honest service answer, not a crash: the JSON says so and no internals leak.
+        const serviceGap = (p === '/api/sheets/google/start' && r.status === 503
+            && /GOOGLE_NOT_CONFIGURED|SHEETS_NOT_CONFIGURED/.test(r.text))
+          || (r.status === 503 && /AUTH_LOOKUP_FAILED|AUTH_NOT_CONFIGURED/.test(r.text));
+        if (serviceGap) cleanServiceGap++;
         if (r.status === 0) down++;
-        if (r.status >= 500) { fivehundreds++; bad.add(`${p} ${r.status}`); }
+        if (r.status >= 500 && !serviceGap) { fivehundreds++; bad.add(`${p} ${r.status} ${r.text.slice(0, 80)}`); }
         if (/at [A-Za-z].*\(.*\.js:\d+|\/home\/|node_modules|SUPABASE_|sb_secret|service_role/.test(r.text)) { leaks++; bad.add(`${p} leak`); }
       }
     }
@@ -397,7 +411,7 @@ async function main() {
   }
   check('no junk request took the server down', down === 0, `down=${down}`);
   check('no junk request leaked a file path, stack or key', leaks === 0, [...bad].join('; '));
-  check('junk requests get a clean 4xx, not a 500', fivehundreds === 0, [...bad].slice(0, 8).join('; '));
+  check('junk requests get a clean 4xx, not an unhandled 500', fivehundreds === 0, [...bad].slice(0, 8).join('; '));
   const bigBody = await call('POST', '/api/staff', { token: ownA.token, raw: 'x'.repeat(5 * 1024 * 1024), headers: { 'Content-Type': 'application/json' } });
   check('a 5 MB body to a small route is refused', bigBody.status === 413 || bigBody.status === 400, `status=${bigBody.status}`);
   const qs = ['"', 'NEAR(a b', '*', 'a OR b', ')(', "' OR 1=1 --", '%_%', 'x'.repeat(5000), 'mind AND', '^a', 'col:x'];

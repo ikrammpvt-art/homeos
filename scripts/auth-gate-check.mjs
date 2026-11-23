@@ -176,7 +176,7 @@ async function main() {
   check('receptionist cannot send WhatsApp', r3.status === 403, `got ${r3.status}`);
   const a1 = await call('GET', '/api/audit-logs', { token: docA.token, headers: { 'X-Clinic-Code': 'PEACE' } });
   check('X-Clinic-Code: PEACE does not give clinic A doctor PEACE logs',
-    a1.status === 200 && (a1.json.logs || []).every(l => l.clinicCode === codeA), `status ${a1.status}`);
+    a1.status === 403 || (a1.status === 200 && (a1.json.logs || []).every(l => l.clinicCode === codeA)), `status ${a1.status}`);
   const a2 = await call('GET', '/api/audit-logs?clinicCode=PEACE', { token: docB.token });
   check('?clinicCode=PEACE query is ignored', a2.status === 200 && (a2.json.logs || []).every(l => l.clinicCode === `GATEB${tag}`.toUpperCase()), `status ${a2.status}`);
 

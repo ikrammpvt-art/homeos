@@ -74,23 +74,60 @@ function readRawBody(req, maxSize = 128 * 1024) {
 function readJsonBody(req, maxSize = 128 * 1024) {
   return new Promise((resolve, reject) => {
     let body = '';
+    let tooLarge = false;
+    req.setEncoding('utf8');
     req.on('data', chunk => {
+      if (tooLarge) return; // keep draining, but stop growing memory
       body += chunk;
       if (body.length > maxSize) {
-        req.destroy();
-        reject(new Error('Payload too large'));
+        tooLarge = true;
+        body = '';
+        req.resume();
       }
     });
     req.on('end', () => {
-      try {
-        const parsed = body ? JSON.parse(body) : {};
-        resolve(parsed);
-      } catch (err) {
-        reject(new Error('Invalid JSON payload'));
+      if (tooLarge) {
+        const err = new Error('Payload too large');
+        err.code = 'PAYLOAD_TOO_LARGE';
+        err.status = 413;
+        reject(err);
+        return;
       }
+      let parsed;
+      try {
+        parsed = body ? JSON.parse(body) : {};
+      } catch {
+        const err = new Error('Invalid JSON payload');
+        err.code = 'BAD_BODY';
+        err.status = 400;
+        reject(err);
+        return;
+      }
+      if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        const err = new Error('A JSON object is required');
+        err.code = 'BAD_BODY';
+        err.status = 400;
+        reject(err);
+        return;
+      }
+      resolve(parsed);
     });
-    req.on('error', err => reject(err));
+    req.on('error', reject);
   });
+}
+
+/** A query-string number that is always usable: bad or missing values fall back to the default. */
+function intParam(value, fallback, min, max) {
+  const n = Number.parseInt(String(value ?? ''), 10);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(Math.max(n, min), max);
+}
+
+/** Status for our own body-reading errors. Provider errors (Google, speech) must stay 500. */
+function bodyErrorStatus(err) {
+  if (err?.code === 'PAYLOAD_TOO_LARGE') return 413;
+  if (err?.code === 'BAD_BODY') return 400;
+  return 0;
 }
 
 export async function handleRepertoryApi(req, res, next) {
@@ -290,7 +327,8 @@ async function handleRequest(req, res, next) {
         await handleAdminApi(req, res, pathname, sendJson, url.searchParams, readJsonBody);
       } catch (err) {
         console.error('[Admin API Error]:', err.message);
-        sendJson(500, { success: false, error: 'Internal Server Error' });
+        const bodyStatus = bodyErrorStatus(err);
+        sendJson(bodyStatus || 500, { success: false, error: bodyStatus ? (err.code || 'BAD_REQUEST') : 'Internal Server Error' });
       }
       return;
     }
@@ -351,7 +389,7 @@ async function handleRequest(req, res, next) {
     // 0e. Medical Audit Trail Endpoints
     if (pathname === '/api/audit-logs' && req.method === 'GET') {
       const clinicCode = req.auth.clinicCode;
-      const limit = Math.min(Math.max(parseInt(url.searchParams.get('limit') || '100', 10), 1), 500);
+      const limit = intParam(url.searchParams.get('limit'), 100, 1, 500);
       const logs = getAuditLogs(clinicCode, limit);
 
       res.setHeader('Content-Type', 'application/json');
@@ -679,7 +717,7 @@ async function handleRequest(req, res, next) {
     // 3. Tree Main Topics for a Chapter
     if (pathname === '/api/tree-topics') {
       const chapter = url.searchParams.get('chapter') || 'Mind';
-      const limit = Math.min(Math.max(parseInt(url.searchParams.get('limit') || '60', 10), 1), 200);
+      const limit = intParam(url.searchParams.get('limit'), 60, 1, 200);
 
       const sql = `
         SELECT 
@@ -707,7 +745,7 @@ async function handleRequest(req, res, next) {
     if (pathname === '/api/tree-subrubrics') {
       const chapter = url.searchParams.get('chapter') || 'Mind';
       const topic = url.searchParams.get('topic') || '';
-      const limit = Math.min(Math.max(parseInt(url.searchParams.get('limit') || '100', 10), 1), 300);
+      const limit = intParam(url.searchParams.get('limit'), 100, 1, 300);
 
       const sql = `
         SELECT id, chapter, rubric_name, full_path, remedy_count, source
@@ -729,7 +767,7 @@ async function handleRequest(req, res, next) {
     if (pathname === '/api/rubrics') {
       const q = url.searchParams.get('q') || '';
       const chapter = url.searchParams.get('chapter') || 'ALL';
-      const limit = Math.min(Math.max(parseInt(url.searchParams.get('limit') || '50', 10), 1), 200);
+      const limit = intParam(url.searchParams.get('limit'), 50, 1, 200);
 
       let rows = [];
       if (q && q.trim()) {
@@ -1097,7 +1135,8 @@ async function handleRequest(req, res, next) {
         if (handled) return;
       } catch (err) {
         console.error('[Sheets API Error]:', err.message);
-        sendJson(500, { success: false, error: 'Internal Server Error' });
+        const bodyStatus = bodyErrorStatus(err);
+        sendJson(bodyStatus || 500, { success: false, error: bodyStatus ? (err.code || 'BAD_REQUEST') : 'Internal Server Error' });
         return;
       }
     }
@@ -1324,14 +1363,14 @@ async function handleRequest(req, res, next) {
         res.end(JSON.stringify({ success: true, result, transcript: full.text, aiStatus }));
       } catch (err) {
         console.error('[AI Voice Analyze Error]:', err.message);
-        const tooLarge = err.code === 'AUDIO_TOO_LARGE';
-        res.statusCode = tooLarge ? 413 : 500;
+        const tooLarge = err.code === 'AUDIO_TOO_LARGE' || err.code === 'PAYLOAD_TOO_LARGE';
+        res.statusCode = tooLarge ? 413 : (bodyErrorStatus(err) || 500);
         res.setHeader('Content-Type', 'application/json');
         // Plain messages only: provider error bodies are logged above, not sent to the browser.
         res.end(JSON.stringify({
           success: false,
           tooLarge,
-          error: tooLarge ? err.message : 'The speech service or the AI could not process this recording.',
+          error: tooLarge ? err.message : (err.code === 'BAD_BODY' ? 'Send a JSON object.' : 'The speech service or the AI could not process this recording.'),
         }));
       }
       return;
@@ -1340,9 +1379,10 @@ async function handleRequest(req, res, next) {
     next();
   } catch (err) {
     console.error('[API Internal Error]:', err);
-    res.statusCode = 500;
+    const bodyStatus = bodyErrorStatus(err);
+    res.statusCode = bodyStatus || 500;
     res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify({ success: false, error: 'Internal Server Error' }));
+    res.end(JSON.stringify({ success: false, error: bodyStatus ? (err.code || 'BAD_REQUEST') : 'Internal Server Error' }));
   }
 }
 

@@ -67,10 +67,21 @@ export function isAllowed(auth, pathname) {
 }
 
 /**
+ * Picks the clinic the request is for. A header may only pick one of the user's own
+ * memberships; an unknown code is refused, never silently replaced by another clinic.
+ * No header means the first membership (the normal single-clinic case).
+ */
+export function chooseMembership(memberships, wantedCode) {
+  const wanted = String(wantedCode || '').trim().toUpperCase();
+  if (wanted) return memberships.find(m => m.clinicCode === wanted) || null;
+  return memberships[0] || null;
+}
+
+/**
  * Checks the bearer token with Supabase Auth, then loads the user's clinic
  * memberships. Returns { ok: true, identity } or { ok: false, status, error }.
  * If the user belongs to several clinics, X-Clinic-Code may pick one of them;
- * a code the user is not a member of is ignored.
+ * a code the user is not a member of is refused (403), never mapped to another clinic.
  */
 export async function authenticateRequest(req, { allowUnactivated = false, fresh = false } = {}) {
   const cfg = supabaseConfig();
@@ -201,10 +212,18 @@ export async function authenticateRequest(req, { allowUnactivated = false, fresh
   }
 
   const wanted = String(req.headers['x-clinic-code'] || '').trim().toUpperCase();
-  const membership =
-    entry.memberships.find(m => m.clinicCode === wanted) ||
-    entry.memberships[0] ||
-    { clinicId: '', clinicCode: '', clinicName: '', role: entry.isPlatformAdmin ? 'platform_admin' : 'none' };
+  const picked = chooseMembership(entry.memberships, wanted);
+  // A platform admin without a clinic may still use admin routes, and a person entering their
+  // first activation PIN may have no clinic yet. Every other route needs a real membership.
+  // An admin's stale clinic header must not lock them out of the admin panel; clinic features
+  // still refuse when no clinic was picked.
+  if (!picked && !allowUnactivated && !entry.isPlatformAdmin && (wanted || entry.memberships.length === 0)) {
+    return { ok: false, status: 403, error: wanted ? 'CLINIC_NOT_MEMBER' : 'NO_CLINIC_MEMBERSHIP' };
+  }
+  const membership = picked || {
+    clinicId: '', clinicCode: '', clinicName: '',
+    role: entry.isPlatformAdmin ? 'platform_admin' : 'none',
+  };
   return { ok: true, identity: { ...entry.user, ...membership, isPlatformAdmin: entry.isPlatformAdmin, activated: entry.activated } };
 }
 

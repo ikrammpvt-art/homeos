@@ -94,7 +94,13 @@ export async function handleSheetsApi(req, res, pathname, sendJson, readJsonBody
   }
 
   if (pathname === '/api/sheets/connect' && req.method === 'POST') {
-    const body = await readJsonBody(req);
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      sendJson(err.status || 400, { success: false, error: err.code || 'BAD_REQUEST', message: 'Send the spreadsheet link as JSON.' });
+      return true;
+    }
     const id = parseSpreadsheetId(body.spreadsheetId);
     if (!id) {
       sendJson(400, { success: false, error: 'BAD_SHEET_ID', message: 'That does not look like a Google Sheets link or id.' });
@@ -103,6 +109,22 @@ export async function handleSheetsApi(req, res, pathname, sendJson, readJsonBody
     const master = optionalEnv('MASTER_SPREADSHEET_ID');
     const isMaster = Boolean(master) && id === master;
     if (isMaster && !isPlatformAdmin(req.auth)) {
+      sendJson(403, { success: false, error: 'FORBIDDEN_MASTER_SHEET', message: 'The master sheet is reserved for the platform owner.' });
+      return true;
+    }
+    // Check the link BEFORE touching Google. A sheet already linked to another clinic must never be
+    // opened or re-formatted by this clinic, even for a moment.
+    const used = await sbRequest(`/rest/v1/clinic_sheets?spreadsheet_id=eq.${encodeURIComponent(id)}&select=clinic_id,is_master`);
+    if (!used.ok) {
+      sendJson(502, { success: false, error: 'LOOKUP_FAILED', message: 'Could not check the sheet link. Try again in a minute.' });
+      return true;
+    }
+    const linked = used.json?.[0];
+    if (linked && linked.clinic_id !== clinicId) {
+      sendJson(409, { success: false, error: 'SHEET_IN_USE', message: 'This sheet is already connected to another clinic.' });
+      return true;
+    }
+    if (linked?.is_master && !isPlatformAdmin(req.auth)) {
       sendJson(403, { success: false, error: 'FORBIDDEN_MASTER_SHEET', message: 'The master sheet is reserved for the platform owner.' });
       return true;
     }
@@ -165,7 +187,13 @@ export async function handleSheetsApi(req, res, pathname, sendJson, readJsonBody
       sendJson(503, { success: false, error: 'GOOGLE_NOT_CONFIGURED', message: 'Creating a sheet in Google Drive is not set up on the server yet. Ask the platform owner.' });
       return true;
     }
-    const body = await readJsonBody(req).catch(() => ({}));
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      sendJson(err.status || 400, { success: false, error: err.code || 'BAD_REQUEST' });
+      return true;
+    }
     const redirectUri = redirectUriFor(req);
     // Where to send the owner back: one of our own websites (or the same address as this server, in development).
     const origin = String(req.headers.origin || '');
