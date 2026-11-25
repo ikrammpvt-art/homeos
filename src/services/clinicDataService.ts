@@ -94,35 +94,6 @@ export async function loadClinicChanges(clinicId: string, clinicCode: string, si
   };
 }
 
-/**
- * One patient's visits, read fresh from the database (not from the copy already on screen).
- * The signed-in session still decides what is allowed (row level security), and both the clinic and the
- * patient are part of the query, so this can never return another clinic's or another patient's visit.
- * A patient that has not been saved yet has no uuid and therefore nothing in the database.
- */
-export async function loadPatientVisits(
-  clinicId: string,
-  patientId: string,
-  clinicCode: string,
-  prn: string,
-): Promise<OpdVisit[]> {
-  if (!isUuid(clinicId) || !isUuid(patientId)) return [];
-  const rows: VisitRow[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await db()
-      .from('visits')
-      .select('*')
-      .eq('clinic_id', clinicId)
-      .eq('patient_id', patientId)
-      .order('visit_no', { ascending: true })
-      .range(from, from + PAGE - 1);
-    if (error) throw new Error(`visits: ${error.message}`);
-    rows.push(...((data || []) as VisitRow[]));
-    if (!data || data.length < PAGE) break;
-  }
-  return rows.map(r => rowToVisit(r, prn, clinicCode));
-}
-
 // ---------- writing ----------
 
 const isUniqueClash = (err: { code?: string } | null) => err?.code === '23505';
