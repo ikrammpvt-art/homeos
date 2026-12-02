@@ -5,6 +5,7 @@ import { earlierVisits } from '../utils/visitHistory';
 import { FIELD_ORDER, cleanAddress, cleanName, cleanPhone, indianMobile, validatePatientForm, type PatientField } from '../utils/patientForm';
 import { ageFromDob, formatAge, formatAgeShort } from '../utils/age';
 import { formatFullName, titleForGender } from '../utils/names';
+import { CASE_BEFORE_TAKING_MAX, caseBeforeTakingProblem } from '../utils/vitals';
 import { useClinic } from '../context/ClinicContext';
 import { useAuth } from '../context/AuthContext';
 import { Patient, Gender, AgeUnit, Vitals } from '../types';
@@ -62,6 +63,8 @@ export const PatientMaster: React.FC = () => {
   const [followUpPulse, setFollowUpPulse] = useState('');
   const [followUpBpSys, setFollowUpBpSys] = useState('');
   const [followUpBpDia, setFollowUpBpDia] = useState('');
+  const [followUpCaseBeforeTaking, setFollowUpCaseBeforeTaking] = useState('');
+  const [followUpCaseBeforeTakingError, setFollowUpCaseBeforeTakingError] = useState('');
   const [followUpDispatchToast, setFollowUpDispatchToast] = useState<string | null>(null);
 
   // Editing state (null for new patient, patient ID when editing an existing patient)
@@ -91,6 +94,10 @@ export const PatientMaster: React.FC = () => {
   // Single Referral
   const [refByDoctor, setRefByDoctor] = useState('SELF');
   const [refToDoctor, setRefToDoctor] = useState('SELF');
+
+  // Before Case Taking: saved on the OPD visit created by "Proceed to OPD", never on the patient.
+  const [caseBeforeTaking, setCaseBeforeTaking] = useState('');
+  const [caseBeforeTakingError, setCaseBeforeTakingError] = useState('');
 
   const [photoUrl, setPhotoUrl] = useState<string>('');
   const [previewSrc, setPreviewSrc] = useState<string>('');
@@ -329,6 +336,8 @@ export const PatientMaster: React.FC = () => {
     setCity('Pune');
     setRefByDoctor('SELF');
     setRefToDoctor('SELF');
+    setCaseBeforeTaking('');
+    setCaseBeforeTakingError('');
     setPhotoUrl('');
     setPreviewSrc('');
   };
@@ -351,6 +360,19 @@ export const PatientMaster: React.FC = () => {
       alert(`PRN NO "${prn}" is already assigned to ${formatFullName(conflictingPatient)}. Each patient must have a unique PRN.`);
       return;
     }
+
+    // Proceed to OPD also creates the visit, so the intake note must be written before it can.
+    // Save Record alone still works: there is no visit yet, and a visit note cannot live on a patient.
+    if (andGoToOpd) {
+      const noteProblem = caseBeforeTakingProblem(caseBeforeTaking);
+      if (noteProblem) {
+        setCaseBeforeTakingError(noteProblem);
+        document.getElementById('pm-caseBeforeTaking')?.focus();
+        return;
+      }
+    }
+    setCaseBeforeTakingError('');
+
     setSaving(true);
     try {
       await savePatientNow(andGoToOpd);
@@ -410,7 +432,7 @@ export const PatientMaster: React.FC = () => {
       setTimeout(() => setSaveNotification(null), 3500);
 
       if (andGoToOpd) {
-        createOpdVisit(editingPatientId, false);
+        createOpdVisit(editingPatientId, false, { caseBeforeTaking: caseBeforeTaking.trim() });
         setActiveTab('opd');
       } else {
         resetForm();
@@ -447,7 +469,7 @@ export const PatientMaster: React.FC = () => {
       setTimeout(() => setSaveNotification(null), 3500);
 
       if (andGoToOpd) {
-        createOpdVisit(newPatient.id, true);
+        createOpdVisit(newPatient.id, true, { caseBeforeTaking: caseBeforeTaking.trim() }, newPatient);
         setActiveTab('opd');
       } else {
         resetForm();
@@ -480,6 +502,9 @@ export const PatientMaster: React.FC = () => {
     
     setRefByDoctor(p.refByDoctor || 'SELF');
     setRefToDoctor(p.refToDoctor || 'SELF');
+    // The note belongs to the visit about to be created, so editing a patient starts it blank.
+    setCaseBeforeTaking('');
+    setCaseBeforeTakingError('');
     setPhotoUrl(p.photoUrl || '');
     setPreviewSrc('');
     setSelectedPatientId(p.id);
@@ -504,6 +529,8 @@ export const PatientMaster: React.FC = () => {
     setFollowUpPulse('');
     setFollowUpBpSys('');
     setFollowUpBpDia('');
+    setFollowUpCaseBeforeTaking('');
+    setFollowUpCaseBeforeTakingError('');
   };
 
   const handleProceedFollowUp = () => {
@@ -512,14 +539,24 @@ export const PatientMaster: React.FC = () => {
       return;
     }
 
+    const noteProblem = caseBeforeTakingProblem(followUpCaseBeforeTaking);
+    if (noteProblem) {
+      setFollowUpCaseBeforeTakingError(noteProblem);
+      document.getElementById('fu-caseBeforeTaking')?.focus();
+      return;
+    }
+
     const initialVitals: Partial<Vitals> = {
       weightKg: followUpWeight ? Number(followUpWeight) : '',
       pulseBpm: followUpPulse ? Number(followUpPulse) : '',
       bpSys: followUpBpSys ? Number(followUpBpSys) : '',
       bpDia: followUpBpDia ? Number(followUpBpDia) : '',
+      caseBeforeTaking: followUpCaseBeforeTaking.trim(),
     };
 
     const newVisit = createOpdVisit(selectedFollowUpPatient.id, false, initialVitals);
+    setFollowUpCaseBeforeTaking('');
+    setFollowUpCaseBeforeTakingError('');
 
     if (isDoctor) {
       updateVisit(newVisit.id, { status: 'In Consultation' });
@@ -840,6 +877,41 @@ export const PatientMaster: React.FC = () => {
                   </div>
                 </div>
 
+                {/* Before Case Taking: required before the consultant can take the case */}
+                <div className="bg-white dark:bg-slate-900 p-3.5 rounded-lg border border-slate-200 dark:border-slate-700">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                    <label htmlFor="fu-caseBeforeTaking" className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                      Before Case Taking <span aria-hidden="true" className="text-rose-600">*</span>
+                    </label>
+                    <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">Required to proceed</span>
+                  </div>
+                  <textarea
+                    id="fu-caseBeforeTaking"
+                    rows={2}
+                    maxLength={CASE_BEFORE_TAKING_MAX}
+                    value={followUpCaseBeforeTaking}
+                    onChange={e => {
+                      setFollowUpCaseBeforeTaking(e.target.value);
+                      if (followUpCaseBeforeTakingError) setFollowUpCaseBeforeTakingError('');
+                    }}
+                    placeholder="Enter observation before case taking..."
+                    aria-required="true"
+                    aria-invalid={Boolean(followUpCaseBeforeTakingError)}
+                    aria-describedby={followUpCaseBeforeTakingError ? 'fu-caseBeforeTaking-error' : undefined}
+                    className={`w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-md border resize-none outline-hidden transition-colors ${followUpCaseBeforeTakingError
+                      ? 'border-rose-600 dark:border-rose-500 ring-1 ring-rose-600/50'
+                      : 'border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20'}`}
+                  />
+                  {followUpCaseBeforeTakingError && (
+                    <p id="fu-caseBeforeTaking-error" role="alert" className="mt-1 text-[11px] font-semibold text-rose-700 dark:text-rose-400">
+                      {followUpCaseBeforeTakingError}
+                    </p>
+                  )}
+                  <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
+                    Saved with this visit and shown to the doctor on the case paper.
+                  </p>
+                </div>
+
                 {/* Step 3: Proceed to Consultant Button */}
                 <div className="pt-2 flex items-center justify-end gap-3">
                   <button
@@ -850,6 +922,8 @@ export const PatientMaster: React.FC = () => {
                       setFollowUpPulse('');
                       setFollowUpBpSys('');
                       setFollowUpBpDia('');
+                      setFollowUpCaseBeforeTaking('');
+                      setFollowUpCaseBeforeTakingError('');
                     }}
                     className="px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium cursor-pointer transition-colors"
                   >
@@ -1292,6 +1366,44 @@ export const PatientMaster: React.FC = () => {
                   className={`w-full sm:w-1/2 p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500 font-semibold${errorBorder('refByDoctor')}`}
                 />
                 <FieldError f="refByDoctor" />
+              </div>
+            </div>
+
+            {/* Before Case Taking: required to proceed, saved on the new OPD visit */}
+            <div className="bg-slate-50/60 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+              <span className="text-xs font-bold uppercase tracking-wider text-teal-800 dark:text-teal-400 block border-b border-slate-200 dark:border-slate-800 pb-2">
+                Before Case Taking
+              </span>
+
+              <div>
+                <label htmlFor="pm-caseBeforeTaking" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                  Observation before case taking <span aria-hidden="true" className="text-rose-600">*</span>
+                </label>
+                <textarea
+                  id="pm-caseBeforeTaking"
+                  rows={3}
+                  maxLength={CASE_BEFORE_TAKING_MAX}
+                  value={caseBeforeTaking}
+                  onChange={e => {
+                    setCaseBeforeTaking(e.target.value);
+                    if (caseBeforeTakingError) setCaseBeforeTakingError('');
+                  }}
+                  placeholder="Enter observation before case taking..."
+                  aria-required="true"
+                  aria-invalid={Boolean(caseBeforeTakingError)}
+                  aria-describedby={caseBeforeTakingError ? 'pm-caseBeforeTaking-error' : undefined}
+                  className={`w-full p-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-lg border resize-none outline-hidden transition-colors ${caseBeforeTakingError
+                    ? 'border-rose-600 dark:border-rose-500 ring-1 ring-rose-600'
+                    : 'border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-teal-500'}`}
+                />
+                {caseBeforeTakingError && (
+                  <p id="pm-caseBeforeTaking-error" role="alert" className="mt-1 text-[11px] font-semibold text-rose-700 dark:text-rose-400">
+                    {caseBeforeTakingError}
+                  </p>
+                )}
+                <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
+                  Required when you press Proceed to OPD. It is saved with the new OPD visit and shown to the doctor.
+                </p>
               </div>
             </div>
 

@@ -261,6 +261,57 @@ async function main() {
   check('the new admin columns are filled in', row[35] === 'Dr Test' && row[36] === 'Completed' && row[37] === '10 Mar 1985'
     && row[38] === '01 Sep 2026' && row[39] === 'asha@example.test' && row[40] === '30 Oct 2026' && row[41] === 'Dr Rao' && row[42] === 'Reception');
   check('the hidden row key is last and uses the normalized PRN', row[43] === '42|1', `got "${row[43]}"`);
+  const pgVisit = {
+    ...visit,
+    case_history: {
+      ...visit.case_history,
+      physicalGenerals: {
+        sex: 'Excessive desire',
+        thermals: 'Chilly (wants warmth & covers)',
+        addictions: {
+          smoking: { onset: '2018', duration: '8 years', progress: 'increasing', frequency: 'daily' },
+        },
+      },
+    },
+  };
+  const pgRow = buildRow({ patient, visit: pgVisit, clinicCode: 'TEST' });
+  check(
+    'Sex, Thermals and Addictions stay in the one existing Physical Generals cell',
+    pgRow[22].includes('Sex: Excessive desire')
+      && pgRow[22].includes('Thermals: Chilly (wants warmth & covers)')
+      && pgRow[22].includes('Addictions: Smoking (O - Onset: 2018; D - Duration: 8 years; P - Progress: increasing; F - Frequency: daily)'),
+    pgRow[22]
+  );
+  const noAddictionRow = buildRow({
+    patient,
+    visit: {
+      ...pgVisit,
+      case_history: {
+        ...pgVisit.case_history,
+        physicalGenerals: { ...pgVisit.case_history.physicalGenerals, addictions: { noAddiction: true } },
+      },
+    },
+    clinicCode: 'TEST',
+  });
+  check('No Addiction is written once in the same cell', noAddictionRow[22].includes('Addictions: No addiction'), noAddictionRow[22]);
+  const legacyGeneralsRow = buildRow({
+    patient,
+    visit: {
+      ...visit,
+      case_history: {
+        ...visit.case_history,
+        physicalGenerals: { sex: 'Chilly (wants warmth & covers); Excessive desire' },
+      },
+    },
+    clinicCode: 'TEST',
+  });
+  check(
+    'an old combined Sex / Thermals value is split on the way to the sheet',
+    legacyGeneralsRow[22].includes('Sex: Excessive desire')
+      && legacyGeneralsRow[22].includes('Thermals: Chilly (wants warmth & covers)')
+      && !legacyGeneralsRow[22].includes('Sex: Chilly'),
+    legacyGeneralsRow[22]
+  );
   const row2 = buildRow({ patient, visit: { ...visit, visit_no: 3 }, clinicCode: 'TEST' });
   check('later visit shows its real number', row2[13] === '3' && row2[1] === 'Follow-up (Visit #3)');
   const kept = buildRow({

@@ -19,7 +19,7 @@ import { ExportDataModal } from './ExportDataModal';
 import { PatientAvatar } from './PatientAvatar';
 import { formatAgeShort } from '../utils/age';
 import { formatFullName } from '../utils/names';
-import { VITALS_RANGE, allowNumberKey, calcBmi, isCleanNumber, liveVitalsErrors, missingFields, validateVitals, vitalsSummary, type VitalsErrors, type VitalsField } from '../utils/vitals';
+import { CASE_BEFORE_TAKING_MAX, VITALS_RANGE, allowNumberKey, calcBmi, caseBeforeTakingProblem, isCleanNumber, liveVitalsErrors, missingFields, validateVitals, vitalsSummary, type VitalsErrors, type VitalsField } from '../utils/vitals';
 import { openVisitToday, todaysQueue } from '../utils/opdQueue';
 
 export const OpdDesk: React.FC = () => {
@@ -563,7 +563,7 @@ export const OpdDesk: React.FC = () => {
             <div>
               <textarea
                 rows={3}
-                maxLength={1000}
+                maxLength={CASE_BEFORE_TAKING_MAX}
                 {...a11y('caseBeforeTaking')}
                 value={vitals.caseBeforeTaking || ''}
                 onChange={e => updateCurrentVisitVitals({ caseBeforeTaking: e.target.value })}
@@ -732,7 +732,10 @@ export const OpdDesk: React.FC = () => {
                             setCurrentVisitId(v.id);
                             setSelectedPatientId(v.patientId);
                             // updateCurrentVisit would still point at the previous visit here, so name this one.
-                            if (v.status !== 'Completed') updateVisit(v.id, { status: 'In Consultation' });
+                            // Without the intake note the case-paper gate writes it first, then marks the visit.
+                            if (v.status !== 'Completed' && !caseBeforeTakingProblem(v.vitals.caseBeforeTaking)) {
+                              updateVisit(v.id, { status: 'In Consultation' });
+                            }
                             setActiveTab('casepaper');
                           }}
                           className="px-2.5 py-1 bg-teal-800 hover:bg-teal-900 dark:bg-teal-700 dark:hover:bg-teal-600 text-white rounded text-xs font-semibold cursor-pointer inline-flex items-center gap-1 transition-colors"

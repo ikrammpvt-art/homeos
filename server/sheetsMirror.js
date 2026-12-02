@@ -43,7 +43,7 @@ export const TAB_HEADERS = [
   'Ongoing Medicine',
   'Sexual & Surgical History',
   'Turning & Triggering Points',
-  'Physical Generals (Appetite / Thirst / Thermals / Sleep / Sweat)',
+  'Physical Generals (Appetite / Thirst / Sex / Thermals / Sleep / Sweat / Addictions)',
   'Mind & Emotional Dispositions',
   'Prescribed Medicines & Potency',
   'Dosage & Instructions',
@@ -383,6 +383,57 @@ export function formatMenstrual(m) {
   return bits.join(', ');
 }
 
+const THERMAL_TAGS = [
+  'Chilly (wants warmth & covers)',
+  'Hot patient (cannot bear warm room/sun)',
+  'Sensitive to both extreme heat & cold',
+];
+
+/** Old visits have no thermals key; move only the exact thermal tags out of the combined sex box. */
+function splitLegacySexThermals(value) {
+  const parts = String(value || '')
+    .split(';')
+    .map(part => part.trim())
+    .filter(part => part && part !== '-');
+  const sex = [];
+  const thermals = [];
+  for (const part of parts) {
+    if (THERMAL_TAGS.includes(part)) thermals.push(part);
+    else sex.push(part);
+  }
+  return { sex: sex.join('; '), thermals: thermals.join('; ') };
+}
+
+function formatAddictions(a) {
+  if (!a || typeof a !== 'object') return '';
+  if (a.noAddiction) return 'No addiction';
+  const types = [
+    ['smoking', 'Smoking'],
+    ['alcohol', 'Alcohol'],
+    ['otherSubstances', 'Other Substances'],
+  ];
+  const fields = [
+    ['onset', 'O - Onset'],
+    ['duration', 'D - Duration'],
+    ['progress', 'P - Progress'],
+    ['frequency', 'F - Frequency'],
+  ];
+  return types
+    .map(([key, label]) => {
+      const entry = a[key];
+      if (!entry || typeof entry !== 'object') return '';
+      const bits = fields
+        .map(([field, fieldLabel]) => {
+          const text = String(entry[field] ?? '').trim();
+          return text && text !== '-' ? `${fieldLabel}: ${text}` : '';
+        })
+        .filter(Boolean);
+      return bits.length ? `${label} (${bits.join('; ')})` : '';
+    })
+    .filter(Boolean)
+    .join('; ');
+}
+
 function formatPhysicalGenerals(pg) {
   if (!pg || typeof pg !== 'object') return '';
   const parts = [];
@@ -395,7 +446,17 @@ function formatPhysicalGenerals(pg) {
   if (pg.dream) parts.push(`Dreams: ${pg.dream}`);
   if (pg.stool) parts.push(`Stool: ${pg.stool}`);
   if (pg.urine) parts.push(`Urine: ${pg.urine}`);
-  if (pg.sex) parts.push(`Thermals: ${pg.sex}`);
+  let sex = String(pg.sex || '').trim();
+  let thermals = String(pg.thermals || '').trim();
+  if (typeof pg.thermals !== 'string' && sex) {
+    const split = splitLegacySexThermals(sex);
+    sex = split.sex;
+    thermals = split.thermals;
+  }
+  if (sex) parts.push(`Sex: ${sex}`);
+  if (thermals) parts.push(`Thermals: ${thermals}`);
+  const addictions = formatAddictions(pg.addictions);
+  if (addictions) parts.push(`Addictions: ${addictions}`);
   const text = formatMenstrual(pg.menstrual);
   if (text) parts.push(`Menstrual/Obstetric: ${text}`);
   return parts.join(' | ');

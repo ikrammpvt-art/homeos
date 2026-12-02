@@ -6,6 +6,7 @@ import { apiFetch } from '../services/apiClient';
 import { fetchSheetStatus, consumeSheetReturnFromUrl } from '../services/googleSheetsSyncService';
 import { newId as createId, formatOpdNo } from '../services/clinicDataService';
 import { useClinicSync, SyncStatus } from './useClinicSync';
+import { emptyAddictions } from '../utils/addictions';
 
 interface ClinicContextType {
   patients: Patient[];
@@ -352,6 +353,8 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         sleep: '',
         dream: '',
         sex: '',
+        thermals: '',
+        addictions: emptyAddictions(),
       },
       mindLanguages: {
         howAndWhy: '',

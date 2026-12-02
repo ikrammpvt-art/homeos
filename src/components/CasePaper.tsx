@@ -11,6 +11,7 @@ import { PrescriptionPrintModal } from './PrescriptionPrintModal';
 import { useVoiceSession } from '../context/VoiceSessionContext';
 import { PatientTimelineTrajectory } from './PatientTimelineTrajectory';
 import { PatientPastHistoryModal } from './PatientPastHistoryModal';
+import { BeforeCaseTakingGate } from './BeforeCaseTakingGate';
 import { consultationFeeProblem } from '../utils/fees';
 import { PatientAvatar } from './PatientAvatar';
 import { 
@@ -36,6 +37,7 @@ import { ageInYears, formatAge } from '../utils/age';
 import { formatFullName } from '../utils/names';
 import { addPreviousSynthesis, earlierVisits, isCompletedVisit, recordedText } from '../utils/visitHistory';
 import { caseBeforeTreatment } from '../utils/caseBeforeTreatment';
+import { caseBeforeTakingProblem } from '../utils/vitals';
 
 export const CasePaper: React.FC = () => {
   const { 
@@ -103,6 +105,24 @@ export const CasePaper: React.FC = () => {
       <div className="p-8 text-center bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 m-6 transition-colors">
         <p className="text-slate-500 dark:text-slate-400 text-xs">Please select a patient from OPD queue or register to open the Consultation Desk.</p>
       </div>
+    );
+  }
+
+  // Case taking cannot start without the intake note. Every route into this screen goes through
+  // here (queue Consult, Open Case, the Consultation tab, the command palette). Completed visits
+  // are exempt so old records can still be read even when the note was never recorded.
+  if (currentVisit.status !== 'Completed' && caseBeforeTakingProblem(currentVisit.vitals.caseBeforeTaking)) {
+    saveRef.current = null;
+    return (
+      <BeforeCaseTakingGate
+        visit={currentVisit}
+        patient={selectedPatient}
+        onBack={() => setActiveTab('opd')}
+        onSave={note => {
+          updateCurrentVisitVitals({ caseBeforeTaking: note });
+          if (currentVisit.status !== 'In Consultation') updateCurrentVisit({ status: 'In Consultation' });
+        }}
+      />
     );
   }
 
@@ -437,6 +457,27 @@ export const CasePaper: React.FC = () => {
         </div>
 
       </div>
+
+      {/* Before Case Taking: the note recorded at OPD intake, kept read-only on the case paper */}
+      <section
+        aria-labelledby="before-case-taking-title"
+        className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs overflow-hidden transition-colors"
+      >
+        <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-2">
+          <ClipboardList className="w-4 h-4 text-teal-800 dark:text-teal-400 shrink-0" aria-hidden="true" />
+          <h2 id="before-case-taking-title" className="text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+            Before Case Taking
+          </h2>
+          <span className="ml-auto text-[10px] font-medium text-slate-500 dark:text-slate-400">
+            Recorded at OPD intake
+          </span>
+        </div>
+        <p className={`px-4 py-3 text-xs leading-relaxed whitespace-pre-wrap break-words ${recordedText(vitals.caseBeforeTaking)
+          ? 'text-slate-800 dark:text-slate-200'
+          : 'text-slate-500 dark:text-slate-400 italic'}`}>
+          {recordedText(vitals.caseBeforeTaking) || 'Not recorded.'}
+        </p>
+      </section>
 
       {/* Follow-up file: the newest earlier visit's problem, remedy and case synthesis */}
       {previousVisits.length === 0 ? (

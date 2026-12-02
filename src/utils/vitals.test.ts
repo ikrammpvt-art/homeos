@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allowNumberKey, calcBmi, isCleanNumber, liveVitalsErrors, missingFields, validateVitals, vitalsSummary } from './vitals';
+import { allowNumberKey, calcBmi, caseBeforeTakingProblem, isCleanNumber, liveVitalsErrors, missingFields, validateVitals, vitalsSummary } from './vitals';
 
 const good = { heightCm: 170, weightKg: 70, bmi: 24.2, pulseBpm: 78, bpSys: 120, bpDia: 80, rrBpm: 16, spo2Pct: 98, bslR: 110, caseBeforeTaking: 'Calm, no distress' } as const;
 
@@ -60,6 +60,30 @@ describe('vitals: validation', () => {
   it('summarises what needs attention, in screen order', () => {
     expect(vitalsSummary(validateVitals({ ...good, pulseBpm: '', caseBeforeTaking: '' }))).toBe('Complete all vitals before continuing. Needs attention: Pulse Rate, Before Case Taking.');
     expect(vitalsSummary({})).toBe('');
+  });
+});
+
+describe('vitals: Before Case Taking note', () => {
+  it('asks for a note when nothing usable was written', () => {
+    expect(caseBeforeTakingProblem('')).toMatch(/Write what you observed/);
+    expect(caseBeforeTakingProblem('   ')).toMatch(/Write what you observed/);
+    expect(caseBeforeTakingProblem(undefined)).toMatch(/Write what you observed/);
+    expect(caseBeforeTakingProblem(null)).toMatch(/Write what you observed/);
+  });
+  it('insists on words, not just numbers or two letters', () => {
+    expect(caseBeforeTakingProblem('12')).toMatch(/in words/);
+    expect(caseBeforeTakingProblem('ok')).toMatch(/in words/);
+    expect(caseBeforeTakingProblem('  a  ')).toMatch(/in words/);
+  });
+  it('accepts a short real observation', () => {
+    expect(caseBeforeTakingProblem('Calm')).toBe('');
+    expect(caseBeforeTakingProblem('  Calm, no distress  ')).toBe('');
+    expect(caseBeforeTakingProblem('Looks tired and anxious')).toBe('');
+  });
+  it('is the same rule the OPD form uses', () => {
+    expect(validateVitals({ ...good, caseBeforeTaking: '' }).caseBeforeTaking).toBe(caseBeforeTakingProblem(''));
+    expect(validateVitals({ ...good, caseBeforeTaking: 'ok' }).caseBeforeTaking).toBe(caseBeforeTakingProblem('ok'));
+    expect(validateVitals({ ...good }).caseBeforeTaking).toBeUndefined();
   });
 });
 

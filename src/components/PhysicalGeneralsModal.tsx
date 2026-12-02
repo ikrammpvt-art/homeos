@@ -2,14 +2,16 @@ import React from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { X, Check, HeartPulse } from 'lucide-react';
 import type { MenstrualHistory, PhysicalGenerals } from '../types';
+import { AddictionSection } from './AddictionSection';
 import { MenstrualHistorySection } from './MenstrualHistorySection';
+import { legacySexThermalsFor } from '../utils/sexThermals';
 
 interface Props {
   isOpen: boolean;
   onClose: () => void;
 }
 
-type TextKey = Exclude<keyof PhysicalGenerals, 'menstrual'>;
+type TextKey = Exclude<keyof PhysicalGenerals, 'menstrual' | 'addictions'>;
 
 const NOTHING_SPECIFIC = 'Nothing Specific';
 
@@ -20,7 +22,24 @@ export const PhysicalGeneralsModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
   const generals = currentVisit.physicalGenerals;
 
+  // Older visits stored thermal tags inside the single Sex / Thermals box. Show the known thermal
+  // tags in the new Thermals box, and save that split the first time either box is edited.
+  const currentThermals = String(generals.thermals || '').trim();
+  // A visit saved before the split has no thermals key at all. A new visit has thermals: '', so
+  // typing a thermal tag into the new Sex box must never make it jump into Thermals.
+  const legacySplit = legacySexThermalsFor(generals);
+  const displayGenerals: PhysicalGenerals = legacySplit
+    ? { ...generals, sex: legacySplit.sex, thermals: legacySplit.thermals }
+    : { ...generals, thermals: currentThermals };
+
   const updateField = (field: TextKey, value: string) => {
+    if (legacySplit && (field === 'sex' || field === 'thermals')) {
+      updateCurrentVisitGenerals({
+        sex: field === 'sex' ? value : legacySplit.sex,
+        thermals: field === 'thermals' ? value : legacySplit.thermals,
+      });
+      return;
+    }
     updateCurrentVisitGenerals({ [field]: value });
   };
 
@@ -34,12 +53,12 @@ export const PhysicalGeneralsModal: React.FC<Props> = ({ isOpen, onClose }) => {
       updateField(key, NOTHING_SPECIFIC);
       return;
     }
-    const existing = (generals[key] || '').trim();
+    const existing = (displayGenerals[key] || '').trim();
     const kept = existing === NOTHING_SPECIFIC ? '' : existing;
     updateField(key, kept ? `${kept}; ${sug}` : sug);
   };
 
-  const fields: { key: TextKey; label: string; suggestions: string[] }[] = [
+  const fields: { key: TextKey; label: string; suggestions: string[]; wide?: boolean }[] = [
     {
       key: 'appetite',
       label: 'Appetite',
@@ -84,11 +103,18 @@ export const PhysicalGeneralsModal: React.FC<Props> = ({ isOpen, onClose }) => {
       key: 'dream',
       label: 'Dream',
       suggestions: ['Pleasant / Normal', 'Dreams of falling / Danger', 'Dreams of snakes / Animals', 'Dreams of unfinished daily business', 'Nightmares of dead relatives', 'Vivid / Colorful dreams'],
+      // Dream notes can be long, and the full-width card keeps Sex and Thermals side by side below it.
+      wide: true,
     },
     {
       key: 'sex',
-      label: 'Sex / Thermals',
-      suggestions: ['Chilly (wants warmth & covers)', 'Hot patient (cannot bear warm room/sun)', 'Sensitive to both extreme heat & cold', 'Decreased libido / Exhaustion', 'Excessive desire'],
+      label: 'Sex',
+      suggestions: ['Decreased libido / Exhaustion', 'Excessive desire'],
+    },
+    {
+      key: 'thermals',
+      label: 'Thermals',
+      suggestions: ['Chilly (wants warmth & covers)', 'Hot patient (cannot bear warm room/sun)', 'Sensitive to both extreme heat & cold'],
     },
   ];
 
@@ -118,7 +144,7 @@ export const PhysicalGeneralsModal: React.FC<Props> = ({ isOpen, onClose }) => {
             {fields.map(item => (
               <div
                 key={item.key}
-                className="bg-white dark:bg-slate-900 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs space-y-2"
+                className={`bg-white dark:bg-slate-900 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs space-y-2 ${item.wide ? 'md:col-span-2' : ''}`}
               >
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
@@ -130,7 +156,7 @@ export const PhysicalGeneralsModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
                 <input
                   type="text"
-                  value={generals[item.key] || ''}
+                  value={displayGenerals[item.key] || ''}
                   onChange={e => updateField(item.key, e.target.value)}
                   className="w-full p-2 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs rounded-lg border border-slate-300 dark:border-slate-700 font-medium focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700 outline-hidden"
                 />
@@ -141,7 +167,7 @@ export const PhysicalGeneralsModal: React.FC<Props> = ({ isOpen, onClose }) => {
                     <button
                       key={sug}
                       type="button"
-                      aria-pressed={sug === NOTHING_SPECIFIC ? (generals[item.key] || '').trim() === NOTHING_SPECIFIC : undefined}
+                      aria-pressed={sug === NOTHING_SPECIFIC ? (displayGenerals[item.key] || '').trim() === NOTHING_SPECIFIC : undefined}
                       onClick={() => pickSuggestion(item.key, sug)}
                       className="px-2 py-0.5 rounded text-[10px] bg-slate-100 dark:bg-slate-800 hover:bg-teal-50 dark:hover:bg-teal-950/60 hover:text-teal-800 dark:hover:text-teal-300 hover:border-teal-200 dark:hover:border-teal-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer font-medium"
                     >
@@ -152,6 +178,10 @@ export const PhysicalGeneralsModal: React.FC<Props> = ({ isOpen, onClose }) => {
               </div>
             ))}
           </div>
+          <AddictionSection
+            value={generals.addictions}
+            onChange={addictions => updateCurrentVisitGenerals({ addictions })}
+          />
           <MenstrualHistorySection value={generals.menstrual} onChange={updateMenstrual} isMale={selectedPatient?.gender === 'Male'} />
         </div>
 

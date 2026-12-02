@@ -104,6 +104,53 @@ describe('case before treatment: what it shows', () => {
     expect(valueOf(full, 'Mind & Emotional Dispositions')).toBe('Analysis: Fastidious\nFeeling: Grief held silently');
   });
 
+  it('shows Sex, Thermals and Addictions as separate lines', () => {
+    const visit = base('g1', 'A', 1, '2026-09-01', {
+      physicalGenerals: {
+        sex: 'Excessive desire',
+        thermals: 'Chilly (wants warmth & covers)',
+        addictions: {
+          smoking: { onset: '2018', duration: '8 years', progress: 'increasing', frequency: 'daily' },
+        },
+      } as OpdVisit['physicalGenerals'],
+    });
+    expect(valueOf(visit, 'Physical Generals')).toBe([
+      'Sex: Excessive desire',
+      'Thermals: Chilly (wants warmth & covers)',
+      'Smoking (O - Onset: 2018; D - Duration: 8 years; P - Progress: increasing; F - Frequency: daily)',
+    ].join('\n'));
+  });
+
+  it('shows No addiction when that option is ticked', () => {
+    const visit = base('g2', 'A', 1, '2026-09-01', {
+      physicalGenerals: {
+        sex: '',
+        thermals: '',
+        addictions: { noAddiction: true, smoking: { onset: '2018' } },
+      } as OpdVisit['physicalGenerals'],
+    });
+    expect(valueOf(visit, 'Physical Generals')).toBe('No addiction');
+  });
+
+  it('splits a legacy combined Sex / Thermals value for display', () => {
+    const visit = base('g3', 'A', 1, '2026-09-01', {
+      physicalGenerals: {
+        sex: 'Chilly (wants warmth & covers); Decreased libido / Exhaustion',
+      } as OpdVisit['physicalGenerals'],
+    });
+    expect(valueOf(visit, 'Physical Generals')).toBe([
+      'Sex: Decreased libido / Exhaustion',
+      'Thermals: Chilly (wants warmth & covers)',
+    ].join('\n'));
+  });
+
+  it('does not move a new Sex value into Thermals', () => {
+    const visit = base('g4', 'A', 1, '2026-09-01', {
+      physicalGenerals: { sex: 'Chilly (wants warmth & covers)', thermals: '' } as OpdVisit['physicalGenerals'],
+    });
+    expect(valueOf(visit, 'Physical Generals')).toBe('Sex: Chilly (wants warmth & covers)');
+  });
+
   it('leaves out prescription-only boxes', () => {
     expect(labels(full)).not.toContain('Prescription Rationale');
     expect(labels(full)).not.toContain('Differential Diagnosis & Remedies');

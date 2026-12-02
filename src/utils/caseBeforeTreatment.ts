@@ -1,5 +1,7 @@
 import type { MindLanguages, OpdVisit, PhysicalGenerals } from '../types';
 import { earlierVisits, recordedText } from './visitHistory';
+import { addictionSummary } from './addictions';
+import { legacySexThermalsFor } from './sexThermals';
 
 /** One labelled block of the original case paper. */
 export interface CaseBeforeTreatmentField {
@@ -25,7 +27,8 @@ const GENERAL_FIELDS: { key: keyof PhysicalGenerals; label: string }[] = [
   { key: 'perspiration', label: 'Perspiration' },
   { key: 'sleep', label: 'Sleep' },
   { key: 'dream', label: 'Dream' },
-  { key: 'sex', label: 'Sex / Thermals' },
+  { key: 'sex', label: 'Sex' },
+  { key: 'thermals', label: 'Thermals' },
 ];
 
 const MIND_FIELDS: { key: keyof MindLanguages; label: string }[] = [
@@ -68,8 +71,12 @@ export function caseBeforeTreatmentFields(visit: OpdVisit): CaseBeforeTreatmentF
   add('Chief Complaints', ch.chiefComplaints, true);
   add('Associated Complaints & Physical Observations', ch.associatedComplaints);
 
-  const generals = detailLines(GENERAL_FIELDS, visit.physicalGenerals);
-  if (generals) fields.push({ label: 'Physical Generals', value: generals });
+  // An older visit has no thermals key and may still hold thermal text in sex. Split only the known
+  // thermal tags for display; a new visit always has thermals: '', so its Sex text is left alone.
+  const pg = visit.physicalGenerals || ({} as PhysicalGenerals);
+  const legacySplit = legacySexThermalsFor(pg);
+  const generalSource = legacySplit ? { ...pg, sex: legacySplit.sex, thermals: legacySplit.thermals } : pg;
+  add('Physical Generals', [detailLines(GENERAL_FIELDS, generalSource), addictionSummary(pg.addictions)].filter(Boolean).join('\n'));
 
   const mind = detailLines(MIND_FIELDS, visit.mindLanguages);
   if (mind) fields.push({ label: 'Mind & Emotional Dispositions', value: mind });

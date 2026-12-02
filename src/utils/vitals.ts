@@ -21,6 +21,8 @@ export const VITALS_RANGE: Record<Exclude<VitalsField, 'bmi' | 'caseBeforeTaking
   spo2Pct: [50, 100, '%'], bslR: [10, 800, 'mg/dL'],
 };
 export const OBSERVATION_MIN_LETTERS = 3;
+/** The note is a short observation, not a case history; the same limit is used on every screen. */
+export const CASE_BEFORE_TAKING_MAX = 1000;
 
 /** What to enter, in plain words, for the "Enter the ..." message. */
 const VITALS_NOUN: Record<keyof typeof VITALS_RANGE, string> = {
@@ -38,6 +40,19 @@ export function calcBmi(heightCm: number | '' | string, weightKg: number | '' | 
 }
 
 const filled = (v: unknown) => v !== '' && v !== null && v !== undefined && String(v).trim() !== '';
+
+/**
+ * The one rule for the "Before Case Taking" note, shared by the OPD form, the patient intake
+ * forms and the consultation gate. Returns '' when the note is usable, else a plain message.
+ */
+export function caseBeforeTakingProblem(value: unknown): string {
+  const note = String(value ?? '');
+  if (!note.trim()) return 'Write what you observed before case taking.';
+  if ((note.match(/\p{L}/gu) || []).length < OBSERVATION_MIN_LETTERS) {
+    return 'Write a short observation in words (at least 3 letters).';
+  }
+  return '';
+}
 
 export type VitalsErrors = Partial<Record<VitalsField, string>>;
 
@@ -61,9 +76,8 @@ export function validateVitals(v: Partial<Vitals> | null | undefined): VitalsErr
   } else {
     errors.bmi = 'BMI is calculated from height and weight. Enter both first.';
   }
-  const note = String(vit.caseBeforeTaking ?? '');
-  if (!note.trim()) errors.caseBeforeTaking = 'Write what you observed before case taking.';
-  else if ((note.match(/\p{L}/gu) || []).length < OBSERVATION_MIN_LETTERS) errors.caseBeforeTaking = 'Write a short observation in words (at least 3 letters).';
+  const noteProblem = caseBeforeTakingProblem(vit.caseBeforeTaking);
+  if (noteProblem) errors.caseBeforeTaking = noteProblem;
   return errors;
 }
 

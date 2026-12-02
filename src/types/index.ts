@@ -98,6 +98,22 @@ export interface MenstrualHistory {
   living?: string;
 }
 
+/** One addiction's four ODPF details: onset, duration, progress and frequency. */
+export interface AddictionEntry {
+  onset: string;
+  duration: string;
+  progress: string;
+  frequency: string;
+}
+
+/** Smoking, alcohol and other substances. Older visits simply have no addictions key. */
+export interface AddictionHistory {
+  noAddiction?: boolean;
+  smoking?: Partial<AddictionEntry>;
+  alcohol?: Partial<AddictionEntry>;
+  otherSubstances?: Partial<AddictionEntry>;
+}
+
 export interface PhysicalGenerals {
   appetite: string;
   thirst: string;
@@ -108,7 +124,11 @@ export interface PhysicalGenerals {
   perspiration: string;
   sleep: string;
   dream: string;
+  /** Sexual history / libido. Thermal state is kept separately in thermals. */
   sex: string;
+  /** Thermal state (chilly / hot / sensitive). Kept separately from sex. */
+  thermals: string;
+  addictions?: AddictionHistory;
   menstrual?: MenstrualHistory;
 }
 
