@@ -57,6 +57,37 @@ export async function loadClinicData(clinicId: string, clinicCode: string) {
 }
 
 /**
+ * The saved copy of one visit and its patient, for the A4 print preview. RLS decides whether the
+ * caller may see the rows, so this only needs the visit id. Null means the visit is not saved.
+ */
+export async function loadVisitForPrint(
+  visitId: string,
+  clinicCode: string,
+): Promise<{ visit: OpdVisit; patient: Patient } | null> {
+  if (!isUuid(visitId)) return null;
+
+  const { data: visitData, error: visitError } = await db()
+    .from('visits')
+    .select('*')
+    .eq('id', visitId)
+    .maybeSingle();
+  if (visitError) throw new Error(`visit: ${visitError.message}`);
+  if (!visitData) return null;
+  const visitRow = visitData as VisitRow;
+
+  const { data: patientData, error: patientError } = await db()
+    .from('patients')
+    .select('*')
+    .eq('id', visitRow.patient_id)
+    .maybeSingle();
+  if (patientError) throw new Error(`patient: ${patientError.message}`);
+  if (!patientData) throw new Error('The patient record for this visit could not be found.');
+
+  const patient = rowToPatient(patientData as PatientRow, clinicCode);
+  return { visit: rowToVisit(visitRow, patient.prn, clinicCode), patient };
+}
+
+/**
  * Patients and visits another device added or changed since `sinceIso` (empty = everything), oldest
  * change first. Visits whose patient is neither in `knownPatientIds` nor in this batch bring that
  * patient along, so a new queue entry never arrives without its patient. Certificates are not checked.
