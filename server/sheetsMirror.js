@@ -573,7 +573,7 @@ export function buildRow({ patient, visit, clinicCode, doctorName = '', enteredB
     rxSummary,
     dosage,
     formatVitals(visit?.vitals),
-    hist.investigationDietAdvised,
+    join([hist.investigationDietAdvised, hist.dietAdvice], '\n'),
     notesText,
     summary,
     formatFees(notes.feesCharged),

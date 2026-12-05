@@ -70,7 +70,8 @@ describe('case before treatment: what it shows', () => {
       sexualAndSurgicalHistory: 'Appendectomy 2015',
       turningAndTriggeringPoints: 'Starts after skipped meals',
       ongoingMedicine: 'Paracetamol when severe',
-      investigationDietAdvised: 'MRI normal, avoid fasting',
+      investigationDietAdvised: 'MRI normal',
+      dietAdvice: 'Avoid cold drinks and late meals',
       medicinePrescribedNotes: 'Belladonna chosen for throbbing pain',
       remediesAndReviewCase: 'Natrum mur differential',
       rubricAndGesture: 'Holds temples, wants dark room',
@@ -91,10 +92,25 @@ describe('case before treatment: what it shows', () => {
       'Surgical & Past History',
       'Emotional Triggers & Stress Factors',
       'Ongoing Regular Medications',
-      'Investigations & Diet Advised',
+      'Investigations',
+      'Diet Advice',
       'Rubrics & Clinical Gestures',
       'Case Synthesis & Miasmatic Totality',
     ]);
+  });
+
+  it('shows investigations and diet advice as separate fields', () => {
+    expect(valueOf(full, 'Investigations')).toBe('MRI normal');
+    expect(valueOf(full, 'Diet Advice')).toBe('Avoid cold drinks and late meals');
+  });
+
+  it('keeps an older combined investigations and diet note under one honest label', () => {
+    const legacy = base('v1', 'A', 1, '2026-09-01', {
+      caseHistory: { investigationDietAdvised: 'MRI normal, avoid fasting' } as OpdVisit['caseHistory'],
+    });
+    expect(labels(legacy)).toContain('Investigations & Diet Advised');
+    expect(labels(legacy)).not.toContain('Diet Advice');
+    expect(valueOf(legacy, 'Investigations & Diet Advised')).toBe('MRI normal, avoid fasting');
   });
 
   it('joins only the filled physical generals and mind lines', () => {

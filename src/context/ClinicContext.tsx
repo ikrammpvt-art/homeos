@@ -334,6 +334,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         diseaseHistoryAndPattern: '',
         turningAndTriggeringPoints: '',
         investigationDietAdvised: '',
+        dietAdvice: '',
         medicinePrescribedNotes: '',
         rubricAndGesture: '',
         remediesAndReviewCase: '',

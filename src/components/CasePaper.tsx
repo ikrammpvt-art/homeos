@@ -829,7 +829,7 @@ export const CasePaper: React.FC = () => {
           </div>
         </div>
 
-        {/* 10 Clinical History Fields */}
+        {/* 11 Clinical History Fields */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
           <div className="bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-md border border-slate-200 dark:border-slate-700/60 space-y-1">
             <span className="font-bold text-[11px] text-slate-700 dark:text-slate-300 block truncate">
@@ -893,12 +893,24 @@ export const CasePaper: React.FC = () => {
 
           <div className="bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-md border border-slate-200 dark:border-slate-700/60 space-y-1">
             <span className="font-bold text-[11px] text-slate-700 dark:text-slate-300 block truncate">
-              Investigations & Diet Advised
+              Investigations
             </span>
             <textarea
               rows={3}
               value={caseHistory.investigationDietAdvised}
               onChange={e => updateHistory('investigationDietAdvised', e.target.value)}
+              className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden"
+            />
+          </div>
+
+          <div className="bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-md border border-slate-200 dark:border-slate-700/60 space-y-1">
+            <span className="font-bold text-[11px] text-slate-700 dark:text-slate-300 block truncate">
+              Diet Advice
+            </span>
+            <textarea
+              rows={3}
+              value={caseHistory.dietAdvice || ''}
+              onChange={e => updateHistory('dietAdvice', e.target.value)}
               className="w-full p-2 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 text-xs rounded border border-slate-300 dark:border-slate-700 focus:border-teal-700 dark:focus:border-teal-500 outline-hidden"
             />
           </div>
@@ -939,7 +951,7 @@ export const CasePaper: React.FC = () => {
             />
           </div>
 
-          <div className="bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-md border border-slate-200 dark:border-slate-700/60 space-y-1">
+          <div className="bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-md border border-slate-200 dark:border-slate-700/60 space-y-1 md:col-span-2 lg:col-span-5">
             <span className="font-bold text-[11px] text-slate-700 dark:text-slate-300 block truncate">
               Case Synthesis & Miasmatic Totality
             </span>

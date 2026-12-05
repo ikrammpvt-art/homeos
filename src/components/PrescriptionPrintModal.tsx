@@ -20,6 +20,7 @@ import {
 } from '../utils/practiceProfile';
 import {
   defaultPrintSelection,
+  investigationsSectionTitle,
   physicalGeneralsPrintExtras,
   physicalGeneralsPrintFields,
   printSectionHasData,
@@ -413,9 +414,8 @@ export const PrescriptionPrintModal: React.FC<Props> = ({ isOpen, onClose, mode 
             <TextBlock title="Surgical history" text={cleanMultiline(history.sexualAndSurgicalHistory)} />
           ) : null}
 
-          {/* The saved field is still combined until the separate diet box is added. */}
           {show('investigations') ? (
-            <TextBlock title="Investigations & diet advised" text={cleanMultiline(history.investigationDietAdvised)} />
+            <TextBlock title={investigationsSectionTitle(visit)} text={cleanMultiline(history.investigationDietAdvised)} />
           ) : null}
 
           {show('dietAdvice') ? <TextBlock title="Diet advice" text={cleanMultiline(history.dietAdvice)} /> : null}

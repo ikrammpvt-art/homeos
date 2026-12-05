@@ -136,7 +136,7 @@ export const PrescriptionPrintOptionsModal: React.FC<Props> = ({
                     </span>
                     {!available ? (
                       <span className="mt-0.5 block text-[10px] leading-snug text-slate-400 dark:text-slate-500">
-                        {key === 'dietAdvice' ? 'No saved data yet' : 'No saved data'}
+                        No saved data
                       </span>
                     ) : null}
                   </span>

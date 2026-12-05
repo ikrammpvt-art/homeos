@@ -4,6 +4,7 @@ import {
   PRINT_SECTIONS,
   allSelected,
   defaultPrintSelection,
+  investigationsSectionTitle,
   noneSelected,
   physicalGeneralsPrintExtras,
   physicalGeneralsPrintFields,
@@ -34,6 +35,7 @@ const blank = (): OpdVisit => ({
     diseaseHistoryAndPattern: '',
     turningAndTriggeringPoints: '',
     investigationDietAdvised: '',
+    dietAdvice: '',
     medicinePrescribedNotes: '',
     rubricAndGesture: '',
     remediesAndReviewCase: '',
@@ -72,6 +74,18 @@ describe('print section list', () => {
       'Clinic Stamp',
       'Next Follow-up Date',
     ]);
+  });
+});
+
+describe('investigations heading', () => {
+  it('uses the plain heading when the visit has the separate diet field', () => {
+    expect(investigationsSectionTitle(blank())).toBe('Investigations');
+  });
+
+  it('keeps the older combined heading when the visit has no separate diet field', () => {
+    const legacy = blank();
+    delete legacy.caseHistory.dietAdvice;
+    expect(investigationsSectionTitle(legacy)).toBe('Investigations & diet advised');
   });
 });
 

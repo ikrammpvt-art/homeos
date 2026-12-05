@@ -261,6 +261,23 @@ async function main() {
   check('the new admin columns are filled in', row[35] === 'Dr Test' && row[36] === 'Completed' && row[37] === '10 Mar 1985'
     && row[38] === '01 Sep 2026' && row[39] === 'asha@example.test' && row[40] === '30 Oct 2026' && row[41] === 'Dr Rao' && row[42] === 'Reception');
   check('the hidden row key is last and uses the normalized PRN', row[43] === '42|1', `got "${row[43]}"`);
+  const dietVisit = {
+    ...visit,
+    case_history: {
+      ...visit.case_history,
+      caseHistory: {
+        ...visit.case_history.caseHistory,
+        investigationDietAdvised: 'CBC normal',
+        dietAdvice: 'Avoid cold drinks',
+      },
+    },
+  };
+  const dietRow = buildRow({ patient, visit: dietVisit, clinicCode: 'TEST' });
+  check(
+    'investigations and diet advice share the one existing sheet cell',
+    dietRow[27].includes('CBC normal') && dietRow[27].includes('Avoid cold drinks'),
+    dietRow[27],
+  );
   const pgVisit = {
     ...visit,
     case_history: {

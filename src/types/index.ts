@@ -213,7 +213,7 @@ export interface CaseHistoryNotes {
   diseaseHistoryAndPattern: string;
   turningAndTriggeringPoints: string;
   investigationDietAdvised: string;
-  /** Separate diet advice (coming with its own case-paper box). Older visits only have the combined investigations field above. */
+  /** Separate diet advice with its own case-paper box and print section. Older visits only have the combined investigations field above. */
   dietAdvice?: string;
   medicinePrescribedNotes: string;
   rubricAndGesture: string;

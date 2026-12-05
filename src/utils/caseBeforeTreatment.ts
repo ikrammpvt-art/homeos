@@ -86,7 +86,10 @@ export function caseBeforeTreatmentFields(visit: OpdVisit): CaseBeforeTreatmentF
   add('Surgical & Past History', ch.sexualAndSurgicalHistory);
   add('Emotional Triggers & Stress Factors', ch.turningAndTriggeringPoints);
   add('Ongoing Regular Medications', ch.ongoingMedicine);
-  add('Investigations & Diet Advised', ch.investigationDietAdvised);
+  // New visits save investigations and diet advice separately. An older visit only has the combined
+  // field, so its label keeps both names rather than pretending the diet note is missing.
+  add(typeof ch.dietAdvice === 'string' ? 'Investigations' : 'Investigations & Diet Advised', ch.investigationDietAdvised);
+  add('Diet Advice', ch.dietAdvice);
   add('Rubrics & Clinical Gestures', ch.rubricAndGesture);
   add('Case Synthesis & Miasmatic Totality', ch.summaryOfTheCase, true);
 

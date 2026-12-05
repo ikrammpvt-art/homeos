@@ -101,6 +101,14 @@ export function physicalGeneralsPrintExtras(
   return extras;
 }
 
+/**
+ * The investigations heading. Older visits stored investigations and diet advice in one field, so the
+ * heading keeps both names for them. A visit with the separate diet field prints the plain heading.
+ */
+export function investigationsSectionTitle(visit: OpdVisit): string {
+  return typeof visit.caseHistory?.dietAdvice === 'string' ? 'Investigations' : 'Investigations & diet advised';
+}
+
 /** Does this optional section have anything real to print for this saved visit? */
 export function printSectionHasData(visit: OpdVisit, key: PrintSectionKey): boolean {
   const history = visit.caseHistory || ({} as OpdVisit['caseHistory']);
