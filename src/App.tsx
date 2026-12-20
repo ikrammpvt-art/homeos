@@ -25,6 +25,7 @@ import { SECTION_LABEL, sectionOf } from './utils/shellNav';
 const CasePaper = React.lazy(() => import('./components/CasePaper').then(m => ({ default: m.CasePaper })));
 const OpdDesk = React.lazy(() => import('./components/OpdDesk').then(m => ({ default: m.OpdDesk })));
 const PatientMaster = React.lazy(() => import('./components/PatientMaster').then(m => ({ default: m.PatientMaster })));
+const MessagesScreen = React.lazy(() => import('./components/MessagesScreen').then(m => ({ default: m.MessagesScreen })));
 const RadarRepertoryDesk = React.lazy(() => import('./components/RadarRepertoryDesk').then(m => ({ default: m.RadarRepertoryDesk })));
 const DailyOpdSheet = React.lazy(() => import('./components/DailyOpdSheet').then(m => ({ default: m.DailyOpdSheet })));
 const ClientMasterData = React.lazy(() => import('./components/ClientMasterData').then(m => ({ default: m.ClientMasterData })));
@@ -127,6 +128,8 @@ const MainLayout: React.FC = () => {
         return <OpdDesk />;
       case 'patients':
         return <PatientMaster />;
+      case 'messages':
+        return <MessagesScreen />;
       default:
         return isReceptionist ? <OpdDesk /> : <DailyOpdSheet />;
     }

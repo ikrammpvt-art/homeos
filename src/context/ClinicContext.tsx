@@ -12,8 +12,8 @@ interface ClinicContextType {
   patients: Patient[];
   visits: OpdVisit[];
   certificates: CertificateRecord[];
-  activeTab: 'opd' | 'patients' | 'casepaper' | 'repertory' | 'sheet' | 'masterdata';
-  setActiveTab: (tab: 'opd' | 'patients' | 'casepaper' | 'repertory' | 'sheet' | 'masterdata') => void;
+  activeTab: 'opd' | 'patients' | 'messages' | 'casepaper' | 'repertory' | 'sheet' | 'masterdata';
+  setActiveTab: (tab: 'opd' | 'patients' | 'messages' | 'casepaper' | 'repertory' | 'sheet' | 'masterdata') => void;
   selectedPatientId: string | null;
   setSelectedPatientId: (id: string | null) => void;
   currentVisitId: string | null;
@@ -96,7 +96,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const [visits, setVisits] = useState<OpdVisit[]>([]);
   const [certificates, setCertificates] = useState<CertificateRecord[]>([]);
 
-  const [activeTab, setActiveTab] = useState<'opd' | 'patients' | 'casepaper' | 'repertory' | 'sheet' | 'masterdata'>('sheet');
+  const [activeTab, setActiveTab] = useState<'opd' | 'patients' | 'messages' | 'casepaper' | 'repertory' | 'sheet' | 'masterdata'>('sheet');
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
   const [currentVisitId, setCurrentVisitId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');

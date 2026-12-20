@@ -35,7 +35,8 @@
     "integrity-db-check": "node scripts/integrity-db-check.mjs",
     "attack-check": "node scripts/attack-check.mjs",
     "helpdesk-db-check": "node scripts/helpdesk-db-check.mjs",
-    "profiles-db-check": "node scripts/profiles-db-check.mjs"
+    "profiles-db-check": "node scripts/profiles-db-check.mjs",
+    "messages-db-check": "node scripts/messages-db-check.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",

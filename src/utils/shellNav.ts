@@ -1,9 +1,9 @@
 // Navigation rules for the app shell (sidebar, phone tab bar, view switcher).
-// The six screens stay as they are; the shell groups them into three places so the doctor
-// only has to choose between Today, Patients and Repertory.
+// The screens stay as they are; the shell groups them into places so the doctor
+// only has to choose between Today, Patients, Messages and Repertory.
 
-export type AppTab = 'opd' | 'patients' | 'casepaper' | 'repertory' | 'sheet' | 'masterdata';
-export type ShellSection = 'today' | 'patients' | 'repertory' | 'consult';
+export type AppTab = 'opd' | 'patients' | 'messages' | 'casepaper' | 'repertory' | 'sheet' | 'masterdata';
+export type ShellSection = 'today' | 'patients' | 'messages' | 'repertory' | 'consult';
 
 export interface ShellRole {
   isReceptionist: boolean;
@@ -19,6 +19,7 @@ const SECTION_OF_TAB: Record<AppTab, ShellSection> = {
   opd: 'today',
   patients: 'patients',
   masterdata: 'patients',
+  messages: 'messages',
   repertory: 'repertory',
   casepaper: 'consult',
 };
@@ -26,6 +27,7 @@ const SECTION_OF_TAB: Record<AppTab, ShellSection> = {
 export const SECTION_LABEL: Record<ShellSection, string> = {
   today: 'Today',
   patients: 'Patients',
+  messages: 'Messages',
   repertory: 'Repertory',
   consult: 'Consultation',
 };
@@ -46,6 +48,8 @@ export function viewsFor(section: ShellSection, role: ShellRole): SectionView[] 
       return role.isReceptionist
         ? [{ tab: 'patients', label: 'Intake' }]
         : [{ tab: 'patients', label: 'Intake' }, { tab: 'masterdata', label: 'All records' }];
+    case 'messages':
+      return [{ tab: 'messages', label: 'Messages' }];
     case 'repertory':
       return role.isReceptionist ? [] : [{ tab: 'repertory', label: 'Repertory' }];
     case 'consult':
@@ -56,7 +60,7 @@ export function viewsFor(section: ShellSection, role: ShellRole): SectionView[] 
 // Places shown in the sidebar and the phone tab bar. Consultation appears only while a patient is open,
 // so it is never an empty page.
 export function primarySections(role: ShellRole, hasOpenPatient: boolean): ShellSection[] {
-  const all: ShellSection[] = ['today', 'patients', 'repertory'];
+  const all: ShellSection[] = ['today', 'patients', 'messages', 'repertory'];
   if (hasOpenPatient) all.push('consult');
   return all.filter(section => viewsFor(section, role).length > 0);
 }

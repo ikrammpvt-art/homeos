@@ -4,7 +4,7 @@ import { useClinic } from '../context/ClinicContext';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { useDialogFocus } from '../hooks/useDialogFocus';
-import { Search, Stethoscope, Users, ClipboardList, Layers, FileSpreadsheet, Database, Moon, Sun, UserPlus, FileText, X } from 'lucide-react';
+import { Search, Stethoscope, Users, ClipboardList, Layers, FileSpreadsheet, Database, Moon, Sun, UserPlus, FileText, X, MessageSquare } from 'lucide-react';
 import { formatAgeShort } from '../utils/age';
 import { formatFullName } from '../utils/names';
 import { buildSearchIndex, normalize, searchIndex, wordMatchesQuery } from '../utils/fuzzySearch';
@@ -134,6 +134,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({ isOpen
     { id: 'patients', title: 'Patients: Intake', keywords: 'patients register registration intake follow up form', icon: Users, run: go('patients') },
     { id: 'new_patient', title: 'Register a new patient', keywords: 'new add register patient intake form22', icon: UserPlus, run: go('patients') },
     { id: 'masterdata', title: 'Patients: All records', keywords: 'all records master data export excel csv download', icon: Database, run: go('masterdata'), doctorOnly: true },
+    { id: 'messages', title: 'Messages', keywords: 'messages whatsapp new patients reminders follow up templates thank you', icon: MessageSquare, run: go('messages') },
     { id: 'repertory', title: 'Repertory', keywords: 'repertory rubric radar remedy kent boericke materia medica', icon: Layers, run: go('repertory'), doctorOnly: true },
     {
       id: 'theme', title: isDark ? 'Switch to light mode' : 'Switch to dark mode', keywords: 'theme dark night light day mode colour color',

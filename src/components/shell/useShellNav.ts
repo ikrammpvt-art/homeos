@@ -33,6 +33,7 @@ export interface ShellAction {
 const ICONS: Record<ShellSection, LucideIcon> = {
   today: CalendarDays,
   patients: Users,
+  messages: MessageSquare,
   repertory: Layers,
   consult: Stethoscope,
 };

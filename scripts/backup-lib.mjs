@@ -44,6 +44,9 @@ export const TABLES = [
   // Letterhead details for printed prescriptions (0023). doctor_profiles is per person, not per clinic.
   { name: 'clinic_profiles', clinicCol: 'clinic_id', order: ['clinic_id'], conflict: 'clinic_id', optional: true },
   { name: 'doctor_profiles', clinicCol: null, order: ['user_id'], conflict: 'user_id', optional: true },
+  // Saved WhatsApp message templates and reminder action tracking (2026-12-21 Messages migration).
+  { name: 'message_templates', clinicCol: 'clinic_id', order: ['id'], conflict: 'id', optional: true },
+  { name: 'message_reminders', clinicCol: 'clinic_id', order: ['id'], conflict: 'id', optional: true },
   // These two have a counter-style id that the database hands out itself, so rows are added without it.
   { name: 'audit_logs', clinicCol: 'clinic_id', order: ['id'], generatedId: true },
   { name: 'admin_access_log', clinicCol: null, order: ['id'], generatedId: true },
