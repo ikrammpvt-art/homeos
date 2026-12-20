@@ -10,7 +10,7 @@ import { LanguagesOfMindModal } from './LanguagesOfMindModal';
 import { PrescriptionPrintModal } from './PrescriptionPrintModal';
 import { useVoiceSession } from '../context/VoiceSessionContext';
 import { PatientTimelineTrajectory } from './PatientTimelineTrajectory';
-import { PatientPastHistoryModal } from './PatientPastHistoryModal';
+import { FollowUpHistory } from './FollowUpHistory';
 import { BeforeCaseTakingGate } from './BeforeCaseTakingGate';
 import { consultationFeeProblem } from '../utils/fees';
 import { PatientAvatar } from './PatientAvatar';
@@ -1385,10 +1385,14 @@ export const CasePaper: React.FC = () => {
         mode={printMode}
       />
 
-      <PatientPastHistoryModal
+      <FollowUpHistory
         isOpen={isHistoryModalOpen}
         onClose={() => setIsHistoryModalOpen(false)}
         onRepeatRemedy={handleRepeatRemedy}
+        onNewFollowUp={() => {
+          setIsHistoryModalOpen(false);
+          setActiveTab('patients');
+        }}
       />
     </div>
   );

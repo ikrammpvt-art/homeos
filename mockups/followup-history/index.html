@@ -1,0 +1,1103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1800, initial-scale=1">
+<title>HomeOS - Follow-up history</title>
+<style>
+  @font-face { font-family: "Inter Tight"; src: url("fonts/InterTight-400.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: block; }
+  @font-face { font-family: "Inter Tight"; src: url("fonts/InterTight-500.ttf") format("truetype"); font-weight: 500; font-style: normal; font-display: block; }
+  @font-face { font-family: "Inter Tight"; src: url("fonts/InterTight-600.ttf") format("truetype"); font-weight: 600; font-style: normal; font-display: block; }
+  @font-face { font-family: "Inter Tight"; src: url("fonts/InterTight-700.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: block; }
+
+  :root {
+    --page: #F0F4F4;
+    --surface: #FFFFFF;
+    --surface-soft: #F7FAFA;
+    --surface-head: #F2F7F7;
+    --ink: #12292E;
+    --ink-soft: #294348;
+    --muted: #5E7479;
+    --line: #D5E1E3;
+    --line-soft: #E3EBEC;
+    --line-faint: #EAF1F2;
+    --teal: #0B5D5D;
+    --teal-deep: #094E4E;
+    --teal-soft: #E3F2EF;
+    --teal-chip: #CCE7E2;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
+  body {
+    background: var(--page);
+    color: var(--ink);
+    font-family: "Inter Tight", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 15px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    font-kerning: normal;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  button, select { cursor: pointer; }
+  button:disabled { cursor: default; }
+  svg { display: block; flex: 0 0 auto; }
+
+  .stage { width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .mockup { width: 1800px; height: 1200px; flex: 0 0 auto; display: flex; flex-direction: column; transform-origin: center center; }
+
+  /* Top band */
+  .topband { flex: 0 0 250px; height: 250px; background: var(--surface); display: flex; flex-direction: column; }
+  .brand-rule { flex: 0 0 4px; height: 4px; background: var(--teal); }
+
+  .masthead { flex: 0 0 80px; height: 80px; padding: 0 40px; display: flex; align-items: center; gap: 18px; }
+  .brand { margin: 0; font-size: 25px; font-weight: 600; letter-spacing: -0.038em; line-height: 1; color: var(--teal); }
+  .brand-divider { width: 1px; height: 24px; background: #C8D7D9; }
+  .page-title { margin: 0; font-size: 24px; font-weight: 500; letter-spacing: -0.026em; line-height: 1.1; color: var(--ink); }
+
+  .patient-band {
+    flex: 0 0 62px; height: 62px; padding: 0 40px;
+    display: flex; align-items: center; justify-content: space-between;
+    background: #F7FAFA; border-top: 1px solid #E4ECEE; border-bottom: 1px solid #E4ECEE;
+  }
+  .patient-line { display: flex; align-items: center; min-width: 0; white-space: nowrap; }
+  .patient-name { font-size: 21px; font-weight: 600; letter-spacing: -0.024em; color: var(--ink); line-height: 1.2; }
+  .meta-dot { width: 3px; height: 3px; border-radius: 50%; background: #9BB0B4; margin: 0 12px; flex: 0 0 3px; }
+  .meta-item { font-size: 14.5px; font-weight: 500; color: #50686D; letter-spacing: 0.002em; }
+  .meta-item.prn { font-variant-numeric: tabular-nums; letter-spacing: 0.015em; }
+  .demo-chip {
+    margin-left: 15px; display: inline-flex; align-items: center; height: 26px; padding: 0 10px;
+    background: var(--teal-soft); color: #0A5655; border: 1px solid #C9E3DF; border-radius: 6px;
+    font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; line-height: 1;
+  }
+  .visit-tally { white-space: nowrap; line-height: 1; }
+  .visit-tally strong { font-size: 21px; font-weight: 600; letter-spacing: -0.022em; color: var(--teal); line-height: 1; font-variant-numeric: tabular-nums; }
+  .visit-tally span { margin-left: 3px; font-size: 14.5px; font-weight: 500; color: #4C656A; }
+
+  .toolbar {
+    flex: 0 0 104px; height: 104px; padding: 22px 40px 32px;
+    display: flex; align-items: center; justify-content: space-between; gap: 20px;
+    box-shadow: inset 0 -1px 0 var(--line); background: var(--surface);
+  }
+  .filters { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .search-box {
+    width: 700px; height: 50px; padding: 0 16px; display: flex; align-items: center; gap: 11px;
+    background: #FBFDFD; border: 1px solid #D2DEE0; border-radius: 10px;
+  }
+  .search-box svg { color: #5B7277; }
+  .search-box input {
+    width: 100%; height: 100%; border: 0; outline: 0; background: transparent; padding: 0;
+    font-size: 15.5px; font-weight: 400; letter-spacing: -0.004em; color: var(--ink);
+  }
+  .search-box input::placeholder { color: var(--muted); opacity: 1; }
+
+  .select-wrap { position: relative; display: inline-flex; }
+  .select-wrap > svg { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); pointer-events: none; color: #4C656A; }
+  .select-year { width: 196px; }
+  .select-month { width: 236px; }
+  .select-btn {
+    appearance: none; -webkit-appearance: none; width: 100%; height: 50px; padding: 0 40px 0 16px;
+    background: var(--surface); border: 1px solid #D2DEE0; border-radius: 10px;
+    font-size: 15px; font-weight: 500; color: var(--ink); letter-spacing: -0.004em;
+  }
+  .btn-new {
+    height: 50px; padding: 0 20px 0 17px; display: inline-flex; align-items: center; gap: 9px;
+    background: var(--surface); border: 1.5px solid var(--teal); border-radius: 10px;
+    color: var(--teal); font-size: 15px; font-weight: 600; letter-spacing: -0.006em; white-space: nowrap;
+  }
+  .btn-new svg { color: var(--teal); }
+
+  /* Workspace */
+  .workspace {
+    flex: 1 1 auto; min-height: 0; height: 950px; padding: 20px 40px 28px;
+    display: grid; grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr); gap: 20px;
+  }
+  .panel {
+    height: 100%; min-width: 0; background: var(--surface); border: 1px solid var(--line);
+    border-radius: 14px; overflow: hidden; display: flex; flex-direction: column;
+    box-shadow: 0 1px 2px rgba(16, 45, 48, 0.045);
+  }
+
+  /* History panel */
+  .panel-head {
+    flex: 0 0 68px; height: 68px; padding: 0 22px 0 24px;
+    display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid #DEE8EA; background: var(--surface);
+  }
+  .panel-heading { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.026em; line-height: 1.2; color: var(--ink); }
+  .sort-wrap { position: relative; display: inline-flex; }
+  .sort-wrap > svg { position: absolute; right: 11px; top: 50%; transform: translateY(-50%); pointer-events: none; color: #556D72; }
+  .sort-select {
+    appearance: none; -webkit-appearance: none; height: 36px; padding: 0 33px 0 14px;
+    background: #FBFDFD; border: 1px solid #D5E0E2; border-radius: 9px;
+    font-size: 13px; font-weight: 500; color: #294348; letter-spacing: 0;
+  }
+
+  .table-wrap { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
+  .history-grid {
+    display: grid;
+    grid-template-columns: 166px 88px 80px 80px 68px 74px 100px 112px 82px 124px 30px;
+    padding-left: 24px; padding-right: 22px;
+  }
+  .table-head {
+    flex: 0 0 60px; height: 60px; align-items: stretch;
+    background: var(--surface-head); border-bottom: 1px solid #DAE5E7;
+  }
+  .th {
+    display: flex; flex-direction: column; justify-content: center; align-items: flex-start;
+    font-size: 12px; font-weight: 600; color: #2B454A; line-height: 1.2; letter-spacing: 0.002em; white-space: nowrap;
+  }
+  .th.plain { justify-content: center; }
+  .th .unit { display: block; margin-top: 2px; font-size: 10.5px; font-weight: 500; color: #5B7176; letter-spacing: 0.01em; line-height: 1.2; }
+  .th.center { align-items: center; }
+
+  .table-body {
+    flex: 1 1 auto; min-height: 0; position: relative; overflow-y: auto; overflow-x: hidden;
+    scrollbar-width: none; -ms-overflow-style: none;
+  }
+  .table-body::-webkit-scrollbar { display: none; }
+  .table-body:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
+  .row {
+    height: 48px; align-items: center; border-bottom: 1px solid var(--line-faint);
+    position: relative; background: var(--surface); cursor: pointer; outline: none;
+  }
+  .row:last-child { border-bottom: 0; }
+  .row:not(.selected):hover { background: #F7FAFA; }
+  .row:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
+  .cell {
+    font-size: 14.5px; font-weight: 500; color: #213C41; line-height: 1.2;
+    white-space: nowrap; font-variant-numeric: tabular-nums; letter-spacing: -0.002em;
+    overflow: hidden; text-overflow: clip;
+  }
+  .cell.visit-cell { display: flex; align-items: center; gap: 8px; padding-right: 4px; }
+  .visit-name { font-weight: 600; color: #1C373C; letter-spacing: -0.012em; }
+  .cell.date-cell { font-weight: 500; color: #2A454A; }
+  .latest-badge {
+    display: inline-flex; align-items: center; height: 19px; padding: 0 7px 1px;
+    border-radius: 5px; background: var(--teal-chip); color: #074B4B;
+    font-size: 10.5px; font-weight: 600; letter-spacing: 0.02em; line-height: 1;
+  }
+  .row.selected { background: #E3F2EF; border-bottom-color: #D4E9E5; }
+  .row.selected::before {
+    content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px;
+    background: var(--teal); border-radius: 0 3px 3px 0;
+  }
+  .row.selected .cell { color: #102D32; }
+  .row.selected .visit-name { color: #0E2B30; }
+  .row.selected .latest-badge { background: #C7E5E0; }
+  .chev-cell { display: flex; align-items: center; justify-content: flex-end; color: #5B7277; }
+  .row.selected .chev-cell { color: var(--teal); }
+
+  .scroll-rail {
+    position: absolute; top: 72px; bottom: 12px; right: 5px; width: 6px;
+    background: #EDF3F3; border-radius: 99px; z-index: 3; cursor: pointer; touch-action: none;
+  }
+  .scroll-thumb {
+    position: absolute; top: 0; left: 0; width: 6px; height: 62.5%;
+    background: #B3C7CB; border-radius: 99px; cursor: grab;
+  }
+  .scroll-thumb:active { cursor: grabbing; }
+
+  .empty-state {
+    height: 100%; min-height: 420px; padding: 40px 24px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+  }
+  .empty-title { margin: 0; font-size: 18px; font-weight: 600; color: var(--ink); letter-spacing: -0.018em; }
+  .empty-text { margin: 8px 0 0; max-width: 360px; font-size: 14.5px; line-height: 1.55; color: var(--muted); }
+  .btn-reset {
+    margin-top: 18px; height: 40px; padding: 0 16px; background: var(--surface);
+    border: 1px solid var(--teal); border-radius: 9px; color: var(--teal);
+    font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+
+  .panel-foot {
+    flex: 0 0 52px; height: 52px; padding: 0 24px; display: flex; align-items: center;
+    border-top: 1px solid #DEE8EA; background: #FCFDFD;
+    font-size: 12.5px; font-weight: 500; color: #60767B; letter-spacing: 0.002em;
+  }
+
+  /* Detail panel */
+  .detail-panel { background: var(--surface); }
+  .detail-main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .detail-top { padding: 25px 24px 0; }
+  .detail-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .detail-title-wrap { min-width: 0; }
+  .detail-title-line { display: flex; align-items: center; gap: 10px; }
+  .detail-title { margin: 0; font-size: 24px; font-weight: 600; line-height: 1.18; letter-spacing: -0.03em; color: var(--ink); white-space: nowrap; }
+  .detail-title .latest-badge { height: 21px; padding: 0 8px 1px; font-size: 11px; background: var(--teal-soft); border: 1px solid #C8E2DE; }
+  .detail-date { margin: 7px 0 0; font-size: 14px; font-weight: 500; color: #586F74; line-height: 1.4; letter-spacing: 0; }
+  .detail-date .time { margin-left: 5px; color: #334E53; }
+
+  .nav-group { display: flex; align-items: center; gap: 8px; padding-top: 0; flex: 0 0 auto; }
+  .nav-btn {
+    width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+    background: var(--surface); border: 1px solid #D5E0E2; border-radius: 9px; color: #1F3A3F;
+  }
+  .nav-btn:disabled { background: #F8FAFA; border-color: #E3EBEC; color: #5B7277; opacity: 1; cursor: default; }
+  .nav-pos { padding: 0 3px; font-size: 13px; font-weight: 600; color: #365055; white-space: nowrap; font-variant-numeric: tabular-nums; letter-spacing: 0.005em; }
+
+  .metrics {
+    margin: 22px 24px 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    border: 1px solid #D7E2E4; border-radius: 12px; overflow: hidden; background: #FBFDFD;
+  }
+  .metric {
+    min-height: 96px; padding: 13px 15px 13px 16px; display: flex; flex-direction: column; justify-content: center;
+    border-right: 1px solid #E3EBEC; border-bottom: 1px solid #E3EBEC;
+  }
+  .metric:nth-child(4n) { border-right: 0; }
+  .metric:nth-child(n+5) { border-bottom: 0; }
+  .metric-label { font-size: 12px; font-weight: 500; color: #566D72; line-height: 1.25; letter-spacing: 0.002em; white-space: nowrap; }
+  .metric-value-row { margin-top: 5px; display: flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+  .metric-value { font-size: 22px; font-weight: 600; color: #102A2F; line-height: 1.1; letter-spacing: -0.024em; font-variant-numeric: tabular-nums; }
+  .metric-unit { font-size: 12px; font-weight: 500; color: #566D72; line-height: 1.2; letter-spacing: 0.002em; }
+
+  .notes { margin: 24px 24px 0; border-top: 1px solid #E1EAEB; }
+  .note { display: block; padding: 23px 0 24px; border-bottom: 1px solid #E4ECEE; }
+  .note:last-child { border-bottom: 0; }
+  .note-title { margin: 0; font-size: 16px; font-weight: 600; color: var(--ink); line-height: 1.4; letter-spacing: -0.01em; }
+  .note-body { margin: 7px 0 0; font-size: 16px; font-weight: 400; color: #294348; line-height: 1.58; letter-spacing: -0.002em; }
+
+  .detail-empty {
+    flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 40px; text-align: center;
+  }
+  .detail-spacer { flex: 1 1 auto; min-height: 12px; }
+  .detail-foot { flex: 0 0 auto; padding: 18px 24px 24px; border-top: 1px solid #E1EAEB; background: var(--surface); }
+  .btn-open {
+    width: 100%; height: 56px; padding: 0 20px; display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+    background: var(--teal); color: #FFFFFF; border: 0; border-radius: 11px;
+    font-size: 16px; font-weight: 600; letter-spacing: -0.006em; line-height: 1;
+  }
+  .btn-open svg { margin-top: 1px; }
+
+  /* Hover, focus and active states */
+  .search-box:focus-within { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(11, 93, 93, 0.15); }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+  .search-box input:focus-visible { outline: none; }
+  .btn-open:hover { background: var(--teal-deep); }
+  .btn-new:hover, .btn-reset:hover { background: #F2F9F8; }
+  .sort-select:hover, .select-btn:hover { border-color: #B9CCCF; }
+  .nav-btn:not(:disabled):hover { border-color: #B9CCCF; background: #F8FBFB; }
+
+  /* Toast */
+  .toast {
+    position: fixed; right: 32px; bottom: 28px; z-index: 60; max-width: 430px;
+    display: flex; align-items: center; gap: 14px; padding: 13px 14px 13px 18px;
+    background: #13383D; color: #FFFFFF; border-radius: 10px;
+    box-shadow: 0 12px 30px -8px rgba(10, 31, 35, 0.45);
+    font-size: 14px; line-height: 1.45;
+  }
+  .toast button {
+    flex: 0 0 auto; height: 30px; padding: 0 10px; background: transparent; color: #FFFFFF;
+    border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 6px; font-size: 12.5px; font-weight: 500;
+  }
+  .toast button:hover { background: rgba(255, 255, 255, 0.1); }
+
+  /* Modal */
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 100; padding: 24px;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(10, 31, 35, 0.44);
+  }
+  .modal {
+    width: 580px; max-height: 82vh; overflow-y: auto; background: var(--surface);
+    border: 1px solid var(--line); border-radius: 14px; padding: 26px;
+    box-shadow: 0 24px 60px -20px rgba(10, 31, 35, 0.45);
+  }
+  .modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .modal-title { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.026em; line-height: 1.25; color: var(--ink); }
+  .modal-meta { margin: 7px 0 0; font-size: 14px; font-weight: 500; color: #586F74; line-height: 1.45; }
+  .modal-close {
+    flex: 0 0 auto; width: 36px; height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+    background: var(--surface); border: 1px solid #D5E0E2; border-radius: 9px; color: #294348;
+  }
+  .modal-close:hover { background: #F7FAFA; }
+  .modal-summary {
+    margin: 18px 0 0; padding: 14px 16px; border: 1px solid var(--line-soft); border-radius: 10px;
+    background: #F7FAFA; font-size: 14px; line-height: 1.65; color: #294348; font-variant-numeric: tabular-nums;
+  }
+  .modal-section { margin-top: 17px; }
+  .modal-section h4 { margin: 0 0 5px; font-size: 14.5px; font-weight: 600; color: var(--ink); letter-spacing: -0.006em; }
+  .modal-section p { margin: 0; font-size: 14.5px; line-height: 1.55; color: #294348; }
+  .modal-footnote { margin: 18px 0 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
+  .modal-actions { margin-top: 20px; display: flex; justify-content: flex-end; }
+  .btn-primary {
+    height: 44px; padding: 0 18px; background: var(--teal); color: #FFFFFF; border: 0; border-radius: 9px;
+    font-size: 14.5px; font-weight: 600;
+  }
+  .btn-primary:hover { background: var(--teal-deep); }
+</style>
+</head>
+<body>
+<div class="stage">
+<div class="mockup" id="mockup">
+
+  <header class="topband">
+    <div class="brand-rule"></div>
+
+    <div class="masthead">
+      <div class="brand">HomeOS</div>
+      <div class="brand-divider" aria-hidden="true"></div>
+      <h1 class="page-title">Follow-up history</h1>
+    </div>
+
+    <div class="patient-band">
+      <div class="patient-line">
+        <span class="patient-name">Anaya Shah</span>
+        <span class="meta-dot" aria-hidden="true"></span>
+        <span class="meta-item prn">PRN 0042</span>
+        <span class="meta-dot" aria-hidden="true"></span>
+        <span class="meta-item">34 years</span>
+        <span class="meta-dot" aria-hidden="true"></span>
+        <span class="meta-item">Female</span>
+        <span class="demo-chip">Demo patient</span>
+      </div>
+      <div class="visit-tally" aria-live="polite"><strong id="tally-count">24</strong> <span id="tally-label">visits in 2026</span></div>
+    </div>
+
+    <div class="toolbar">
+      <div class="filters">
+        <label class="search-box" aria-label="Search date, complaint or notes">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+            <circle cx="8" cy="8" r="5.25" stroke="currentColor" stroke-width="1.7"/>
+            <path d="M12 12l3.5 3.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          </svg>
+          <input id="search-input" type="text" placeholder="Search date, complaint or notes" aria-label="Search date, complaint or notes" autocomplete="off">
+        </label>
+
+        <div class="select-wrap select-year">
+          <select id="year-select" class="select-btn" aria-label="Year">
+            <option value="2026" selected>2026</option>
+            <option value="2025">2025</option>
+          </select>
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M2.5 4.75L7 9.25l4.5-4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+
+        <div class="select-wrap select-month">
+          <select id="month-select" class="select-btn" aria-label="Month">
+            <option value="all" selected>All months</option>
+            <option value="1">January</option>
+            <option value="2">February</option>
+            <option value="3">March</option>
+            <option value="4">April</option>
+            <option value="5">May</option>
+            <option value="6">June</option>
+            <option value="7">July</option>
+            <option value="8">August</option>
+            <option value="9">September</option>
+            <option value="10">October</option>
+            <option value="11">November</option>
+            <option value="12">December</option>
+          </select>
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M2.5 4.75L7 9.25l4.5-4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+      </div>
+
+      <button class="btn-new" id="new-followup-btn" type="button">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 2.5v11M2.5 8h11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <span>New follow-up</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="workspace">
+
+    <section class="panel history-panel" aria-labelledby="all-visits-title">
+      <div class="panel-head">
+        <h2 class="panel-heading" id="all-visits-title">All visits</h2>
+        <div class="sort-wrap">
+          <select id="sort-select" class="sort-select" aria-label="Sort visits">
+            <option value="newest" selected>Newest first</option>
+            <option value="oldest">Oldest first</option>
+          </select>
+          <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M2.5 4.75L7 9.25l4.5-4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <div class="history-grid table-head" role="row">
+          <div class="th plain" role="columnheader">Visit</div>
+          <div class="th plain" role="columnheader">Date</div>
+          <div class="th" role="columnheader">Weight<span class="unit">kg</span></div>
+          <div class="th" role="columnheader">Height<span class="unit">cm</span></div>
+          <div class="th plain" role="columnheader">BMI</div>
+          <div class="th" role="columnheader">Pulse<span class="unit">bpm</span></div>
+          <div class="th" role="columnheader">BP<span class="unit">mmHg</span></div>
+          <div class="th" role="columnheader">Respiratory rate<span class="unit">/min</span></div>
+          <div class="th" role="columnheader">SpO&#8322;<span class="unit">%</span></div>
+          <div class="th" role="columnheader">Random blood sugar<span class="unit">mg/dL</span></div>
+          <div class="th center" role="columnheader" aria-label="Selection"></div>
+        </div>
+
+        <div class="table-body" id="table-body" role="rowgroup" tabindex="0" aria-label="Visit history, newest first"></div>
+        <div class="scroll-rail" id="scroll-rail" aria-hidden="true"><div class="scroll-thumb" id="scroll-thumb"></div></div>
+      </div>
+
+      <div class="panel-foot">
+        <span id="panel-foot-text">24 visits &middot; Scroll to view earlier visits</span>
+      </div>
+    </section>
+
+    <aside class="panel detail-panel" aria-labelledby="selected-visit-title">
+      <div class="detail-main" id="detail-content">
+        <div class="detail-top">
+          <div class="detail-title-row">
+            <div class="detail-title-wrap">
+              <div class="detail-title-line">
+                <h2 class="detail-title" id="selected-visit-title">Follow-up 24</h2>
+                <span class="latest-badge" id="detail-latest">Latest</span>
+              </div>
+              <p class="detail-date"><span id="detail-date-text">10 December 2026</span> <span class="time" id="detail-time-text">&middot; 10:30 AM</span></p>
+            </div>
+            <div class="nav-group" aria-label="Visit navigation">
+              <button class="nav-btn" id="prev-visit-btn" type="button" aria-label="Previous visit">
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M8.75 3.25L5 7l3.75 3.75" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <span class="nav-pos" id="nav-pos">24 of 24</span>
+              <button class="nav-btn" id="next-visit-btn" type="button" aria-label="Next visit" disabled>
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M5.25 3.25L9 7l-3.75 3.75" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="metrics" aria-label="Measurements for selected visit">
+          <div class="metric">
+            <span class="metric-label">Weight</span>
+            <div class="metric-value-row"><span class="metric-value" id="metric-weight">63.5</span><span class="metric-unit">kg</span></div>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Height</span>
+            <div class="metric-value-row"><span class="metric-value" id="metric-height">165</span><span class="metric-unit">cm</span></div>
+          </div>
+          <div class="metric">
+            <span class="metric-label">BMI</span>
+            <div class="metric-value-row"><span class="metric-value" id="metric-bmi">23.3</span></div>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Pulse</span>
+            <div class="metric-value-row"><span class="metric-value" id="metric-pulse">74</span><span class="metric-unit">bpm</span></div>
+          </div>
+          <div class="metric">
+            <span class="metric-label">BP</span>
+            <div class="metric-value-row"><span class="metric-value" id="metric-bp">118/76</span><span class="metric-unit">mmHg</span></div>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Respiratory rate</span>
+            <div class="metric-value-row"><span class="metric-value" id="metric-rr">16</span><span class="metric-unit">/min</span></div>
+          </div>
+          <div class="metric">
+            <span class="metric-label">SpO&#8322;</span>
+            <div class="metric-value-row"><span class="metric-value" id="metric-spo2">99</span><span class="metric-unit">%</span></div>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Random blood sugar</span>
+            <div class="metric-value-row"><span class="metric-value" id="metric-rbs">100</span><span class="metric-unit">mg/dL</span></div>
+          </div>
+        </div>
+
+        <div class="notes">
+          <div class="note">
+            <h3 class="note-title">Chief complaint</h3>
+            <p class="note-body" id="note-chief">Headaches twice this week, mainly in the evening.</p>
+          </div>
+          <div class="note">
+            <h3 class="note-title">Associated complaints</h3>
+            <p class="note-body" id="note-associated">Occasional nausea. Sleep has improved.</p>
+          </div>
+          <div class="note">
+            <h3 class="note-title">Case synthesis</h3>
+            <p class="note-body" id="note-synthesis">Current complaints, sleep and appetite reviewed. Changes recorded for comparison with previous visits.</p>
+          </div>
+        </div>
+
+        <div class="detail-spacer"></div>
+      </div>
+
+      <div class="detail-empty" id="detail-empty" hidden>
+        <h2 class="empty-title" id="detail-empty-title">No visit selected</h2>
+        <p class="empty-text" id="detail-empty-text">No visits match the current filters. Adjust the search, month or year to see visit details.</p>
+      </div>
+
+      <div class="detail-foot" id="detail-foot">
+        <button class="btn-open" id="open-case-btn" type="button">
+          <span>Open Case</span>
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3 9h11.5M10.5 4.75L14.75 9l-4.25 4.25" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </aside>
+
+  </main>
+</div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden>
+  <span id="toast-text"></span>
+  <button type="button" id="toast-dismiss">Dismiss</button>
+</div>
+
+<div class="modal-backdrop" id="case-modal" role="dialog" aria-modal="true" aria-labelledby="case-modal-title" hidden>
+  <div class="modal" id="case-modal-panel">
+    <div class="modal-head">
+      <div>
+        <h2 class="modal-title" id="case-modal-title">Follow-up 24 &middot; Demo case preview</h2>
+        <p class="modal-meta" id="case-modal-meta">Anaya Shah &middot; PRN 0042 &middot; 10 December 2026 &middot; 10:30 AM</p>
+      </div>
+      <button class="modal-close" id="case-modal-close" type="button" aria-label="Close case preview">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <p class="modal-summary" id="case-modal-summary"></p>
+    <div class="modal-section"><h4>Chief complaint</h4><p id="case-modal-chief"></p></div>
+    <div class="modal-section"><h4>Associated complaints</h4><p id="case-modal-associated"></p></div>
+    <div class="modal-section"><h4>Case synthesis</h4><p id="case-modal-synthesis"></p></div>
+    <p class="modal-footnote">This is a standalone prototype preview. The full HomeOS case paper is not part of this mockup.</p>
+    <div class="modal-actions">
+      <button class="btn-primary" id="case-modal-done" type="button">Close preview</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const VISITS = [
+    { no: 24, date: "2026-12-10", time: "10:30 AM", weight: "63.5", height: "165", bmi: "23.3", pulse: "74", bp: "118/76", rr: "16", spo2: "99", rbs: "100",
+      chief: "Headaches twice this week, mainly in the evening.",
+      associated: "Occasional nausea. Sleep has improved.",
+      synthesis: "Current complaints, sleep and appetite reviewed. Changes recorded for comparison with previous visits." },
+    { no: 23, date: "2026-12-01", time: "10:15 AM", weight: "63.8", height: "165", bmi: "23.4", pulse: "76", bp: "116/74", rr: "16", spo2: "99", rbs: "102",
+      chief: "Mild headache on two evenings. No nausea.",
+      associated: "Sleep is steady. Appetite normal.",
+      synthesis: "Evening headaches settling. Daily routine and sleep reviewed." },
+    { no: 22, date: "2026-11-19", time: "10:45 AM", weight: "64.0", height: "165", bmi: "23.5", pulse: "78", bp: "118/76", rr: "17", spo2: "98", rbs: "104",
+      chief: "Headache after screen work. Felt tired by evening.",
+      associated: "Sleep improved. Bowels regular.",
+      synthesis: "Work strain and hydration discussed. Symptoms improving compared with the last visit." },
+    { no: 21, date: "2026-11-05", time: "11:00 AM", weight: "64.1", height: "165", bmi: "23.5", pulse: "80", bp: "120/78", rr: "16", spo2: "98", rbs: "106",
+      chief: "Headache less frequent this fortnight. Energy better.",
+      associated: "No nausea. Appetite steady.",
+      synthesis: "Sleep and appetite stable. Continued the same plan and reviewed triggers." },
+    { no: 20, date: "2026-10-22", time: "10:30 AM", weight: "64.2", height: "165", bmi: "23.6", pulse: "78", bp: "118/76", rr: "16", spo2: "99", rbs: "104",
+      chief: "Headache on three evenings. Work stress noted.",
+      associated: "Occasional acidity. Sleep light.",
+      synthesis: "Stress and late meals reviewed. Symptoms partly improved." },
+    { no: 19, date: "2026-10-08", time: "10:20 AM", weight: "64.0", height: "165", bmi: "23.5", pulse: "78", bp: "116/74", rr: "17", spo2: "99", rbs: "102",
+      chief: "Headache after long work days. Morning tiredness.",
+      associated: "Sleep improved. No nausea.",
+      synthesis: "Sleep pattern and workload discussed. General condition steadier." },
+    { no: 18, date: "2026-09-24", time: "10:40 AM", weight: "64.1", height: "165", bmi: "23.5", pulse: "76", bp: "118/76", rr: "16", spo2: "98", rbs: "104",
+      chief: "Evening headache twice in two weeks. Mild nausea.",
+      associated: "Appetite normal. Sleep disturbed on two nights.",
+      synthesis: "Evening headaches and sleep reviewed. No new complaints." },
+    { no: 17, date: "2026-09-10", time: "10:25 AM", weight: "64.2", height: "165", bmi: "23.6", pulse: "78", bp: "120/78", rr: "16", spo2: "98", rbs: "106",
+      chief: "Headache three times this fortnight. Neck stiffness.",
+      associated: "Light sleep. Occasional nausea.",
+      synthesis: "Screen time and posture discussed. Sleep and fluid intake reviewed." },
+    { no: 16, date: "2026-08-27", time: "10:35 AM", weight: "64.0", height: "165", bmi: "23.5", pulse: "76", bp: "118/76", rr: "16", spo2: "99", rbs: "104",
+      chief: "Headache in the evening after stress. Mild acidity.",
+      associated: "Sleep improving. Appetite normal.",
+      synthesis: "Work stress and meals reviewed. Headache intensity lower than before." },
+    { no: 15, date: "2026-08-13", time: "10:15 AM", weight: "63.9", height: "165", bmi: "23.5", pulse: "76", bp: "116/74", rr: "17", spo2: "99", rbs: "102",
+      chief: "Headache twice a week. Irritability in the evening.",
+      associated: "Sleep better. No nausea.",
+      synthesis: "Routine and sleep hygiene discussed. Mood and energy improving." },
+    { no: 14, date: "2026-07-30", time: "10:50 AM", weight: "63.8", height: "165", bmi: "23.4", pulse: "78", bp: "118/76", rr: "16", spo2: "99", rbs: "104",
+      chief: "Headache with tiredness. Busy work week.",
+      associated: "Sleep broken on two nights. Appetite low.",
+      synthesis: "Sleep and appetite reviewed. Symptoms linked to long working hours." },
+    { no: 13, date: "2026-07-16", time: "10:30 AM", weight: "63.8", height: "165", bmi: "23.4", pulse: "78", bp: "116/74", rr: "16", spo2: "99", rbs: "102",
+      chief: "Evening headache. Feeling worn out after work.",
+      associated: "Occasional nausea. Sleep improved.",
+      synthesis: "Workload and sleep pattern reviewed. General energy slowly improving." },
+    { no: 12, date: "2026-07-02", time: "10:20 AM", weight: "63.7", height: "165", bmi: "23.4", pulse: "76", bp: "118/76", rr: "16", spo2: "99", rbs: "104",
+      chief: "Headache three evenings this week. Light sensitivity.",
+      associated: "Sleep disturbed. Appetite normal.",
+      synthesis: "Symptom pattern reviewed. Rest and regular meals advised." },
+    { no: 11, date: "2026-06-18", time: "10:40 AM", weight: "63.6", height: "165", bmi: "23.4", pulse: "76", bp: "118/76", rr: "16", spo2: "99", rbs: "102",
+      chief: "Headache after travel. Mild fatigue.",
+      associated: "Sleep fine. No nausea.",
+      synthesis: "Travel and meal timing discussed. Symptoms short-lived." },
+    { no: 10, date: "2026-06-04", time: "10:25 AM", weight: "63.7", height: "165", bmi: "23.4", pulse: "78", bp: "116/74", rr: "16", spo2: "99", rbs: "104",
+      chief: "Evening headache twice. Neck and shoulder tightness.",
+      associated: "Sleep light. Appetite steady.",
+      synthesis: "Posture and screen breaks discussed. Complaints improving." },
+    { no: 9, date: "2026-05-21", time: "10:35 AM", weight: "63.6", height: "165", bmi: "23.4", pulse: "76", bp: "118/76", rr: "16", spo2: "99", rbs: "104",
+      chief: "Headache after stress at work. Fatigue in afternoon.",
+      associated: "Occasional nausea. Sleep irregular.",
+      synthesis: "Stress and sleep schedule reviewed. Energy low in the afternoon." },
+    { no: 8, date: "2026-05-07", time: "10:15 AM", weight: "63.5", height: "165", bmi: "23.3", pulse: "76", bp: "118/76", rr: "16", spo2: "99", rbs: "102",
+      chief: "Headache in the evening. Mild acidity.",
+      associated: "Sleep better. Appetite normal.",
+      synthesis: "Evening headache and digestion reviewed. Some improvement noted." },
+    { no: 7, date: "2026-04-23", time: "10:45 AM", weight: "63.6", height: "165", bmi: "23.4", pulse: "78", bp: "116/76", rr: "16", spo2: "99", rbs: "104",
+      chief: "Headache three times. Tiredness through the day.",
+      associated: "Appetite low. Sleep light.",
+      synthesis: "Sleep, appetite and work stress reviewed. No new symptoms." },
+    { no: 6, date: "2026-04-09", time: "10:30 AM", weight: "63.4", height: "165", bmi: "23.3", pulse: "76", bp: "118/76", rr: "16", spo2: "99", rbs: "102",
+      chief: "Headache after late nights. Mild nausea.",
+      associated: "Sleep irregular. Appetite normal.",
+      synthesis: "Late nights and missed meals discussed. Symptoms still recurring." },
+    { no: 5, date: "2026-03-26", time: "10:20 AM", weight: "63.5", height: "165", bmi: "23.3", pulse: "76", bp: "118/76", rr: "16", spo2: "99", rbs: "104",
+      chief: "Evening headache. Feeling tired after work.",
+      associated: "Occasional nausea. Sleep disturbed.",
+      synthesis: "Daily routine and sleep reviewed. Advised regular meals and rest." },
+    { no: 4, date: "2026-03-12", time: "10:40 AM", weight: "63.3", height: "165", bmi: "23.2", pulse: "74", bp: "116/74", rr: "16", spo2: "99", rbs: "100",
+      chief: "Headache twice a week. Mild fatigue.",
+      associated: "Sleep light. Appetite steady.",
+      synthesis: "Workload and sleep pattern discussed. General condition stable." },
+    { no: 3, date: "2026-02-26", time: "10:25 AM", weight: "63.4", height: "165", bmi: "23.3", pulse: "76", bp: "118/76", rr: "16", spo2: "99", rbs: "102",
+      chief: "Headache in the evening after stress. Neck stiffness.",
+      associated: "Sleep irregular. Occasional nausea.",
+      synthesis: "Stress and sleep reviewed. Symptoms similar to the last visit." },
+    { no: 2, date: "2026-02-12", time: "10:35 AM", weight: "63.4", height: "165", bmi: "23.3", pulse: "76", bp: "118/76", rr: "16", spo2: "99", rbs: "102",
+      chief: "Headache on two evenings. Feeling worn out.",
+      associated: "Appetite low. Sleep light.",
+      synthesis: "Sleep and appetite discussed. Work stress noted as a trigger." },
+    { no: 1, date: "2026-01-29", time: "10:15 AM", weight: "63.2", height: "165", bmi: "23.2", pulse: "74", bp: "116/74", rr: "16", spo2: "99", rbs: "100",
+      chief: "Evening headache and tiredness. Work stress noted.",
+      associated: "Sleep light. Occasional acidity.",
+      synthesis: "First follow-up of the year. Sleep, appetite and work routine reviewed." }
+  ];
+
+  const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const FULL_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const PAGE_ROWS = 15;
+
+  const state = { year: 2026, month: "all", search: "", sort: "newest", selectedNo: 24 };
+  let toastTimer = null;
+  let lastFocused = null;
+
+  const $ = (id) => document.getElementById(id);
+  const mockup = $("mockup");
+  const tableBody = $("table-body");
+  const scrollRail = $("scroll-rail");
+  const scrollThumb = $("scroll-thumb");
+  const searchInput = $("search-input");
+  const yearSelect = $("year-select");
+  const monthSelect = $("month-select");
+  const sortSelect = $("sort-select");
+  const tallyCount = $("tally-count");
+  const tallyLabel = $("tally-label");
+  const panelFootText = $("panel-foot-text");
+  const detailContent = $("detail-content");
+  const detailEmpty = $("detail-empty");
+  const detailEmptyTitle = $("detail-empty-title");
+  const detailEmptyText = $("detail-empty-text");
+  const detailFoot = $("detail-foot");
+  const detailTitle = $("selected-visit-title");
+  const detailLatest = $("detail-latest");
+  const detailDateText = $("detail-date-text");
+  const detailTimeText = $("detail-time-text");
+  const navPos = $("nav-pos");
+  const prevBtn = $("prev-visit-btn");
+  const nextBtn = $("next-visit-btn");
+  const openCaseBtn = $("open-case-btn");
+  const toast = $("toast");
+  const toastText = $("toast-text");
+  const toastDismiss = $("toast-dismiss");
+  const newFollowupBtn = $("new-followup-btn");
+  const caseModal = $("case-modal");
+  const caseModalPanel = $("case-modal-panel");
+  const caseModalTitle = $("case-modal-title");
+  const caseModalMeta = $("case-modal-meta");
+  const caseModalSummary = $("case-modal-summary");
+  const caseModalChief = $("case-modal-chief");
+  const caseModalAssociated = $("case-modal-associated");
+  const caseModalSynthesis = $("case-modal-synthesis");
+  const caseModalClose = $("case-modal-close");
+  const caseModalDone = $("case-modal-done");
+
+  function pad2(n) { return String(n).padStart(2, "0"); }
+  function visitById(no) { return VISITS.find((visit) => visit.no === no); }
+  function dateParts(visit) {
+    const [year, month, day] = visit.date.split("-").map(Number);
+    return { year, month, day };
+  }
+  function shortDate(visit) {
+    const p = dateParts(visit);
+    return pad2(p.day) + " " + SHORT_MONTHS[p.month - 1];
+  }
+  function fullDate(visit) {
+    const p = dateParts(visit);
+    return p.day + " " + FULL_MONTHS[p.month - 1] + " " + p.year;
+  }
+  function yearVisits() {
+    const prefix = state.year + "-";
+    return VISITS.filter((visit) => visit.date.startsWith(prefix));
+  }
+  function monthVisits() {
+    const all = yearVisits();
+    if (state.month === "all") return all;
+    const month = Number(state.month);
+    return all.filter((visit) => dateParts(visit).month === month);
+  }
+  function matchesSearch(visit) {
+    const query = state.search.trim().toLowerCase();
+    if (!query) return true;
+    const haystack = [
+      "Follow-up " + pad2(visit.no),
+      shortDate(visit),
+      fullDate(visit),
+      visit.chief,
+      visit.associated,
+      visit.synthesis
+    ].join(" ").toLowerCase();
+    return query.split(/\s+/).every((term) => haystack.includes(term));
+  }
+  function visibleVisits() {
+    const list = monthVisits().filter(matchesSearch);
+    list.sort((a, b) => state.sort === "newest" ? b.no - a.no : a.no - b.no);
+    return list;
+  }
+  function ensureSelection(list) {
+    if (list.length === 0) return;
+    if (!list.some((visit) => visit.no === state.selectedNo)) {
+      state.selectedNo = list[0].no;
+    }
+  }
+  function isFiltered() {
+    return state.month !== "all" || state.search.trim() !== "" || state.year !== 2026;
+  }
+
+  function rowMarkup(visit) {
+    const selected = visit.no === state.selectedNo;
+    return (
+      '<div class="history-grid row' + (selected ? ' selected' : '') + '" role="row" aria-selected="' + (selected ? 'true' : 'false') + '" tabindex="0" data-visit="' + visit.no + '">' +
+        '<div class="cell visit-cell"><span class="visit-name">Follow-up ' + pad2(visit.no) + '</span>' + (visit.no === 24 ? '<span class="latest-badge">Latest</span>' : '') + '</div>' +
+        '<div class="cell date-cell">' + shortDate(visit) + '</div>' +
+        '<div class="cell">' + visit.weight + '</div>' +
+        '<div class="cell">' + visit.height + '</div>' +
+        '<div class="cell">' + visit.bmi + '</div>' +
+        '<div class="cell">' + visit.pulse + '</div>' +
+        '<div class="cell">' + visit.bp + '</div>' +
+        '<div class="cell">' + visit.rr + '</div>' +
+        '<div class="cell">' + visit.spo2 + '</div>' +
+        '<div class="cell">' + visit.rbs + '</div>' +
+        '<div class="cell chev-cell"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M5 3.25L8.75 7 5 10.75" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></div>' +
+      '</div>'
+    );
+  }
+
+  function emptyTableMarkup() {
+    const wrongYear = state.year !== 2026;
+    const title = wrongYear ? 'No visits in ' + state.year : 'No visits found';
+    const text = wrongYear
+      ? 'There are no follow-up visits recorded for this year in the demo data. Switch to 2026 to see all 24 visits.'
+      : 'No visits match your search, month or year. Clear the filters to see all 24 visits again.';
+    const action = wrongYear ? 'Show 2026 visits' : 'Clear filters';
+    return (
+      '<div class="empty-state">' +
+        '<h3 class="empty-title">' + title + '</h3>' +
+        '<p class="empty-text">' + text + '</p>' +
+        '<button class="btn-reset" type="button" id="empty-reset-btn">' + action + '</button>' +
+      '</div>'
+    );
+  }
+
+  function updateTallyAndFooter(list) {
+    const yearTotal = yearVisits().length;
+    tallyCount.textContent = String(yearTotal);
+    tallyLabel.textContent = (yearTotal === 1 ? 'visit' : 'visits') + ' in ' + state.year;
+    const overflow = list.length > PAGE_ROWS;
+    if (!isFiltered()) {
+      panelFootText.textContent = yearTotal + ' visits \u00B7 Scroll to view earlier visits';
+    } else if (list.length === 0) {
+      panelFootText.textContent = 'No matching visits';
+    } else {
+      let base = list.length + ' of ' + yearTotal + ' visits shown';
+      if (overflow) base += ' \u00B7 Scroll to view earlier visits';
+      panelFootText.textContent = base;
+    }
+  }
+
+  function renderDetail(list) {
+    const hasVisits = list.length > 0;
+    detailContent.hidden = !hasVisits;
+    detailFoot.hidden = !hasVisits;
+    detailEmpty.hidden = hasVisits;
+    if (!hasVisits) {
+      detailEmptyTitle.textContent = state.year !== 2026 ? 'No visits in ' + state.year : 'No visits match these filters';
+      detailEmptyText.textContent = state.year !== 2026
+        ? 'Switch to 2026, or clear the filters, to see a visit summary.'
+        : 'Adjust the search or month filter to see a visit summary.';
+      return;
+    }
+
+    const visit = visitById(state.selectedNo) || list[0];
+    detailTitle.textContent = 'Follow-up ' + pad2(visit.no);
+    detailLatest.hidden = visit.no !== 24;
+    detailDateText.textContent = fullDate(visit);
+    detailTimeText.textContent = '\u00B7 ' + visit.time;
+    $("metric-weight").textContent = visit.weight;
+    $("metric-height").textContent = visit.height;
+    $("metric-bmi").textContent = visit.bmi;
+    $("metric-pulse").textContent = visit.pulse;
+    $("metric-bp").textContent = visit.bp;
+    $("metric-rr").textContent = visit.rr;
+    $("metric-spo2").textContent = visit.spo2;
+    $("metric-rbs").textContent = visit.rbs;
+    $("note-chief").textContent = visit.chief;
+    $("note-associated").textContent = visit.associated;
+    $("note-synthesis").textContent = visit.synthesis;
+
+    const yearTotal = yearVisits().length;
+    navPos.textContent = visit.no + ' of ' + yearTotal;
+
+    const older = list.filter((item) => item.no < visit.no).sort((a, b) => b.no - a.no)[0] || null;
+    const newer = list.filter((item) => item.no > visit.no).sort((a, b) => a.no - b.no)[0] || null;
+    prevBtn.disabled = !older;
+    nextBtn.disabled = !newer;
+    prevBtn.dataset.target = older ? String(older.no) : '';
+    nextBtn.dataset.target = newer ? String(newer.no) : '';
+  }
+
+  function updateScrollRail() {
+    const maxScroll = tableBody.scrollHeight - tableBody.clientHeight;
+    const overflowing = maxScroll > 1;
+    scrollRail.hidden = !overflowing;
+    if (!overflowing) return;
+    const trackHeight = scrollRail.clientHeight;
+    const ratio = tableBody.clientHeight / tableBody.scrollHeight;
+    const thumbHeight = Math.max(36, Math.round(trackHeight * ratio));
+    scrollThumb.style.height = thumbHeight + 'px';
+    const maxTop = Math.max(1, trackHeight - thumbHeight);
+    const top = Math.round((tableBody.scrollTop / maxScroll) * maxTop);
+    scrollThumb.style.top = top + 'px';
+  }
+
+  function renderTable() {
+    const list = visibleVisits();
+    ensureSelection(list);
+    if (list.length === 0) {
+      tableBody.innerHTML = emptyTableMarkup();
+      const resetBtn = $("empty-reset-btn");
+      if (resetBtn) resetBtn.addEventListener('click', clearFilters);
+    } else {
+      tableBody.innerHTML = list.map(rowMarkup).join('');
+    }
+    tableBody.scrollTop = 0;
+    updateTallyAndFooter(list);
+    renderDetail(list);
+    updateScrollRail();
+  }
+
+  function updateRowSelection() {
+    tableBody.querySelectorAll('.row').forEach((row) => {
+      const selected = Number(row.dataset.visit) === state.selectedNo;
+      row.classList.toggle('selected', selected);
+      row.setAttribute('aria-selected', selected ? 'true' : 'false');
+    });
+  }
+
+  function revealSelectedRow() {
+    const selected = tableBody.querySelector('.row.selected');
+    if (!selected) return;
+    const top = selected.offsetTop;
+    const bottom = top + selected.offsetHeight;
+    const viewTop = tableBody.scrollTop;
+    const viewBottom = viewTop + tableBody.clientHeight;
+    if (top < viewTop) tableBody.scrollTop = top;
+    else if (bottom > viewBottom) tableBody.scrollTop = bottom - tableBody.clientHeight;
+    updateScrollRail();
+  }
+
+  function selectVisit(visitNo, options) {
+    const settings = options || {};
+    const list = visibleVisits();
+    if (!list.some((visit) => visit.no === visitNo)) return;
+    state.selectedNo = visitNo;
+    updateRowSelection();
+    renderDetail(list);
+    if (settings.reveal) revealSelectedRow();
+  }
+
+  function clearFilters() {
+    state.year = 2026;
+    state.month = 'all';
+    state.search = '';
+    state.sort = 'newest';
+    state.selectedNo = 24;
+    yearSelect.value = '2026';
+    monthSelect.value = 'all';
+    sortSelect.value = 'newest';
+    searchInput.value = '';
+    renderTable();
+  }
+
+  function showToast(message) {
+    toastText.textContent = message;
+    toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.hidden = true; }, 4000);
+  }
+
+  function hideToast() {
+    clearTimeout(toastTimer);
+    toast.hidden = true;
+  }
+
+  function openCasePreview() {
+    const visit = visitById(state.selectedNo);
+    if (!visit) return;
+    caseModalTitle.textContent = 'Follow-up ' + pad2(visit.no) + ' \u00B7 Demo case preview';
+    caseModalMeta.textContent = 'Anaya Shah \u00B7 PRN 0042 \u00B7 ' + fullDate(visit) + ' \u00B7 ' + visit.time;
+    caseModalSummary.textContent =
+      'Weight ' + visit.weight + ' kg \u00B7 Height ' + visit.height + ' cm \u00B7 BMI ' + visit.bmi +
+      ' \u00B7 Pulse ' + visit.pulse + ' bpm \u00B7 BP ' + visit.bp + ' mmHg' +
+      ' \u00B7 Respiratory rate ' + visit.rr + ' /min \u00B7 SpO\u2082 ' + visit.spo2 + ' %' +
+      ' \u00B7 Random blood sugar ' + visit.rbs + ' mg/dL';
+    caseModalChief.textContent = visit.chief;
+    caseModalAssociated.textContent = visit.associated;
+    caseModalSynthesis.textContent = visit.synthesis;
+    lastFocused = document.activeElement && document.activeElement !== document.body ? document.activeElement : openCaseBtn;
+    caseModal.hidden = false;
+    caseModalClose.focus();
+  }
+
+  function closeCasePreview() {
+    if (caseModal.hidden) return;
+    caseModal.hidden = true;
+    if (lastFocused && typeof lastFocused.focus === 'function') lastFocused.focus();
+    else openCaseBtn.focus();
+  }
+
+  /* Table events */
+  tableBody.addEventListener('click', (event) => {
+    const row = event.target.closest('.row');
+    if (row) selectVisit(Number(row.dataset.visit));
+  });
+  tableBody.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    const row = event.target.closest('.row');
+    if (!row) return;
+    event.preventDefault();
+    selectVisit(Number(row.dataset.visit));
+  });
+  tableBody.addEventListener('scroll', updateScrollRail, { passive: true });
+
+  /* Scroll rail drag and click */
+  let railDrag = null;
+  function setScrollFromThumbTop(top) {
+    const maxScroll = tableBody.scrollHeight - tableBody.clientHeight;
+    const maxTop = Math.max(1, scrollRail.clientHeight - scrollThumb.offsetHeight);
+    tableBody.scrollTop = maxScroll * (top / maxTop);
+    updateScrollRail();
+  }
+  scrollRail.addEventListener('pointerdown', (event) => {
+    if (scrollRail.hidden) return;
+    const railRect = scrollRail.getBoundingClientRect();
+    const railScale = railRect.height > 0 ? railRect.height / scrollRail.clientHeight : 1;
+    const thumbHeight = scrollThumb.offsetHeight;
+    const maxTop = Math.max(1, scrollRail.clientHeight - thumbHeight);
+    const localY = (event.clientY - railRect.top) / railScale;
+    let startTop;
+    if (event.target === scrollThumb) {
+      startTop = scrollThumb.offsetTop;
+    } else {
+      startTop = Math.min(maxTop, Math.max(0, localY - thumbHeight / 2));
+      setScrollFromThumbTop(startTop);
+    }
+    railDrag = { startLocalY: localY, startTop };
+    try { scrollRail.setPointerCapture(event.pointerId); } catch (error) { /* synthetic pointer or unsupported capture */ }
+    event.preventDefault();
+  });
+  scrollRail.addEventListener('pointermove', (event) => {
+    if (!railDrag) return;
+    const railRect = scrollRail.getBoundingClientRect();
+    const railScale = railRect.height > 0 ? railRect.height / scrollRail.clientHeight : 1;
+    const localY = (event.clientY - railRect.top) / railScale;
+    const maxTop = Math.max(1, scrollRail.clientHeight - scrollThumb.offsetHeight);
+    const nextTop = Math.min(maxTop, Math.max(0, railDrag.startTop + (localY - railDrag.startLocalY)));
+    setScrollFromThumbTop(nextTop);
+  });
+  function endRailDrag(event) {
+    if (!railDrag) return;
+    railDrag = null;
+    try { scrollRail.releasePointerCapture(event.pointerId); } catch (error) { /* pointer already released */ }
+  }
+  scrollRail.addEventListener('pointerup', endRailDrag);
+  scrollRail.addEventListener('pointercancel', endRailDrag);
+
+  /* Filters */
+  searchInput.addEventListener('input', () => {
+    state.search = searchInput.value;
+    renderTable();
+  });
+  yearSelect.addEventListener('change', () => {
+    state.year = Number(yearSelect.value);
+    renderTable();
+  });
+  monthSelect.addEventListener('change', () => {
+    state.month = monthSelect.value;
+    renderTable();
+  });
+  sortSelect.addEventListener('change', () => {
+    state.sort = sortSelect.value;
+    renderTable();
+  });
+
+  /* Visit navigation */
+  prevBtn.addEventListener('click', () => {
+    if (prevBtn.dataset.target) selectVisit(Number(prevBtn.dataset.target), { reveal: true });
+  });
+  nextBtn.addEventListener('click', () => {
+    if (nextBtn.dataset.target) selectVisit(Number(nextBtn.dataset.target), { reveal: true });
+  });
+
+  /* Open Case preview */
+  openCaseBtn.addEventListener('click', openCasePreview);
+  caseModalClose.addEventListener('click', closeCasePreview);
+  caseModalDone.addEventListener('click', closeCasePreview);
+  caseModal.addEventListener('click', (event) => {
+    if (event.target === caseModal) closeCasePreview();
+  });
+  caseModal.addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab') return;
+    const focusable = Array.from(caseModalPanel.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'))
+      .filter((element) => !element.disabled && element.offsetParent !== null);
+    if (focusable.length === 0) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+
+  /* New follow-up prototype notice */
+  newFollowupBtn.addEventListener('click', () => {
+    showToast('Demo prototype: the New follow-up form is not part of this standalone mockup.');
+  });
+  toastDismiss.addEventListener('click', hideToast);
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    if (!caseModal.hidden) closeCasePreview();
+    else if (!toast.hidden) hideToast();
+  });
+
+  function fitStage() {
+    const scale = Math.min(1, window.innerWidth / 1800, window.innerHeight / 1200);
+    mockup.style.transform = 'scale(' + scale + ')';
+  }
+  window.addEventListener('resize', fitStage);
+
+  window.addEventListener('resize', updateScrollRail);
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(updateScrollRail);
+  }
+
+  /* Initial render */
+  fitStage();
+  renderTable();
+})();
+</script>
+</body>
+</html>

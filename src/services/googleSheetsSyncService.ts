@@ -11,7 +11,7 @@ export interface SheetStatus {
   googleAvailable?: boolean;   // the server can create a sheet in the owner's own Google Drive
   mode?: 'robot' | 'google';   // robot = shared with our service account; google = in the owner's Drive
   googleEmail?: string;        // which Google account owns the sheet (google mode)
-  needsReconnect?: boolean;    // the owner removed HomeoOS from their Google account
+  needsReconnect?: boolean;    // the owner removed HomeOS from their Google account
   sheetUrl?: string;
   tab?: string;
   tabs?: { visits: string; patients: string; certificates: string };
@@ -86,7 +86,7 @@ export async function disconnectSheet(): Promise<boolean> {
 
 /**
  * "Create my sheet": asks the server for Google's address, then the browser goes there. Google shows its own
- * screen; after Allow it sends the owner back to HomeoOS with ?sheets=connected (see takeSheetReturn).
+ * screen; after Allow it sends the owner back to HomeOS with ?sheets=connected (see takeSheetReturn).
  */
 export async function startGoogleSheet(doctorName: string): Promise<{ url?: string; error?: string }> {
   try {
@@ -120,7 +120,7 @@ export function consumeSheetReturnFromUrl(): boolean {
 const RETURN_TEXT: Record<string, { type: 'success' | 'error'; text: string }> = {
   connected: { type: 'success', text: 'Your sheet is ready in your Google Drive. Your visits will appear in it within a minute or two.' },
   cancelled: { type: 'error', text: 'Google was closed before you pressed Allow. Nothing was changed.' },
-  'no-permission': { type: 'error', text: 'Google did not give HomeoOS permission to create the sheet. Try again and leave the Google Drive box ticked.' },
+  'no-permission': { type: 'error', text: 'Google did not give HomeOS permission to create the sheet. Try again and leave the Google Drive box ticked.' },
   'not-owner': { type: 'error', text: 'Only the clinic owner can connect a sheet.' },
   failed: { type: 'error', text: 'Google did not finish the connection. Try again in a minute.' },
   expired: { type: 'error', text: 'The Google window was open for more than 10 minutes. Press "Create my sheet" again.' },
@@ -130,7 +130,7 @@ const RETURN_TEXT: Record<string, { type: 'success' | 'error'; text: string }> =
 const FAILED_STEP: Record<string, string> = {
   exchange: 'Google did not accept the sign-in.',
   create: 'Google would not create the sheet in your Drive.',
-  save: 'HomeoOS could not save the connection.',
+  save: 'HomeOS could not save the connection.',
 };
 
 export interface SheetReturn { code: string; type: 'success' | 'error'; text: string }

@@ -109,7 +109,7 @@ export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOp
     await load();
   };
 
-  // Leaves HomeoOS for Google's own screen; Google sends the owner back here afterwards.
+  // Leaves HomeOS for Google's own screen; Google sends the owner back here afterwards.
   const handleGoogle = async () => {
     setBusy('google');
     setMessage(null);
@@ -144,7 +144,7 @@ export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOp
   };
 
   const handleRepair = async () => {
-    if (!window.confirm('Rebuild the sheet layout and copy this clinic again? Nothing in HomeoOS is deleted.')) return;
+    if (!window.confirm('Rebuild the sheet layout and copy this clinic again? Nothing in HomeOS is deleted.')) return;
     setBusy('repair');
     setMessage(null);
     setCheck(null);
@@ -193,7 +193,7 @@ export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOp
   };
 
   const handleDisconnect = async () => {
-    if (!window.confirm('Disconnect this sheet? Your visits stay safe in HomeoOS. The sheet keeps what was already copied, and stays in its Google Drive.')) return;
+    if (!window.confirm('Disconnect this sheet? Your visits stay safe in HomeOS. The sheet keeps what was already copied, and stays in its Google Drive.')) return;
     setBusy('disconnect');
     setMessage(null);
     const ok = await disconnectSheet();
@@ -314,7 +314,7 @@ export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOp
                 <div role="alert" className="flex items-start gap-2 text-rose-800 dark:text-rose-300">
                   <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
                   <div className="space-y-2">
-                    <p>HomeoOS was removed from this Google account, so copying stopped. Your visits are safe in HomeoOS. Reconnect and the sheet catches up.</p>
+                    <p>HomeOS was removed from this Google account, so copying stopped. Your visits are safe in HomeOS. Reconnect and the sheet catches up.</p>
                     {isOwner && (
                       <button type="button" onClick={handleGoogle} disabled={busy !== ''} className={`${btn} bg-emerald-700 hover:bg-emerald-800 text-white`}>
                         {busy === 'google' ? <><RefreshCw className="w-4 h-4 animate-spin" /> Opening Google</> : 'Reconnect with Google'}
@@ -379,7 +379,7 @@ export const GoogleSheetsCrmModal: React.FC<GoogleSheetsCrmModalProps> = ({ isOp
             <div className="space-y-3">
               <p className="text-sm font-medium">Create your sheet</p>
               <p className="text-sm text-slate-700 dark:text-slate-300">
-                HomeoOS makes a new sheet in your own Google Drive and keeps it filled: one row per visit. Google asks you once to allow it. Only you can open the sheet, and HomeoOS can reach only the files it made, nothing else in your Drive.
+                HomeOS makes a new sheet in your own Google Drive and keeps it filled: one row per visit. Google asks you once to allow it. Only you can open the sheet, and HomeOS can reach only the files it made, nothing else in your Drive.
               </p>
               <button type="button" onClick={handleGoogle} disabled={busy !== ''} className={`${btn} w-full sm:w-auto bg-emerald-700 hover:bg-emerald-800 text-white`}>
                 {busy === 'google' ? <><RefreshCw className="w-4 h-4 animate-spin" /> Opening Google</> : 'Create my sheet in Google Drive'}

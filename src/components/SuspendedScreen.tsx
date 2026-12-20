@@ -10,7 +10,7 @@ export const SuspendedScreen: React.FC = () => {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col items-center justify-center px-4 py-10">
       <div className="w-full max-w-md">
-        <p className="mb-4 text-sm font-semibold text-teal-800 dark:text-teal-400">HomeoOS</p>
+        <p className="mb-4 text-sm font-semibold text-teal-800 dark:text-teal-400">HomeOS</p>
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8" role="alert">
           <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">Your account is suspended</h1>
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">

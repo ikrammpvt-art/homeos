@@ -261,7 +261,7 @@ export const WhatsAppDeskModal: React.FC<WhatsAppDeskModalProps> = ({
     ).join('\n\n');
 
     const draft = 
-`🌿 *${user?.clinicName || 'HomeoOS Clinical Center'}*
+`🌿 *${user?.clinicName || 'HomeOS Clinical Center'}*
 *Prescription for ${activePatientName} (PRN: ${activePatient?.prn})*
 ━━━━━━━━━━━━━━━━━━━━
 ${rxItems}
@@ -680,7 +680,7 @@ For any queries, reply to this WhatsApp.`;
                     Meta WhatsApp Cloud API Configuration
                   </h3>
                   <p className="text-slate-600 dark:text-slate-300 mt-1">
-                    HomeoOS natively connects to Meta's official WhatsApp Business Cloud API.
+                    HomeOS natively connects to Meta's official WhatsApp Business Cloud API.
                   </p>
                 </div>
 

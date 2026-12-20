@@ -168,7 +168,7 @@ export const AuthPanel: React.FC<{ onDone?: () => void }> = ({ onDone }) => {
           </button>
           {mode === 'signin' && (
             <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-              New to HomeoOS? Create a clinic account first. Google sign-in then asks for your clinic name.
+              New to HomeOS? Create a clinic account first. Google sign-in then asks for your clinic name.
             </p>
           )}
         </div>
