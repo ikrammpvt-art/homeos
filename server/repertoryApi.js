@@ -11,8 +11,7 @@ import { getAuditLogs, appendAuditLog } from './auditService.js';
 import { handleSheetsApi, handleGoogleCallback } from './sheetsApi.js';
 import { runSheetsSyncOnce } from './sheetsWorker.js';
 import { analyzeVoiceConsultationDynamically, analyzeVoiceWithGemini } from './aiVoiceSynthesizer.js';
-import { transcribeWithLemonfox, translateAudioToEnglish, speechServicesSet } from './lemonfoxSpeech.js';
-import { transcribeToEnglish } from './geminiAudioTranscribe.js';
+import { transcribeWithOpenAI, speechServicesSet } from './openaiSpeech.js';
 import { correctTranscript, MAX_TRANSCRIPT_CHARS } from './voiceCorrection.js';
 import { transcribeChunk, MAX_CHUNK_BODY_BYTES } from './voiceChunkApi.js';
 import { buildTranscript, isMeaningfulTranscript, voiceLabelMode, voiceTranscriber } from './voiceTranscript.js';
@@ -1157,7 +1156,7 @@ async function handleRequest(req, res, next) {
       const geminiCheck = url.searchParams.get('check') === '1' ? await checkGeminiKey({ apiKey: gemini }) : undefined;
       res.end(JSON.stringify({
         success: true,
-        lemonfoxKeySet: speechServicesSet().lemonfox,
+        openaiKeySet: speechServicesSet().openai,
         geminiKeySet: !!gemini && gemini !== 'OFFLINE',
         labelMode: voiceLabelMode(),
         transcriber: voiceTranscriber(),
@@ -1274,7 +1273,7 @@ async function handleRequest(req, res, next) {
           return;
         }
         let transcript = body.transcript || '';
-        let whisperInfo = { detectedLanguage: '-', retriedAsHindi: false };
+        let detectedLanguage = '-';
 
         // A whole recording from the one-file recorder: write it out first.
         if (body.audioBase64) {
@@ -1283,29 +1282,13 @@ async function handleRequest(req, res, next) {
           const audioBuffer = Buffer.from(cleanBase64, 'base64');
           const magicBytes = audioBuffer.slice(0, 4).toString('hex');
           const mimeType = body.mimeType || 'audio/webm';
-          const transcriber = voiceTranscriber();
-          console.log(`[AI Voice] Writing out ${audioBuffer.length} bytes (magic: ${magicBytes}) with ${transcriber} (${body.language || 'auto'})...`);
-          // Gemini way: English with speaker labels, Lemonfox's English translation as backup.
-          const english = transcriber === 'gemini'
-            ? await transcribeToEnglish(audioBuffer, mimeType, { language: body.language, budgetMs: 120000, timeoutMs: 90000 })
-            : null;
-          if (english) {
-            transcript = english.lines.map(l => l.text).join('\n');
-            whisperInfo = { detectedLanguage: 'english (gemini)', retriedAsHindi: false };
-          } else if (transcriber !== 'lemonfox') {
-            // "english", and the Gemini way's backup: Whisper's English translation, told the spoken language.
-            transcript = (await translateAudioToEnglish(audioBuffer, mimeType, { language: body.language })).text;
-            whisperInfo = { detectedLanguage: 'english (lemonfox)', retriedAsHindi: false };
-          } else {
-            // VOICE_TRANSCRIBER=lemonfox: word for word. A whole file over 30 s can lose a few words where
-            // Whisper's 30 s windows meet; this one-file way is only used by browsers that cannot record in pieces.
-            const heard = await transcribeWithLemonfox(audioBuffer, mimeType, { language: body.language });
-            transcript = heard.text;
-            whisperInfo = { detectedLanguage: `${heard.language} (lemonfox)`, retriedAsHindi: false };
-          }
-          console.log(`[AI Voice] Written out (${transcript.length} chars, by ${whisperInfo.detectedLanguage}).`);
+          console.log(`[AI Voice] Writing out ${audioBuffer.length} bytes (magic: ${magicBytes}) with OpenAI gpt-transcribe (${body.language || 'auto'})...`);
+          const heard = await transcribeWithOpenAI(audioBuffer, mimeType, { language: body.language });
+          transcript = heard.text;
+          detectedLanguage = heard.language;
+          console.log(`[AI Voice] Written out (${transcript.length} chars, by ${heard.language} (openai)).`);
         }
-        timing.whisper = Date.now() - timing.started - timing.upload;
+        timing.transcribe = Date.now() - timing.started - timing.upload;
 
         // Silence or a stray "." must not be analysed into a made-up case.
         if (!isMeaningfulTranscript(transcript)) {
@@ -1313,11 +1296,11 @@ async function handleRequest(req, res, next) {
           res.end(JSON.stringify({ success: false, noSpeech: true, error: 'No speech was heard in the recording.' }));
           return;
         }
-        // The one-file recorder's first step: only the words, for the correction and review stage.
+        // The one-file recorder's first step: only the words, for the doctor's review stage.
         if (body.transcribeOnly === true) {
-          console.log(`[AI Voice] transcribeOnly upload=${timing.upload}ms whisper=${timing.whisper}ms chars=${transcript.length}`);
+          console.log(`[AI Voice] transcribeOnly upload=${timing.upload}ms transcribe=${timing.transcribe}ms chars=${transcript.length}`);
           res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({ success: true, transcript, whisperLanguage: whisperInfo.detectedLanguage }));
+          res.end(JSON.stringify({ success: true, transcript, language: detectedLanguage }));
           return;
         }
 
@@ -1337,12 +1320,12 @@ async function handleRequest(req, res, next) {
         // the patient's own words from the doctor's questions.
         const mode = voiceLabelMode();
         let mark = Date.now();
-        // Cloud Run ends a request at 5 minutes: labels get what is left after Whisper, keeping 90 s for the analysis.
+        // Cloud Run ends a request at 5 minutes: labels get what is left after transcription, keeping 90 s for the analysis.
         const labelBudgetMs = Math.max(30000, Math.min(120000, 280000 - (Date.now() - timing.started) - 90000));
         const full = await buildTranscript(transcript, { apiKey, budgetMs: labelBudgetMs });
         timing.labels = Date.now() - mark;
         mark = Date.now();
-        // A transcript sent from the pieces skipped Whisper here, so the analysis may use the time that is left
+        // A transcript sent from the pieces skipped speech-to-text here, so the analysis may use the time that is left
         // (up to 4 minutes; Cloud Run stops the request at 5).
         const analysisBudgetMs = Math.max(90000, Math.min(240000, 285000 - (Date.now() - timing.started)));
         const analysisProblems = [];
@@ -1356,15 +1339,14 @@ async function handleRequest(req, res, next) {
           ? 'no-key'
           : (/offline/i.test(String(result?.aiModelUsed || '')) || full.speakerLabels === 'none' ? 'failed' : 'ok');
         // Durations and counts only; never patient text.
-        console.log(`[AI Voice] mode=${mode} upload=${timing.upload}ms whisper=${timing.whisper}ms labels=${timing.labels}ms analysis=${timing.analysis}ms total=${Date.now() - timing.started}ms aiStatus=${aiStatus} speakers=${full.speakerLabels} unlabelledLines=${full.unlabelledLines ?? '-'} romanised=${full.romanised ?? '-'} aiProblems=${aiProblems.join(',') || '-'}`);
+        console.log(`[AI Voice] mode=${mode} upload=${timing.upload}ms transcribe=${timing.transcribe}ms labels=${timing.labels}ms analysis=${timing.analysis}ms total=${Date.now() - timing.started}ms aiStatus=${aiStatus} speakers=${full.speakerLabels} unlabelledLines=${full.unlabelledLines ?? '-'} romanised=${full.romanised ?? '-'} aiProblems=${aiProblems.join(',') || '-'}`);
         if (result) {
           result.rawTranscript = full.text;
           result.reconstructedTranscript = full.text;
           result.speakerLabels = full.speakerLabels;
           result.aiStatus = aiStatus;
           result.aiProblems = aiProblems;
-          result.whisperLanguage = whisperInfo.detectedLanguage;
-          result.hindiSecondPass = whisperInfo.retriedAsHindi;
+          result.detectedLanguage = detectedLanguage;
         }
 
         res.setHeader('Content-Type', 'application/json');

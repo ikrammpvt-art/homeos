@@ -17,8 +17,6 @@ MIN_INSTANCES="${MIN_INSTANCES:-0}"         # 0 = cheapest, first request after 
 MAX_INSTANCES="${MAX_INSTANCES:-2}"         # hard ceiling on copies, so a traffic spike or a bug cannot run up a bill
 MEMORY="1Gi"                                # the repertory unpacks to about 150 MB
 GEMINI_MODEL="${GEMINI_MODEL:-gemini-2.5-flash}"   # the Gemini model tried first (not a secret)
-VOICE_TRANSCRIBER="${VOICE_TRANSCRIBER:-lemonfox}"  # lemonfox = the words as spoken (default); english = translated English; gemini = English with labels
-LEMONFOX_REGION="${LEMONFOX_REGION:-}"              # eu = Lemonfox's EU servers; empty = its usual servers
 RUN_SA_NAME="homeos-run"                    # the identity the live server runs as (made by the iam step)
 RUN_SA="${RUN_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 
@@ -26,8 +24,8 @@ RUN_SA="${RUN_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 # REQUIRED ones must exist. OPTIONAL ones are attached only if they exist, so a first deploy works before
 # you have the Google service-account key or the AI keys (those features then answer "not configured").
 REQUIRED_SECRETS="SUPABASE_A_SECRET_KEY SUPABASE_A_PUBLISHABLE_KEY CRON_SECRET"
-# GROQ_API_KEY is left out on purpose: the app no longer uses Groq (Step 185), so a leftover secret is never attached.
-OPTIONAL_SECRETS="GOOGLE_SERVICE_ACCOUNT_JSON LEMONFOX_API_KEY GEMINI_API_KEY MASTER_SPREADSHEET_ID GOOGLE_OAUTH_CLIENT_ID GOOGLE_OAUTH_CLIENT_SECRET SHEETS_TOKEN_KEY"
+# Speech-to-text uses OPENAI_API_KEY (gpt-transcribe); Gemini is used only for the optional refined text draft. Old Lemonfox/Groq keys are no longer attached.
+OPTIONAL_SECRETS="GOOGLE_SERVICE_ACCOUNT_JSON OPENAI_API_KEY GEMINI_API_KEY MASTER_SPREADSHEET_ID GOOGLE_OAUTH_CLIENT_ID GOOGLE_OAUTH_CLIENT_SECRET SHEETS_TOKEN_KEY"
 
 build_secrets_flag() {
   local list="" name
@@ -84,7 +82,7 @@ case "${1:-}" in
       --service-account "$RUN_SA" \
       --memory "$MEMORY" --cpu 1 \
       --min-instances "$MIN_INSTANCES" --max-instances "$MAX_INSTANCES" \
-      --set-env-vars "^@^SUPABASE_A_URL=$SUPABASE_URL@TRUST_PROXY=1@NODE_ENV=production@ALLOWED_ORIGINS=$SITE_ORIGINS@GEMINI_MODEL=$GEMINI_MODEL@VOICE_TRANSCRIBER=$VOICE_TRANSCRIBER@LEMONFOX_REGION=$LEMONFOX_REGION" \
+      --set-env-vars "^@^SUPABASE_A_URL=$SUPABASE_URL@TRUST_PROXY=1@NODE_ENV=production@ALLOWED_ORIGINS=$SITE_ORIGINS@GEMINI_MODEL=$GEMINI_MODEL" \
       --set-secrets "$SECRETS"
     gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)'
     # Keep the nightly backup job on the same code as the server (it reuses this image).

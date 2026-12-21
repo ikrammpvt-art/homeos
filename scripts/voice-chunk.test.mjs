@@ -1,5 +1,5 @@
-// The piece-by-piece voice route (/api/ai-voice/chunk), the English transcript and the repertory vocabulary,
-// with fake Supabase, Gemini and Lemonfox answers. Run from the project root (it reads data/homeopathy_master.db):
+// The piece-by-piece voice route (/api/ai-voice/chunk), remedy vocabulary and fix-ups, with fake
+// Supabase, OpenAI and Gemini answers. Run from the project root (it reads data/homeopathy_master.db):
 //   npx -p node@22.23.4 node --test scripts/voice-chunk.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,15 +8,13 @@ import { Readable } from 'node:stream';
 process.env.SUPABASE_A_URL = 'https://fake-project.supabase.test';
 process.env.SUPABASE_A_SECRET_KEY = 'fake-secret';
 process.env.SUPABASE_A_PUBLISHABLE_KEY = 'fake-publishable';
-process.env.LEMONFOX_API_KEY = 'fake-lemonfox';
+process.env.OPENAI_API_KEY = 'fake-openai';
 delete process.env.GEMINI_API_KEY;
 
 const { handleRepertoryApi, getDatabase } = await import('../server/repertoryApi.js');
 const { resetRateLimits } = await import('../server/authGate.js');
 const { spokenName, buildRemedyIndex, correctRemedyNames, loadRemedyVocabulary } = await import('../server/voiceVocabulary.js');
-const { segmentsToLines } = await import('../server/voiceTranscript.js');
 const { resetGeminiModelCache } = await import('../server/geminiModels.js');
-const { parseTurns, turnsToLines, buildEnglishTranscriptPrompt, geminiCanListen } = await import('../server/geminiAudioTranscribe.js');
 
 const realFetch = globalThis.fetch;
 const realLog = console.log;
@@ -31,8 +29,6 @@ const json = (body, ok = true, status = 200, headers = {}) => ({
   ok, status, json: async () => body, text: async () => JSON.stringify(body),
   headers: { get: k => headers[k.toLowerCase()] ?? null },
 });
-const seg = (text, extra = {}) => ({ text, no_speech_prob: 0.01, avg_logprob: -0.2, compression_ratio: 1.3, ...extra });
-const answer = (language, segments) => json({ language, text: segments.map(s => s.text).join(' '), segments });
 
 const ROLES = { doctor: 'doctor', reception: 'receptionist' };
 function supabaseAnswer(url, opts) {
@@ -48,16 +44,19 @@ function supabaseAnswer(url, opts) {
   return null;
 }
 
-// Plays Lemonfox answers in order and records what each call asked for. `gemini` (optional) answers Gemini calls.
-function installLemonfox(answers, gemini = null) {
+// Plays OpenAI answers in order and records what each call asked for. `gemini` (optional) answers Gemini calls.
+function installOpenAI(answers, gemini = null) {
   const asked = [];
   asked.gemini = [];
   globalThis.fetch = async (url, opts = {}) => {
     url = String(url);
     const sb = supabaseAnswer(url, opts);
     if (sb) return sb;
-    if (url.includes('api.lemonfox.ai')) {
-      asked.push({ url, translate: opts.body.get('translate'), model: opts.body.get('model'), language: opts.body.get('language'), prompt: opts.body.get('prompt'), file: opts.body.get('file') });
+    if (url === 'https://api.openai.com/v1/audio/transcriptions') {
+      asked.push({
+        url, model: opts.body.get('model'), languages: opts.body.getAll('languages[]'),
+        prompt: opts.body.get('prompt'), file: opts.body.get('file'), auth: opts.headers.Authorization,
+      });
       return answers[Math.min(asked.length - 1, answers.length - 1)];
     }
     if (gemini && url.includes('generativelanguage.googleapis.com')) {
@@ -87,10 +86,14 @@ function call(body, token = 'doctor') {
   });
 }
 
-const wavPiece = { audioBase64: Buffer.from('RIFF-fake-wav').toString('base64'), mimeType: 'audio/wav', index: 3, language: 'en-IN', languageHint: 'mr', context: 'pehle ki baat' };
+const wavPiece = { audioBase64: Buffer.from('RIFF-fake-wav').toString('base64'), mimeType: 'audio/wav', index: 3, language: 'en-IN' };
 
-test.beforeEach(() => { resetRateLimits(); resetGeminiModelCache(); process.env.LEMONFOX_API_KEY = 'fake-lemonfox'; delete process.env.GROQ_API_KEY; delete process.env.GEMINI_API_KEY; delete process.env.VOICE_TRANSCRIBER; });
-const geminiText = text => json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }] });
+test.beforeEach(() => {
+  resetRateLimits(); resetGeminiModelCache();
+  process.env.OPENAI_API_KEY = 'fake-openai';
+  delete process.env.GEMINI_API_KEY; delete process.env.GROQ_API_KEY;
+  delete process.env.VOICE_TRANSCRIBER; delete process.env.LEMONFOX_API_KEY;
+});
 
 test('the repertory gives the vocabulary: most used remedies first, spoken short names', () => {
   const remedies = loadRemedyVocabulary(getDatabase(), 50);
@@ -122,94 +125,48 @@ test('a misheard remedy name is fixed only right before a potency', () => {
   assert.equal(correctRemedyNames('pichle mahine 30 tarikh', index), 'pichle mahine 30 tarikh', 'ordinary words far from any remedy stay');
 });
 
-test('lines keep Whisper\'s doubt and count what was dropped', () => {
-  const out = segmentsToLines([
-    seg('Namaste'),
-    seg('kuch bola', { avg_logprob: -1.4 }),
-    seg('Thank you.', { no_speech_prob: 0.9, avg_logprob: -0.5 }),
-    seg('dard dard dard dard', { compression_ratio: 3 }),
-  ], '', { lowConfidence: -1 });
-  assert.deepEqual(out.lines, [{ text: 'Namaste', unsure: false }, { text: 'kuch bola', unsure: true }]);
-  assert.equal(out.dropped, 2);
-  assert.equal(out.loops, 1);
-});
-
-test('chunk route (default): word for word in the spoken language, told Hindi for Mixed; Gemini not used for the words', async () => {
-  process.env.GEMINI_API_KEY = 'fake-gemini';
-  const asked = installLemonfox([answer('hindi', [seg('दो हफ्ते से सिर में दर्द है।'), seg('Palsatila 200 do baar.')])],
-    () => assert.fail('Gemini must not write out the piece by default'));
+test('chunk route: gpt-transcribe word for word, language hints, remedy names fixed', async () => {
+  const asked = installOpenAI([json({ text: 'Palsatila 200 do baar लीजिए। दो हफ्ते से सिर में दर्द है।', languages: [{ code: 'hi' }] })],
+    () => assert.fail('Gemini must not write out the piece'));
   const r = await call(wavPiece);
   assert.equal(r.status, 200);
-  assert.equal(r.body.engine, 'lemonfox');
+  assert.equal(r.body.engine, 'openai');
   assert.equal(r.body.language, 'hi');
-  assert.deepEqual(r.body.lines, [{ text: 'दो हफ्ते से सिर में दर्द है।', unsure: false }, { text: 'Pulsatilla 200 do baar.', unsure: false }]);
+  assert.equal(r.body.dropped, 0);
+  assert.deepEqual(r.body.lines, [
+    { text: 'Pulsatilla 200 do baar लीजिए।', unsure: false },
+    { text: 'दो हफ्ते से सिर में दर्द है।', unsure: false },
+  ]);
   assert.equal(asked.length, 1);
-  assert.equal(asked[0].translate, null, 'never translated');
-  assert.equal(asked[0].language, 'hi', 'Mixed is told Hindi so it is never taken for Urdu');
-  assert.equal(asked[0].prompt, null);
+  assert.equal(asked[0].model, 'gpt-transcribe');
+  assert.deepEqual(asked[0].languages, ['hi', 'en'], 'Mixed is Hindi + English');
+  assert.match(asked[0].prompt, /homeopathy clinic/i);
+  assert.equal(asked[0].auth, 'Bearer fake-openai');
   assert.equal(asked[0].file.name, 'consultation.wav');
 
   await call({ ...wavPiece, language: 'mr-IN' });
-  assert.equal(asked[1].translate, null);
-  assert.equal(asked[1].language, 'mr');
+  assert.deepEqual(asked[1].languages, ['mr', 'en']);
   await call({ ...wavPiece, language: 'auto' });
-  assert.equal(asked[2].language, null, 'auto: no language is told, Whisper guesses');
-});
-
-test('chunk route ignores stale translation and Gemini modes: every consultation stays word for word', async () => {
-  process.env.VOICE_TRANSCRIBER = 'english';
-  const asked = installLemonfox([answer('hindi', [seg('दो हफ्ते से सिर में दर्द है।')])], () => assert.fail('Gemini must never be called'));
-  let r = await call(wavPiece);
-  assert.equal(r.status, 200);
-  assert.equal(r.body.language, 'hi');
-  assert.equal(asked[0].translate, null, 'old English mode is ignored');
-
-  process.env.VOICE_TRANSCRIBER = 'gemini';
-  r = await call(wavPiece);
-  assert.equal(r.status, 200);
-  assert.equal(r.body.engine, 'lemonfox');
-  assert.equal(asked[1].translate, null, 'old Gemini mode is ignored');
+  assert.deepEqual(asked[2].languages, [], 'auto leaves language detection to the service');
   assert.equal(asked.gemini.length, 0);
 });
 
-test('chunk route (VOICE_TRANSCRIBER=lemonfox): word for word in the spoken language, remedy names fixed, foreign script [unclear]', async () => {
-  process.env.VOICE_TRANSCRIBER = 'lemonfox';
-  process.env.GEMINI_API_KEY = 'fake-gemini';
-  const asked = installLemonfox([answer('hindi', [seg('Palsatila 200 do baar लीजिए।'), seg('काफी 스트레스 है।', { avg_logprob: -0.2 })])],
-    () => assert.fail('Gemini must not write out the piece by default'));
-  const r = await call(wavPiece);
+test('chunk route ignores stale voice mode variables: every consultation stays word for word', async () => {
+  process.env.VOICE_TRANSCRIBER = 'english';
+  const asked = installOpenAI([json({ text: 'दो हफ्ते से सिर में दर्द है।', languages: [{ code: 'hi' }] })],
+    () => assert.fail('Gemini must never be called'));
+  let r = await call(wavPiece);
   assert.equal(r.status, 200);
-  assert.equal(r.body.engine, 'lemonfox');
-  assert.equal(r.body.language, 'hi');
-  assert.deepEqual(r.body.lines, [{ text: 'Pulsatilla 200 do baar लीजिए।', unsure: false }, { text: 'काफी [unclear] है।', unsure: true }]);
-  assert.equal(asked.length, 1);
-  assert.equal(asked[0].translate, null, 'never translated');
-  assert.equal(asked[0].language, 'hi', 'Mixed is told Hindi so it is not written in Urdu script');
-  assert.equal(asked[0].prompt, null);
-  assert.equal(asked[0].file.name, 'consultation.wav');
-
-  await call({ ...wavPiece, language: 'mr-IN' });
-  assert.equal(asked[1].language, 'mr');
+  assert.equal(r.body.engine, 'openai');
+  process.env.VOICE_TRANSCRIBER = 'gemini';
+  r = await call(wavPiece);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.engine, 'openai');
+  assert.equal(asked.gemini.length, 0);
 });
 
-test('English transcript helpers: shape, script and size checks', () => {
-  assert.equal(parseTurns('not json'), null);
-  assert.equal(parseTurns('{"x":1}'), null);
-  assert.deepEqual(parseTurns('```json\n{"turns":[{"speaker":"Nurse","text":"  hi  there "}]}\n```'), [{ speaker: 'Unknown', text: 'hi there' }]);
-  assert.equal(parseTurns(JSON.stringify({ turns: [{ speaker: 'Patient', text: 'मेरा सिर दर्द' }] })), null);
-  assert.deepEqual(parseTurns('{"turns":[]}'), [], 'no speech is a valid answer');
-  assert.deepEqual(turnsToLines([{ speaker: 'Unknown', text: 'a' }, { speaker: 'Unknown', text: 'b' }]), [{ text: 'a', unsure: false }, { text: 'b', unsure: false }]);
-  assert.match(buildEnglishTranscriptPrompt('en-IN'), /Hindi, Marathi, English, or a mix/);
-  assert.match(buildEnglishTranscriptPrompt('hi-IN'), /mostly Hindi/);
-  assert.equal(geminiCanListen(1000, 'audio/wav', 'k'), true);
-  assert.equal(geminiCanListen(1000, 'audio/wav', ''), false);
-  assert.equal(geminiCanListen(1000, 'audio/wav', 'OFFLINE'), false);
-  assert.equal(geminiCanListen(15 * 1024 * 1024, 'audio/wav', 'k'), false, 'too big to send inside one request');
-  assert.equal(geminiCanListen(1000, 'text/html', 'k'), false);
-});
-
-test('chunk route: busy Lemonfox is passed back at once with a wait time, so the browser keeps the piece', async () => {
-  const asked = installLemonfox([json({ error: 'rate limit' }, false, 429, { 'retry-after': '37' })]);
+test('chunk route: busy is passed back at once with a wait time, so the browser keeps the piece', async () => {
+  const asked = installOpenAI([json({ error: 'rate limit' }, false, 429, { 'retry-after': '37' })]);
   const r = await call(wavPiece);
   assert.equal(asked.length, 1, 'no waiting on the server');
   assert.equal(r.status, 429);
@@ -219,27 +176,35 @@ test('chunk route: busy Lemonfox is passed back at once with a wait time, so the
 });
 
 test('chunk route: errors are plain, provider text never reaches the browser', async () => {
-  installLemonfox([json({ error: 'secret provider detail' }, false, 400)]);
+  installOpenAI([json({ error: 'secret provider detail' }, false, 400)]);
   let r = await call(wavPiece);
   assert.equal(r.status, 422);
   assert.ok(!/secret provider detail/.test(r.raw));
 
-  installLemonfox([json({ error: 'secret provider detail' }, false, 503)]);
+  installOpenAI([json({ error: 'secret provider detail' }, false, 503)]);
   r = await call(wavPiece);
   assert.equal(r.status, 502);
   assert.equal(r.body.retry, true);
+  assert.ok(!/secret provider detail/.test(r.raw));
 
-  // A Groq key alone does nothing any more: Groq is never asked (the fake would throw on its address).
-  delete process.env.LEMONFOX_API_KEY;
+  installOpenAI([json({ error: 'bad key' }, false, 401)]);
+  r = await call(wavPiece);
+  assert.equal(r.status, 503);
+  assert.equal(r.body.notSetUp, true);
+  assert.ok(!/bad key/.test(r.raw));
+
+  // Only an OpenAI key counts; an old key name does nothing.
+  delete process.env.OPENAI_API_KEY;
+  process.env.LEMONFOX_API_KEY = 'fake-lemonfox';
   process.env.GROQ_API_KEY = 'fake-groq';
-  installLemonfox([]);
+  installOpenAI([]);
   r = await call(wavPiece);
   assert.equal(r.status, 503);
   assert.equal(r.body.notSetUp, true);
 });
 
 test('chunk route: bad requests are refused, front desk accounts are blocked', async () => {
-  installLemonfox([answer('hindi', [seg('x')])]);
+  installOpenAI([json({ text: 'x', languages: [] })]);
   assert.equal((await call({ ...wavPiece, mimeType: 'text/html' })).status, 400);
   assert.equal((await call({ ...wavPiece, index: -1 })).status, 400);
   assert.equal((await call({ ...wavPiece, audioBase64: '' })).status, 400);

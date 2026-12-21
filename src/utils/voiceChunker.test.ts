@@ -69,7 +69,7 @@ describe('VoiceChunker', () => {
   });
 
   // A fan, the microphone's own volume control off, and a patient sitting back from the laptop: the patient's
-  // words are only about twice as loud as the fan. Whisper can still read them; the chunker must not cut them out.
+  // words are only about twice as loud as the fan. The speech service can still read them; the chunker must not cut them out.
   it('keeps a quiet patient in a room with a fan', () => {
     let seed = 7;
     const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };

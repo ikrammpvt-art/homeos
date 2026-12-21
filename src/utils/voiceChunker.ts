@@ -1,7 +1,7 @@
 /**
  * Cuts a live 16 kHz recording into pieces of about 18 to 28 seconds, each ending in a pause, so no word
- * is cut in half and every piece fits in one 30 s Whisper window. Long silences are shortened to half a
- * second: Whisper invents text over silence, and the free plan counts every second sent.
+ * is cut in half and each piece sent to the speech service stays small. Long silences are shortened so
+ * the service does not spend time on silence.
  */
 import { rms, SPEECH_SAMPLE_RATE } from './voiceAudio';
 
@@ -30,7 +30,7 @@ const MIN_SPEECH_LEVEL = 0.0025;
 // The room's quietest level over the last 2 seconds (speech always has small gaps, so this finds the fan or
 // hiss under it). A frame 1.6x above that is someone talking quietly, even when it is below the speech
 // threshold: it is kept, never shortened away. Without this a patient sitting back from the laptop in a room
-// with a fan was cut out completely before Whisper heard them.
+// with a fan was cut out completely before the speech service heard them.
 const FLOOR_WINDOW_FRAMES = 100;
 const FAINT_SPEECH_RATIO = 1.6;
 const FAINT_SPEECH_MIN = 0.0003;

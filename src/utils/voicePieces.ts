@@ -4,19 +4,18 @@
 
 export interface PieceLine {
   text: string;
-  /** Whisper was unsure about this stretch; it is shown with "(?)" so the doctor checks it. */
+  /** Shown with "(?)" if marked unsure (older saved pieces); gpt-transcribe gives no per-line confidence. */
   unsure: boolean;
 }
 
 export interface WrittenPiece {
   index: number;
   lines: PieceLine[];
-  /** Language Whisper reported for this piece ("hindi", "english", ...). */
+  /** Language code reported for this piece ("hi", "mr", "en", ...). */
   language?: string;
 }
 
 export const UNSURE_MARK = ' (?)';
-const CONTEXT_CHARS = 220;
 
 const LANGUAGE_CODES: Record<string, string> = {
   hindi: 'hi', marathi: 'mr', gujarati: 'gu', bengali: 'bn', punjabi: 'pa', tamil: 'ta',
@@ -33,19 +32,8 @@ export function joinPieces(pieces: WrittenPiece[]): string {
 }
 
 /**
- * The end of what was said before piece `index`, given to Whisper so spelling and language carry on.
- * Lines Whisper was unsure about are left out: a misheard line in the prompt makes the next piece copy its mistakes.
- */
-export function contextBefore(pieces: WrittenPiece[], index: number): string {
-  const before = pieces.filter(p => p.index < index).sort((a, b) => a.index - b.index);
-  const text = before.flatMap(p => p.lines.filter(l => !l.unsure).map(l => l.text.trim())).join(' ').replace(/\s+/g, ' ').trim();
-  if (text.length <= CONTEXT_CHARS) return text;
-  return text.slice(text.length - CONTEXT_CHARS).replace(/^\S*\s/, '');
-}
-
-/**
- * The Indian language heard most so far, as a Whisper code ("hi", "mr", ...). A piece Whisper guesses
- * as some other language is written out again in this one. English is not counted: it is mixed in anyway.
+ * The Indian language heard most so far, as a short code ("hi", "mr", ...). English is not counted:
+ * it is mixed in anyway.
  */
 export function mainLanguage(pieces: WrittenPiece[]): string | null {
   const counts = new Map<string, number>();

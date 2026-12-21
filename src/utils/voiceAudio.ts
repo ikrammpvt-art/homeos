@@ -1,12 +1,12 @@
 /**
  * Sound helpers for the voice recorder, kept free of browser APIs so they can be tested.
  * The speech engine works at 16 kHz mono, so the microphone is turned into exactly that,
- * as plain 16-bit WAV: nothing is lost to compression before Whisper hears it.
+ * as plain 16-bit WAV: nothing is lost to compression before the speech service hears it.
  */
 
 export const SPEECH_SAMPLE_RATE = 16000;
 
-// The low-pass filter in front of the rate change. Whisper hears up to 8 kHz (half of 16 kHz); anything above
+// The low-pass filter in front of the rate change. Speech models hear up to 8 kHz (half of 16 kHz); anything above
 // that must be removed first or it folds back into the speech band (an "s" at 12 kHz would land at 4 kHz).
 // Cut-off 7.6 kHz, 24 output samples (1.5 ms) of filter on each side, Blackman window: about -70 dB above 8.5 kHz.
 const CUTOFF_SHARE = 0.95;

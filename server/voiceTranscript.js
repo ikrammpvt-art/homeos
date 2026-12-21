@@ -1,17 +1,16 @@
 /**
  * Turns the raw speech-to-text output of a consultation into the "Full Transcript".
- * Lemonfox writes the words as spoken, with no translation. Gemini is not used by the active voice flow.
+ * OpenAI gpt-transcribe writes the words as spoken, with no translation. Gemini is not used by the active voice flow.
  * With VOICE_LABEL_MODE=numbered or rewrite, Gemini adds a Doctor / Patient / Attendant label to each line.
  *
- * Whisper cannot tell voices apart, so the labels are worked out by Gemini from what
+ * Speech-to-text does not tell voices apart, so the labels are worked out by Gemini from what
  * is said (the doctor asks, the patient answers). If Gemini is not reachable, or its
  * answer drops words, the raw lines are kept unlabelled: words are never lost.
  *
  * Chosen by VOICE_LABEL_MODE:
- * - "off" (default since Step 186, owner: no Gemini in the transcript for now): the words are returned as
- *   heard, no labels.
+ * - "off" (default): the words are returned as heard, no labels.
  * - "numbered": Gemini sees the whole conversation as numbered lines and answers only who speaks each
- *   line. The words stay exactly as Whisper heard them.
+ *   line. The words stay exactly as the speech service heard them.
  * - "rewrite" (old way, kept for comparison): Gemini rewrites each 6000-character chunk with labels.
  */
 
@@ -38,94 +37,17 @@ export function voiceLabelMode(env = process.env) {
 }
 
 /**
- * The active voice path always uses Lemonfox word-for-word. Old environment values are deliberately
- * ignored so a stale deployment cannot send a consultation to Gemini or request translation.
+ * The active voice path always uses OpenAI gpt-transcribe word-for-word. Old environment values are
+ * deliberately ignored so a stale deployment cannot change the speech provider or request translation.
  */
 export function voiceTranscriber() {
-  return 'lemonfox';
+  return 'openai';
 }
 
 /** True when the transcript holds at least a few real letters, not just "." or silence. */
 export function isMeaningfulTranscript(text) {
   const letters = String(text || '').match(/\p{L}/gu);
   return !!letters && letters.length >= 3;
-}
-
-// Whisper's own signs that a segment is invented: it repeats itself in a loop (compression ratio above 2.4)
-// or it is a stock phrase it likes to write over silence.
-const LOOP_COMPRESSION_RATIO = 2.4;
-const STOCK_SILENCE_PHRASE = /^(thank you( very much)?|thanks for watching|thank you for watching|please subscribe|bye|you|subtitles? by .*|धन्यवाद|शुक्रिया|شکریہ)[.!\s]*$/iu;
-const REPEAT_LIMIT = 4;
-
-const sameLine = (a, b) => a.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '') === b.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-
-/** A line repeated 4 or more times in a row (a Whisper loop) is kept once. Shorter repeats are real speech and stay. */
-export function collapseRepeats(lines) {
-  const out = [];
-  let i = 0;
-  while (i < lines.length) {
-    let j = i + 1;
-    while (j < lines.length && sameLine(lines[j], lines[i])) j++;
-    if (j - i >= REPEAT_LIMIT) out.push(lines[i]);
-    else out.push(...lines.slice(i, j));
-    i = j;
-  }
-  return out;
-}
-
-/** True when Whisper's own numbers say this segment was not really spoken. */
-export function isInventedSegment(s) {
-  const noSpeech = Number(s?.no_speech_prob);
-  if (noSpeech > 0.6 && Number(s?.avg_logprob) < -1) return true;
-  if (Number(s?.compression_ratio) > LOOP_COMPRESSION_RATIO) return true;
-  return noSpeech > 0.5 && STOCK_SILENCE_PHRASE.test(String(s?.text || '').trim());
-}
-
-/**
- * Whisper segments -> lines { text, unsure }, plus how many were dropped as silence or loops.
- * `unsure` marks a kept line whose confidence is below `lowConfidence` (Whisper's avg_logprob).
- */
-export function segmentsToLines(segments, fallbackText = '', { lowConfidence = -Infinity } = {}) {
-  if (!Array.isArray(segments) || segments.length === 0) {
-    const text = String(fallbackText || '').trim();
-    return { lines: text ? [{ text, unsure: false }] : [], dropped: 0, loops: 0 };
-  }
-  let loops = 0;
-  const kept = [];
-  for (const s of segments) {
-    if (isInventedSegment(s)) {
-      if (Number(s?.compression_ratio) > LOOP_COMPRESSION_RATIO) loops++;
-      continue;
-    }
-    const text = String(s?.text || '').trim();
-    // Lemonfox's speaker recognition names who spoke each segment (SPEAKER_00, ...); kept so turns stay apart.
-    if (text) kept.push({ text, unsure: Number(s?.avg_logprob) < lowConfidence, ...(s?.speaker ? { speaker: String(s.speaker) } : {}) });
-  }
-  const texts = collapseRepeats(kept.map(k => k.text));
-  // collapseRepeats keeps lines in order, so walk both lists to carry the flags over.
-  const lines = [];
-  let j = 0;
-  for (const text of texts) {
-    while (j < kept.length && kept[j].text !== text) j++;
-    lines.push({ text, unsure: j < kept.length ? kept[j].unsure : false, ...(kept[j]?.speaker ? { speaker: kept[j].speaker } : {}) });
-    j++;
-  }
-  const collapsed = kept.length - texts.length;
-  if (collapsed > 0) loops++;
-  return { lines, dropped: segments.length - kept.length + collapsed, loops };
-}
-
-/** Whisper segments -> one line per segment. Drops segments Whisper itself marks as silence or as a loop. */
-export function segmentsToText(segments, fallbackText = '') {
-  return segmentsToLines(segments, fallbackText).lines.map(l => l.text).join('\n');
-}
-
-/** Share (0 to 1) of the letters that are in Arabic / Urdu script. */
-export function arabicScriptShare(text) {
-  const all = String(text || '').match(/\p{L}/gu);
-  if (!all || !all.length) return 0;
-  const arabic = String(text).match(/[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/g);
-  return (arabic ? arabic.length : 0) / all.length;
 }
 
 /** True when letters from a non-Latin script (Devanagari, Urdu/Arabic, Gurmukhi, ...) are left. */
@@ -409,7 +331,7 @@ function splitLine(line, label) {
   return turns.filter(t => t.text);
 }
 
-/** Puts the labels on Whisper's own words; joins one speaker's back-to-back lines into one turn. */
+/** Puts the labels on the speech-to-text words; joins one speaker's back-to-back lines into one turn. */
 export function applySpeakerLabels(lines, labels) {
   const turns = [];
   lines.forEach((line, i) => {
@@ -427,7 +349,7 @@ export function applySpeakerLabels(lines, labels) {
 /**
  * "numbered" mode. Returns { text, speakerLabels, romanised, unlabelledLines, problems }.
  * `problems` lists why Gemini tries failed (see generateWithGemini), for the screen.
- * The words of every line are Whisper's own; only non-Latin script is written in English letters.
+ * The words of every line are the speech service's own; only non-Latin script is written in English letters.
  */
 export async function buildNumberedTranscript(rawText, {
   apiKey = geminiApiKey(),

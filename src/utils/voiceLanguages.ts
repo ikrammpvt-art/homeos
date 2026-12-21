@@ -1,8 +1,7 @@
 /**
  * Languages offered in the voice window: the language spoken in the room. The doctor picks one per
- * consultation and the server writes the words as spoken (nothing is translated). "Hindi + English" is told
- * Hindi (see lemonfoxLanguageFor in lemonfoxSpeech.js) so Hindi is never written in Urdu script.
- * "Auto-detect" sends no language at all: the service guesses each piece itself.
+ * consultation and the server writes the words as spoken (nothing is translated). "Hindi + English" maps
+ * to Hindi + English hints in server/openaiSpeech.js. "Auto-detect" sends no language hint at all.
  */
 export interface VoiceLanguage {
   value: string;

@@ -25,9 +25,8 @@ export interface HindiCaseAnalysisResult {
   aiStatus?: 'ok' | 'no-key' | 'failed';
   /** Short reasons the AI tries failed ("http-429", "timeout", ...); see utils/voiceAiProblems.ts. */
   aiProblems?: string[];
-  /** Language the speech service reported, and whether the audio was sent a second time as Hindi. */
-  whisperLanguage?: string;
-  hindiSecondPass?: boolean;
+  /** Language the speech service reported. */
+  detectedLanguage?: string;
   hindiSummary: string;
   englishSummary: string;
   chiefComplaints: {

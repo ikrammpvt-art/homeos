@@ -30,7 +30,7 @@ Nothing here is verified against your own bill. Prices and limits change; check 
 **What can charge you, and what cannot**
 - **No card attached, so no bill is possible:** Cloudflare Pages (site), Supabase free plan, Render free plan. Past their limits they slow down or stop; they do not bill.
 - **Card attached, so a bill is possible:** Google Cloud Run. It has a monthly free allowance (2 million requests, about 240,000 vCPU-seconds, 450,000 GiB-seconds in Mumbai); beyond that it bills per use. The one-minute sheet copy alone is about 43,000 requests a month, which fits in the allowance, but real traffic is on top and has not been measured.
-- Your domain renews yearly at GoDaddy, whatever hosting you use. Gemini and Lemonfox (voice and AI) bill for use past their free limits; Gemini needs billing on for real use (the free tier allows about 20 requests a day per model).
+- Your domain renews yearly at GoDaddy, whatever hosting you use. OpenAI (speech-to-text, `gpt-transcribe`) and Gemini (optional refined draft) bill for use; set a spend limit on each provider before real clinic use.
 
 **Guards to set before the first deploy**
 1. A **budget alert** at a very low amount (for example Rs 100): Google Cloud, Billing, Budgets & alerts. It sends an email; it does **not** stop spending.
@@ -63,14 +63,14 @@ Secret Manager is Google's locked cupboard for passwords. The server reads from 
    ```
    printf %s "THE-VALUE" | gcloud secrets create SUPABASE_A_SECRET_KEY --data-file=-
    ```
-   Repeat for: `SUPABASE_A_PUBLISHABLE_KEY`, `GOOGLE_SERVICE_ACCOUNT_JSON` (the new key, base64 as in `.env`), `CRON_SECRET` (make a long random one: `openssl rand -hex 24`), `GEMINI_API_KEY`, and optionally `LEMONFOX_API_KEY` (the speech service: by default it writes the words exactly as spoken, and Gemini then fixes the spelling for the doctor's review, Step 195; Groq is no longer used). Voice settings (not secrets, set by `deploy.sh`): `VOICE_TRANSCRIBER` (`lemonfox`, the default: word for word in English letters; `english` for a translated English transcript; `gemini` for English with Doctor/Patient), `LEMONFOX_REGION` (`eu` for Lemonfox's EU servers; empty for its usual ones). Example: `LEMONFOX_REGION=eu bash deploy/cloudrun/deploy.sh deploy`.
+   Repeat for: `SUPABASE_A_PUBLISHABLE_KEY`, `GOOGLE_SERVICE_ACCOUNT_JSON` (the new key, base64 as in `.env`), `CRON_SECRET` (make a long random one: `openssl rand -hex 24`), `OPENAI_API_KEY` (speech-to-text with `gpt-transcribe`), and `GEMINI_API_KEY` (optional text-only refined draft after transcription). Old Lemonfox and Groq keys are not used or attached by `deploy.sh`.
    `GEMINI_MODEL` is not a secret: `deploy.sh` sets it (default `gemini-2.5-flash`).
-   Use **new** Gemini, Lemonfox and Google keys here, not the old leaked ones (Part 10 revokes the old ones).
+   Use **new** OpenAI, Gemini and Google keys here, not old leaked ones (Part 10 revokes the old ones).
 5. Let the server read them: in Google Cloud, IAM, give the Cloud Run service account the role **Secret Manager Secret Accessor**. (If `deploy` says it cannot read a secret, this is why.)
 
 ## Part 2b. Replace (rotate) a key later
 
-Use this when a Gemini or Lemonfox key changes, or when a key may have been seen by someone else. Do **not** delete the secret: add a new version, deploy, check, then disable the old version. Cloud Run attaches `NAME:latest`, so the next `deploy` picks up the new version.
+Use this when an OpenAI or Gemini key changes, or when a key may have been seen by someone else. Do **not** delete the secret: add a new version, deploy, check, then disable the old version. Cloud Run attaches `NAME:latest`, so the next `deploy` picks up the new version.
 
 Never paste a key directly into a command: Cloud Shell saves every command in its history. The `read -s` lines below ask for the value with the screen blank.
 
@@ -82,11 +82,11 @@ Never paste a key directly into a command: Cloud Shell saves every command in it
    ```
    gcloud secrets list --format='table(name,createTime)'
    gcloud secrets versions list GEMINI_API_KEY --format='table(name,state,createTime)'
-   gcloud secrets versions list LEMONFOX_API_KEY --format='table(name,state,createTime)'
+   gcloud secrets versions list OPENAI_API_KEY --format='table(name,state,createTime)'
    ```
 3. Add the new values as new versions. Run **one line at a time** (if you paste several `read` lines together, the first `read` can swallow the next line). Paste the key only when the blank prompt appears:
    ```
-   read -rsp 'New Lemonfox key: ' K; printf '%s' "$K" | gcloud secrets versions add LEMONFOX_API_KEY --data-file=-; unset K
+   read -rsp 'New OpenAI key: ' K; printf '%s' "$K" | gcloud secrets versions add OPENAI_API_KEY --data-file=-; unset K
    ```
    ```
    read -rsp 'New Gemini key: ' K; printf '%s' "$K" | gcloud secrets versions add GEMINI_API_KEY --data-file=-; unset K
@@ -100,20 +100,20 @@ Never paste a key directly into a command: Cloud Shell saves every command in it
    bash deploy/cloudrun/deploy.sh deploy
    ```
    If you have not pulled the latest `jkexp` in this Cloud Shell, this deploys the old code. The key change still works; the new voice behaviour does not.
-6. Check before removing anything. The app must answer with a new revision and a 15-30 second test recording must come back as English (see Part 6). The status route `/api/ai-voice/status`, opened while signed in as a doctor, shows `geminiKeySet` and `lemonfoxKeySet` as `true`/`false`; it never shows a key.
+6. Check before removing anything. The app must answer with a new revision and a 15-30 second test recording must come back as words in the spoken language (Hindi/Marathi shown in English letters; see Part 6). The status route `/api/ai-voice/status`, opened while signed in as a doctor, shows `geminiKeySet` and `openaiKeySet` as `true`/`false`; it never shows a key.
 7. Disable the old versions (use the numbers from step 2; do **not** disable the newest one):
    ```
    gcloud secrets versions disable OLD_NUMBER --secret=GEMINI_API_KEY
-   gcloud secrets versions disable OLD_NUMBER --secret=LEMONFOX_API_KEY
+   gcloud secrets versions disable OLD_NUMBER --secret=OPENAI_API_KEY
    ```
    Disabling is reversible. After a few days of working, destroy them:
    ```
    gcloud secrets versions destroy OLD_NUMBER --secret=GEMINI_API_KEY
-   gcloud secrets versions destroy OLD_NUMBER --secret=LEMONFOX_API_KEY
+   gcloud secrets versions destroy OLD_NUMBER --secret=OPENAI_API_KEY
    ```
 8. This only removes the old value from Google. It does **not** cancel the key itself. Revoke the old key in the provider's own page:
    - Google AI Studio -> API keys -> delete the old key.
-   - Lemonfox dashboard -> API keys -> revoke the old key.
+   - OpenAI dashboard -> API keys -> revoke the old key.
 9. If a key was pasted into chat, email or a ticket, make one more fresh key after this works and repeat steps 2-8. Treat the pasted one as public.
 
 ## Part 3. Deploy the server (Cloud Run, Mumbai)

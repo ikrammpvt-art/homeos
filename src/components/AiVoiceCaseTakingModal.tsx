@@ -138,7 +138,6 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const [pieces, setPieces] = useState<RecorderUpdate | null>(null);
   const [micLost, setMicLost] = useState(false);
   const [savedRecording, setSavedRecording] = useState<SavedSession | null>(null);
-  const [heardNote, setHeardNote] = useState<{ unsure: number; dropped: number } | null>(null);
   // The transcript review stage. Gemini is deliberately not used here.
   const [review, setReview] = useState<ReviewState | null>(null);
   const [isCorrecting, setIsCorrecting] = useState(false);
@@ -321,7 +320,6 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     setIsRecording(true);
     setIsPaused(false);
     setMicLost(false);
-    setHeardNote(null);
     isRecordingRef.current = true;
     isPausedRef.current = false;
     setRecordingTime(0);
@@ -633,6 +631,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   // comes to mind; the raw speech history is preserved and the fresh draft replaces only the unsaved draft.
   const startReview = async (heard: string) => {
     // The words are put into English letters first (Hindi may come back in Devanagari); the raw copy is kept as is.
+  // (The raw text is never silently translated; this only changes the script.)
     const heardNow = containsDevanagari(heard) ? devanagariToEnglishAlphabet(heard) : heard;
     const raw = [review?.raw.trim(), heardNow.trim()].filter(Boolean).join('\n');
     const edited = [review?.edited.trim(), heardNow.trim()].filter(Boolean).join('\n');
@@ -737,7 +736,6 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
     const r = await run();
     if (chunkedRef.current !== recorder) return;
     if (r.ok) {
-      setHeardNote({ unsure: r.unsure, dropped: r.dropped });
       await recorder.discard();
       if (chunkedRef.current === recorder) {
         chunkedRef.current = null;
@@ -1029,7 +1027,6 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                       setApplyPhase(null);
                       retryAudioRef.current = null;
                       setCanRetry(false);
-                      setHeardNote(null);
                       const chunked = chunkedRef.current;
                       chunkedRef.current = null;
                       setPieces(null);
@@ -1057,7 +1054,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                 onChange={e => setLanguage(e.target.value)}
                 disabled={isRecording || isFinishing || isAnalyzing}
                 aria-label="Language the patient speaks"
-                title="Pick the language the patient speaks. Hindi + English is the default and never translates; pick Marathi or another language if the room speaks it. Auto-detect lets the service guess. The words stay as spoken, in English letters."
+                title="Pick the language the patient speaks. Hindi + English is the default and never translates; pick Marathi or another language if the room speaks it. Auto-detect lets the service guess. The words stay as spoken; Hindi and Marathi are shown in English letters."
                 className="bg-transparent font-medium text-slate-800 dark:text-slate-200 outline-hidden cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {VOICE_LANGUAGES.map(l => (
@@ -1665,15 +1662,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
                   </div>
                   {hasArabicScript(analysisResult.rawTranscript) && (
                     <p className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 rounded px-2.5 py-1.5">
-                      {analysisResult.aiStatus === 'ok'
-                        ? 'Some words are still in Urdu script: the AI could not convert that part to English letters. Check those lines.'
-                        : 'Some words are in Urdu script because the speech was heard as Urdu and the AI was not available to convert it. Record again with the language set to Hindi, or check those lines.'}
-                    </p>
-                  )}
-                  {heardNote && (heardNote.unsure > 0 || heardNote.dropped > 0) && (
-                    <p className="text-[11px] text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded px-2.5 py-1.5">
-                      {heardNote.unsure > 0 ? `${heardNote.unsure} ${heardNote.unsure === 1 ? 'line is' : 'lines are'} marked (?) because the speech was hard to hear: check ${heardNote.unsure === 1 ? 'it' : 'them'}. ` : ''}
-                      {heardNote.dropped > 0 ? `${heardNote.dropped} ${heardNote.dropped === 1 ? 'stretch' : 'stretches'} of silence or repeated noise ${heardNote.dropped === 1 ? 'was' : 'were'} left out.` : ''}
+                      Some words are still in Urdu script. Check those lines, or record again with the language set to Hindi.
                     </p>
                   )}
                   {analysisResult.speakerLabels !== 'all' && analysisResult.speakerLabels !== 'off' && (

@@ -159,7 +159,7 @@ const COMMON_CLINICAL_WORDS: Record<string, string> = {
   'आहे': 'Aahe',
   'वाटते': 'Vaat-te',
 
-  // Everyday words Whisper writes often, so they read the way people spell them in Hinglish.
+  // Everyday words speech-to-text often writes, so they read the way people spell them in Hinglish.
   'में': 'Mein',
   'भी': 'Bhi',
   'मैं': 'Main',
@@ -192,7 +192,7 @@ const COMMON_CLINICAL_WORDS: Record<string, string> = {
   'सिर्फ': 'Sirf',
   'फिर': 'Phir',
 
-  // English words Whisper writes in Devanagari when it hears them inside Hindi speech.
+  // English words speech-to-text writes in Devanagari when it hears them inside Hindi speech.
   'पेन': 'Pain',
   'पीरियड': 'Period',
   'पीरियड्स': 'Periods',

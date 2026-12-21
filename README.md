@@ -94,7 +94,7 @@ HomeoOS connects four distinct data layers to deliver instantaneous UI updates, 
 
 ### The 4 Data Layers Defined:
 * **Layer 1: Frontend Client:** The presentation tier delivering instantaneous interaction with optimistic state updates. It manages local component lifecycles, active clinical contexts, and temporary browser storage cache.
-* **Layer 2: Backend Cloud Engine:** The business and routing layer. It verifies cryptographic JWT authentication, enforces multi-tenant boundary checks, routes full-text repertory searches via native SQLite bindings, interfaces with AI inference engines (Gemini Flash, Groq Whisper), and dispatches background tasks.
+* **Layer 2: Backend Cloud Engine:** The business and routing layer. It verifies cryptographic JWT authentication, enforces multi-tenant boundary checks, routes full-text repertory searches via native SQLite bindings, interfaces with AI inference engines (Gemini Flash, OpenAI gpt-transcribe), and dispatches background tasks.
 * **Layer 3: Database & Repertory Layer:** The authoritative persistence tier. It houses the 150 MB compressed master repertory (`data/homeopathy_master.db`), tenant-scoped cloud PostgreSQL tables on Supabase, and local tenant JSON vaults (`data/tenants/*.json`).
 * **Layer 4: CRM & Mirror Layer:** The external mirror and communication tier. It maintains synchronized 35-column Google Sheets for doctor record keeping and handles automated patient messaging through Meta's WhatsApp Cloud API.
 
@@ -366,7 +366,7 @@ homopathy saas/
 │   ├── clinicDataService.js              # Multi-tenant clinic data vault & Supabase synchronization
 │   ├── googleSheetsService.js            # Service Account OAuth2 JWT, 35-col upsert & retry queue
 │   ├── aiVoiceSynthesizer.js             # Gemini 1.5 Flash speech intake & Kentian rubric synthesis
-│   ├── groqWhisperService.js             # High-throughput audio transcription gateway
+│   ├── openaiSpeech.js                   # gpt-transcribe speech-to-text adapter
 │   ├── whatsappCloudService.js           # Meta WhatsApp Cloud API automation & webhook handler
 │   ├── supabaseClient.js                 # Cloud PostgreSQL client with health cache & fallback
 │   ├── auditService.js                   # Medical audit trail event logger
@@ -507,10 +507,10 @@ GEMINI_API_KEY=your_gemini_api_key_here
 GEMINI_MODEL=gemini-1.5-flash
 
 # ==============================================================================
-# GROQ CLOUD (High-Speed Whisper Audio Transcription)
+# OPENAI SPEECH-TO-TEXT (gpt-transcribe)
 # ==============================================================================
-# Optional: Get your key from https://console.groq.com/
-GROQ_API_KEY=your_groq_api_key_here
+# Get your API key from https://platform.openai.com/api-keys
+OPENAI_API_KEY=your_openai_api_key_here
 
 # ==============================================================================
 # SUPABASE CLOUD (Multi-Tenant Cloud PostgreSQL & Photo Storage)

@@ -12,11 +12,9 @@ import { MIN_SPEECH_SECONDS, VoiceChunker, type ChunkerOptions, type VoicePiece 
 import { joinPieces, mainLanguage, unsureCount } from '../utils/voicePieces';
 
 const WORKLET_URL = '/voice/pcm-capture-worklet.js';
-// Pieces written out at the same time after Stop: a 10-minute talk is about 22 pieces, so about 4 rounds of ~5 s.
+// Pieces written out at the same time after Stop: a 10-minute talk is about 25 pieces, so about 5 rounds.
 const PARALLEL_PIECES = 6;
-// Pieces are cut at a pause between 18 and 28 s, so no word is cut in half and every piece stays inside one
-// 30 s Whisper window. (The old 10-16 s pieces were a leftover from Devanagari, which needs many tokens per
-// sentence; English translation does not, and the short pieces cut words at their edges.)
+// Pieces are cut at a pause between 18 and 28 s, so no word is cut in half and each request stays small.
 const PIECE_LENGTHS: ChunkerOptions = { minSeconds: 18, maxSeconds: 28 };
 // Half a second of silence after each piece, so a piece cut mid-word still ends cleanly.
 const TAIL_SILENCE_SAMPLES = SPEECH_SAMPLE_RATE / 2;
