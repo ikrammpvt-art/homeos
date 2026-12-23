@@ -584,7 +584,8 @@
 
 .fuh-grid {
   display: grid;
-  grid-template-columns: 166fr 88fr 80fr 80fr 68fr 74fr 100fr 112fr 82fr 124fr 30fr;
+  grid-template-columns: 140fr 62fr 96fr 72fr 72fr 72fr 72fr 72fr 72fr 72fr 72fr 20fr;
+  column-gap: 12px;
   padding-left: 24px;
   padding-right: 22px;
 }
@@ -617,6 +618,12 @@
 
 .fuh-th-center {
   align-items: center;
+}
+
+.fuh-th-fee {
+  align-items: flex-end;
+  padding-right: 10px;
+  text-align: right;
 }
 
 .fuh-unit {
@@ -696,6 +703,13 @@
 .fuh-date-cell {
   font-weight: 500;
   color: var(--fuh-date-ink);
+}
+
+.fuh-fee-cell {
+  padding-right: 10px;
+  text-align: right;
+  font-weight: 500;
+  color: var(--fuh-row-ink-strong);
 }
 
 .fuh-cell.is-empty {
@@ -918,6 +932,25 @@
 .fuh-detail-time {
   margin-left: 5px;
   color: var(--fuh-ink-soft);
+}
+
+.fuh-detail-fee {
+  margin-top: 5px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fuh-faint-ink);
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+.fuh-detail-fee-value {
+  color: var(--fuh-ink);
+  font-weight: 600;
+}
+
+.fuh-detail-fee.is-empty .fuh-detail-fee-value {
+  color: var(--fuh-faint-ink);
+  font-weight: 500;
 }
 
 .fuh-nav-group {
@@ -1506,6 +1539,17 @@
   outline-offset: -2px;
 }
 
+/* Hide lower-priority measurements before the table gets crowded; the detail panel still shows all of them. */
+@media (max-width: 1650px) {
+  .fuh-grid {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.9fr) minmax(0, 0.85fr) minmax(0, 0.8fr) minmax(0, 1fr) 30px;
+  }
+
+  .fuh-layer .fuh-col-lg {
+    display: none !important;
+  }
+}
+
 /* Narrow desktops keep the two-panel layout; tighten measurement tiles so values stay readable. */
 @media (max-width: 1440px) and (min-width: 1241px) {
   .fuh-detail-top {
@@ -1645,14 +1689,6 @@
   .fuh-detail-empty {
     min-height: 240px;
   }
-
-  .fuh-grid {
-    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 1fr) 30px;
-  }
-
-  .fuh-layer .fuh-col-lg {
-    display: none !important;
-  }
 }
 
 /* Phones: three table columns, wrapped toolbar and patient band, two-column measurements. */
@@ -1737,11 +1773,17 @@
   .fuh-grid {
     padding-left: 16px;
     padding-right: 14px;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) 24px;
+    column-gap: 8px;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr) minmax(0, 0.8fr) 24px;
   }
 
   .fuh-layer .fuh-col-sm {
     display: none !important;
+  }
+
+  .fuh-th-fee,
+  .fuh-fee-cell {
+    padding-right: 8px;
   }
 
   .fuh-panel-foot {

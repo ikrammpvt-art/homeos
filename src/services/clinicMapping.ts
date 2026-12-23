@@ -99,6 +99,14 @@ export function visitToRow(v: OpdVisit, clinicId: string): VisitRow {
   };
 }
 
+function feeFromNotes(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'string' && value.trim() === '') return null;
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  const fee = Number(value);
+  return Number.isFinite(fee) && fee >= 0 ? fee : null;
+}
+
 export function rowToVisit(r: VisitRow, prn: string, clinicCode: string): OpdVisit {
   const ch = (r.case_history || {}) as Record<string, any>;
   const rx = (r.prescriptions || {}) as Record<string, any>;
@@ -123,7 +131,7 @@ export function rowToVisit(r: VisitRow, prn: string, clinicCode: string): OpdVis
     prescriptionLanguage: rx.language || 'English',
     followUpDate: notes.followUpDate || '',
     doctorNotes: notes.doctorNotes || '',
-    feesCharged: Number(notes.feesCharged) || 0,
+    feesCharged: feeFromNotes(notes.feesCharged),
     audioTranscript: ch.audioTranscript || undefined,
     clinicId: r.clinic_id,
     clinicCode,

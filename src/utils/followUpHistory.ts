@@ -24,6 +24,11 @@ export interface FollowUpNotes {
   synthesis: string;
 }
 
+export interface FollowUpFee {
+  value: string;
+  recorded: boolean;
+}
+
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const FULL_MONTHS = [
   'January',
@@ -193,6 +198,15 @@ export function followUpMetrics(vitals?: Partial<Vitals> | null): FollowUpMetric
     scalar('spo2', 'SpO₂', '%', v.spo2Pct),
     scalar('rbs', 'Random blood sugar', 'mg/dL', v.bslR),
   ];
+}
+
+export function followUpFee(feesCharged: unknown): FollowUpFee {
+  if (feesCharged === null || feesCharged === undefined) return { value: NOT_RECORDED, recorded: false };
+  if (typeof feesCharged === 'string' && feesCharged.trim() === '') return { value: NOT_RECORDED, recorded: false };
+  if (typeof feesCharged !== 'number' && typeof feesCharged !== 'string') return { value: NOT_RECORDED, recorded: false };
+  const amount = Number(feesCharged);
+  if (!Number.isFinite(amount) || amount < 0) return { value: NOT_RECORDED, recorded: false };
+  return { value: `₹${amount.toLocaleString('en-IN')}`, recorded: true };
 }
 
 export function followUpNotes(visit: Pick<OpdVisit, 'caseHistory'>): FollowUpNotes {

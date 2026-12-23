@@ -260,7 +260,7 @@ export interface OpdVisit {
   prescriptionLanguage: PrescriptionLanguage;
   followUpDate: string;
   doctorNotes: string;
-  feesCharged: number;
+  feesCharged: number | null;
   audioTranscript?: string;
   
   // Multi-Tenant Isolation

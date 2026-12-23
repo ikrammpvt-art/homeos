@@ -391,7 +391,7 @@ export const ClinicProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       prescriptionLanguage: 'English',
       followUpDate: '',
       doctorNotes: '',
-      feesCharged: 0, // the doctor types the fee before saving the case (CasePaper)
+      feesCharged: null, // the doctor types the fee before saving the case (CasePaper)
     };
 
     setVisits(prev => [newVisit, ...prev]);

@@ -94,7 +94,21 @@ describe('visit rows', () => {
       id: 'v', clinic_id: CLINIC_ID, patient_id: PATIENT_ID, visit_no: 1, opd_no: null, date: '2026-10-23',
       status: 'Waiting', vitals: {}, case_history: {}, prescriptions: {}, notes: {},
     }, '0001', 'PEACE');
-    expect(empty).toMatchObject({ opdNo: '', prescriptions: [], prescriptionLanguage: 'English', feesCharged: 0, followUpDate: '' });
+    expect(empty).toMatchObject({ opdNo: '', prescriptions: [], prescriptionLanguage: 'English', feesCharged: null, followUpDate: '' });
+  });
+  it('keeps a saved zero fee separate from a missing or null fee', () => {
+    const base = {
+      id: 'v', clinic_id: CLINIC_ID, patient_id: PATIENT_ID, visit_no: 1, opd_no: null, date: '2026-10-23',
+      status: 'Completed', vitals: {}, case_history: {}, prescriptions: {},
+    };
+    expect(rowToVisit({ ...base, notes: { feesCharged: 0 } }, '0001', 'PEACE').feesCharged).toBe(0);
+    expect(rowToVisit({ ...base, notes: {} }, '0001', 'PEACE').feesCharged).toBeNull();
+    expect(rowToVisit({ ...base, notes: { feesCharged: null } }, '0001', 'PEACE').feesCharged).toBeNull();
+  });
+  it('round-trips a missing fee as null instead of inventing a zero', () => {
+    const row = visitToRow({ ...visit, feesCharged: null } as unknown as OpdVisit, CLINIC_ID);
+    expect(row.notes).toMatchObject({ feesCharged: null });
+    expect(rowToVisit(row, '0007', 'PEACE').feesCharged).toBeNull();
   });
 });
 

@@ -23,6 +23,7 @@ import {
   adjacentHistoryVisits,
   defaultHistoryYear,
   filterHistoryVisits,
+  followUpFee,
   followUpMetrics,
   followUpNotes,
   fullVisitDate,
@@ -268,6 +269,7 @@ export const FollowUpHistory: React.FC<FollowUpHistoryProps> = ({
     ? followUpNotes(activeVisit)
     : { chief: NOT_RECORDED, associated: NOT_RECORDED, synthesis: NOT_RECORDED };
   const activeTime = activeVisit ? recordedText(activeVisit.time) : '';
+  const activeFee = activeVisit ? followUpFee(activeVisit.feesCharged) : null;
   const activePosition = activeVisit ? historyPosition(history, activeVisit.id) : { position: 0, total: 0 };
   const activeAdjacent = activeVisit
     ? adjacentHistoryVisits(visibleVisits, activeVisit.id)
@@ -763,6 +765,7 @@ export const FollowUpHistory: React.FC<FollowUpHistoryProps> = ({
                 <div className="fuh-grid fuh-table-head" role="row">
                   <div className="fuh-th fuh-th-plain" role="columnheader">Visit</div>
                   <div className="fuh-th fuh-th-plain" role="columnheader">Date</div>
+                  <div className="fuh-th fuh-th-fee" role="columnheader">Fees Charged</div>
                   <div className="fuh-th fuh-col-sm" role="columnheader">Weight<span className="fuh-unit">kg</span></div>
                   <div className="fuh-th fuh-col-lg" role="columnheader">Height<span className="fuh-unit">cm</span></div>
                   <div className="fuh-th fuh-th-plain fuh-col-lg" role="columnheader">BMI</div>
@@ -808,6 +811,7 @@ export const FollowUpHistory: React.FC<FollowUpHistoryProps> = ({
                   ) : (
                     visibleVisits.map(visit => {
                       const metrics = followUpMetrics(visit.vitals);
+                      const fee = followUpFee(visit.feesCharged);
                       const isSelected = activeVisit?.id === visit.id;
                       const isLatest = visit.id === latestId;
                       return (
@@ -834,6 +838,9 @@ export const FollowUpHistory: React.FC<FollowUpHistoryProps> = ({
                           </div>
                           <div className="fuh-cell fuh-date-cell" role="cell">
                             {shortVisitDate(visit.date) || NOT_RECORDED}
+                          </div>
+                          <div className={`fuh-cell fuh-fee-cell${fee.recorded ? '' : ' is-empty'}`} role="cell">
+                            {fee.value}
                           </div>
                           <div className={`fuh-cell fuh-col-sm${metrics[0].recorded ? '' : ' is-empty'}`} role="cell">
                             {metrics[0].value}
@@ -908,6 +915,12 @@ export const FollowUpHistory: React.FC<FollowUpHistoryProps> = ({
                             <span>{activeDate}</span>
                             {activeTime && <span className="fuh-detail-time"> · {activeTime}</span>}
                           </p>
+                          {activeFee && (
+                            <p className={`fuh-detail-fee${activeFee.recorded ? '' : ' is-empty'}`}>
+                              <span className="fuh-detail-fee-label">Fees charged:</span>{' '}
+                              <span className="fuh-detail-fee-value">{activeFee.value}</span>
+                            </p>
+                          )}
                         </div>
                         <div className="fuh-nav-group" role="group" aria-label="Visit navigation">
                           <button

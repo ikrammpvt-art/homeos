@@ -4,6 +4,7 @@ import {
   adjacentHistoryVisits,
   defaultHistoryYear,
   filterHistoryVisits,
+  followUpFee,
   followUpMetrics,
   followUpNotes,
   fullVisitDate,
@@ -243,6 +244,25 @@ describe('follow-up metrics', () => {
 
     const none = followUpMetrics({ bpSys: '-', bpDia: '' } as any).find(r => r.key === 'bp')!;
     expect(none).toMatchObject({ value: NOT_RECORDED, recorded: false, unit: 'mmHg' });
+  });
+});
+
+describe('fees charged', () => {
+  it('formats a saved fee in rupees', () => {
+    expect(followUpFee(500)).toEqual({ value: '₹500', recorded: true });
+    expect(followUpFee(1250)).toEqual({ value: '₹1,250', recorded: true });
+  });
+
+  it('shows a saved zero as ₹0', () => {
+    expect(followUpFee(0)).toEqual({ value: '₹0', recorded: true });
+  });
+
+  it('shows missing, null or invalid fees as Not recorded', () => {
+    expect(followUpFee(null)).toEqual({ value: NOT_RECORDED, recorded: false });
+    expect(followUpFee(undefined)).toEqual({ value: NOT_RECORDED, recorded: false });
+    expect(followUpFee('')).toEqual({ value: NOT_RECORDED, recorded: false });
+    expect(followUpFee(Number.NaN)).toEqual({ value: NOT_RECORDED, recorded: false });
+    expect(followUpFee(-1)).toEqual({ value: NOT_RECORDED, recorded: false });
   });
 });
 
