@@ -293,6 +293,8 @@ export function limitFor(pathname, method) {
   if (pathname === '/api/ai-voice/refine') return { name: 'ai-refine', limit: 12 };
   // One piece about every 25 s while recording, plus a burst when saved pieces are sent after a lost connection.
   if (pathname === '/api/ai-voice/chunk') return { name: 'ai-chunk', limit: 90 };
+  if (pathname === '/api/ai-voice/assembly/start') return { name: 'ai-assembly-start', limit: 20 };
+  if (pathname === '/api/ai-voice/assembly/status') return { name: 'ai-assembly-status', limit: 240 };
   if (pathname === '/api/access/activate') return { name: 'activate', limit: 10 };
   if (pathname.startsWith('/api/admin/pins') && method !== 'GET') return { name: 'admin-pins', limit: 20 };
   if ((pathname === '/api/admin/people/remove' || pathname === '/api/admin/clinics/wipe') && method !== 'GET') return { name: 'admin-destroy', limit: 5 };

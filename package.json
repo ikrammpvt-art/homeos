@@ -30,13 +30,14 @@
     "worker-check": "node scripts/worker-check.mjs",
     "sheets-deletions-check": "node --test scripts/sheets-deletions.test.mjs",
     "menstrual-check": "node --test scripts/menstrual-sheet.test.mjs",
-    "voice-check": "node --test scripts/openai-speech.test.mjs scripts/voice-transcript.test.mjs scripts/voice-route.test.mjs scripts/voice-chunk.test.mjs scripts/voice-correction.test.mjs",
+    "voice-check": "node --test scripts/openai-speech.test.mjs scripts/assembly-speech.test.mjs scripts/voice-transcript.test.mjs scripts/voice-route.test.mjs scripts/voice-chunk.test.mjs scripts/voice-correction.test.mjs scripts/voice-assembly-route.test.mjs",
     "delete-visit-db-check": "node scripts/delete-visit-db-check.mjs",
     "integrity-db-check": "node scripts/integrity-db-check.mjs",
     "attack-check": "node scripts/attack-check.mjs",
     "helpdesk-db-check": "node scripts/helpdesk-db-check.mjs",
     "profiles-db-check": "node scripts/profiles-db-check.mjs",
-    "messages-db-check": "node scripts/messages-db-check.mjs"
+    "messages-db-check": "node scripts/messages-db-check.mjs",
+    "voice-analysis-db-check": "node scripts/voice-analysis-db-check.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",

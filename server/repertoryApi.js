@@ -12,6 +12,8 @@ import { handleSheetsApi, handleGoogleCallback } from './sheetsApi.js';
 import { runSheetsSyncOnce } from './sheetsWorker.js';
 import { analyzeVoiceConsultationDynamically, analyzeVoiceWithGemini } from './aiVoiceSynthesizer.js';
 import { transcribeWithOpenAI, speechServicesSet } from './openaiSpeech.js';
+import { assemblyServicesSet } from './assemblySpeech.js';
+import { handleVoiceAssemblyApi } from './voiceAssemblyApi.js';
 import { correctTranscript, MAX_TRANSCRIPT_CHARS } from './voiceCorrection.js';
 import { transcribeChunk, MAX_CHUNK_BODY_BYTES } from './voiceChunkApi.js';
 import { buildTranscript, isMeaningfulTranscript, voiceLabelMode, voiceTranscriber } from './voiceTranscript.js';
@@ -1157,12 +1159,25 @@ async function handleRequest(req, res, next) {
       res.end(JSON.stringify({
         success: true,
         openaiKeySet: speechServicesSet().openai,
+        assemblyKeySet: assemblyServicesSet().assemblyai,
         geminiKeySet: !!gemini && gemini !== 'OFFLINE',
         labelMode: voiceLabelMode(),
         transcriber: voiceTranscriber(),
         ...(geminiCheck ? { geminiCheck } : {}),
       }));
       return;
+    }
+
+    // 11b-1. AssemblyAI pre-recorded consultation jobs (see voiceAssemblyApi.js).
+    if (pathname.startsWith('/api/ai-voice/assembly/')) {
+      try {
+        const handled = await handleVoiceAssemblyApi(req, res, pathname, sendJson, readJsonBody);
+        if (handled) return;
+      } catch (err) {
+        console.error('[AI Voice assembly] request failed:', err?.code || err?.name || 'error');
+        if (!res.headersSent) sendJson(500, { success: false, error: 'SERVER_ERROR' });
+        return;
+      }
     }
 
     // 11c. One piece of a consultation, written out while recording continues (see voiceChunkApi.js).

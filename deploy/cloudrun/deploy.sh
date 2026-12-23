@@ -24,8 +24,9 @@ RUN_SA="${RUN_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 # REQUIRED ones must exist. OPTIONAL ones are attached only if they exist, so a first deploy works before
 # you have the Google service-account key or the AI keys (those features then answer "not configured").
 REQUIRED_SECRETS="SUPABASE_A_SECRET_KEY SUPABASE_A_PUBLISHABLE_KEY CRON_SECRET"
-# Speech-to-text uses OPENAI_API_KEY (gpt-transcribe); Gemini is used only for the optional refined text draft. Old Lemonfox/Groq keys are no longer attached.
-OPTIONAL_SECRETS="GOOGLE_SERVICE_ACCOUNT_JSON OPENAI_API_KEY GEMINI_API_KEY MASTER_SPREADSHEET_ID GOOGLE_OAUTH_CLIENT_ID GOOGLE_OAUTH_CLIENT_SECRET SHEETS_TOKEN_KEY"
+# New voice workflow uses ASSEMBLYAI_API_KEY (Pre-recorded STT-3.7 + speaker diarization). The legacy GPT
+# transcriber keeps OPENAI_API_KEY; Gemini is used for text analysis. Old Lemonfox/Groq keys are not attached.
+OPTIONAL_SECRETS="GOOGLE_SERVICE_ACCOUNT_JSON OPENAI_API_KEY ASSEMBLYAI_API_KEY GEMINI_API_KEY MASTER_SPREADSHEET_ID GOOGLE_OAUTH_CLIENT_ID GOOGLE_OAUTH_CLIENT_SECRET SHEETS_TOKEN_KEY"
 
 build_secrets_flag() {
   local list="" name

@@ -63,8 +63,9 @@ Secret Manager is Google's locked cupboard for passwords. The server reads from 
    ```
    printf %s "THE-VALUE" | gcloud secrets create SUPABASE_A_SECRET_KEY --data-file=-
    ```
-   Repeat for: `SUPABASE_A_PUBLISHABLE_KEY`, `GOOGLE_SERVICE_ACCOUNT_JSON` (the new key, base64 as in `.env`), `CRON_SECRET` (make a long random one: `openssl rand -hex 24`), `OPENAI_API_KEY` (speech-to-text with `gpt-transcribe`), and `GEMINI_API_KEY` (optional text-only refined draft after transcription). Old Lemonfox and Groq keys are not used or attached by `deploy.sh`.
+   Repeat for: `SUPABASE_A_PUBLISHABLE_KEY`, `GOOGLE_SERVICE_ACCOUNT_JSON` (the new key, base64 as in `.env`), `CRON_SECRET` (make a long random one: `openssl rand -hex 24`), `ASSEMBLYAI_API_KEY` (the new speaker-wise voice workflow), `OPENAI_API_KEY` (the legacy GPT transcript path), and `GEMINI_API_KEY` (case analysis). Old Lemonfox and Groq keys are not used or attached by `deploy.sh`.
    `GEMINI_MODEL` is not a secret: `deploy.sh` sets it (default `gemini-2.5-flash`).
+   Default AssemblyAI region is US (`https://api.assemblyai.com`). For the EU endpoint, set a plain Cloud Run env var `ASSEMBLYAI_BASE_URL=https://api.eu.assemblyai.com`; no rebuild is needed.
    Use **new** OpenAI, Gemini and Google keys here, not old leaked ones (Part 10 revokes the old ones).
 5. Let the server read them: in Google Cloud, IAM, give the Cloud Run service account the role **Secret Manager Secret Accessor**. (If `deploy` says it cannot read a secret, this is why.)
 

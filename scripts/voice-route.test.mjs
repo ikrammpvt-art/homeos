@@ -11,6 +11,7 @@ process.env.SUPABASE_A_PUBLISHABLE_KEY = 'fake-publishable';
 process.env.OPENAI_API_KEY = 'fake-openai';
 delete process.env.GROQ_API_KEY;
 delete process.env.GEMINI_API_KEY;
+delete process.env.ASSEMBLYAI_API_KEY;
 delete process.env.VOICE_LABEL_MODE;
 
 const { handleRepertoryApi } = await import('../server/repertoryApi.js');
@@ -98,6 +99,7 @@ test.beforeEach(() => {
   resetGeminiModelCache(); resetRateLimits?.();
   process.env.OPENAI_API_KEY = 'fake-openai';
   delete process.env.GEMINI_API_KEY; delete process.env.VOICE_LABEL_MODE;
+  delete process.env.ASSEMBLYAI_API_KEY;
   delete process.env.VOICE_TRANSCRIBER; delete process.env.LEMONFOX_API_KEY;
 });
 
@@ -191,20 +193,25 @@ test('voice status route: yes/no only, never a key, doctors only', async () => {
   installFakes({ speech: [] });
   let r = await call('GET', '/api/ai-voice/status');
   assert.equal(r.status, 200);
-  assert.deepEqual(Object.keys(r.body).sort(), ['geminiKeySet', 'labelMode', 'openaiKeySet', 'success', 'transcriber']);
+  assert.deepEqual(Object.keys(r.body).sort(), ['assemblyKeySet', 'geminiKeySet', 'labelMode', 'openaiKeySet', 'success', 'transcriber']);
   assert.equal(r.body.transcriber, 'openai');
   assert.equal(r.body.labelMode, 'off');
   assert.equal(r.body.openaiKeySet, true);
   assert.equal(r.body.geminiKeySet, false);
+  assert.equal(r.body.assemblyKeySet, false);
   process.env.GEMINI_API_KEY = 'super-secret-gemini-value';
   process.env.OPENAI_API_KEY = 'super-secret-openai-value';
+  process.env.ASSEMBLYAI_API_KEY = 'super-secret-assembly-value';
   r = await call('GET', '/api/ai-voice/status');
   assert.equal(r.body.geminiKeySet, true);
   assert.equal(r.body.openaiKeySet, true);
+  assert.equal(r.body.assemblyKeySet, true);
   assert.ok(!/super-secret/.test(r.raw) && !/fake-openai/.test(r.raw));
   delete process.env.OPENAI_API_KEY;
+  delete process.env.ASSEMBLYAI_API_KEY;
   r = await call('GET', '/api/ai-voice/status');
   assert.equal(r.body.openaiKeySet, false);
+  assert.equal(r.body.assemblyKeySet, false);
   const blocked = await call('GET', '/api/ai-voice/status', null, 'reception');
   assert.equal(blocked.status, 403, 'front desk accounts cannot use the voice routes');
 });

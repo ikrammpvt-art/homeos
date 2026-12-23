@@ -18,7 +18,7 @@ if (!URL_ || !PUB || !SECRET) {
   process.exit(1);
 }
 // Keep the server code away from real outside services during the test.
-for (const k of ['OPENAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_SERVICE_ACCOUNT_JSON', 'MASTER_SPREADSHEET_ID', 'WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID']) delete process.env[k];
+for (const k of ['OPENAI_API_KEY', 'ASSEMBLYAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_SERVICE_ACCOUNT_JSON', 'MASTER_SPREADSHEET_ID', 'WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID']) delete process.env[k];
 
 let unhandled = 0;
 process.on('unhandledRejection', () => { unhandled++; });
@@ -404,7 +404,7 @@ async function main() {
   // ---------------------------------------------------------------- 9. Server: junk input must never crash it
   console.log('\n9. Server: junk input (it must stay up and never leak internals)');
   resetRateLimits?.();
-  const routes = ['/api/staff', '/api/staff/pin', '/api/staff/remove', '/api/audit-logs', '/api/access/activate', '/api/ai-voice-analyze', '/api/rubrics', '/api/rubric-details', '/api/tree-topics', '/api/tree-subrubrics', '/api/remedies/search', '/api/sheets/status', '/api/sheets/connect', '/api/sheets/disconnect', '/api/sheets/check', '/api/sheets/repair', '/api/sheets/resync', '/api/sheets/sync-now', '/api/sheets/name', '/api/sheets/google/start', '/api/sheets/google/callback', '/api/admin/pins', '/api/admin/person', '/api/admin/clinics/wipe', '/api/chapters', '/api/stats', '/api/cron/sheets-sync', '/api/materia-medica/x'];
+  const routes = ['/api/staff', '/api/staff/pin', '/api/staff/remove', '/api/audit-logs', '/api/access/activate', '/api/ai-voice-analyze', '/api/ai-voice/assembly/start', '/api/ai-voice/assembly/status', '/api/rubrics', '/api/rubric-details', '/api/tree-topics', '/api/tree-subrubrics', '/api/remedies/search', '/api/sheets/status', '/api/sheets/connect', '/api/sheets/disconnect', '/api/sheets/check', '/api/sheets/repair', '/api/sheets/resync', '/api/sheets/sync-now', '/api/sheets/name', '/api/sheets/google/start', '/api/sheets/google/callback', '/api/admin/pins', '/api/admin/person', '/api/admin/clinics/wipe', '/api/chapters', '/api/stats', '/api/cron/sheets-sync', '/api/materia-medica/x'];
   const deep = '['.repeat(20000) + ']'.repeat(20000);
   const junk = ['{', 'null', '[]', '"x"', '1e309', deep, JSON.stringify({ __proto__: { isAdmin: true }, constructor: { prototype: { role: 'owner' } } }), JSON.stringify({ pin: { $gt: '' }, userId: [1, 2], email: { a: 1 }, spreadsheetUrl: 'http://169.254.169.254/latest/meta-data/' }), '\u0000￿\ud800'];
   let fivehundreds = 0; let leaks = 0; let down = 0; let cleanServiceGap = 0; const bad = new Set();

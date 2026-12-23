@@ -42,3 +42,45 @@ export async function countRows(table, filter) {
   const total = parseInt(range.split('/')[1], 10);
   return Number.isFinite(total) ? total : 0;
 }
+
+/**
+ * Download one object from Supabase Storage as a Buffer. Never throws for HTTP failures or network
+ * errors: returns { ok: false, status: 0, buffer: null } when the request itself failed.
+ */
+export async function sbStorageDownload(bucket, name) {
+  const { url, secretKey } = config();
+  const encodedName = String(name ?? '').split('/').map(encodeURIComponent).join('/');
+  let res;
+  try {
+    res = await fetch(`${url}/storage/v1/object/${encodeURIComponent(bucket)}/${encodedName}`, {
+      method: 'GET',
+      headers: {
+        apikey: secretKey,
+        Authorization: `Bearer ${secretKey}`,
+      },
+      signal: AbortSignal.timeout(30000),
+    });
+  } catch {
+    return { ok: false, status: 0, buffer: null };
+  }
+  if (!res.ok) {
+    try { await res.text?.(); } catch { /* ignore storage error body */ }
+    return { ok: false, status: res.status, buffer: null };
+  }
+  try {
+    const arrayBuffer = await res.arrayBuffer();
+    return { ok: true, status: res.status, buffer: Buffer.from(arrayBuffer) };
+  } catch {
+    return { ok: false, status: 0, buffer: null };
+  }
+}
+
+/** Delete one or more objects from a Supabase Storage bucket (bulk prefixes request). */
+export async function sbStorageDelete(bucket, names) {
+  const list = (Array.isArray(names) ? names : []).filter(n => typeof n === 'string' && n);
+  if (list.length === 0) return { ok: true, status: 0, json: null, headers: null };
+  return sbRequest(`/storage/v1/object/${encodeURIComponent(bucket)}`, {
+    method: 'DELETE',
+    body: { prefixes: list },
+  });
+}

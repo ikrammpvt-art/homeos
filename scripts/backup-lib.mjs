@@ -47,6 +47,11 @@ export const TABLES = [
   // Saved WhatsApp message templates and reminder action tracking (2026-12-21 Messages migration).
   { name: 'message_templates', clinicCol: 'clinic_id', order: ['id'], conflict: 'id', optional: true },
   { name: 'message_reminders', clinicCol: 'clinic_id', order: ['id'], conflict: 'id', optional: true },
+  // Structured voice transcript, reviewed speaker turns, analysis records and temporary diarization jobs
+  // (2026-12-24 voice analysis migration). Optional so older projects still back up.
+  { name: 'visit_voice_transcripts', clinicCol: 'clinic_id', order: ['id'], conflict: 'id', optional: true },
+  { name: 'visit_voice_analyses', clinicCol: 'clinic_id', order: ['id'], conflict: 'id', optional: true },
+  { name: 'voice_diarization_jobs', clinicCol: 'clinic_id', order: ['id'], conflict: 'id', optional: true },
   // These two have a counter-style id that the database hands out itself, so rows are added without it.
   { name: 'audit_logs', clinicCol: 'clinic_id', order: ['id'], generatedId: true },
   { name: 'admin_access_log', clinicCol: null, order: ['id'], generatedId: true },

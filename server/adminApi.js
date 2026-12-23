@@ -291,9 +291,9 @@ async function deleteClinicPhotos(clinicId) {
 
 // Tables that hold a clinic's data, in the order they can be emptied (children before parents; the audit
 // trail goes last because deleting patients and visits writes new audit rows).
-const CLINIC_DATA_TABLES = ['whatsapp_messages', 'certificates', 'visits', 'patients', 'clinic_sheets', 'clinic_profiles', 'clinic_counters', 'audit_logs', 'hosted_clinics', 'clinic_members'];
-// Tables from later migrations (0023). A project without that migration yet answers 404: nothing to delete there.
-const OPTIONAL_CLINIC_TABLES = new Set(['clinic_profiles']);
+const CLINIC_DATA_TABLES = ['whatsapp_messages', 'certificates', 'visit_voice_analyses', 'visit_voice_transcripts', 'voice_diarization_jobs', 'visits', 'patients', 'clinic_sheets', 'clinic_profiles', 'clinic_counters', 'audit_logs', 'hosted_clinics', 'clinic_members'];
+// Tables from later migrations. A project without that migration yet answers 404: nothing to delete there.
+const OPTIONAL_CLINIC_TABLES = new Set(['clinic_profiles', 'visit_voice_analyses', 'visit_voice_transcripts', 'voice_diarization_jobs']);
 
 /**
  * Platform admin API (reads, plus setting activation PINs). The caller (repertoryApi.js) has already checked
