@@ -25,6 +25,7 @@ import {
   Layers,
   Stethoscope,
   History,
+  ChevronDown,
   Pill,
   Copy,
   Sparkles,
@@ -64,6 +65,7 @@ export const CasePaper: React.FC = () => {
   const [saveToast, setSaveToast] = useState(false);
   // The initial case can be long, so its card starts inside a scroll box with a clear "show all" control.
   const [showFullCase, setShowFullCase] = useState(false);
+  const [isFollowUpFileExpanded, setIsFollowUpFileExpanded] = useState(false);
 
   // Consultation fee, as typed. A visit that is not finished yet starts empty (shown as "0") and must be
   // filled in before the case can be saved; 0 is allowed for a free visit. A finished visit shows its fee.
@@ -98,6 +100,11 @@ export const CasePaper: React.FC = () => {
   useEffect(() => {
     setShowFullCase(false);
   }, [selectedPatient?.id, currentVisit?.id]);
+
+  // The follow-up file starts collapsed and closes again whenever another patient is selected.
+  useEffect(() => {
+    setIsFollowUpFileExpanded(false);
+  }, [selectedPatient?.id]);
 
   if (!currentVisit || !selectedPatient) {
     saveRef.current = null;
@@ -486,33 +493,51 @@ export const CasePaper: React.FC = () => {
           <span>No previous consultation history available.</span>
         </div>
       ) : (
-        <div className="bg-gradient-to-r from-amber-50 to-orange-50 dark:from-slate-900 dark:to-slate-900 rounded-xl border border-amber-200 dark:border-amber-900/60 p-4 shadow-xs space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-200/70 dark:border-slate-800 pb-2.5">
-            <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-lg bg-amber-500 text-slate-950 flex items-center justify-center font-bold">
+        <section
+          aria-labelledby="follow-up-clinical-file-title"
+          className="bg-gradient-to-r from-amber-50 to-orange-50 dark:from-slate-900 dark:to-slate-900 rounded-xl border border-amber-200 dark:border-amber-900/60 p-3 sm:p-4 shadow-xs space-y-3"
+        >
+          <div className={`flex flex-wrap items-center gap-2 ${
+            isFollowUpFileExpanded ? 'border-b border-amber-200/70 dark:border-slate-800 pb-2.5' : ''
+          }`}>
+            <button
+              type="button"
+              onClick={() => setIsFollowUpFileExpanded(open => !open)}
+              aria-expanded={isFollowUpFileExpanded}
+              aria-controls="follow-up-clinical-file-panel"
+              aria-labelledby="follow-up-clinical-file-title"
+              aria-describedby="follow-up-clinical-file-description"
+              className="flex min-w-0 flex-1 basis-72 min-h-11 sm:min-h-12 items-center gap-2.5 rounded-lg py-1.5 pr-1 text-left cursor-pointer active:transform-none transition-colors hover:bg-amber-100/50 dark:hover:bg-slate-800/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 dark:focus-visible:outline-teal-400"
+            >
+              <span className="w-7 h-7 rounded-lg bg-amber-500 text-slate-950 flex items-center justify-center font-bold shrink-0" aria-hidden="true">
                 <History className="w-4 h-4" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="font-bold text-xs uppercase tracking-wider text-slate-900 dark:text-slate-100">
-                    Follow-Up Clinical File: Past Problems & Prescribed Remedies
-                  </h3>
-                </div>
-                <p className="text-[11px] text-slate-600 dark:text-slate-400">
+              </span>
+              <span className="min-w-0 flex-1">
+                <span id="follow-up-clinical-file-title" className="block font-bold text-xs uppercase tracking-wider text-slate-900 dark:text-slate-100">
+                  Follow-Up Clinical File: Past Problems &amp; Prescribed Remedies
+                </span>
+                <span id="follow-up-clinical-file-description" className="block text-[11px] text-slate-600 dark:text-slate-400">
                   First consultation case, plus the last visit before today. Open all past visits to see older ones.
-                </p>
-              </div>
-            </div>
+                </span>
+              </span>
+              <ChevronDown
+                className={`w-4 h-4 shrink-0 text-amber-800 dark:text-amber-300 transition-transform ${
+                  isFollowUpFileExpanded ? 'rotate-180' : ''
+                }`}
+                aria-hidden="true"
+              />
+            </button>
 
             <button
               type="button"
               onClick={() => setIsHistoryModalOpen(true)}
-              className="px-3 py-1.5 min-h-11 sm:min-h-0 bg-amber-700 hover:bg-amber-800 text-white rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1.5 shadow-xs transition-colors"
+              className="shrink-0 px-3 py-1.5 min-h-11 sm:min-h-0 bg-amber-700 hover:bg-amber-800 text-white rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1.5 shadow-xs transition-colors"
             >
               <span>View All Past Visits ({previousVisits.length})</span>
             </button>
           </div>
 
+          <div id="follow-up-clinical-file-panel" hidden={!isFollowUpFileExpanded} className="space-y-3">
           {/* The original case, copied live from the saved first consultation */}
           <div className="bg-white dark:bg-slate-950 p-3 rounded-lg border border-slate-200 dark:border-slate-800 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
@@ -686,7 +711,8 @@ export const CasePaper: React.FC = () => {
               </div>
             </div>
           )}
-        </div>
+          </div>
+        </section>
       )}
 
       {/* Row 1: Complaints & Clinical Trajectory */}
