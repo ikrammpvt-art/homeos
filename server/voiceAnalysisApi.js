@@ -47,6 +47,7 @@ async function readBody(req, sendJson, readJsonBody) {
 }
 
 async function handleAnalyzeCase(req, res, sendJson, readJsonBody, database) {
+  const started = Date.now();
   if (req.method !== 'POST') {
     sendJson(405, { success: false, error: 'METHOD_NOT_ALLOWED' });
     return true;
@@ -107,6 +108,7 @@ async function handleAnalyzeCase(req, res, sendJson, readJsonBody, database) {
   const hash = transcriptHash(turns);
 
   let result;
+  const geminiStarted = Date.now();
   try {
     result = await analyzeReviewedTurns(turns, { apiKey });
   } catch (err) {
@@ -114,12 +116,14 @@ async function handleAnalyzeCase(req, res, sendJson, readJsonBody, database) {
       sendJson(503, { success: false, notSetUp: true, error: NOT_SET_UP_MESSAGE });
       return true;
     }
-    console.error(`[AI Voice analysis] failed code=${err?.code || 'ERROR'}`);
+    console.error(`[AI Voice analysis] failed code=${err?.code || 'ERROR'} elapsed=${Date.now() - started}ms`);
     sendJson(502, { success: false, retry: true, error: RETRY_MESSAGE });
     return true;
   }
+  const geminiMs = Date.now() - geminiStarted;
 
   const { caseSynthesis, observations, searchTerms, unclear } = result.analysis;
+  const searchStarted = Date.now();
   let suggestionResult;
   try {
     suggestionResult = buildRubricSuggestions(database, observations, searchTerms, unclear);
@@ -144,9 +148,11 @@ async function handleAnalyzeCase(req, res, sendJson, readJsonBody, database) {
       remedyComparison = emptyComparison();
     }
   }
+  const searchMs = Date.now() - searchStarted;
+  const totalMs = Date.now() - started;
 
   console.log(
-    `[AI Voice analysis] completed observations=${observations.length} groups=${groups.length} unmatched=${unmatched.length} unavailable=${repertoryUnavailable}`,
+    `[AI Voice analysis] completed observations=${observations.length} groups=${groups.length} unmatched=${unmatched.length} unavailable=${repertoryUnavailable} geminiMs=${geminiMs} searchMs=${searchMs} totalMs=${totalMs}`,
   );
   sendJson(200, {
     success: true,
@@ -209,6 +215,7 @@ async function handleCompareRemedies(req, res, sendJson, readJsonBody, database)
  * route was handled. Generic failures become 500 SERVER_ERROR with no provider details.
  */
 export async function handleVoiceAnalysisApi(req, res, pathname, sendJson, readJsonBody, database) {
+  const started = Date.now();
   try {
     if (pathname === '/api/ai-voice/analyze-case') {
       return await handleAnalyzeCase(req, res, sendJson, readJsonBody, database);
@@ -219,7 +226,7 @@ export async function handleVoiceAnalysisApi(req, res, pathname, sendJson, readJ
     sendJson(404, { success: false, error: 'NOT_FOUND' });
     return true;
   } catch (err) {
-    console.error(`[AI Voice analysis] request failed code=${err?.code || err?.name || 'error'}`);
+    console.error(`[AI Voice analysis] request failed code=${err?.code || err?.name || 'error'} elapsed=${Date.now() - started}ms`);
     if (!res.headersSent) sendJson(500, { success: false, error: 'SERVER_ERROR' });
     return true;
   }

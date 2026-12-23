@@ -72,6 +72,14 @@ const TABS: Array<{ id: ActiveTab; label: string }> = [
 ];
 
 const NOT_SET_UP_MESSAGE = 'AssemblyAI is not set up on the server. Ask the clinic owner to add the ASSEMBLYAI_API_KEY secret.';
+const FAST_POLL_MS = 1500;
+const SLOW_POLL_MS = 3000;
+const ERROR_POLL_MS = 2000;
+const FAST_POLL_ATTEMPTS = 8;
+
+function nextPollDelay(attempt: number): number {
+  return attempt < FAST_POLL_ATTEMPTS ? FAST_POLL_MS : SLOW_POLL_MS;
+}
 
 function processStepLabel(step: ProcessStep): string {
   if (step === 'preparing') return 'Finishing recording';
@@ -799,6 +807,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
       currentStep = 'transcribing';
       setProcessStep('transcribing');
       let errorRetries = 0;
+      let pollAttempt = 0;
 
       const poll = async () => {
         pollTimerRef.current = null;
@@ -812,9 +821,10 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
         if (!isCurrent()) return;
         if (status.status === 'uploading' || status.status === 'queued' || status.status === 'processing') {
           errorRetries = 0;
+          pollAttempt += 1;
           pollTimerRef.current = setTimeout(() => {
             void poll();
-          }, 2500);
+          }, nextPollDelay(pollAttempt));
           return;
         }
         if (status.status === 'error') {
@@ -822,7 +832,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
             errorRetries += 1;
             pollTimerRef.current = setTimeout(() => {
               void poll();
-            }, 2500);
+            }, ERROR_POLL_MS);
             return;
           }
           setProcessStep(null);
@@ -847,7 +857,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
       };
       pollTimerRef.current = setTimeout(() => {
         void poll();
-      }, 2500);
+      }, nextPollDelay(0));
     } catch (err) {
       if (!isCurrent()) return;
       setProcessStep(null);
@@ -1308,10 +1318,10 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const activeOrder = processStep ? ['preparing', 'uploading', 'starting', 'transcribing', 'saving'].indexOf(processStep) : -1;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 backdrop-blur-xs p-3 sm:p-5 overflow-y-auto animate-modal-backdrop">
+    <div className="fixed inset-0 z-50 bg-white dark:bg-slate-900">
       <div
         ref={panelRef}
-        className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-6xl max-h-[94vh] flex flex-col overflow-hidden animate-modal-dialog"
+        className="bg-white dark:bg-slate-900 w-screen h-[100dvh] max-w-none max-h-none rounded-none border-0 shadow-none flex flex-col overflow-hidden animate-modal-dialog"
       >
         <div
           onPointerDown={onHeaderPointerDown}
@@ -1399,7 +1409,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
           </div>
         </div>
 
-        <div className="min-w-0 flex-1 space-y-4 overflow-y-auto bg-slate-50/50 dark:bg-slate-950 p-4 sm:p-6">
+        <div className="min-w-0 flex-1 space-y-4 overflow-y-auto bg-slate-50/50 dark:bg-slate-950 p-4 sm:p-6 lg:p-8">
           {loadState === 'loading' && (
             <div role="status" className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center space-y-3">
               <div

@@ -22,6 +22,7 @@ const STAGING_BUCKET = 'voice-staging';
 const MAX_RESULT_BYTES = 4 * 1024 * 1024;
 const NOT_SET_UP_MESSAGE = 'The speech service is not set up on the server.';
 const START_RETRY_AFTER_SECONDS = 20;
+const DOWNLOAD_CONCURRENCY = 6;
 
 const isUuid = value => typeof value === 'string' && UUID_RE.test(value);
 
@@ -126,6 +127,7 @@ function startFailure(err) {
 }
 
 async function handleStart(req, res, sendJson, readJsonBody) {
+  const started = Date.now();
   let body;
   try {
     body = await readJsonBody(req, MAX_BODY_BYTES);
@@ -191,27 +193,43 @@ async function handleStart(req, res, sendJson, readJsonBody) {
   }
 
   const paths = piecePaths({ clinicId, visitId, sessionId, pieceCount });
-  const buffers = [];
-  for (const name of paths) {
-    let piece;
-    try {
-      piece = await sbStorageDownload(STAGING_BUCKET, name);
-    } catch {
-      piece = { ok: false, status: 0, buffer: null };
+  const buffers = new Array(paths.length);
+  let nextDownload = 0;
+  let missingPiece = false;
+  const downloadWorker = async () => {
+    while (!missingPiece) {
+      const index = nextDownload;
+      nextDownload += 1;
+      if (index >= paths.length) return;
+      let piece;
+      try {
+        piece = await sbStorageDownload(STAGING_BUCKET, paths[index]);
+      } catch {
+        piece = { ok: false, status: 0, buffer: null };
+      }
+      if (!piece?.ok || !Buffer.isBuffer(piece.buffer)) {
+        missingPiece = true;
+        return;
+      }
+      buffers[index] = piece.buffer;
     }
-    if (!piece?.ok || !Buffer.isBuffer(piece.buffer)) {
-      // Leave every piece untouched so the browser can upload missing pieces and retry.
-      sendJson(409, {
-        success: false,
-        error: 'AUDIO_PIECES_MISSING',
-        message: 'Some recorded audio pieces are missing. Upload them again and retry.',
-      });
-      return true;
-    }
-    buffers.push(piece.buffer);
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(DOWNLOAD_CONCURRENCY, paths.length) }, () => downloadWorker()),
+  );
+  const downloadMs = Date.now() - started;
+  if (missingPiece) {
+    // Leave every piece untouched so the browser can upload missing pieces and retry.
+    sendJson(409, {
+      success: false,
+      error: 'AUDIO_PIECES_MISSING',
+      message: 'Some recorded audio pieces are missing. Upload them again and retry.',
+    });
+    return true;
   }
 
   let wavBuffer;
+  const joinStarted = Date.now();
   try {
     wavBuffer = combineWavPieces(buffers);
   } catch (err) {
@@ -226,6 +244,7 @@ async function handleStart(req, res, sendJson, readJsonBody) {
     }
     throw err;
   }
+  const joinMs = Date.now() - joinStarted;
 
   const jobId = crypto.randomUUID();
   let inserted;
@@ -254,27 +273,29 @@ async function handleStart(req, res, sendJson, readJsonBody) {
     return true;
   }
 
-  let started;
+  const providerStarted = Date.now();
+  let providerResult;
   try {
-    started = await startAssemblyJob(wavBuffer, { language });
+    providerResult = await startAssemblyJob(wavBuffer, { language });
   } catch (err) {
     const failure = startFailure(err);
     await patchJob(jobId, { status: 'failed', error_code: failure.code });
     await deleteStagingPaths(paths);
-    console.error(`[AI Voice assembly] start failed code=${failure.code}`);
+    console.error(`[AI Voice assembly] start failed code=${failure.code} elapsed=${Date.now() - started}ms`);
     if (failure.retryAfter) res.setHeader('Retry-After', String(failure.retryAfter));
     sendJson(failure.status, failure.body);
     return true;
   }
+  const providerMs = Date.now() - providerStarted;
 
-  const providerJobId = typeof started?.providerJobId === 'string' ? started.providerJobId : '';
+  const providerJobId = typeof providerResult?.providerJobId === 'string' ? providerResult.providerJobId : '';
   if (!providerJobId) {
     await patchJob(jobId, { status: 'failed', error_code: 'PROVIDER_ERROR' });
     await deleteStagingPaths(paths);
     sendJson(502, { success: false, retry: true, error: 'The speech service did not answer. Try again.' });
     return true;
   }
-  const status = started?.status === 'processing' ? 'processing' : 'queued';
+  const status = providerResult?.status === 'processing' ? 'processing' : 'queued';
   const saved = await patchJob(jobId, { provider_job_id: providerJobId, status });
   if (!saved) {
     await markJobFailed(jobId, 'SAVE_FAILED');
@@ -283,7 +304,10 @@ async function handleStart(req, res, sendJson, readJsonBody) {
     sendJson(502, { success: false, error: 'SAVE_FAILED' });
     return true;
   }
-  console.log(`[AI Voice assembly] started status=${status} pieces=${pieceCount}`);
+  const totalMs = Date.now() - started;
+  console.log(
+    `[AI Voice assembly] started status=${status} pieces=${pieceCount} downloadMs=${downloadMs} joinMs=${joinMs} providerMs=${providerMs} totalMs=${totalMs}`,
+  );
   sendJson(202, { success: true, jobId, status });
   return true;
 }
@@ -441,7 +465,11 @@ async function handleStatus(req, res, sendJson) {
     }
     await cleanupStaging(job);
     await deleteAssemblyJob(providerJobId);
-    console.log(`[AI Voice assembly] completed turns=${turns.length}`);
+    const createdAtMs = job.created_at !== undefined && job.created_at !== null
+      ? new Date(job.created_at).getTime()
+      : NaN;
+    const totalPart = Number.isFinite(createdAtMs) ? ` totalMs=${Date.now() - createdAtMs}` : '';
+    console.log(`[AI Voice assembly] completed turns=${turns.length}${totalPart}`);
     sendJson(200, {
       success: true,
       status: 'completed',

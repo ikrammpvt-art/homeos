@@ -147,6 +147,7 @@ export type VoiceJobStatus =
   | { status: 'error'; retry: boolean; message: string };
 
 const VOICE_STAGING_BUCKET = 'voice-staging';
+const VOICE_UPLOAD_CONCURRENCY = 4;
 
 function requireSupabase() {
   if (!supabase) throw new Error('Voice storage is not available.');
@@ -213,21 +214,33 @@ export async function uploadVoicePieces({
   }
   const bucket = client.storage.from(VOICE_STAGING_BUCKET);
   const ordered = (Array.isArray(pieces) ? pieces : []).slice().sort((a, b) => a.index - b.index);
-  for (const piece of ordered) {
-    const path = `${clinic}/${visit}/${session}/${piece.index}.wav`;
-    let uploadError: unknown = null;
-    try {
-      const { error } = await bucket.upload(path, piece.wav, {
-        contentType: 'audio/wav',
-        upsert: false,
-      });
-      uploadError = error;
-    } catch (error) {
-      uploadError = error;
+  let nextIndex = 0;
+  let failed = false;
+  const uploadWorker = async () => {
+    while (!failed) {
+      const position = nextIndex;
+      nextIndex += 1;
+      if (position >= ordered.length) return;
+      const piece = ordered[position];
+      const path = `${clinic}/${visit}/${session}/${piece.index}.wav`;
+      let uploadError: unknown = null;
+      try {
+        const { error } = await bucket.upload(path, piece.wav, {
+          contentType: 'audio/wav',
+          upsert: false,
+        });
+        uploadError = error;
+      } catch (error) {
+        uploadError = error;
+      }
+      if (!uploadError || isDuplicateUploadError(uploadError)) continue;
+      failed = true;
+      return;
     }
-    if (!uploadError || isDuplicateUploadError(uploadError)) continue;
-    throw new Error('An audio piece could not be uploaded. Try again.');
-  }
+  };
+  const workerCount = Math.min(VOICE_UPLOAD_CONCURRENCY, ordered.length);
+  await Promise.all(Array.from({ length: workerCount }, () => uploadWorker()));
+  if (failed) throw new Error('An audio piece could not be uploaded. Try again.');
 }
 
 /** Kicks off server-side WAV joining + AssemblyAI STT-3.7 diarization for the already uploaded pieces. */

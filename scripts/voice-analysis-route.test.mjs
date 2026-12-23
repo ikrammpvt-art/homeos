@@ -419,6 +419,11 @@ test('provider failures, bad JSON and invalid model output return plain 502 with
     assert.equal(r.raw.includes(KEY), false, mode);
     assert.equal(r.raw.includes('secret-provider-detail'), false, mode);
     assert.equal(r.raw.includes(PATIENT_PHRASE), false, mode);
+    assert.match(
+      logs.join('\n'),
+      /\[AI Voice analysis\] failed code=[A-Z_]+ elapsed=\d+ms/,
+      `${mode} logs a plain failure code and elapsed time`,
+    );
   }
 
   resetRateLimits();
@@ -430,6 +435,7 @@ test('provider failures, bad JSON and invalid model output return plain 502 with
   assert.deepEqual(r.body, expected);
   assert.equal(state.calls.gemini.length, 1);
   assert.equal(r.raw.includes('Headache'), false);
+  assert.match(logs.join('\n'), /\[AI Voice analysis\] failed code=INVALID_ANALYSIS elapsed=\d+ms/);
 });
 
 test('successful analyze-case returns synthesis, verified rubrics with quotes/roles/uncertainty, and remedy comparison', async () => {
@@ -507,6 +513,15 @@ test('successful analyze-case returns synthesis, verified rubrics with quotes/ro
   assert.equal(r.body.remedyComparison.totalSelected, expectedSelected.length);
   assert.ok(r.body.remedyComparison.rows.length > 0);
   assert.equal(/potency|percentage|matchscore/i.test(JSON.stringify(r.body.remedyComparison)), false);
+
+  const analysisLog = logs.find(line => line.includes('[AI Voice analysis] completed'));
+  assert.ok(analysisLog, 'analysis logs a plain timing line');
+  assert.match(
+    analysisLog,
+    new RegExp(
+      `^\\[AI Voice analysis\\] completed observations=${r.body.analysis.observations.length} groups=${r.body.rubricGroups.length} unmatched=${r.body.unmatched.length} unavailable=false geminiMs=\\d+ searchMs=\\d+ totalMs=\\d+$`,
+    ),
+  );
 });
 
 test('Gemini success with a failing repertory returns a partial honest result; compare-remedies is 503', async () => {

@@ -109,6 +109,7 @@ function resetState() {
       delete: () => jsonResponse({}),
     },
     fail: { visitLookup: false, jobInsert: false, jobLookup: false, jobPatch: false },
+    storageGetHook: null,
   });
 }
 
@@ -194,6 +195,7 @@ globalThis.fetch = async (rawUrl, opts = {}) => {
       const name = rest.slice(slash + 1).split('/').map(decodeURIComponent).join('/');
       state.calls.storageGet.push({ bucket, name, headers });
       if (bucket !== 'voice-staging') return jsonResponse({ message: 'bad bucket' }, { ok: false, status: 400 });
+      if (typeof state.storageGetHook === 'function') await state.storageGetHook(name);
       const buffer = state.staging.get(name);
       return buffer ? binaryResponse(buffer) : notFoundResponse();
     }
@@ -599,6 +601,65 @@ test('start downloads and joins pieces, submits one STT-3.7 diarization job, sav
   assert.equal(state.calls.storageDelete.length, 0);
   assert.equal(state.calls.deleteTranscript.length, 0);
   assertNoSecretLeak(r);
+  const startLog = logs.find(line => line.includes('[AI Voice assembly] started'));
+  assert.ok(startLog, 'start logs a plain timing line');
+  assert.match(
+    startLog,
+    /^\[AI Voice assembly\] started status=queued pieces=2 downloadMs=\d+ joinMs=\d+ providerMs=\d+ totalMs=\d+$/,
+  );
+});
+
+test('multi-piece start downloads up to 6 pieces in parallel, joins in index order and logs timings', async () => {
+  const parts = Array.from({ length: 10 }, (_, i) => Buffer.from([i + 1, i + 101]));
+  const paths = seedStaging(parts);
+  let active = 0;
+  let maxActive = 0;
+  state.storageGetHook = async () => {
+    active += 1;
+    maxActive = Math.max(maxActive, active);
+    await new Promise(resolve => setTimeout(resolve, 15));
+    active -= 1;
+  };
+  const r = await call('POST', '/api/ai-voice/assembly/start', { ...validBody, pieceCount: parts.length });
+  assert.equal(r.status, 202);
+  assert.equal(r.body.success, true);
+  assert.equal(state.calls.storageGet.length, parts.length);
+  assert.deepEqual(
+    state.calls.storageGet.map(c => c.name).sort(),
+    paths.slice().sort(),
+    'every staging piece is downloaded once',
+  );
+  assert.equal(maxActive, 6, 'downloads are bounded to 6 at a time');
+  assert.equal(state.calls.upload.length, 1);
+  const wav = state.calls.upload[0].body;
+  assert.equal(wav.length, 44 + parts.length * 2);
+  assert.deepEqual(wav.subarray(44), Buffer.concat(parts), 'pieces are joined in index order');
+  assert.equal(state.calls.storageDelete.length, 0);
+  const startLog = logs.find(line => line.includes('[AI Voice assembly] started'));
+  assert.match(
+    startLog,
+    /^\[AI Voice assembly\] started status=queued pieces=10 downloadMs=\d+ joinMs=\d+ providerMs=\d+ totalMs=\d+$/,
+  );
+});
+
+test('missing piece in a multi-piece start returns 409, leaves staging untouched and starts no job', async () => {
+  const parts = Array.from({ length: 8 }, (_, i) => Buffer.from([i + 1]));
+  const paths = seedStaging(parts);
+  const missingPath = paths[3];
+  state.staging.delete(missingPath);
+  state.storageGetHook = async () => {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  };
+  const r = await call('POST', '/api/ai-voice/assembly/start', { ...validBody, pieceCount: parts.length });
+  assert.equal(r.status, 409);
+  assert.equal(r.body.error, 'AUDIO_PIECES_MISSING');
+  assert.equal(state.calls.upload.length, 0);
+  assert.equal(state.calls.transcript.length, 0);
+  assert.equal(state.calls.jobInserts.length, 0);
+  assert.equal(state.calls.storageDelete.length, 0);
+  for (const path of paths) {
+    assert.equal(state.staging.has(path), path !== missingPath, path);
+  }
 });
 
 test('start keeps provider processing status and defaults unknown provider status to queued', async () => {
@@ -784,7 +845,12 @@ test('status without a provider job id marks the job failed with a fixed code', 
 
 test('completed job stores ordered turns/language, cleans staging + provider, and repeat status is cached', async () => {
   const paths = seedStaging();
-  seedJob({ status: 'processing', provider_job_id: 'prov-job-1', language: 'en-IN' });
+  seedJob({
+    status: 'processing',
+    provider_job_id: 'prov-job-1',
+    language: 'en-IN',
+    created_at: new Date(Date.now() - 5000).toISOString(),
+  });
   const utterances = [
     { speaker: 'A', text: 'नमस्ते डॉक्टर साहेब', start: 0, end: 1200.4, speaker_confidence: 0.91 },
     { speaker: 'B', text: 'नमस्कार, मला दोन आठवड्यांपासून डोकेदुखी आहे', start: 1300, end: 4200.6, speaker_confidence: 0.88 },
@@ -827,6 +893,9 @@ test('completed job stores ordered turns/language, cleans staging + provider, an
   assert.equal(state.calls.deleteTranscript.length, 1);
   assert.equal(state.calls.deleteTranscript[0].id, 'prov-job-1');
   assert.equal(headerValue(state.calls.deleteTranscript[0].headers, 'authorization'), KEY);
+  const completedLog = logs.find(line => line.includes('[AI Voice assembly] completed'));
+  assert.ok(completedLog, 'completion logs a plain timing line');
+  assert.match(completedLog, /^\[AI Voice assembly\] completed turns=3 totalMs=\d+$/);
 
   const counts = {
     fetch: state.calls.fetchTranscript.length,
