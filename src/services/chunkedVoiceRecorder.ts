@@ -25,6 +25,11 @@ export interface RecorderUpdate extends QueueSummary {
   micLost: boolean;
 }
 
+export interface RecordedPiece {
+  index: number;
+  wav: Blob;
+}
+
 export type FinishResult =
   | { ok: true; text: string; unsure: number; dropped: number; language: string | null }
   | { ok: false; reason: 'nothing-heard' | 'pieces-failed' | 'not-set-up' | 'held'; failed: number; total: number };
@@ -185,6 +190,21 @@ export class ChunkedVoiceRecorder {
     this.queue.release();
     await this.queue.whenIdle();
     return this.result();
+  }
+
+  /**
+   * Ends the recording and returns the saved WAV pieces without sending them to /api/ai-voice/chunk.
+   * The queue stays held from the constructor; saved pieces remain on the device until `discard()`.
+   */
+  async stopRecording(): Promise<{ ok: true; pieces: RecordedPiece[] } | { ok: false; reason: 'nothing-heard' }> {
+    this.takePiece(this.chunker.flush());
+    this.release();
+    await Promise.allSettled([...this.saving.values()]);
+    const pieces = [...this.wavs.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([index, wav]) => ({ index, wav }));
+    if (pieces.length === 0) return { ok: false, reason: 'nothing-heard' };
+    return { ok: true, pieces };
   }
 
   /** Stops sending for now (the doctor chose "Finish later"); the saved pieces are sent when this recording is resumed. */

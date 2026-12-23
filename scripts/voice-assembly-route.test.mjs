@@ -391,18 +391,17 @@ test('voice status reports assemblyKeySet true/false and never leaks the key', a
   let r = await call('GET', '/api/ai-voice/status');
   assert.equal(r.status, 200);
   assert.deepEqual(Object.keys(r.body).sort(), [
-    'assemblyKeySet', 'geminiKeySet', 'labelMode', 'openaiKeySet', 'success', 'transcriber',
+    'assemblyKeySet', 'geminiKeySet', 'success', 'transcriber',
   ]);
   assert.equal(r.body.assemblyKeySet, true);
-  assert.equal(r.body.openaiKeySet, true);
-  assert.equal(r.body.transcriber, 'openai');
+  assert.equal(r.body.transcriber, 'assemblyai');
   assert.equal(r.raw.includes(KEY), false);
 
   process.env.ASSEMBLYAI_API_KEY = '';
   r = await call('GET', '/api/ai-voice/status');
   assert.equal(r.status, 200);
   assert.equal(r.body.assemblyKeySet, false);
-  assert.equal(r.body.openaiKeySet, true);
+  assert.equal(r.body.transcriber, 'assemblyai');
 });
 
 test('missing key returns 503 before any provider, storage or job call', async () => {

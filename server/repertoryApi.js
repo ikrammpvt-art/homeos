@@ -11,13 +11,14 @@ import { getAuditLogs, appendAuditLog } from './auditService.js';
 import { handleSheetsApi, handleGoogleCallback } from './sheetsApi.js';
 import { runSheetsSyncOnce } from './sheetsWorker.js';
 import { analyzeVoiceConsultationDynamically, analyzeVoiceWithGemini } from './aiVoiceSynthesizer.js';
-import { transcribeWithOpenAI, speechServicesSet } from './openaiSpeech.js';
+import { transcribeWithOpenAI } from './openaiSpeech.js';
 import { assemblyServicesSet } from './assemblySpeech.js';
 import { handleVoiceAssemblyApi } from './voiceAssemblyApi.js';
+import { handleVoiceAnalysisApi } from './voiceAnalysisApi.js';
 import { correctTranscript, MAX_TRANSCRIPT_CHARS } from './voiceCorrection.js';
 import { transcribeChunk, MAX_CHUNK_BODY_BYTES } from './voiceChunkApi.js';
-import { buildTranscript, isMeaningfulTranscript, voiceLabelMode, voiceTranscriber } from './voiceTranscript.js';
-import { checkGeminiKey, geminiApiKey } from './geminiModels.js';
+import { buildTranscript, isMeaningfulTranscript, voiceLabelMode } from './voiceTranscript.js';
+import { geminiApiKey } from './geminiModels.js';
 import { MAX_VOICE_DRAFT_CHARS, refineVoiceDraft } from './voiceDraftRefiner.js';
 import { 
   getWhatsAppConfig, 
@@ -387,6 +388,35 @@ async function handleRequest(req, res, next) {
   }
 
   try {
+    // Legacy GPT speech/draft routes are disabled for every request. The voice screen now uses
+    // AssemblyAI recordings and reviewed transcript analysis; older browser bundles get a clear 410.
+    if (
+      req.method === 'POST' &&
+      (pathname === '/api/ai-voice/chunk' ||
+        pathname === '/api/ai-voice-analyze' ||
+        pathname === '/api/ai-voice/correct' ||
+        pathname === '/api/ai-voice/refine')
+    ) {
+      sendJson(410, {
+        success: false,
+        disabled: true,
+        error: 'GPT transcription is disabled. The voice screen now uses AssemblyAI.',
+      });
+      return;
+    }
+
+    // 0v. Voice reviewed-transcript case analysis and verified remedy comparison (see voiceAnalysisApi.js).
+    if (pathname === '/api/ai-voice/analyze-case' || pathname === '/api/ai-voice/compare-remedies') {
+      let analysisDb = null;
+      try {
+        analysisDb = getDatabase();
+      } catch {
+        analysisDb = null;
+      }
+      await handleVoiceAnalysisApi(req, res, pathname, sendJson, readJsonBody, analysisDb);
+      return;
+    }
+
     // 0e. Medical Audit Trail Endpoints
     if (pathname === '/api/audit-logs' && req.method === 'GET') {
       const clinicCode = req.auth.clinicCode;
@@ -1152,19 +1182,13 @@ async function handleRequest(req, res, next) {
 
     // 11b. Which parts of the voice chain are switched on (yes/no only, never a key). Same role rule as the voice route.
     if (pathname === '/api/ai-voice/status' && req.method === 'GET') {
-      res.setHeader('Content-Type', 'application/json');
       const gemini = geminiApiKey();
-      // ?check=1 asks Google once whether it accepts the key (status code and Google's short reason only).
-      const geminiCheck = url.searchParams.get('check') === '1' ? await checkGeminiKey({ apiKey: gemini }) : undefined;
-      res.end(JSON.stringify({
+      sendJson(200, {
         success: true,
-        openaiKeySet: speechServicesSet().openai,
         assemblyKeySet: assemblyServicesSet().assemblyai,
         geminiKeySet: !!gemini && gemini !== 'OFFLINE',
-        labelMode: voiceLabelMode(),
-        transcriber: voiceTranscriber(),
-        ...(geminiCheck ? { geminiCheck } : {}),
-      }));
+        transcriber: 'assemblyai',
+      });
       return;
     }
 
