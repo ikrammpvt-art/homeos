@@ -1,5 +1,13 @@
 import { supabase } from './supabaseClient';
-import { isValidPhotoPath } from '../utils/photoPath';
+import { isValidPhotoPath, safePatientPhotoSrc } from '../utils/photoPath';
+
+const SUPABASE_ORIGIN = (() => {
+  try {
+    return new URL(String(import.meta.env.VITE_SUPABASE_URL || '')).origin;
+  } catch {
+    return '';
+  }
+})();
 
 // Uses the shared signed-in client. The patient-photos bucket is private: a photo can be
 // uploaded or viewed only by a member of the same clinic, and the first folder in its path
@@ -16,24 +24,11 @@ function getSupabaseClient() {
 
 /**
  * Validates and normalizes photo source for rendering.
- * Supports:
- * 1. Cloud URLs: "https://.../patient-photos/..."
- * 2. Legacy Base64: "data:image/jpeg;base64,..."
- * 3. Relative or local object URLs: "blob:...", "/uploads/..."
+ * Allows the configured Supabase project URLs, compact base64 images, local blob previews
+ * and same-origin paths only.
  */
 export function getPatientPhotoSrc(photoUrl?: string | null): string | null {
-  if (!photoUrl || typeof photoUrl !== 'string') return null;
-  const trimmed = photoUrl.trim();
-  if (
-    trimmed.startsWith('https://') ||
-    trimmed.startsWith('http://') ||
-    trimmed.startsWith('data:image/') ||
-    trimmed.startsWith('blob:') ||
-    trimmed.startsWith('/')
-  ) {
-    return trimmed;
-  }
-  return null;
+  return safePatientPhotoSrc(photoUrl, SUPABASE_ORIGIN);
 }
 
 /**

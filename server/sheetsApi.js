@@ -321,8 +321,12 @@ export async function handleSheetsApi(req, res, pathname, sendJson, readJsonBody
       }
       const meta = await sheets.info(row.spreadsheet_id);
       sendJson(200, { success: true, title: meta.title || title });
-    } catch (err) {
-      sendJson(502, { success: false, error: 'GOOGLE_FAILED', message: `Google said: ${String(err.message || err).slice(0, 200)}` });
+    } catch {
+      sendJson(502, {
+        success: false,
+        error: 'GOOGLE_FAILED',
+        message: 'Google did not accept the sheet change. Try again or reconnect the sheet.',
+      });
     }
     return true;
   }

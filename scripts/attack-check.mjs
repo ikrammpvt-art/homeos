@@ -6,6 +6,7 @@
 // Never touches PEACE or any real clinic. Sends no WhatsApp, Sheets or AI calls, and no load tests.
 import http from 'node:http';
 import net from 'node:net';
+import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createClient } from '@supabase/supabase-js';
@@ -259,6 +260,8 @@ async function main() {
   console.log('\n5. Removed, suspended and brand-new accounts');
   const exDoc = await makeUser('exDoc');
   await admin.from('clinic_members').insert({ clinic_id: clinicA, user_id: exDoc.id, role: 'doctor' });
+  const warmEx = await call('GET', '/api/stats', { token: exDoc.token });
+  check('an active doctor can load repertory stats (warms the identity memory)', warmEx.status === 200, `status=${warmEx.status}`);
   const { data: before } = await exDoc.client.from('patients').select('id').eq('clinic_id', clinicA);
   await admin.from('clinic_members').delete().eq('clinic_id', clinicA).eq('user_id', exDoc.id);
   const { data: after } = await exDoc.client.from('patients').select('id').eq('clinic_id', clinicA);
@@ -267,9 +270,13 @@ async function main() {
   check('a removed doctor cannot add patients', !!eExIns);
   const r1 = await call('GET', '/api/staff', { token: exDoc.token });
   check('a removed doctor is refused by the server', r1.status === 401 || r1.status === 403, `status=${r1.status}`);
+  const rExSensitive = await call('GET', '/api/ai-voice/status', { token: exDoc.token });
+  check('a removed doctor is refused on sensitive routes even after a cached repertory call', rExSensitive.status === 401 || rExSensitive.status === 403, `status=${rExSensitive.status}`);
 
   const susDoc = await makeUser('susDoc');
   await admin.from('clinic_members').insert({ clinic_id: clinicA, user_id: susDoc.id, role: 'doctor' });
+  const warmSus = await call('GET', '/api/stats', { token: susDoc.token });
+  check('an active doctor can load repertory stats before suspension (warms the identity memory)', warmSus.status === 200, `status=${warmSus.status}`);
   await admin.from('suspended_users').insert({ user_id: susDoc.id });
   const { data: susRead } = await susDoc.client.from('patients').select('id').eq('clinic_id', clinicA);
   check('a suspended doctor reads 0 patients', (susRead || []).length === 0);
@@ -279,7 +286,7 @@ async function main() {
   const { data: stillSus } = await admin.from('suspended_users').select('user_id').eq('user_id', susDoc.id);
   check('a suspended person cannot lift their own suspension', (stillSus || []).length === 1);
   const r2 = await call('GET', '/api/sheets/status', { token: susDoc.token });
-  check('a suspended doctor is refused by the server', r2.status === 401 || r2.status === 403, `status=${r2.status}`);
+  check('a suspended doctor is refused by the server even after a cached repertory call', r2.status === 401 || r2.status === 403, `status=${r2.status}`);
 
   const anon = createClient(URL_, PUB, opts);
   const signEmail = `signup-${tag}@attack-check.invalid`;
@@ -385,14 +392,23 @@ async function main() {
   check('guessing PINs is stopped (lock or rate limit within 40 tries)', sawLimit && !wrongOk);
   resetRateLimits?.();
 
-  const aud = await call('POST', '/api/audit-logs', { token: recA.token, body: { action: 'ADMIN_WIPE', details: 'x'.repeat(5000), severity: 'security' } });
-  const audRead = await call('GET', '/api/audit-logs?limit=100000', { token: ownA.token });
-  check('audit log details are cut to a safe length', !audRead.text.includes('x'.repeat(1001)));
-  check('the audit list size is capped', (audRead.json?.logs?.length ?? 0) <= 500, `got ${audRead.json?.logs?.length}`);
-  const audBad = await call('POST', '/api/audit-logs', { token: recA.token, body: { action: '<img src=x onerror=alert(1)>', details: 'x' } });
-  check('an audit action must be a short machine token', audBad.status === 400 && audBad.json?.error === 'BAD_ACTION', `status=${audBad.status}`);
-  check('front desk cannot read the audit log', [401, 403].includes((await call('GET', '/api/audit-logs', { token: recA.token })).status));
-  void aud;
+  const auditPath = new URL('../data/audit_logs.json', import.meta.url);
+  const auditBackup = fs.existsSync(auditPath) ? fs.readFileSync(auditPath) : null;
+  try {
+    const aud = await call('POST', '/api/audit-logs', { token: ownA.token, body: { action: 'ADMIN_WIPE', details: 'x'.repeat(5000), severity: 'security' } });
+    check('an owner can post an audit log', aud.status === 200, `status=${aud.status}`);
+    const audRead = await call('GET', '/api/audit-logs?limit=100000', { token: ownA.token });
+    check('audit log details are cut to a safe length', !audRead.text.includes('x'.repeat(1001)));
+    check('the audit list size is capped', (audRead.json?.logs?.length ?? 0) <= 500, `got ${audRead.json?.logs?.length}`);
+    const audRec = await call('POST', '/api/audit-logs', { token: recA.token, body: { action: 'ADMIN_WIPE', details: 'x' } });
+    check('front desk cannot post to the audit log', audRec.status === 403, `status=${audRec.status}`);
+    const audBad = await call('POST', '/api/audit-logs', { token: ownA.token, body: { action: '<img src=x onerror=alert(1)>', details: 'x' } });
+    check('an audit action must be a short machine token', audBad.status === 400 && audBad.json?.error === 'BAD_ACTION', `status=${audBad.status}`);
+    check('front desk cannot read the audit log', [401, 403].includes((await call('GET', '/api/audit-logs', { token: recA.token })).status));
+  } finally {
+    if (auditBackup) fs.writeFileSync(auditPath, auditBackup);
+    else if (fs.existsSync(auditPath)) fs.unlinkSync(auditPath);
+  }
 
   const aiAnon = await call('POST', '/api/ai-voice-analyze', { body: { audioBase64: 'AAAA' } });
   check('AI voice needs a sign-in', aiAnon.status === 401);

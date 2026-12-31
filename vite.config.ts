@@ -55,8 +55,16 @@ export default defineConfig({
   ],
   server: {
     port: 3000,
-    host: true,
-    allowedHosts: true,
+    // Local development only: never expose the dev server (or workspace files) to the LAN.
+    host: '127.0.0.1',
+    allowedHosts: ['localhost', '127.0.0.1'],
+    fs: {
+      deny: [
+        '.env', '.env.*', '*.{crt,pem}', '**/.git/**',
+        'data/**', 'server/**', 'scripts/**', 'supabase/**', 'deploy/**', 'backups/**',
+        '**/*.db', '**/*.db-*', '**/*.sql', '**/*.hosbk',
+      ],
+    },
   },
   build: {
     target: 'es2022',

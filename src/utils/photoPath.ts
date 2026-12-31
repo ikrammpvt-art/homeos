@@ -9,3 +9,29 @@ const PHOTO_PATH_RE = new RegExp(`^${UUID}/${UUID}\\.(?:jpe?g|png|webp)$`, 'i');
 export function isValidPhotoPath(path: unknown): path is string {
   return typeof path === 'string' && PHOTO_PATH_RE.test(path);
 }
+
+const SAFE_DATA_PHOTO_RE = /^data:image\/(?:jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=\s]+$/i;
+
+/**
+ * Only allow photo sources the app itself creates: a local blob preview, a same-origin path,
+ * a compact base64 image, or a URL on the configured Supabase project. A patient record written
+ * by someone else cannot make the browser load a tracker image from an arbitrary host.
+ */
+export function safePatientPhotoSrc(value: unknown, supabaseOrigin?: string): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('blob:')) return trimmed;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+  if (SAFE_DATA_PHOTO_RE.test(trimmed)) return trimmed;
+  if (trimmed.startsWith('https://') && supabaseOrigin) {
+    try {
+      const url = new URL(trimmed);
+      const allowed = new URL(supabaseOrigin);
+      if (allowed.protocol === 'https:' && url.origin === allowed.origin) return trimmed;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}

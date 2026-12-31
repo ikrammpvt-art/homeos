@@ -21,10 +21,10 @@ jobs:
       SUPABASE_A_SECRET_KEY: ${{ secrets.SUPABASE_A_SECRET_KEY }}
       BACKUP_PUBLIC_KEY: ${{ secrets.BACKUP_PUBLIC_KEY }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           # Always the newest 22.x patch (not an older copy cached on the runner).
@@ -34,7 +34,7 @@ jobs:
       - name: Make the encrypted backup
         run: node scripts/backup-db.mjs --out backups
       - name: Keep it for 90 days
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: homeos-backup-${{ github.run_id }}
           path: backups/*.hosbk

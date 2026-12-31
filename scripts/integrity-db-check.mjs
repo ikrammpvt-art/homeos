@@ -54,8 +54,8 @@ try {
     '0017_helpdesk.sql', '0018_review_fixes.sql', '0021_patient_hp_id.sql',
     '0023_doctor_clinic_profiles.sql', '0024_security_integrity.sql',
     '0025_security_function_hardening.sql', '0026_activation_pin_expiry.sql',
-    '0027_ownership_guards.sql']);
-  check(true, 'migrations compile through 0024');
+    '0027_ownership_guards.sql', '0028_receptionist_visit_guard.sql']);
+  check(true, 'migrations compile through 0028');
 
   for (const id of [owner, other, stranger]) {
     await db.query('insert into auth.users(id,email) values ($1,$2)', [id, `${id}@example.invalid`]);

@@ -3,7 +3,7 @@ import path from 'path';
 import crypto from 'node:crypto';
 import fs from 'fs';
 import zlib from 'zlib';
-import { authenticateRequest, isPublicRoute, isAllowed, isPlatformAdmin, verifyMetaSignature, allowedOrigin, rateLimit, limitFor, clientIp, forgetUser } from './authGate.js';
+import { authenticateRequest, canUseAuthCache, isPublicRoute, isAllowed, isPlatformAdmin, verifyMetaSignature, allowedOrigin, rateLimit, limitFor, clientIp, forgetUser } from './authGate.js';
 import { activateWithPin } from './accessPins.js';
 import { handleAdminApi } from './adminApi.js';
 import { listStaff, createStaff, removeStaff, resetStaffPin } from './staffAdmin.js';
@@ -240,7 +240,10 @@ async function handleRequest(req, res, next) {
   // Auth gate: every other route needs a verified Supabase session. Identity,
   // clinic and role come from the clinic_members table, never from request headers or bodies.
   if (!isPublicRoute(pathname)) {
-    const result = await authenticateRequest(req, { allowUnactivated: pathname === '/api/access/activate', fresh: pathname.startsWith('/api/admin') || pathname.startsWith('/api/staff') });
+    const result = await authenticateRequest(req, {
+      allowUnactivated: pathname === '/api/access/activate',
+      fresh: !canUseAuthCache(pathname),
+    });
     if (!result.ok) {
       // Many failed sign-ins from one address: slow them down (each one costs a Supabase call).
       const bad = result.status === 401 ? rateLimit(`bad-auth:${clientIp(req)}`, 30) : { ok: true };

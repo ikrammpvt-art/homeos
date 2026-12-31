@@ -15,6 +15,7 @@ import {
   combineWavPieces,
   turnsFromAssemblyResult,
 } from './assemblySpeech.js';
+import { romanizeTurns } from './transliterateTranscript.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_BODY_BYTES = 16 * 1024;
@@ -23,6 +24,10 @@ const MAX_RESULT_BYTES = 4 * 1024 * 1024;
 const NOT_SET_UP_MESSAGE = 'The speech service is not set up on the server.';
 const START_RETRY_AFTER_SECONDS = 20;
 const DOWNLOAD_CONCURRENCY = 6;
+const OPEN_JOB_FILTER = '&status=in.(uploading,queued,processing)';
+// One status poll per job at a time in this server process. DB writes are also guarded by status
+// so a late failure can never overwrite a completed job from another process.
+const activeStatusJobs = new Set();
 
 const isUuid = value => typeof value === 'string' && UUID_RE.test(value);
 
@@ -59,13 +64,16 @@ export async function cleanupStaging(job) {
   }
 }
 
-async function patchJob(jobId, fields) {
+async function patchJob(jobId, fields, { onlyOpen = false } = {}) {
   try {
-    const r = await sbRequest(`/rest/v1/voice_diarization_jobs?id=eq.${encodeURIComponent(jobId)}`, {
-      method: 'PATCH',
-      headers: { Prefer: 'return=minimal' },
-      body: fields,
-    });
+    const r = await sbRequest(
+      `/rest/v1/voice_diarization_jobs?id=eq.${encodeURIComponent(jobId)}${onlyOpen ? OPEN_JOB_FILTER : ''}`,
+      {
+        method: 'PATCH',
+        headers: { Prefer: 'return=minimal' },
+        body: fields,
+      },
+    );
     return !!r?.ok;
   } catch {
     return false;
@@ -76,7 +84,38 @@ async function markJobFailed(jobId, errorCode) {
   return patchJob(jobId, {
     status: 'failed',
     error_code: String(errorCode || 'PROVIDER_ERROR').slice(0, 80),
+  }, { onlyOpen: true });
+}
+
+// Keeps the native-script text on the temporary job row so the saved transcript can hold both versions.
+function storeTurnsWithOriginals(nativeTurns, convertedTurns) {
+  if (!Array.isArray(convertedTurns) || convertedTurns.length !== nativeTurns.length) return nativeTurns;
+  return convertedTurns.map((turn, index) => {
+    const source = nativeTurns[index];
+    if (source && source.text !== turn.text) return { ...turn, originalText: source.text };
+    return turn;
   });
+}
+
+// Public response fields: `turns` is the English-letter version, `originalTurns` is included only when it differs.
+function completedTurnsPayload(storedTurns) {
+  const list = Array.isArray(storedTurns) ? storedTurns : [];
+  const turns = [];
+  const originalTurns = [];
+  let hasOriginal = false;
+  for (const entry of list) {
+    if (!entry || typeof entry !== 'object') continue;
+    const { originalText, ...turn } = entry;
+    if (typeof originalText === 'string' && originalText !== turn.text) {
+      turns.push(turn);
+      originalTurns.push({ ...turn, text: originalText });
+      hasOriginal = true;
+    } else {
+      turns.push(turn);
+      originalTurns.push(turn);
+    }
+  }
+  return hasOriginal ? { turns, originalTurns } : { turns };
 }
 
 function startFailure(err) {
@@ -361,7 +400,7 @@ async function handleStatus(req, res, sendJson) {
     sendJson(200, {
       success: true,
       status: 'completed',
-      turns: job.result_turns || [],
+      ...completedTurnsPayload(job.result_turns),
       language: job.result_language || job.language || '',
       model: ASSEMBLY_MODEL,
     });
@@ -380,6 +419,20 @@ async function handleStatus(req, res, sendJson) {
     return true;
   }
 
+  const lockKey = `${clinicId}:${rowId}`;
+  if (activeStatusJobs.has(lockKey)) {
+    sendJson(200, { success: true, status: 'processing' });
+    return true;
+  }
+  activeStatusJobs.add(lockKey);
+  try {
+    return await pollPendingJob({ job, rowId, currentStatus, sendJson });
+  } finally {
+    activeStatusJobs.delete(lockKey);
+  }
+}
+
+async function pollPendingJob({ job, rowId, currentStatus, sendJson }) {
   const providerJobId = typeof job.provider_job_id === 'string' ? job.provider_job_id.trim() : '';
   if (!providerJobId) {
     await markJobFailed(rowId, 'PROVIDER_ERROR');
@@ -441,8 +494,27 @@ async function handleStatus(req, res, sendJson) {
       sendJson(200, { success: true, status: 'failed', errorCode: 'NO_SPEECH' });
       return true;
     }
+    const romanizeStarted = Date.now();
+    let convertedTurns = turns;
+    try {
+      const romanized = await romanizeTurns(turns);
+      if (romanized && Array.isArray(romanized.turns)) convertedTurns = romanized.turns;
+      if (romanized?.converted > 0 || romanized?.reason) {
+        const reasonPart = romanized?.reason ? ` reason=${romanized.reason}` : '';
+        console.log(
+          `[AI Voice romanize] converted=${romanized.converted}/${turns.length}${reasonPart} ms=${Date.now() - romanizeStarted}`,
+        );
+      }
+    } catch {
+      convertedTurns = turns;
+    }
+    let storedTurns = storeTurnsWithOriginals(turns, convertedTurns);
+    if (Buffer.byteLength(JSON.stringify(storedTurns), 'utf8') > MAX_RESULT_BYTES) {
+      const hasOriginals = storedTurns.some(turn => turn && typeof turn.originalText === 'string');
+      if (hasOriginals) storedTurns = turns;
+    }
     const resultLanguage = String(result.language_code || result.language || job.language || '').slice(0, 32);
-    const bytes = Buffer.byteLength(JSON.stringify(turns), 'utf8');
+    const bytes = Buffer.byteLength(JSON.stringify(storedTurns), 'utf8');
     if (bytes > MAX_RESULT_BYTES) {
       await markJobFailed(rowId, 'RESULT_TOO_LARGE');
       await cleanupStaging(job);
@@ -453,11 +525,11 @@ async function handleStatus(req, res, sendJson) {
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
     const saved = await patchJob(rowId, {
       status: 'completed',
-      result_turns: turns,
+      result_turns: storedTurns,
       result_language: resultLanguage,
       error_code: null,
       expires_at: expiresAt,
-    });
+    }, { onlyOpen: true });
     if (!saved) {
       // Keep provider/staging audio until the result is safely stored; next poll can retry.
       sendJson(502, { success: false, retry: true, error: 'The result could not be saved. Try again.' });
@@ -473,7 +545,7 @@ async function handleStatus(req, res, sendJson) {
     sendJson(200, {
       success: true,
       status: 'completed',
-      turns,
+      ...completedTurnsPayload(storedTurns),
       language: resultLanguage,
       model: ASSEMBLY_MODEL,
     });

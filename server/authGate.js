@@ -31,6 +31,24 @@ const DEFAULT_ROLES = ['owner', 'doctor'];
 const CACHE_MS = 30 * 1000;
 const cache = new Map(); // token -> { expires, identity }
 
+// Only clinic-independent repertory reads may use the 30-second identity memory. Every route that
+// touches patient data, secret-key work, writes or sessions re-checks the person freshly, so a
+// suspension or removal on another server copy takes effect on the very next request.
+const AUTH_CACHE_PATHS = new Set([
+  '/api/stats',
+  '/api/chapters',
+  '/api/tree-topics',
+  '/api/tree-subrubrics',
+  '/api/rubrics',
+  '/api/rubric-details',
+  '/api/remedies/search',
+  '/api/audio/recording-16',
+]);
+
+export function canUseAuthCache(pathname) {
+  return AUTH_CACHE_PATHS.has(pathname) || pathname.startsWith('/api/materia-medica/');
+}
+
 function supabaseConfig() {
   const url = optionalEnv('SUPABASE_A_URL').replace(/\/+$/, '');
   const secretKey = optionalEnv('SUPABASE_A_SECRET_KEY');
@@ -95,8 +113,8 @@ export async function authenticateRequest(req, { allowUnactivated = false, fresh
     return { ok: false, status: 401, error: 'AUTH_REQUIRED' };
   }
 
-  // fresh = skip the 30-second memory of who this is. Used for admin and staff routes, so a removed admin
-  // or a suspended person is refused at once even on a server copy that remembered them.
+  // fresh = skip the 30-second memory of who this is. Used for sensitive routes (admin, staff, clinical,
+  // Sheets, voice, writes), so a removed or suspended person is refused at once on every server copy.
   let entry = fresh ? undefined : cache.get(token);
   if (!entry || entry.expires < Date.now()) {
     try {
@@ -115,17 +133,21 @@ export async function authenticateRequest(req, { allowUnactivated = false, fresh
         return { ok: false, status: 403, error: 'ACCOUNT_SUSPENDED' };
       }
 
-      const memRes = await fetch(
-        `${cfg.url}/rest/v1/clinic_members?user_id=eq.${encodeURIComponent(user.id)}&select=role,clinic_id,clinics(code,name)`,
-        {
-          headers: { apikey: cfg.secretKey, Authorization: `Bearer ${cfg.secretKey}` },
-          signal: AbortSignal.timeout(8000),
-        }
-      );
-      if (!memRes.ok) {
+      const lookup = path => fetch(`${cfg.url}/rest/v1/${path}`, {
+        headers: { apikey: cfg.secretKey, Authorization: `Bearer ${cfg.secretKey}` },
+        signal: AbortSignal.timeout(8000),
+      });
+      const [memRes, adminRes, actRes, susRes] = await Promise.all([
+        lookup(`clinic_members?user_id=eq.${encodeURIComponent(user.id)}&select=role,clinic_id,clinics(code,name)`),
+        lookup(`platform_admins?user_id=eq.${encodeURIComponent(user.id)}&select=user_id`),
+        lookup(`access_pins?activated_user_id=eq.${encodeURIComponent(user.id)}&select=email&limit=1`),
+        // Suspended by an admin (table suspended_users, migration 0011): refused on every route.
+        lookup(`suspended_users?user_id=eq.${encodeURIComponent(user.id)}&select=user_id&limit=1`),
+      ]);
+      if (!memRes.ok || !adminRes.ok || !susRes.ok) {
         return { ok: false, status: 503, error: 'AUTH_LOOKUP_FAILED' };
       }
-      const rows = await memRes.json();
+      const [rows, adminRows, susRows] = await Promise.all([memRes.json(), adminRes.json(), susRes.json()]);
       const memberships = (Array.isArray(rows) ? rows : [])
         .filter(r => r.clinics?.code)
         .map(r => ({
@@ -135,47 +157,15 @@ export async function authenticateRequest(req, { allowUnactivated = false, fresh
           role: r.role,
         }));
 
-      const adminRes = await fetch(
-        `${cfg.url}/rest/v1/platform_admins?user_id=eq.${encodeURIComponent(user.id)}&select=user_id`,
-        {
-          headers: { apikey: cfg.secretKey, Authorization: `Bearer ${cfg.secretKey}` },
-          signal: AbortSignal.timeout(8000),
-        }
-      );
-      if (!adminRes.ok) {
-        return { ok: false, status: 503, error: 'AUTH_LOOKUP_FAILED' };
-      }
-      const adminRows = await adminRes.json();
-
       const isAdmin = Array.isArray(adminRows) && adminRows.length > 0;
       let activated = isAdmin;
       if (!activated) {
-        const actRes = await fetch(
-          `${cfg.url}/rest/v1/access_pins?activated_user_id=eq.${encodeURIComponent(user.id)}&select=email&limit=1`,
-          {
-            headers: { apikey: cfg.secretKey, Authorization: `Bearer ${cfg.secretKey}` },
-            signal: AbortSignal.timeout(8000),
-          }
-        );
         if (!actRes.ok) {
           return { ok: false, status: 503, error: 'AUTH_LOOKUP_FAILED' };
         }
         const actRows = await actRes.json();
         activated = Array.isArray(actRows) && actRows.length > 0;
       }
-
-      // Suspended by an admin (table suspended_users, migration 0011): refused on every route.
-      const susRes = await fetch(
-        `${cfg.url}/rest/v1/suspended_users?user_id=eq.${encodeURIComponent(user.id)}&select=user_id&limit=1`,
-        {
-          headers: { apikey: cfg.secretKey, Authorization: `Bearer ${cfg.secretKey}` },
-          signal: AbortSignal.timeout(8000),
-        }
-      );
-      if (!susRes.ok) {
-        return { ok: false, status: 503, error: 'AUTH_LOOKUP_FAILED' };
-      }
-      const susRows = await susRes.json();
 
       entry = {
         isPlatformAdmin: isAdmin,

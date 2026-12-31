@@ -16,6 +16,7 @@ delete process.env.GEMINI_API_KEY;
 
 const { handleRepertoryApi } = await import('../server/repertoryApi.js');
 const { resetRateLimits, limitFor } = await import('../server/authGate.js');
+const { resetGeminiModelCache } = await import('../server/geminiModels.js');
 
 const KEY = 'super-secret-assembly-key';
 const BASE = 'https://assembly.fake.test';
@@ -101,7 +102,11 @@ function resetState() {
       visits: [], jobInserts: [], jobPatches: [], jobSelects: [],
       storageGet: [], storageDelete: [],
       upload: [], transcript: [], fetchTranscript: [], deleteTranscript: [],
+      geminiModels: [], gemini: [],
     },
+    geminiMode: 'ok',
+    geminiAnswer: null,
+    geminiHold: null,
     assembly: {
       upload: () => jsonResponse({ upload_url: 'https://cdn.assembly.fake/upload/1' }),
       submit: () => jsonResponse({ id: 'prov-job-1', status: 'queued' }),
@@ -232,8 +237,54 @@ globalThis.fetch = async (rawUrl, opts = {}) => {
     }
   }
 
+  if (url.origin === 'https://generativelanguage.googleapis.com') {
+    if (url.pathname === '/v1beta/models' && method === 'GET') {
+      state.calls.geminiModels.push({ url: String(rawUrl), headers });
+      return jsonResponse({
+        models: [{
+          name: 'models/gemini-2.5-flash',
+          supportedGenerationMethods: ['generateContent'],
+          outputTokenLimit: 65536,
+        }],
+      });
+    }
+    if (url.pathname.endsWith(':generateContent') && method === 'POST') {
+      state.calls.gemini.push({ url: String(rawUrl), headers, body: JSON.parse(opts.body) });
+      if (typeof state.geminiHold === 'function') await state.geminiHold();
+      if (state.geminiMode === 'http-error') {
+        return jsonResponse({
+          error: { message: `secret-provider-detail ${KEY}`, status: 'INTERNAL' },
+        }, { ok: false, status: 503 });
+      }
+      if (state.geminiMode === 'bad-json') {
+        return jsonResponse({
+          candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'not json secret-provider-detail' }] } }],
+        });
+      }
+      const text = typeof state.geminiAnswer === 'string'
+        ? state.geminiAnswer
+        : JSON.stringify(state.geminiAnswer);
+      return jsonResponse({
+        candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }],
+      });
+    }
+  }
+
   throw new Error(`unexpected fetch in test: ${method} ${rawUrl}`);
 };
+
+async function withGeminiKey(fn) {
+  const prev = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = 'super-secret-gemini-key';
+  resetGeminiModelCache();
+  try {
+    return await fn();
+  } finally {
+    if (prev === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = prev;
+    resetGeminiModelCache();
+  }
+}
 
 function fakeReq(method, url, body, token = 'doctor') {
   const chunks = body === undefined ? [] : [Buffer.from(typeof body === 'string' ? body : JSON.stringify(body))];
@@ -961,6 +1012,10 @@ test('provider error status fails PROVIDER_ERROR, cleans up, and never leaks pro
   assert.deepEqual(r.body, { success: true, status: 'failed', errorCode: 'PROVIDER_ERROR' });
   assertNoSecretLeak(r);
   assert.deepEqual(state.calls.jobPatches[0].body, { status: 'failed', error_code: 'PROVIDER_ERROR' });
+  assert.ok(
+    state.calls.jobPatches[0].url.includes('status=in.(uploading,queued,processing)'),
+    'failure PATCH only touches open jobs, never a completed job',
+  );
   assert.deepEqual(state.calls.storageDelete[0].prefixes, paths);
   assert.equal(state.calls.deleteTranscript.length, 1);
 });
@@ -1004,4 +1059,227 @@ test('status network error and provider 5xx return 502 retry and leave the job u
   assert.equal(state.jobs.get(JOB_ID).status, 'processing');
   assert.equal(state.calls.storageDelete.length, 0);
   assert.equal(state.staging.has(paths[0]), true);
+});
+
+test('completed job romanizes non-Latin turns through Gemini, keeps originals, and caches both', async () => {
+  await withGeminiKey(async () => {
+    const paths = seedStaging();
+    seedJob({ status: 'processing', provider_job_id: 'prov-job-1', language: 'en-IN' });
+    const utterances = [
+      { speaker: 'A', text: 'नमस्ते डॉक्टर साहेब', start: 0, end: 1200, speaker_confidence: 0.91 },
+      { speaker: 'B', text: 'मुझे fever भी है', start: 1300, end: 2400 },
+      { speaker: 'A', text: 'Take rest', start: 2500, end: 3100 },
+    ];
+    state.assembly.fetch = () => jsonResponse({
+      id: 'prov-job-1', status: 'completed', language_code: 'hi', utterances,
+    });
+    state.geminiAnswer = JSON.stringify({
+      turns: [
+        { id: 'turn-1', text: 'Namaste doctor sahab' },
+        { id: 'turn-2', text: 'Mujhe fever bhi hai' },
+      ],
+    });
+
+    const r = await call('GET', `/api/ai-voice/assembly/status?jobId=${JOB_ID}`);
+    assert.equal(r.status, 200);
+    assert.equal(r.raw.includes('super-secret-gemini-key'), false);
+    assertNoSecretLeak(r);
+    const nativeTurns = [
+      { id: 'turn-1', speakerId: '1', role: 'unknown', text: 'नमस्ते डॉक्टर साहेब', startMs: 0, endMs: 1200, speakerConfidence: 0.91 },
+      { id: 'turn-2', speakerId: '2', role: 'unknown', text: 'मुझे fever भी है', startMs: 1300, endMs: 2400 },
+      { id: 'turn-3', speakerId: '1', role: 'unknown', text: 'Take rest', startMs: 2500, endMs: 3100 },
+    ];
+    const romanizedTurns = [
+      { ...nativeTurns[0], text: 'Namaste doctor sahab' },
+      { ...nativeTurns[1], text: 'Mujhe fever bhi hai' },
+      nativeTurns[2],
+    ];
+    assert.deepEqual(r.body, {
+      success: true,
+      status: 'completed',
+      turns: romanizedTurns,
+      originalTurns: nativeTurns,
+      language: 'hi',
+      model: 'assemblyai-stt-3-7',
+    });
+
+    assert.equal(state.calls.geminiModels.length, 1);
+    assert.equal(state.calls.gemini.length, 1);
+    const request = state.calls.gemini[0];
+    assert.equal(request.url.includes('super-secret-gemini-key'), false);
+    assert.equal(headerValue(request.headers, 'x-goog-api-key'), 'super-secret-gemini-key');
+    assert.equal(request.body.generationConfig.temperature, 0);
+    assert.equal(request.body.generationConfig.thinkingConfig.thinkingBudget, 0);
+    assert.equal(request.body.generationConfig.responseMimeType, 'application/json');
+    const prompt = request.body.contents[0].parts[0].text;
+    assert.match(prompt, /Never translate/);
+    assert.match(prompt, /नमस्ते डॉक्टर साहेब/);
+    assert.match(prompt, /मुझे fever भी है/);
+    assert.equal(prompt.includes('Take rest'), false, 'English-only turn is not sent to Gemini');
+
+    assert.equal(state.calls.jobPatches.length, 1);
+    assert.deepEqual(state.calls.jobPatches[0].body.result_turns, [
+      { ...romanizedTurns[0], originalText: nativeTurns[0].text },
+      { ...romanizedTurns[1], originalText: nativeTurns[1].text },
+      romanizedTurns[2],
+    ]);
+    assert.equal(state.calls.storageDelete.length, 1);
+    assert.deepEqual(state.calls.storageDelete[0].prefixes, paths);
+    assert.equal(state.calls.deleteTranscript.length, 1);
+    assert.equal(logs.join('\n').includes('super-secret-gemini-key'), false);
+    assert.equal(logs.join('\n').includes('नमस्ते'), false, 'logs never include patient text');
+
+    const geminiCalls = state.calls.gemini.length;
+    const cached = await call('GET', `/api/ai-voice/assembly/status?jobId=${JOB_ID}`);
+    assert.equal(cached.status, 200);
+    assert.deepEqual(cached.body, r.body);
+    assert.equal(state.calls.gemini.length, geminiCalls, 'cached status does not call Gemini again');
+  });
+});
+
+test('completed job keeps native turns when Gemini fails or its answer fails validation', async () => {
+  const nativeTurn = {
+    id: 'turn-1', speakerId: '1', role: 'unknown', text: 'मेरा BP 120/80 है', startMs: 0, endMs: 900,
+  };
+  await withGeminiKey(async () => {
+    const scenarios = [
+      { name: 'provider error', mode: 'http-error', answer: null },
+      { name: 'bad json', mode: 'bad-json', answer: null },
+      { name: 'changed number', mode: 'ok', answer: JSON.stringify({ turns: [{ id: 'turn-1', text: 'Mera BP 130/80 hai' }] }) },
+      { name: 'left native script', mode: 'ok', answer: JSON.stringify({ turns: [{ id: 'turn-1', text: 'Mera BP 120/80 है' }] }) },
+      { name: 'dropped word', mode: 'ok', answer: JSON.stringify({ turns: [{ id: 'turn-1', text: 'Mera BP hai' }] }) },
+    ];
+    for (const scenario of scenarios) {
+      resetState();
+      seedStaging();
+      seedJob({ status: 'processing', provider_job_id: 'prov-job-1' });
+      state.assembly.fetch = () => jsonResponse({
+        id: 'prov-job-1',
+        status: 'completed',
+        language_code: 'hi',
+        utterances: [{ speaker: 'A', text: 'मेरा BP 120/80 है', start: 0, end: 900 }],
+      });
+      state.geminiMode = scenario.mode;
+      state.geminiAnswer = scenario.answer;
+
+      const r = await call('GET', `/api/ai-voice/assembly/status?jobId=${JOB_ID}`);
+      assert.equal(r.status, 200, scenario.name);
+      assert.equal(r.raw.includes('super-secret-gemini-key'), false, scenario.name);
+      assertNoSecretLeak(r);
+      assert.deepEqual(r.body, {
+        success: true,
+        status: 'completed',
+        turns: [nativeTurn],
+        language: 'hi',
+        model: 'assemblyai-stt-3-7',
+      }, scenario.name);
+      assert.equal('originalTurns' in r.body, false, scenario.name);
+      assert.deepEqual(state.calls.jobPatches[0].body.result_turns, [nativeTurn], scenario.name);
+      assert.equal(state.calls.storageDelete.length, 1, scenario.name);
+      assert.equal(state.calls.deleteTranscript.length, 1, scenario.name);
+      assert.equal(logs.join('\n').includes('मेरा'), false, `${scenario.name} log text leak`);
+      if (scenario.mode === 'ok') {
+        assert.equal(state.calls.gemini.length >= 1, true, scenario.name);
+      }
+    }
+  });
+});
+
+test('completed job with only English turns never calls Gemini even when a key is set', async () => {
+  await withGeminiKey(async () => {
+    seedStaging();
+    seedJob({ status: 'processing', provider_job_id: 'prov-job-1' });
+    state.assembly.fetch = () => jsonResponse({
+      id: 'prov-job-1',
+      status: 'completed',
+      language_code: 'en',
+      utterances: [{ speaker: 'A', text: 'Take rest and come back', start: 0, end: 900 }],
+    });
+    const r = await call('GET', `/api/ai-voice/assembly/status?jobId=${JOB_ID}`);
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body, {
+      success: true,
+      status: 'completed',
+      turns: [{ id: 'turn-1', speakerId: '1', role: 'unknown', text: 'Take rest and come back', startMs: 0, endMs: 900 }],
+      language: 'en',
+      model: 'assemblyai-stt-3-7',
+    });
+    assert.equal(state.calls.geminiModels.length, 0);
+    assert.equal(state.calls.gemini.length, 0);
+    assert.equal('originalTurns' in r.body, false);
+  });
+});
+
+test('overlapping status polls run one provider/Gemini pass and the second request stays processing', async () => {
+  await withGeminiKey(async () => {
+    seedStaging();
+    seedJob({ status: 'processing', provider_job_id: 'prov-job-1' });
+    state.assembly.fetch = () => jsonResponse({
+      id: 'prov-job-1',
+      status: 'completed',
+      language_code: 'hi',
+      utterances: [{ speaker: 'A', text: 'नमस्ते डॉक्टर', start: 0, end: 800 }],
+    });
+    state.geminiAnswer = JSON.stringify({ turns: [{ id: 'turn-1', text: 'Namaste doctor' }] });
+    let release;
+    let enteredResolve;
+    const gate = new Promise(resolve => { release = resolve; });
+    const entered = new Promise(resolve => { enteredResolve = resolve; });
+    state.geminiHold = async () => { enteredResolve(); await gate; };
+
+    const firstPromise = call('GET', `/api/ai-voice/assembly/status?jobId=${JOB_ID}`);
+    await entered;
+    const second = await call('GET', `/api/ai-voice/assembly/status?jobId=${JOB_ID}`);
+    assert.equal(second.status, 200);
+    assert.deepEqual(second.body, { success: true, status: 'processing' });
+    assert.equal(state.calls.fetchTranscript.length, 1);
+    assert.equal(state.calls.gemini.length, 1, 'second poll does not call Gemini');
+
+    release();
+    const first = await firstPromise;
+    assert.equal(first.status, 200);
+    assert.deepEqual(first.body.turns, [
+      { id: 'turn-1', speakerId: '1', role: 'unknown', text: 'Namaste doctor', startMs: 0, endMs: 800 },
+    ]);
+    assert.equal(state.jobs.get(JOB_ID).status, 'completed');
+    assert.equal(state.calls.gemini.length, 1);
+  });
+});
+
+test('romanized row over the 4 MB job cap falls back to the native turns instead of failing', async () => {
+  await withGeminiKey(async () => {
+    seedStaging();
+    seedJob({ status: 'processing', provider_job_id: 'prov-job-1' });
+    const MAX = 4 * 1024 * 1024;
+    const turns = [
+      { id: 'turn-1', speakerId: '1', role: 'unknown', text: '', startMs: 0, endMs: 1 },
+      { id: 'turn-2', speakerId: '2', role: 'unknown', text: 'नमस्ते', startMs: 2, endMs: 3 },
+    ];
+    turns[0].text = 'a'.repeat(MAX);
+    const baseBytes = Buffer.byteLength(JSON.stringify(turns), 'utf8');
+    if (baseBytes > MAX) turns[0].text = turns[0].text.slice(0, turns[0].text.length - (baseBytes - MAX));
+    const exactBytes = Buffer.byteLength(JSON.stringify(turns), 'utf8');
+    if (exactBytes < MAX) turns[0].text += 'a'.repeat(MAX - exactBytes);
+    assert.equal(Buffer.byteLength(JSON.stringify(turns), 'utf8'), MAX);
+
+    state.assembly.fetch = () => jsonResponse({
+      id: 'prov-job-1',
+      status: 'completed',
+      language_code: 'hi',
+      words: [
+        { speaker: 'A', text: turns[0].text, start: 0, end: 1 },
+        { speaker: 'B', text: 'नमस्ते', start: 2, end: 3 },
+      ],
+    });
+    state.geminiAnswer = JSON.stringify({ turns: [{ id: 'turn-2', text: 'Namaste' }] });
+
+    const r = await call('GET', `/api/ai-voice/assembly/status?jobId=${JOB_ID}`);
+    assert.equal(r.status, 200);
+    assert.equal(r.body.status, 'completed');
+    assert.equal(r.body.turns[1].text, 'नमस्ते');
+    assert.equal('originalTurns' in r.body, false);
+    assert.deepEqual(state.calls.jobPatches[0].body.result_turns, turns);
+    assert.equal(state.calls.storageDelete.length, 1);
+    assert.equal(state.calls.deleteTranscript.length, 1);
+  });
 });

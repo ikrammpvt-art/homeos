@@ -141,6 +141,7 @@ export type VoiceJobStatus =
   | {
       status: 'uploading' | 'queued' | 'processing' | 'completed' | 'failed';
       turns?: VoiceTurn[];
+      originalTurns?: VoiceTurn[];
       language?: string;
       errorCode?: string;
     }
@@ -294,6 +295,7 @@ export async function getAssemblyJobStatus(jobId: string): Promise<VoiceJobStatu
     success?: boolean;
     status?: unknown;
     turns?: unknown;
+    originalTurns?: unknown;
     language?: unknown;
     errorCode?: unknown;
     retry?: unknown;
@@ -311,9 +313,11 @@ export async function getAssemblyJobStatus(jobId: string): Promise<VoiceJobStatu
   if (status === 'uploading' || status === 'queued' || status === 'processing') return { status };
   if (status === 'completed') {
     const turns = Array.isArray(data.turns) ? (data.turns as VoiceTurn[]) : [];
+    const originalTurns = Array.isArray(data.originalTurns) ? (data.originalTurns as VoiceTurn[]) : null;
     return {
       status: 'completed',
       turns,
+      ...(originalTurns && originalTurns.length === turns.length ? { originalTurns } : {}),
       ...(typeof data.language === 'string' ? { language: data.language } : {}),
     };
   }
@@ -347,21 +351,26 @@ export async function saveDiarizedTranscript({
   visitId,
   language,
   turns,
+  originalTurns,
 }: {
   clinicId: string;
   patientId: string;
   visitId: string;
   language: string;
   turns: VoiceTurn[];
+  originalTurns?: VoiceTurn[];
 }): Promise<VoiceTranscriptRecord> {
   const client = requireSupabase();
   const storedTurns = Array.isArray(turns) ? turns : [];
+  const storedOriginalTurns = Array.isArray(originalTurns) && originalTurns.length === storedTurns.length
+    ? originalTurns
+    : storedTurns;
   const existing = await loadVoiceTranscript(visitId);
   if (existing) {
     const { data, error } = await client
       .from('visit_voice_transcripts')
       .update({
-        original_turns: storedTurns,
+        original_turns: storedOriginalTurns,
         reviewed_turns: storedTurns,
         language,
         diarization_status: 'completed',
@@ -379,7 +388,7 @@ export async function saveDiarizedTranscript({
       patient_id: patientId,
       visit_id: visitId,
       language,
-      original_turns: storedTurns,
+      original_turns: storedOriginalTurns,
       reviewed_turns: storedTurns,
       diarization_status: 'completed',
     })

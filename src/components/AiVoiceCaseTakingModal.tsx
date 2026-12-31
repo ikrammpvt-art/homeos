@@ -688,6 +688,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
 
   const completeDiarization = async (
     completedTurns: VoiceTurn[],
+    completedOriginalTurns: VoiceTurn[] | undefined,
     resultLanguage: string,
     isCurrent: () => boolean,
     sessionId: string,
@@ -712,6 +713,7 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
         visitId: visit.id,
         language: resultLanguage || language,
         turns: completedTurns,
+        originalTurns: completedOriginalTurns,
       });
       if (!isCurrent()) return;
       const reviewed = Array.isArray(row.reviewed_turns) ? row.reviewed_turns : completedTurns;
@@ -852,7 +854,14 @@ export const AiVoiceCaseTakingModal: React.FC<Props> = ({ isOpen, onClose }) => 
         }
         if (status.status === 'completed') {
           currentStep = 'saving';
-          await completeDiarization(status.turns ?? [], status.language || lang, isCurrent, sessionId);
+          const completedTurns = status.turns ?? [];
+          await completeDiarization(
+            completedTurns,
+            status.originalTurns,
+            status.language || lang,
+            isCurrent,
+            sessionId,
+          );
         }
       };
       pollTimerRef.current = setTimeout(() => {

@@ -8,15 +8,17 @@
 // Where the browser may send requests besides this site: Supabase, and our own server on Cloud Run.
 // If the server moves to another address, change it here AND in public/_headers (a test compares them).
 export const API_ORIGIN = 'https://homeos-api-248454507300.asia-south1.run.app';
+export const SUPABASE_ORIGIN = 'https://unnoncqkjzyzkfvrwlfs.supabase.co';
+export const SUPABASE_WS_ORIGIN = 'wss://unnoncqkjzyzkfvrwlfs.supabase.co';
 
 export const CSP = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
-  "img-src 'self' data: blob: https://*.supabase.co",
+  `img-src 'self' data: blob: ${SUPABASE_ORIGIN}`,
   "media-src 'self' blob:",
-  `connect-src 'self' https://*.supabase.co wss://*.supabase.co ${API_ORIGIN}`,
+  `connect-src 'self' ${SUPABASE_ORIGIN} ${SUPABASE_WS_ORIGIN} ${API_ORIGIN}`,
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",

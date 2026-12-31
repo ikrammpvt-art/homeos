@@ -142,8 +142,21 @@ async function main() {
   check('front desk cannot change prescriptions', !!recRx.error);
   const recFee = await recA.client.from('visits').update({ notes: { feesCharged: 0 } }).eq('id', recV.data?.id);
   check('front desk cannot change notes or fees', !!recFee.error);
+  const recComplete = await recA.client.from('visits').update({ status: 'Completed' }).eq('id', recV.data?.id);
+  const { data: recVStatus } = await admin.from('visits').select('status').eq('id', recV.data?.id).single();
+  check('front desk cannot complete a visit', !!recComplete.error && recVStatus?.status !== 'Completed', recComplete.error?.message);
+  const recForgeNote = await recA.client.from('visits').insert({ clinic_id: clinicA, patient_id: pA.id, case_history: { caseHistory: { chiefComplaints: 'forged' } } });
+  check('front desk cannot create a visit with case history', !!recForgeNote.error, recForgeNote.error?.message);
+  const recForgeRx = await recA.client.from('visits').insert({ clinic_id: clinicA, patient_id: pA.id, prescriptions: { items: [{ medicineName: 'forged' }] } });
+  check('front desk cannot create a visit with prescriptions', !!recForgeRx.error, recForgeRx.error?.message);
+  const recForgeFee = await recA.client.from('visits').insert({ clinic_id: clinicA, patient_id: pA.id, notes: { feesCharged: 500 } });
+  check('front desk cannot create a visit with a fee', !!recForgeFee.error, recForgeFee.error?.message);
+  const recForgeStatus = await recA.client.from('visits').insert({ clinic_id: clinicA, patient_id: pA.id, status: 'Completed' });
+  check('front desk cannot create a Completed visit', !!recForgeStatus.error, recForgeStatus.error?.message);
   const docNote = await docA.client.from('visits').update({ case_history: { chiefComplaints: 'fever' } }).eq('id', recV.data?.id);
   check('doctor can still write the case history', !docNote.error, docNote.error?.message);
+  const docCreate = await docA.client.from('visits').insert({ clinic_id: clinicA, patient_id: pA.id, case_history: { caseHistory: { chiefComplaints: 'fever' } } });
+  check('doctor can create a visit with clinical content', !docCreate.error, docCreate.error?.message);
 
   console.log('\nNo deletes, no anonymous access');
   const del = await docA.client.from('patients').delete().eq('id', pA.id);
