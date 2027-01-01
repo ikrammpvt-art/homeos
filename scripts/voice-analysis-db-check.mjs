@@ -78,7 +78,8 @@ try {
     '0017_helpdesk.sql', '0018_review_fixes.sql', '0021_patient_hp_id.sql',
     '0023_doctor_clinic_profiles.sql', '0024_security_integrity.sql',
     '0025_security_function_hardening.sql', '0026_activation_pin_expiry.sql',
-    '0027_ownership_guards.sql', '0028_receptionist_visit_guard.sql', '20261221120000_messages.sql',
+    '0027_ownership_guards.sql', '0028_receptionist_visit_guard.sql',
+    '0029_receptionist_visit_guard_default_mode.sql', '20261221120000_messages.sql',
     '20261224120000_voice_case_analysis.sql',
   ]);
   check(true, 'migrations compile through 20261224120000_voice_case_analysis.sql');

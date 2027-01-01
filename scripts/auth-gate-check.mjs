@@ -347,6 +347,7 @@ async function main() {
   check('public/_headers matches the server security headers', sameAsServer);
   check('CSP forbids inline scripts, framing and plugins', /script-src 'self'(;|$)/.test(CSP) && CSP.includes("frame-ancestors 'none'") && CSP.includes("object-src 'none'") && !/script-src[^;]*unsafe/.test(CSP));
   check('CSP names only our own Supabase project, never every Supabase project', CSP.includes('https://unnoncqkjzyzkfvrwlfs.supabase.co') && !CSP.includes('*.supabase.co'));
+  check('CSP allows the Google account profile photo host', CSP.includes('https://lh3.googleusercontent.com'));
 
   console.log('\nStaff accounts');
   const staffEmail = `staff-${tag}@auth-gate.invalid`;

@@ -132,8 +132,21 @@ async function main() {
   check('receptionist can register a patient (intake)', !recPat.error, recPat.error?.message);
 
   console.log('\nFront desk cannot touch clinical notes');
-  const recV = await recA.client.from('visits').insert({ clinic_id: clinicA, patient_id: pA.id }).select().single();
-  check('front desk can create a visit', !recV.error, recV.error?.message);
+  const recV = await recA.client.from('visits').insert({
+    clinic_id: clinicA,
+    patient_id: pA.id,
+    status: 'Waiting',
+    case_history: {
+      caseHistory: { caseTakingMode: 'R', chiefComplaints: '', associatedComplaints: '' },
+      symptoms: [],
+      physicalGenerals: { appetite: '', addictions: { noAddiction: false, smoking: { onset: '' } } },
+      functionalMatrix: { timeline: [] },
+      audioTranscript: '',
+    },
+    prescriptions: { items: [], language: 'English' },
+    notes: { time: '10:30 AM', isNewPatient: true, followUpDate: '', doctorNotes: '', feesCharged: null },
+  }).select().single();
+  check('front desk can create a visit with the app empty defaults', !recV.error, recV.error?.message);
   const recVit = await recA.client.from('visits').update({ vitals: { pulseBpm: 80 }, status: 'In Consultation' }).eq('id', recV.data?.id);
   check('front desk can record vitals and change status', !recVit.error, recVit.error?.message);
   const recNote = await recA.client.from('visits').update({ case_history: { chiefComplaints: 'x' } }).eq('id', recV.data?.id);
@@ -145,7 +158,7 @@ async function main() {
   const recComplete = await recA.client.from('visits').update({ status: 'Completed' }).eq('id', recV.data?.id);
   const { data: recVStatus } = await admin.from('visits').select('status').eq('id', recV.data?.id).single();
   check('front desk cannot complete a visit', !!recComplete.error && recVStatus?.status !== 'Completed', recComplete.error?.message);
-  const recForgeNote = await recA.client.from('visits').insert({ clinic_id: clinicA, patient_id: pA.id, case_history: { caseHistory: { chiefComplaints: 'forged' } } });
+  const recForgeNote = await recA.client.from('visits').insert({ clinic_id: clinicA, patient_id: pA.id, case_history: { caseHistory: { caseTakingMode: 'R', chiefComplaints: 'forged' } } });
   check('front desk cannot create a visit with case history', !!recForgeNote.error, recForgeNote.error?.message);
   const recForgeRx = await recA.client.from('visits').insert({ clinic_id: clinicA, patient_id: pA.id, prescriptions: { items: [{ medicineName: 'forged' }] } });
   check('front desk cannot create a visit with prescriptions', !!recForgeRx.error, recForgeRx.error?.message);

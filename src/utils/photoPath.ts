@@ -22,7 +22,10 @@ export function safePatientPhotoSrc(value: unknown, supabaseOrigin?: string): st
   const trimmed = value.trim();
   if (!trimmed) return null;
   if (trimmed.startsWith('blob:')) return trimmed;
-  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+  if (trimmed.startsWith('/')) {
+    if (trimmed.startsWith('//') || /[\\\u0000-\u001f\u007f]/.test(trimmed)) return null;
+    return trimmed;
+  }
   if (SAFE_DATA_PHOTO_RE.test(trimmed)) return trimmed;
   if (trimmed.startsWith('https://') && supabaseOrigin) {
     try {

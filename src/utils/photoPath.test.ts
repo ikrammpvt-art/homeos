@@ -39,6 +39,8 @@ describe('patient photo sources', () => {
     expect(safePatientPhotoSrc('https://other-project.supabase.co/track.png', ORIGIN)).toBeNull();
     expect(safePatientPhotoSrc('http://demo-project.supabase.co/x.jpg', ORIGIN)).toBeNull();
     expect(safePatientPhotoSrc('//attacker.example/x.jpg', ORIGIN)).toBeNull();
+    expect(safePatientPhotoSrc('/\\attacker.example/x.jpg', ORIGIN)).toBeNull();
+    expect(safePatientPhotoSrc('/\t/attacker.example/x.jpg', ORIGIN)).toBeNull();
     expect(safePatientPhotoSrc('data:image/svg+xml;base64,AAAA', ORIGIN)).toBeNull();
     expect(safePatientPhotoSrc('javascript:alert(1)', ORIGIN)).toBeNull();
     expect(safePatientPhotoSrc('https://demo-project.supabase.co/x.jpg', '')).toBeNull();

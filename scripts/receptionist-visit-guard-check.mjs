@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
-// Isolated Postgres checks for migration 0028: front desk can create a Waiting visit and record
-// vitals/status, but cannot insert or change clinical notes, prescriptions, fees or Completed.
+// Isolated Postgres checks for migrations 0028/0029: front desk can create a Waiting visit and
+// record vitals/status, but cannot insert or change clinical notes, prescriptions, fees or Completed.
 // Run with:
 //   HOMEOS_PGLITE_MODULE=/path/to/@electric-sql/pglite/dist/index.js node scripts/receptionist-visit-guard-check.mjs
 if (!process.env.HOMEOS_PGLITE_MODULE) {
@@ -67,8 +67,9 @@ try {
     '0023_doctor_clinic_profiles.sql', '0024_security_integrity.sql',
     '0025_security_function_hardening.sql', '0026_activation_pin_expiry.sql',
     '0027_ownership_guards.sql', '0028_receptionist_visit_guard.sql',
+    '0029_receptionist_visit_guard_default_mode.sql',
   ]);
-  check(true, 'migrations compile through 0028');
+  check(true, 'migrations compile through 0029');
 
   await root();
   for (const [id, email] of [[doctor, 'doctor@example.invalid'], [desk, 'desk@example.invalid']]) {
@@ -83,7 +84,7 @@ try {
   await db.query("insert into public.patients(id,clinic_id,prn,data) values ($1,$2,'0001','{}'::jsonb)", [pid(1), cid(1)]);
 
   const emptyCase = {
-    caseHistory: { chiefComplaints: '', associatedComplaints: '' },
+    caseHistory: { caseTakingMode: 'R', chiefComplaints: '', associatedComplaints: '' },
     symptoms: [],
     physicalGenerals: { appetite: '', addictions: { noAddiction: false, smoking: { onset: '' } } },
     functionalMatrix: { timeline: [] },
@@ -105,7 +106,8 @@ try {
   check(true, 'front desk can record vitals and move Waiting to In Consultation');
 
   for (const [label, extra] of [
-    ['case history', { case_history: { caseHistory: { chiefComplaints: 'forged' } } }],
+    ['case history', { case_history: { caseHistory: { caseTakingMode: 'R', chiefComplaints: 'forged' } } }],
+    ['case taking mode text', { case_history: { caseHistory: { caseTakingMode: 'forged notes' } } }],
     ['prescription items', { prescriptions: { items: [{ medicineName: 'forged' }] } }],
     ['prescription extra key', { prescriptions: { items: [], note: 'forged' } }],
     ['doctor notes', { notes: { doctorNotes: 'forged' } }],
